@@ -27,7 +27,7 @@ var SCREENS = [
   { id: "export", icon: "package-open", build: lateScreen("export") },
   { id: "about", icon: "info", build: lateScreen("about") }
 ];
-var MORE_NAV = ["motion", "copy", "about"];
+var NEXT_SCREEN = { script: "design", design: "preview", preview: "motion", motion: "copy", copy: "check", check: "export" };
 
 function applyTheme(mode) {
   var r = document.documentElement;
@@ -52,6 +52,12 @@ function initialUiDialect(data) {
 function mountStudio(root, data, opts) {
   if (!data || !data.spec) throw new CS.CSError("E_SCHEMA", "mountStudio needs a spec");
   var startedAt = performance.now();
+  if (!document.querySelector('meta[name="viewport"]')) {
+    var viewport = document.createElement("meta");
+    viewport.name = "viewport";
+    viewport.content = "width=device-width,initial-scale=1,viewport-fit=cover";
+    document.head.appendChild(viewport);
+  }
   captureBoot(root);
   loadUiStrings();
   var saved = local.get("cs-theme", null);
@@ -64,6 +70,9 @@ function mountStudio(root, data, opts) {
   var built = {};
   var chrome = {};
   var disposers = [];
+  var pendingInput = false;
+  var topSize = null;
+  var noticeDismissed = local.get("cs-save-hint:" + ctx.spec.id) === "1";
 
   attachRender(ctx);
   attachQa(ctx);
@@ -89,7 +98,7 @@ function mountStudio(root, data, opts) {
   /* ---- top bar ---------------------------------------------------------------------------------------------- */
   function buildTop() {
     chrome.title = h("span", { class: "ui-doc-title" });
-    chrome.state = h("span", { class: "ui-doc-state" });
+    chrome.state = h("span", { class: "ui-doc-state", role: "status", "aria-live": "polite" });
     chrome.undo = h("button", { type: "button", class: "ui-btn ui-btn--icon ui-btn--ghost", "aria-label": t("top.undo"), title: t("top.undo"), onclick: function () { ctx.undo(); } }, icon("undo-2", "ui-i-dir"));
     chrome.redo = h("button", { type: "button", class: "ui-btn ui-btn--icon ui-btn--ghost", "aria-label": t("top.redo"), title: t("top.redo"), onclick: function () { ctx.redo(); } }, icon("redo-2", "ui-i-dir"));
     chrome.qa = h("button", { type: "button", class: "ui-qachip", onclick: function () { ctx.go("check"); } });
@@ -99,23 +108,36 @@ function mountStudio(root, data, opts) {
       ? h("button", { type: "button", class: "ui-credit", dataset: { csCredit: "", csAction: "open-about" }, onclick: function () { ctx.go("about"); } }, t("about.credit"))
       : null;
     chrome.credit = credit;
+    chrome.notice = h("aside", { class: "ui-save-notice", hidden: true },
+      icon("info"), h("span", { html: bidi(t("save.file-help")) }),
+      h("button", { type: "button", class: "ui-btn ui-btn--icon ui-btn--ghost", "aria-label": t("common.close"), onclick: function () {
+        noticeDismissed = true; local.set("cs-save-hint:" + ctx.spec.id, "1"); chrome.notice.hidden = true;
+      } }, icon("x")));
     return h("header", { class: "ui-top" },
       h("div", { class: "ui-top-in" },
         h("div", { class: "ui-wordmark" }, markSvg(), h("span", { class: "ui-wordmark-text" }, t("app.name"))),
         h("div", { class: "ui-doc" }, chrome.title, chrome.state),
-        h("div", { class: "ui-top-actions" }, chrome.undo, chrome.redo, chrome.qa, chrome.save, chrome.menu)));
+        h("div", { class: "ui-top-actions" }, chrome.undo, chrome.redo, chrome.qa, chrome.save, chrome.menu)),
+      h("div", { class: "ui-toasts", "aria-live": "polite" }));
   }
 
   function openTopMenu() {
     var theme = currentTheme();
     var next = theme === "auto" ? "light" : theme === "light" ? "dark" : "auto";
-    openMenu(chrome.menu, [
+    var phone = window.matchMedia("(max-width: 759px)").matches;
+    var shortcuts = phone ? [
+      { label: t("top.undo"), icon: "undo-2", disabled: !ctx.canUndo(), onSelect: ctx.undo },
+      { label: t("top.redo"), icon: "redo-2", disabled: !ctx.canRedo(), onSelect: ctx.redo },
+      { label: t("nav.preview"), icon: "smartphone", onSelect: function () { ctx.go("preview"); } },
+      { divider: true }
+    ] : [];
+    openMenu(chrome.menu, shortcuts.concat([
       { label: t("menu.theme", { mode: t("theme." + theme) }), hint: t("theme." + next), icon: theme === "dark" ? "moon" : "sun", onSelect: function () { applyTheme(next); } },
       { label: uiDialect === "en" ? t("menu.lang.ar") : t("menu.lang.en"), icon: "languages", onSelect: toggleLanguage },
       { divider: true },
       { label: t("menu.copy-patch"), icon: "copy", action: "copy-patch", onSelect: function () { ctx.copyPatch(); } },
       { label: t("menu.about"), icon: "info", action: "open-about", onSelect: function () { ctx.go("about"); } }
-    ]);
+    ]));
   }
 
   function toggleLanguage() {
@@ -126,31 +148,40 @@ function mountStudio(root, data, opts) {
     rebuild();
   }
 
-  var DOC_STATE = { angle: "angle", script: "script", design: "design", ready: "ready", exported: "exported" };
   function paintTop() {
     var topic = (ctx.spec.brief && ctx.spec.brief.topic) || (ctx.brand && ctx.brand.name) || t("app.name");
-    chrome.title.textContent = topic;
+    chrome.title.innerHTML = bidi(topic);
     chrome.title.title = topic;
-    clear(chrome.state);
-    chrome.state.appendChild(document.createTextNode(t("state." + (DOC_STATE[ctx.spec.checkpoint] || "design"))));
-    if (ctx.dirty) chrome.state.appendChild(h("span", { class: "ui-dirty", title: t("top.unsaved") }, t("top.unsaved")));
+    var localTime = ctx.deviceSavedAt();
+    var unsaved = pendingInput || (ctx.dirty && !localTime);
+    var time = localTime || (ctx.spec.meta && ctx.spec.meta.updatedBy === "studio" && ctx.spec.meta.updatedAt);
+    var stateKey = ctx.busy.save ? "save.saving" : !ctx.draftDurable ? "save.no-storage" :
+      unsaved ? (ctx.caps.publish === false || !ctx.writer ? "save.file-unsaved" : "top.unsaved") : localTime ? "save.device-time" : time ? "save.host-time" : "save.original";
+    var state = t(stateKey, { time: time ? new Date(time).toLocaleTimeString(uiLang(), { hour: "2-digit", minute: "2-digit" }) : "" });
+    if (chrome.state.textContent !== state) chrome.state.textContent = state;
+    chrome.state.classList.toggle("is-dirty", unsaved || !ctx.draftDurable);
+    chrome.notice.hidden = noticeDismissed || (ctx.caps.publish !== false && ctx.writer);
     chrome.undo.disabled = !ctx.canUndo();
     chrome.redo.disabled = !ctx.canRedo();
-    var sum = ctx.summary();
+    var sum = ctx.summary(), counts = sum.counts;
     chrome.qa.className = "ui-qachip ui-qachip--" + sum.status;
     clear(chrome.qa);
-    chrome.qa.appendChild(icon(sum.status === "pass" ? "shield-check" : sum.status === "fix" ? "triangle-alert" : "circle-alert"));
-    chrome.qa.appendChild(h("span", {}, sum.status === "pass" ? t("top.qa.pass") : sum.status === "fix" ? t("top.qa.fix", { n: sum.counts.fix + sum.counts.block }) : t("top.qa.block", { n: sum.counts.block })));
-    chrome.qa.title = t("top.qa.open");
-    var canPub = ctx.caps.publish !== false && ctx.writer;
+    chrome.qa.appendChild(icon("shield-check"));
+    chrome.qa.appendChild(h("span", {}, t("nav.check")));
+    // The chip and rail both count the most urgent open severity.
+    var count = counts.block || counts.fix || counts.note;
+    if (count) chrome.qa.appendChild(h("span", { class: "ui-qa-count" }, String(count)));
+    var severity = counts.block ? "BLOCK" : counts.fix ? "FIX" : "NOTE";
+    chrome.qa.title = t("top.qa.open") + (count ? " · " + t("sev." + severity) + " (" + count + ")" : "");
+    chrome.qa.setAttribute("aria-label", chrome.qa.title);
     clear(chrome.save);
-    var saveLabel = canPub ? t("top.save") : t("top.copy-changes");
-    chrome.save.appendChild(icon(canPub ? "save" : "copy"));
-    chrome.save.appendChild(h("span", { class: "ui-btn-label" }, saveLabel));
-    chrome.save.setAttribute("aria-label", saveLabel);
+    chrome.save.appendChild(ctx.busy.save ? h("span", { class: "ui-spinner", "aria-hidden": "true" }) : icon("save"));
+    chrome.save.appendChild(h("span", { class: "ui-btn-label" }, t("top.save")));
+    chrome.save.setAttribute("aria-label", t("top.save"));
     chrome.save.disabled = !!ctx.busy.save;
-    chrome.save.classList.toggle("is-dirty", ctx.dirty);
+    chrome.save.setAttribute("aria-busy", String(!!ctx.busy.save));
     paintNavBadges();
+    paintNext();
   }
 
   /* ---- navigation ------------------------------------------------------------------------------------------- */
@@ -166,16 +197,15 @@ function mountStudio(root, data, opts) {
       return b;
     }
     var all = SCREENS.filter(function (s) { return s.id !== "about"; }).map(function (s) { return navBtn(s.id); });
-    chrome.more = h("button", { type: "button", class: "ui-nav-btn ui-nav-more", "aria-haspopup": "menu", "aria-label": t("nav.more"), onclick: function () {
-      openMenu(chrome.more, MORE_NAV.map(function (id) {
-        var def = SCREENS.filter(function (s) { return s.id === id; })[0];
-        return { label: t("nav." + id), icon: def.icon, onSelect: function () { ctx.go(id); } };
-      }), { up: true });
-    } }, icon("ellipsis"), h("span", { class: "ui-nav-label" }, t("nav.more")));
+    chrome.next = h("button", { type: "button", class: "ui-nav-btn ui-next", onclick: function () {
+      ctx.flushActiveField();
+      if (ctx.screen === "script" && !(ctx.spec.approvals && ctx.spec.approvals.script)) ctx.approve("script");
+      else if (NEXT_SCREEN[ctx.screen]) ctx.go(NEXT_SCREEN[ctx.screen]);
+    } }, icon("arrow-right", "ui-i-dir"), h("span", { class: "ui-nav-label" }));
     var aboutBtn = navBtn("about");
     return h("nav", { class: "ui-nav", "aria-label": t("nav.label") },
       h("div", { class: "ui-nav-main" }, all),
-      chrome.more,
+      chrome.next,
       h("div", { class: "ui-nav-foot" }, aboutBtn));
   }
 
@@ -185,9 +215,20 @@ function mountStudio(root, data, opts) {
       chrome.navBtns[id].setAttribute("aria-current", on ? "page" : "false");
       if (!on) chrome.navBtns[id].removeAttribute("aria-current");
     });
-    var moreActive = MORE_NAV.indexOf(ctx.screen) >= 0;
-    chrome.more.classList.toggle("is-active", moreActive);
+    paintNext();
     root.setAttribute("data-ui-screen", ctx.screen);
+  }
+
+  function paintNext() {
+    var next = NEXT_SCREEN[ctx.screen];
+    var approve = ctx.screen === "script" && !(ctx.spec.approvals && ctx.spec.approvals.script);
+    chrome.next.hidden = !next;
+    if (!next) return;
+    var label = approve ? t("nav.approve-script") : t("nav.next");
+    chrome.next.querySelector(".ui-nav-label").textContent = label;
+    chrome.next.title = approve ? t("script.approve") : t("nav.next-to", { screen: t("nav." + next) });
+    chrome.next.setAttribute("aria-label", chrome.next.title);
+    chrome.next.setAttribute("data-cs-action", approve ? "approve-script" : "next-screen");
   }
 
   function paintNavBadges() {
@@ -224,13 +265,13 @@ function mountStudio(root, data, opts) {
     current = id;
     paintNav();
     s.show();
-    if (!isFirstShow) window.scrollTo(0, 0);
-    isFirstShow = false;
+    window.scrollTo(0, 0);
   }
-  var isFirstShow = true;
 
   /* ---- build / rebuild -------------------------------------------------------------------------------------- */
   function buildShell() {
+    if (current && built[current]) built[current].hide();
+    releaseFrames(root);
     clear(root);
     root.className = "ui-app";
     root.setAttribute("dir", uiDir());
@@ -240,10 +281,19 @@ function mountStudio(root, data, opts) {
     ctx.bus.drop("screens");
     var topEl = buildTop();
     chrome.foot = h("footer", { class: "ui-foot" }, chrome.credit || null);
-    chrome.main = h("main", { class: "ui-main", id: "ui-main", tabindex: "-1" }, chrome.foot);
+    chrome.main = h("main", { class: "ui-main", id: "ui-main", tabindex: "-1" }, chrome.notice, chrome.foot);
+    var hint = CS.ui._.firstRunHint ? CS.ui._.firstRunHint(ctx) : null;
+    if (hint) chrome.main.insertBefore(hint, chrome.notice.nextSibling);
     var layer = h("div", { class: "ui-layer" });
     root.appendChild(h("a", { class: "ui-skip", href: "#ui-main", onclick: function (e) { e.preventDefault(); chrome.main.focus(); } }, t("a11y.skip")));
     root.appendChild(topEl);
+    if (typeof ResizeObserver !== "undefined") {
+      if (topSize) topSize.disconnect();
+      topSize = new ResizeObserver(function () {
+        document.documentElement.style.setProperty("--ui-sticky-height", Math.ceil(topEl.getBoundingClientRect().height) + "px");
+      });
+      topSize.observe(topEl);
+    }
     root.appendChild(h("div", { class: "ui-body" }, buildNav(), chrome.main));
     root.appendChild(layer);
     if (ctx.holder) root.appendChild(ctx.holder);
@@ -259,7 +309,7 @@ function mountStudio(root, data, opts) {
 
   /* ---- events ----------------------------------------------------------------------------------------------- */
   ctx.bus.on("screen", function (d) { showScreen(d.screen); paintTop(); });
-  ctx.bus.on("spec", function () { paintTop(); });
+  ctx.bus.on("spec", function (d) { if (!d.quiet) pendingInput = false; paintTop(); });
   ctx.bus.on("qa", function () { paintTop(); });
   ctx.bus.on("busy", function () { paintTop(); });
   ctx.bus.on("export", function () { /* export screen repaints itself */ });
@@ -275,13 +325,29 @@ function mountStudio(root, data, opts) {
     else if (k === "z" && !editing) { e.preventDefault(); if (e.shiftKey) ctx.redo(); else ctx.undo(); }
     else if (k === "y" && !editing) { e.preventDefault(); ctx.redo(); }
   }
+  function onInput(e) {
+    if (e.target.matches(".ui-field input, .ui-field textarea, [contenteditable=true]")) { pendingInput = true; paintTop(); }
+  }
+  function onBlur() { if (pendingInput) { pendingInput = false; paintTop(); } }
+  function flushOnHide() { ctx.flushActiveField(); }
+  function onVisibility() { if (document.visibilityState === "hidden") flushOnHide(); }
+  root.addEventListener("input", onInput);
+  root.addEventListener("focusout", onBlur);
+  window.addEventListener("pagehide", flushOnHide);
+  document.addEventListener("visibilitychange", onVisibility);
+  disposers.push(function () {
+    root.removeEventListener("input", onInput);
+    root.removeEventListener("focusout", onBlur);
+    window.removeEventListener("pagehide", flushOnHide);
+    document.removeEventListener("visibilitychange", onVisibility);
+  });
   document.addEventListener("keydown", onKey);
   disposers.push(function () { document.removeEventListener("keydown", onKey); });
 
   /* ---- start ------------------------------------------------------------------------------------------------ */
   buildShell();
   var cfgView = data.config && data.config.view;
-  var firstScreen = cfgView === "script" ? "script" : cfgView === "design" ? "design" : (ctx.spec.mode === "fast" || ctx.checkpointRank() >= 2 ? "design" : "script");
+  var firstScreen = cfgView === "design" ? "design" : "script";
   ctx.screen = firstScreen;
   ctx.view = firstScreen === "script" ? "script" : "design";
   showScreen(firstScreen);
@@ -323,7 +389,9 @@ function mountStudio(root, data, opts) {
     exportKit: function () { return ctx.exportKit(); },
     destroy: function () {
       disposers.forEach(function (d) { d(); });
+      if (topSize) topSize.disconnect();
       Object.keys(built).forEach(function (id) { built[id].hide(); });
+      releaseFrames(root);
       clear(root);
       if (CS.ui.current === controller) CS.ui.current = null;
     },

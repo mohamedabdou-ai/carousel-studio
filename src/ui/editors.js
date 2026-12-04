@@ -47,21 +47,62 @@ function autosize(ta) {
   ta.style.height = Math.min(ta.scrollHeight + 2, 260) + "px";
 }
 
-/** Toggle the ==emphasis== span on the selected words (or the word at the caret) of a textarea. Returns the new value. */
+/* Textareas, unlike the layout engine, use UTF-16 selection offsets. A valid stored phrase
+ * has one pair of delimiters within a line. An unmatched equals sign is literal copy. */
+function fieldEmphasis(value) {
+  var match = /==([^\n]+?)==/.exec(value);
+  if (!match) return { plain: value, mark: null };
+  var start = match.index, end = start + match[1].length;
+  return { plain: value.slice(0, start) + match[1] + value.slice(end + 4), mark: { start: start, end: end } };
+}
+
+function markedFieldValue(text, mark) {
+  if (!mark) return text;
+  return text.slice(0, mark.start) + "==" + text.slice(mark.start, mark.end) + "==" + text.slice(mark.end);
+}
+
+function emphasisSelection(text, mark, start, end) {
+  while (start < end && /\s/.test(text[start])) start++;
+  while (end > start && /\s/.test(text[end - 1])) end--;
+  if (!(end > start) || text.slice(start, end).includes("\n")) return { action: "hint", mark: mark };
+  if (mark && mark.start === start && mark.end === end) return { action: "remove", mark: null };
+  return { action: mark ? "move" : "add", mark: { start: start, end: end } };
+}
+
+/** Toggle an explicit selection measured in the visible text. */
 function toggleEmphasis(ta) {
-  var v = ta.value;
-  if (v.indexOf("==") >= 0) return v.replace(/==/g, "");
-  var a = ta.selectionStart, b = ta.selectionEnd;
-  if (a === b) {
-    while (a > 0 && !/\s/.test(v.charAt(a - 1))) a--;
-    while (b < v.length && !/\s/.test(v.charAt(b))) b++;
-  } else {
-    while (a > 0 && !/\s/.test(v.charAt(a - 1)) && a < ta.selectionStart) a--;
-    while (/\s/.test(v.charAt(a)) && a < b) a++;
-    while (b > a && /\s/.test(v.charAt(b - 1))) b--;
+  var field = fieldEmphasis(ta.value);
+  return markedFieldValue(field.plain, emphasisSelection(field.plain, field.mark, ta.selectionStart, ta.selectionEnd).mark);
+}
+
+/** Carry a highlight through a native edit. The beforeinput range disambiguates repeated words. */
+function editedEmphasis(previous, next, mark, selection) {
+  if (!mark || previous === next) return mark;
+  var start = 0, oldEnd = previous.length, newEnd = next.length;
+  var prefix = Math.min(oldEnd, newEnd, selection ? selection.start : oldEnd);
+  if (selection && selection.start === selection.end && selection.type === "deleteContentBackward") {
+    prefix = Math.min(prefix, Math.max(0, selection.start - (oldEnd - newEnd)));
   }
-  if (a >= b) return v;
-  return v.slice(0, a) + "==" + v.slice(a, b) + "==" + v.slice(b);
+  while (start < prefix && previous[start] === next[start]) start++;
+  var bound = Math.max(start, selection ? selection.end : start);
+  while (oldEnd > bound && newEnd > start && previous[oldEnd - 1] === next[newEnd - 1]) { oldEnd--; newEnd--; }
+  var delta = newEnd - oldEnd;
+  var left = mark.start, right = mark.end;
+  if (oldEnd <= left) { left += delta; right += delta; }
+  else if (start < right) {
+    if (start < left) left = newEnd;
+    right = oldEnd > right ? start : right + delta;
+  }
+  // A forced break divides a phrase. Keep the first remaining run on one line.
+  var run = /[^\n]+/.exec(next.slice(left, right));
+  return run ? { start: left + run.index, end: left + run.index + run[0].length } : null;
+}
+
+function setHighlightButton(button, label, action, hasMark) {
+  var key = action === "add" || action === "hint" ? "edit.emphasis" : "edit.emphasis." + action;
+  var title = t(key);
+  if (label.textContent !== title) label.textContent = title;
+  button.setAttribute("aria-pressed", String(action === "remove" || (action === "hint" && hasMark)));
 }
 
 /** One multi-line text editor. opts: {label, field, index, getValue, commit(value), limit, emphasis, rows} */
@@ -72,30 +113,102 @@ function textEditor(ctx, o) {
     dir: ctx.isEn() ? "ltr" : "rtl", lang: ctx.isEn() ? "en" : "ar", "aria-label": o.label,
     dataset: { field: o.field, index: o.index === undefined ? "" : o.index }
   });
-  ta.value = o.getValue() || "";
+  var loaded = o.getValue() || "";
+  var initial = fieldEmphasis(loaded);
+  var mark = initial.mark, previous = initial.plain, before = null;
+  var mirror, button, label, hint;
+  var nativeMarks = new Map();
+  ta.value = previous;
+  function value() { return markedFieldValue(ta.value, mark); }
   var meterHost = h("span", { class: "ui-meter-host" });
   function paintMeter() {
     clear(meterHost);
-    var plain = (o.coverHero && CS.qa && typeof CS.qa.splitCover === "function" ? CS.qa.splitCover(ta.value).hero : ta.value).replace(/==/g, "");
+    var plain = o.coverHero && CS.qa && typeof CS.qa.splitCover === "function" ? CS.qa.splitCover(value()).hero : ta.value;
     var n = ctx.words(plain);
     if (o.limit || n) meterHost.appendChild(meter(n, o.limit && o.limit.soft, o.limit && o.limit.hard));
   }
-  ta.addEventListener("input", function () { autosize(ta); paintMeter(); });
-  ta.addEventListener("change", function () { o.commit(cleanText(ta.value)); });
-  ta.addEventListener("keydown", function (e) {
-    if (e.key === "Enter" && !o.multiline && !e.shiftKey) { e.preventDefault(); ta.blur(); }
+  function selection() { return emphasisSelection(ta.value, mark, ta.selectionStart, ta.selectionEnd); }
+  function updateButton() { if (button) setHighlightButton(button, label, selection().action, !!mark); }
+  function paintMark() {
+    if (!mirror) return;
+    clear(mirror);
+    var text = ta.value;
+    if (mark) appendTo(mirror, [text.slice(0, mark.start), h("mark", {}, text.slice(mark.start, mark.end)), text.slice(mark.end)]);
+    else mirror.textContent = text;
+    mirror.scrollTop = ta.scrollTop;
+    ta.maxLength = (o.max || 400) - (mark ? 4 : 0);
+    updateButton();
+  }
+  function remember() {
+    nativeMarks.set(ta.value, mark);
+    if (nativeMarks.size > 100) nativeMarks.delete(nativeMarks.keys().next().value);
+  }
+  function syncStored(stored) {
+    loaded = stored;
+    var formatted = fieldEmphasis(stored);
+    previous = formatted.plain; before = null; mark = formatted.mark;
+    if (ta.value !== previous) ta.value = previous;
+    paintMark(); paintMeter(); autosize(ta);
+  }
+  function commit() {
+    if (mirror && ta.value !== previous) mark = editedEmphasis(previous, ta.value, mark, before);
+    var stored = cleanText(value());
+    if (stored !== (o.getValue() || "")) o.commit(stored);
+    // Pasted stored markup and normalized whitespace become their visible form once editing is committed.
+    if (mirror) syncStored(stored); else loaded = stored;
+  }
+  ta.syncStored = function () {
+    var stored = o.getValue() || "";
+    if (stored !== loaded && (document.activeElement !== ta || value() === loaded)) syncStored(stored);
+  };
+  ta.addEventListener("beforeinput", function (e) { before = { start: ta.selectionStart, end: ta.selectionEnd, type: e.inputType }; });
+  ta.addEventListener("input", function (e) {
+    if (mirror) {
+      if (e && (e.inputType === "historyUndo" || e.inputType === "historyRedo") && nativeMarks.has(ta.value)) mark = nativeMarks.get(ta.value);
+      else mark = editedEmphasis(previous, ta.value, mark, before);
+      previous = ta.value; before = null; remember();
+      paintMark(); hint.hidden = true;
+    }
+    autosize(ta); paintMeter();
   });
+  ta.addEventListener("change", commit);
+  ta.addEventListener("keydown", function (e) {
+    if (e.key === "Enter" && !o.multiline && !e.shiftKey && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); ta.blur(); }
+  });
+  ta.draftValue = value;
   requestAnimationFrame(function () { autosize(ta); });
   paintMeter();
   var tools = h("div", { class: "ui-field-tools" }, meterHost);
-  if (o.emphasis) {
-    tools.insertBefore(h("button", {
-      type: "button", class: "ui-btn ui-btn--ghost ui-btn--xs", title: t("edit.emphasis.hint"),
-      onclick: function () { ta.value = toggleEmphasis(ta); autosize(ta); paintMeter(); ta.dispatchEvent(new Event("change")); }
-    }, icon("highlighter"), t("edit.emphasis")), meterHost);
+  var input = ta;
+  if (o.emphasis || mark) {
+    remember();
+    label = h("span");
+    hint = h("p", { class: "ui-hint ui-mark-hint", id: id + "-hint", role: "status", hidden: true });
+    ta.setAttribute("aria-describedby", hint.id || id + "-hint");
+    mirror = h("div", { class: "ui-input ui-text ui-mark-mirror", "aria-hidden": "true", dir: ctx.isEn() ? "ltr" : "rtl" });
+    input = h("div", { class: "ui-mark-input" }, mirror, ta);
+    button = h("button", {
+      type: "button", class: "ui-btn ui-btn--ghost ui-btn--xs ui-highlight-btn", title: t("edit.emphasis.hint"),
+      "aria-controls": id, onpointerdown: function (e) { e.preventDefault(); },
+      onclick: function () {
+        var choice = selection();
+        var tooLong = !mark && choice.mark && ta.value.length + 4 > (o.max || 400);
+        if (choice.action === "hint" || tooLong) {
+          hint.textContent = t(tooLong ? "edit.emphasis.long" : "edit.emphasis.hint"); hint.hidden = false;
+          ta.focus(); return;
+        }
+        mark = choice.mark;
+        nativeMarks.clear(); remember();
+        hint.hidden = true; paintMark(); paintMeter(); commit();
+      }
+    }, icon("highlighter"), label);
+    tools.insertBefore(button, meterHost);
+    ["select", "selectionchange", "keyup", "click"].forEach(function (event) { ta.addEventListener(event, updateButton); });
+    ta.addEventListener("scroll", function () { mirror.scrollTop = ta.scrollTop; mirror.scrollLeft = ta.scrollLeft; });
+    paintMark();
   }
   var wrap = h("div", { class: "ui-field" },
-    h("div", { class: "ui-field-head" }, h("label", { class: "ui-label", for: id }, o.label), tools), ta);
+    h("div", { class: "ui-field-head" }, h("label", { class: "ui-label", for: id }, o.label), tools), input, hint);
   wrap.focusInput = function () { ta.focus(); };
   return wrap;
 }
@@ -139,7 +252,7 @@ function numberEditor(ctx, slide) {
   var vId = uid("n");
   var err = h("p", { class: "ui-hint ui-hint--bad", hidden: true }, t("edit.number.invalid"));
   var val = h("input", {
-    class: "ui-input ui-num", id: vId, type: "text", inputmode: "decimal", dir: "ltr", maxlength: 16, "aria-label": t("field.number"),
+    class: "ui-input ui-num", id: vId, type: "text", inputmode: "decimal", dir: "ltr", maxlength: 16, dataset: { field: "number" }, "aria-label": t("field.number"),
     onchange: function () {
       var v = val.value.trim().replace(/[٠-٩]/g, function (d) { return String(d.charCodeAt(0) - 0x660); });
       if (!/^[0-9]+(\.[0-9]+)?$/.test(v)) { err.hidden = false; return; }
@@ -150,7 +263,7 @@ function numberEditor(ctx, slide) {
   });
   val.value = num.value || "";
   var unit = h("input", {
-    class: "ui-input", type: "text", maxlength: 16, "aria-label": t("field.unit"), placeholder: t("field.unit"),
+    class: "ui-input", type: "text", maxlength: 16, dataset: { field: "number.unit" }, "aria-label": t("field.unit"), placeholder: t("field.unit"),
     onchange: function () {
       var u = cleanText(unit.value);
       var cur = Object.assign({}, (ctx.slide(id) || {}).number);
@@ -176,7 +289,7 @@ function sidesEditor(ctx, slide) {
   var wrap = h("div", { class: "ui-field ui-field--group" }, h("div", { class: "ui-field-head" }, h("span", { class: "ui-label" }, t("field.sides"))));
   (slide.sides || [{ text: "" }, { text: "" }]).forEach(function (side, i) {
     var label = h("input", {
-      class: "ui-input", type: "text", maxlength: 40, placeholder: t("field.side-label"), "aria-label": t("field.side-label") + " " + (i + 1),
+      class: "ui-input", type: "text", maxlength: 40, dataset: { field: "sides.label", index: i }, placeholder: t("field.side-label"), "aria-label": t("field.side-label") + " " + (i + 1),
       onchange: function () { commitSide(i, { label: cleanText(label.value) || undefined }); }
     });
     label.value = side.label || "";

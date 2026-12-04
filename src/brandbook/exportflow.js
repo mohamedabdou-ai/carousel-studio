@@ -6,11 +6,16 @@ var serializeSource = CS.ui.serializeSource;
  * Everything is derived from the spec by CS.export; the Studio only gates, reports progress and saves. */
 
 var EXPORT_ERRORS = ["E_ENCODER_UNSUPPORTED", "E_DEP_LOAD", "E_PAINT_TAINTED", "E_PAINT_UNSUPPORTED", "E_FONT_MISSING", "E_FIT_OVERFLOW"];
+var PROGRESS_KEYS = { frames: "mp4", video: "documents", mp4: "mp4", slides: "png", pdf: "documents", qa: "checks", zip: "archive", kit: "kit" };
 
 function attachExport(ctx) {
-  ctx.exp = { running: false, done: 0, total: 0, label: "", ctrl: null, last: null, caps: null, options: { video: true, variants4x5: true, pdf: true, source: false } };      // source files are opt-in (CONTRACT 4.7)
-
-  function note() { ctx.bus.emit("export"); }
+  var motion = ctx.spec.cover && ctx.spec.cover.motion;
+  var wantsVideo = !!(motion && (motion.clip || motion.recipe !== "none") && ctx.spec.format !== "single" && ctx.spec.compat?.mp4 !== "off");
+  ctx.exp = { running: false, done: 0, total: 0, label: "", ctrl: null, last: null, caps: null,
+    options: { video: wantsVideo, variants4x5: true, pdf: true, source: false } };
+  function note(progress) { ctx.bus.emit("export", { progress: !!progress }); }
+  function outcome(extra) { return Object.assign({ at: Date.now(), saved: [], declined: [], failed: [], skipped: [] }, extra); }
+  function refused(reason) { return { mode: "downloads", saved: [], declined: [], failed: [{ name: "kit", error: reason }] }; }
 
   function exportCtx(signal) {
     return {
@@ -18,109 +23,161 @@ function attachExport(ctx) {
       sourceHtml: function () { return serializeSource(); },
       onProgress: function (p) {
         ctx.exp.done = p.done; ctx.exp.total = p.total;
-        ctx.exp.label = p.label || p.job || "";
-        note();
+        ctx.exp.label = t("export.job." + (PROGRESS_KEYS[p.label] || PROGRESS_KEYS[p.job] || "kit"));
+        note(true);
       }
     };
   }
 
   ctx.exportCaps = function () {
-    if (ctx.exp.caps) return ctx.exp.caps;
-    ctx.exp.caps = guardAsync("export.capabilities", function () { return CS.export.capabilities(); }, null).then(function (c) {
-      ctx.exp.caps = Promise.resolve(c);
-      ctx.exp.capsValue = c;
-      note();
-      return c;
+    if (!ctx.exp.caps) ctx.exp.caps = guardAsync("export.capabilities", function () { return CS.export.capabilities(); }, null).then(function (c) {
+      ctx.exp.capsValue = c; ctx.exp.capsChecked = true; note(); return c;
     });
     return ctx.exp.caps;
   };
 
-  function explain(e) {
-    var code = e && e.code;
-    if (code === "E_ABORTED") return null;
-    if (EXPORT_ERRORS.indexOf(code) >= 0) return t("export.err." + code);
-    return t("export.err.generic");
+  ctx.deliveryMode = function () {
+    if (ctx.caps.downloads) return "host";
+    var anchor = "download" in document.createElement("a") && typeof URL !== "undefined" && typeof URL.createObjectURL === "function";
+    try {
+      var frame = window.frameElement;
+      if (frame && frame.hasAttribute("sandbox") && !frame.sandbox.contains("allow-downloads")) anchor = false;
+    } catch (e) { /* An isolated host may hide its frame. The browser handles the download request. */ }
+    if (anchor) return "browser";
+    if (ctx.exp.capsValue?.webShareFiles) return "share";
+    return !ctx.exp.capsChecked || (ctx.caps.downloads === null && window.claude) ? "pending" : "none";
+  };
+
+  ctx.videoIssue = function () {
+    var sp = ctx.spec, m = sp.cover && sp.cover.motion, caps = ctx.exp.capsValue;
+    if (m?.clip && !CS.export.mp4?.clip?.hasFile(m.clip.file)) return "clip";
+    if (sp.format === "single" || !m || (!m.clip && m.recipe === "none") || sp.compat?.mp4 === "off") return "motion";
+    if (!m.clip && m.source === "external") return "external";
+    if (caps && (caps.videoEncoder === false || caps.h264 === false)) return m.clip ? "clip-encoder" : "encoder";
+    return "";
+  };
+
+  ctx.exportReadiness = function (options) {
+    var sp = ctx.spec, approvals = sp.approvals || {}, opts = options || ctx.exp.options;
+    var script = !!approvals.script;
+    var design = !!(approvals.design && sp.frozen) && guard("freeze.verify", function () {
+      return CS.core.freeze.verify(sp, ctx.tokens || CS.core.resolve.post(sp, ctx.brand)).ok;
+    }, false);
+    var blockers = ctx.blockers(), delivery = ctx.deliveryMode(), video = ctx.videoIssue();
+    var pending = ctx.qa.running || ctx.qa.stale || !ctx.qa.all;
+    var reason = !script ? "script" : !design ? "design" : blockers.length ? "blocked" : ctx.qa.failed ? "qa-failed" :
+      pending || !ctx.exp.capsChecked || delivery === "pending" ? "checking" : delivery === "none" ? "delivery" :
+      (opts.video || sp.cover?.motion?.clip) && video ? video : "";
+    return { ok: !reason, reason: reason, script: script, design: design, blockers: blockers, delivery: delivery, pending: pending, video: video };
+  };
+
+  function clearFiles() {
+    ctx.qa.fileFindings = [];
+    ctx.exp.prepared = null;
+    if (ctx.exp.last?.reason === "ready-to-share") ctx.exp.last = null;
   }
 
-  /** Run one export job with progress, cancel and uniform error handling. Resolves the job's value or null. */
+  ctx.setExportOption = function (key, on) {
+    if (ctx.exp.running || ctx.exp.options[key] === on) return;
+    ctx.exp.options[key] = on; clearFiles(); ctx.bus.emit("qa", { kind: "options" }); note();
+  };
+  ctx.bus.on("spec", function (d) {
+    if ((d.origin === "qa" && !d.layout) || d.origin === "export" || d.origin === "save") return;
+    clearFiles();
+  });
+
+  /** Retain the last refusal, error or cancellation when the progress indicator disappears. */
   async function job(label, fn) {
     if (ctx.exp.running) return null;
     var ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
     ctx.exp.running = true; ctx.exp.ctrl = ctrl; ctx.exp.done = 0; ctx.exp.total = 0; ctx.exp.label = label;
-    note();
+    ctx.exp.last = null; ctx.exp.prepared = null; note();
     try {
       return await fn(exportCtx(ctrl && ctrl.signal), ctrl && ctrl.signal);
     } catch (e) {
-      var msg = explain(e);
-      if (msg) { reportError("export", e); toast(msg, "error"); CS.emit("cs:export-error", { code: (e && e.code) || "E_USAGE", message: String((e && e.message) || e) }); }
+      var code = e && e.code;
+      ctx.exp.last = outcome({ reason: code === "E_ABORTED" ? "cancelled" : EXPORT_ERRORS.indexOf(code) >= 0 ? code : "error" });
+      if (code !== "E_ABORTED") { reportError("export", e); CS.emit("cs:export-error", { code: code || "E_USAGE", message: String((e && e.message) || e) }); }
       return null;
     } finally {
-      ctx.exp.running = false; ctx.exp.ctrl = null;
-      note();
+      ctx.exp.running = false; ctx.exp.ctrl = null; note();
     }
   }
 
   ctx.cancelExport = function () { if (ctx.exp.ctrl) ctx.exp.ctrl.abort(); };
 
-  /** Save files through CS.export.save and summarise the outcome for the user. */
-  async function deliver(files, saveOpts) {
-    var list = Array.isArray(files) ? files : [files];
-    var res = await CS.export.save(list, Object.assign({ mode: "auto", onStatus: function (s) { ctx.exp.label = s; note(); } }, saveOpts || {}));
-    ctx.exp.last = { at: Date.now(), saved: res.saved || [], declined: res.declined || [], failed: res.failed || [], skipped: ctx.exp.last && ctx.exp.last.skipped || [] };
-    if ((res.saved || []).length) toast(t("export.saved", { n: res.saved.length }), "ok");
-    else if ((res.declined || []).length) toast(t("export.declined"), "info");
-    if ((res.failed || []).length) toast(t("export.failed", { n: res.failed.length }), "error");
-    CS.emit("cs:export-done", { files: list.map(function (f) { return { path: f.path || f.name, bytes: f.bytes ? f.bytes.length : 0 }; }) });
-    note();
-    return res;
+  async function saveFiles(files, mode, skipped, onSaved) {
+    var res = await CS.export.save(files, { mode: mode, onStatus: function () { ctx.exp.label = t("export.job.save"); note(true); } });
+    ctx.exp.last = outcome(Object.assign({}, res, { skipped: skipped || [] }));
+    if ((res.saved || []).length) {
+      toast(t(res.mode === "anchor" ? "export.download-requested" : "export.saved", { n: res.saved.length }), "ok");
+      if (onSaved) onSaved();
+    }
+    CS.emit("cs:export-done", { files: files.map(function (f) { return { path: f.path || f.name, bytes: f.bytes ? f.bytes.length : 0 }; }) });
+    note(); return res;
   }
 
-  /** Make sure the layout is approved and frozen before producing final files. */
-  ctx.ensureFrozen = async function () {
-    var ok = ctx.spec.frozen && guard("freeze.verify", function () { return CS.core.freeze.verify(ctx.spec, ctx.tokens || CS.core.resolve.post(ctx.spec, ctx.brand)).ok; }, false);
-    if (ok) return true;
-    await ctx.approve("design", { save: false });
-    return !!ctx.spec.frozen;
+  async function deliver(files, saveOpts, skipped, onSaved) {
+    var list = Array.isArray(files) ? files : [files], mode = saveOpts?.mode || "auto";
+    if (ctx.deliveryMode() === "share" || (mode === "share" && ctx.exp.capsValue?.webShareFiles)) {
+      // Encoding can outlast a user gesture. The share sheet opens on a fresh tap after the files are ready.
+      ctx.exp.prepared = { list: list, skipped: skipped, onSaved: onSaved };
+      ctx.exp.last = outcome({ reason: "ready-to-share" }); note();
+      return { mode: "share", saved: [], declined: [], failed: [] };
+    }
+    return saveFiles(list, mode, skipped, onSaved);
+  }
+  ctx.sharePrepared = function () {
+    var p = ctx.exp.prepared;
+    if (p) return job(t("export.job.save"), function () { return saveFiles(p.list, "share", p.skipped, p.onSaved); });
   };
 
-  /** Everything that must hold before a kit can be written. Returns {ok, reason}. */
-  ctx.exportGate = async function () {
-    if (ctx.qa.stale || !ctx.qa.all) await ctx.runQa();
-    var hard = ctx.blockers();
-    if (hard.length) return { ok: false, reason: "blocked", blockers: hard };
-    return { ok: true };
-  };
-
-  ctx.exportKit = async function (opts) {
-    opts = Object.assign({}, ctx.exp.options, opts || {});
-    var gate = await ctx.exportGate();
-    if (!gate.ok) { toast(t("export.blocked", { n: gate.blockers.length }), "warn"); ctx.go("export"); return { mode: "downloads", saved: [], declined: [], failed: [{ name: "kit", error: "qa-blocked" }] }; }
-    if (!(await ctx.ensureFrozen())) return { mode: "downloads", saved: [], declined: [], failed: [{ name: "kit", error: "not-approved" }] };
-    var kit = await job(t("export.job.kit"), async function (ectx, signal) {
-      return CS.export.kit(ctx.spec, ectx, {
-        video: opts.video, variants4x5: opts.variants4x5, pdf: opts.pdf, source: opts.source, zip: true, dialect: U.dialect(),
-        onProgress: ectx.onProgress, signal: signal
+  /** The public controller and the button use exactly the same explicit approvals and findings. */
+  ctx.exportKit = async function (options) {
+    var opts = Object.assign({}, ctx.exp.options, options || {});
+    if (ctx.exp.running) return refused("busy");
+    return await job(t("export.job.kit"), async function (ectx, signal) {
+      var state = ctx.exportReadiness(opts);
+      if (state.script && state.design) {
+        await ctx.exportCaps();
+        if (state.pending) await ctx.runQa();
+        state = ctx.exportReadiness(opts);
+      }
+      if (!state.ok) {
+        ctx.exp.last = outcome({ reason: "preflight" });
+        return refused(state.reason);
+      }
+      var spec = ctx.spec, generation = ctx.qa.generation;
+      var kit = await CS.export.kit(spec, ectx, Object.assign({}, opts, { zip: true, dialect: U.dialect(), onProgress: ectx.onProgress, signal: signal }));
+      if (signal?.aborted) throw new CS.CSError("E_ABORTED", "cancelled");
+      if (ctx.qa.generation !== generation) { ctx.exp.last = outcome({ reason: "changed" }); return refused("changed"); }
+      if (!kit?.report || !Array.isArray(kit.report.results)) {
+        ctx.exp.last = outcome({ reason: "qa-failed" }); return refused("qa-failed");
+      }
+      var blocks = kit.report.results.filter(function (r) { return r.sev === "BLOCK" && !r.overridden; });
+      if (kit.report.status === "block" && !blocks.length) { ctx.exp.last = outcome({ reason: "qa-failed" }); return refused("qa-failed"); }
+      ctx.qa.fileFindings = kit.report.results;
+      ctx.bus.emit("qa", { kind: "files" });
+      if (blocks.length) {
+        ctx.exp.last = outcome({ reason: "pack", blockers: blocks, skipped: kit.skipped || [] });
+        return refused("export-qa");
+      }
+      ctx.exp.done = 0; ctx.exp.total = 0; ctx.exp.label = t("export.job.save"); note(true);
+      return deliver(kit.zip ? [kit.zip] : kit.files, null, kit.skipped, function () {
+        if (ctx.qa.generation !== generation) return;
+        ctx.commit(function (sp) {
+          return Object.assign({}, sp, { checkpoint: "exported", qa: { status: kit.report.status, runAt: kit.report.createdAt || isoNow(),
+            engine: kit.report.engine || CS.version, results: kit.report.results.slice(0, 400) } });
+        }, { layout: false, slides: [], origin: "export" });
       });
-    });
-    if (!kit) return { mode: "downloads", saved: [], declined: [], failed: [{ name: "kit", error: "export-failed" }] };
-    var exportBlocks = (kit.report && kit.report.results || []).filter(function (r) { return r.sev === "BLOCK" && !r.overridden; });
-    if (exportBlocks.length) {
-      ctx.qa.exportBlocks = exportBlocks;
-      toast(t("export.kit.blocked", { n: exportBlocks.length }), "error");
-      ctx.bus.emit("qa", { kind: "export" });
-      return { mode: "downloads", saved: [], declined: [], failed: [{ name: "kit", error: "export-qa" }] };
+    }) || refused("export-failed");
+  };
+
+  /** Rerender a previously refused set of files, for example after reconnecting the video library. */
+  ctx.retryFileChecks = function () {
+    if (!ctx.exp.running && ctx.qa.fileFindings?.some(function (r) { return r.sev === "BLOCK" && !r.overridden; })) {
+      clearFiles(); ctx.bus.emit("qa", { kind: "retry" }); return ctx.exportKit();
     }
-    ctx.exp.last = { at: Date.now(), saved: [], declined: [], failed: [], skipped: kit.skipped || [] };
-    if ((kit.skipped || []).some(function (s) { return /mp4/.test(s.path); })) toast(t("export.video.skipped"), "warn");
-    var res = await job(t("export.job.save"), function () { return deliver(kit.zip ? [kit.zip] : kit.files); });
-    if (res && (res.saved || []).length) {
-      ctx.commit(function (sp) {
-        var next = Object.assign({}, sp, { checkpoint: "exported" });
-        if (kit.report) next.qa = { status: kit.report.status, runAt: kit.report.createdAt || isoNow(), engine: kit.report.engine || CS.version, results: (kit.report.results || []).slice(0, 400) };
-        return next;
-      }, { layout: false, slides: [], origin: "export" });
-    }
-    return res || { mode: "downloads", saved: [], declined: [], failed: [] };
   };
 
   /** Single-file exports: png | png-one | jpeg | mp4 | mp4-4x5 | pdf | source | text:<name> | photos. */
@@ -128,6 +185,8 @@ function attachExport(ctx) {
     o = o || {};
     var spec = ctx.spec;
     return job(t("export.job." + kind.split(":")[0]), async function (ectx, signal) {
+      await ctx.exportCaps();
+      if (ctx.deliveryMode() === "none") { ctx.exp.last = outcome({ reason: "delivery" }); return null; }
       var files, saveOpts;
       if (kind === "png" || kind === "photos") {
         files = await CS.export.slides(spec, ectx, { format: "png", onProgress: ectx.onProgress, signal: signal });
@@ -136,7 +195,7 @@ function attachExport(ctx) {
             try { files.unshift(await CS.export.cover(spec, ectx, { variant: "3x4", onProgress: ectx.onProgress, signal: signal })); }
             catch (e) { if (e && e.code === "E_ABORTED") throw e; toast(t("export.video.skipped"), "warn"); }
           }
-          saveOpts = { mode: "share" };
+          saveOpts = { mode: ctx.exp.capsValue?.webShareFiles ? "share" : "auto" };
         }
       } else if (kind === "png-one") files = await CS.export.slides(spec, ectx, { format: "png", only: [o.slideId || ctx.sel], onProgress: ectx.onProgress, signal: signal });
       else if (kind === "jpeg") files = await CS.export.slides(spec, ectx, { format: "jpeg4x5", onProgress: ectx.onProgress, signal: signal });
@@ -156,18 +215,21 @@ function attachExport(ctx) {
         else if (name === "hashtags") files = [tx.hashtags(spec)];
         else if (name === "slideCaptions") files = [tx.slideCaptions(spec)];
         else if (name === "alt") files = [tx.alt(spec)];
-        else if (name === "postingGuide") files = [tx.postingGuide(U.dialect(), { anyAi: ctx.anyAi() })];
+        else if (name === "postingGuide") files = [guideFile()];
         else throw new CS.CSError("E_USAGE", "unknown text export " + name);
       } else throw new CS.CSError("E_USAGE", "unknown export " + kind);
-      var res = await deliver(files, saveOpts);
-      if (saveOpts && saveOpts.mode === "share" && res && !(res.saved || []).length && !(res.declined || []).length) res = await deliver(files, { mode: "auto" });
-      return res;
+      return deliver(files, saveOpts);
     });
   };
 
+  function guideFile() {
+    var present = CS.export.kitFiles ? CS.export.kitFiles(ctx.spec, ctx.exp.options) : undefined;
+    return CS.export.text.postingGuide(U.dialect(), { anyAi: ctx.anyAi(), present: present });
+  }
+
   /** The posting guide as Markdown text (the Export screen renders it as cards). */
   ctx.postingGuideText = function () {
-    var f = guard("export.text.postingGuide", function () { return CS.export.text.postingGuide(U.dialect(), { anyAi: ctx.anyAi() }); }, null);
+    var f = guard("export.text.postingGuide", guideFile, null);
     if (!f || !f.bytes) return "";
     try { return new TextDecoder("utf-8").decode(f.bytes); } catch (e) { return ""; }
   };

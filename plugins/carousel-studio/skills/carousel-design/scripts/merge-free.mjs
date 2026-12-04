@@ -3,6 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {pathToFileURL} from 'node:url';
+import {loadPlanner} from './plan.mjs';
 
 const BASE = '.f-root{height:100%;display:flex;flex-direction:column;gap:32px;padding-block-end:32px}.f-title{margin:0;font-family:var(--cs-font-display);font-size:var(--cs-fs-title)}.f-body{margin:0;font-size:var(--cs-fs-body);line-height:1.5}.f-bridge{margin:0;line-height:1.5;font-size:var(--cs-fs-small);font-weight:700;color:var(--cs-ink)}';
 const USAGE = 'usage: node merge-free.mjs --spec FILE [--free-dir DIR] --slides s02 [s03 ...]';
@@ -58,6 +59,8 @@ export function mergeFree(specFile, freeDir, ids) {
       if (matches.length !== 1 || matches[0].type === 'cover') fail(2, `${id}: name one existing inner slide`);
       matches[0].free = free;
     }
+    // The pen holder changes what the slide shows, so the revision and the approvals follow it.
+    spec = loadPlanner().CS.core.approval.afterTool(JSON.parse(new TextDecoder('utf-8').decode(original)), spec);
     temp = `${specFile}.${process.pid}.${Date.now()}.tmp`;
     const fd = fs.openSync(temp, 'wx');
     try {

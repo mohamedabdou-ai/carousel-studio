@@ -421,7 +421,7 @@ One global namespace, `window.CS`, with sub-modules **`CS.core`, `CS.qa`, `CS.pa
   })();
   ```
   Files of one chunk share the IIFE scope. `src/lib` (`order` 0) + `src/core` (`order` 1) form `cs-core.js`. Output is not minified (readable, ≤ 240 KiB per chunk; the build fails above that).
-- **Load order** in every page: `cs-core, cs-qa, cs-paint, cs-motion, cs-hf, cs-mp4, cs-export, cs-ui, cs-brandbook`. A chunk may only *define* things at load time; it calls other chunks only at call time.
+- **Load order** in every page: `cs-core, cs-qa, cs-paint, cs-motion, cs-hf, cs-mp4, cs-export, cs-ui, cs-brandbook, cs-art, cs-visual, cs-qa-visual, cs-visual-ui`. A chunk may only *define* things at load time; it calls other chunks only at call time.
 - **Root utilities** (written by B4 in `src/lib/root.js`, first file of `cs-core.js`):
   ```ts
   CS.version: "cs-1.2.0"
@@ -719,7 +719,7 @@ CS.ui = {
   t(key: string, params?: Record<string, string | number>): string;               // ui-strings lookup, dialect fallback (3.6)
   setUiDialect(d: Dialect): void;
   capabilities(): Promise<{ downloads: boolean; assets: boolean; sample: boolean; user: boolean; publish: boolean }>;
-  CAPABILITY_NAMES: { downloads: "downloads"; assets: "assets"; sample: "sample"; user: "user"; publish: "publish" };   // single place to change after the M0 verification
+  CAPABILITY_NAMES: { downloads: "downloads"; assets: "assets"; sample: "sample"; user: "user"; publish: "artifact" };
   serializeSource(): string;                                                      // credit-free copy of the running Studio page (no [data-cs-credit] nodes, no about.* strings)
   serializeForPublish(spec: Spec): string;                                        // the running page with its cs-spec block replaced by `spec` (credits kept); used by save()
   toast(message: string, kind?: "info" | "ok" | "warn" | "error"): void;
@@ -736,7 +736,7 @@ interface StudioController {
   exportKit(): Promise<SaveResult>;
   destroy(): void;
 }
-type PublishResult = { ok: boolean; mode: "publish" | "patch"; rev: number; conflict?: boolean };
+type PublishResult = { ok: boolean; mode: "publish" | "patch"; rev: number; conflict?: boolean; copied?: boolean; local?: boolean };
 ```
 Studio requirements (summary; B5's task list is the draft §5.3):
 - Screens: **Script** (checkpoint 2), **Design** (checkpoint 3, tabs Style / Text / Visual / Slide), **Preview** (phone feed, profile grid, 130 px tile with «تقدر تقراها؟», 4:5 crop lines, safe zones), **Motion**, **Copy** (125-character fold marker, per-slide captions and alt text, each with Copy), **Check** (BLOCK/FIX/NOTE items jump to their element; «صلّح تلقائياً»; «ليه اللون ده؟»), **Export** («حزمة النشر», single files, «احفظ في الصور», posting guide), **About** (credit + socials, small).
@@ -744,7 +744,8 @@ Studio requirements (summary; B5's task list is the draft §5.3):
 - The page itself obeys the Artifact page contract: a `<title>` of 2–4 words (`كاروسيل ستوديو`), colour tokens on `:root` with a `prefers-color-scheme: dark` variant guarded by `:root:not([data-theme="light"])` and `:root[data-theme="dark"]`, explicit `body` background, scripts only from `cdn.jsdelivr.net/npm/`, layout valid at phone width (16 px side gutters, no horizontal page scroll), `dir="rtl" lang="ar"` on `<html>` (English toggle sets `ltr`).
 - Slides are always laid out at 1080×1440 and scaled with a wrapper `transform: scale()`; the editing surface is the real slide DOM (`contenteditable` on `[data-edit="text"]` slots); on blur: `CS.core.spec.setField` → `render.update` → `qa.runText` for that slide.
 - The Style tab renders **all shipped presets with this post's hook** using `render.slide(…, { mode:"thumb" })`.
-- «حزمة النشر» is disabled while unresolved BLOCK findings exist; overridable gates offer «صدّر رغم ذلك» (logged by `CS.qa.override`).
+- The phone rail opens Script, Design, Motion, Caption and Export. The next action shares that rail. The header opens Check and always shows the save state. Preview is reachable from Design and the phone menu.
+- The pack requires explicit text approval, design approval with a verifying freeze, and a current check with no unresolved BLOCK findings. Export links to each prerequisite. The stage on Design is the design approval surface. A reasoned override uses the existing gate policy.
 
 ### 4.9 Events
 All events go through `CS.emit`; `detail` shapes:
@@ -1116,7 +1117,7 @@ Numbers in `[…]` are keys in `platform-instagram.json → plugin` (qa-rules us
 | **O1** orthography & dialect | text (+model) | every `ortho.json` rule by its own severity · `deny-marker` dialect deny list → BLOCK·ovr (allowlist `brand.voice.allow`) · `warn-marker` → FIX · model: proofreader veto |
 | **N1** digits | text | `mixed` more than one digit system → BLOCK·autofix · `persian` U+06F0–06F9 → BLOCK·autofix · `system` digits ≠ `locale.digits` → BLOCK·autofix · `percent` `%` beside Arabic-Indic or `٪` beside Western → BLOCK·autofix |
 | **B1** bidi | text + rendered | `stranded-lam` «لـ/بـ/الـ» then space then Latin/number → BLOCK·autofix · `unbound-pair` number + noun without U+00A0 → FIX·autofix · rendered: `isolation` every `.cs-ltr` renders as one contiguous run and bound pairs share a line → BLOCK·autofix(refit) · `raw-ltr` Latin letters outside `.cs-ltr` → BLOCK |
-| **SRC1** sources | text | `missing` a claimed number (not a count, date, ordinal or step label) without `sourceIds` → BLOCK («الرقم ده من عندي» adds a `user` source) · `mismatch` source text lacks the number after digit normalisation → FIX · `unverified` source has `verified:false` → BLOCK |
+| **SRC1** sources | text | `missing` a claimed number (not a count, date, ordinal or step label) without `sourceIds` → BLOCK («الرقم ده من عندي» adds a `user` source) · `mismatch` source text lacks the number after digit normalisation → FIX · `unverified` source has `verified:false` → BLOCK · on a post with a claims record (8.4): `team-number` a figure (claim kind `number`) the team added with no source → BLOCK (a figure no claim row covers keeps `missing` and the «من عندي» button), `team-claim` any other claim the team added and nobody checked → FIX, `cover-consequence` a consequence word on the cover that no sourced claim and no word of the creator's script supports → FIX (the words named) |
 | **SEN1** sensitivities | text (+model) | occasion flags, religious imagery on promotions, disputed maps, the Gulf named with anything but «الخليج العربي» in a GCC-audience post, fear stacking, conspiracy phrases → BLOCK |
 | **D1** export format | export | exact size (1080×1440 PNG, 1080×1350 JPEG), one ratio, sRGB, no alpha, JPEG ≤ [export.jpeg4x5.maxBytes=8,000,000] → BLOCK |
 | **D2** layout | rendered | `overflow` → BLOCK·autofix(refit) · `outside-content` text outside the content box → BLOCK · `keep-out` text touching a keep-out → BLOCK · `chrome-drift` chrome position differs between slides by > 2 px → BLOCK · `accent-count` > 2 distinct accent usages (accent + 1) → FIX |
@@ -1211,6 +1212,20 @@ Built-in check semantics (both engines): `mixed-digits` (more than one digit sys
 | `exported` | kit produced | + `qa` from the export scope |
 In `fast` mode `approvals` are not required but every gate still runs.
 
+### 8.4 Claims and approvals that belong to what was seen
+
+**`spec.claims`** (optional; a post without it keeps the old `SRC1.missing` rule). One entry per sentence that could be wrong:
+`{id: "clm-<8 hex>", where: "s03.body" | "caption.body" | …, text, kind: number (a figure: digits or a number word with a unit, a percent or a currency sign)|count (a number word with no unit)|date|price|availability|attribution|comparison|other,
+introducedBy: creator-script|team, review: proposed|confirmed|dismissed, status: official|third-party|creator-word|not-checked,
+source?: {type: official|third-party, url?, title?, quote?, pageDate?}, creatorWords?, caveat?, reason?, decidedBy?: creator|team, decidedAt?}`.
+`id` is a hash of the place and the words, so a decision survives a rebuild while the words stand and a changed sentence is a new claim.
+The helper (`_cs/claims.py`) only proposes; its marker lists and clitic prefixes are data (`qa-rules.json`, `SRC1.team-claim` params), read by the helper and by both engines' gates. `spec_edit.py claim list|add|source|attest|dismiss|present` records the decisions, each with `decidedBy` and a tool-stamped `decidedAt`. The creator vouches for any claim, a team one included, only through `--creator --words "<what he typed in this conversation>"`. The team alone clears a figure it introduced in two ways: `source` it, or set a helper false positive aside with a reason from the fixed list (`name`, `count`, `step`, `date-line`); that decision is listed by `claim present` every time. Kind `count` is a number word with no unit: a `SRC1.team-claim` FIX at most, never a BLOCK. In a ready script every sentence that is not in the imported words (`ext.scriptImport.words`) is a team addition; `approve script` refuses while a team addition, a source caveat or a team decision on a claim (a source attached, a not-a-claim reason, any kind) has not been shown with `claim present` (`ext.claimsPresented`), and a later one reopens it; the Studio's script approval asks the same `CS.core.approval.unpresented(spec)` and refuses with a one-line message. Whether a sentence is the creator's own is decided on a folded form (NFC, tashkeel, tatweel and punctuation removed, digit forms unified), for that comparison only; a caption the creator wrote is declared with `"creatorCaption": true` in the fill. The trust keys of `ext` (`claimsPresented`, `scriptImport`, `reviewPending`, `assetChecks`, `source`, `readyScript`) are written only by their own commands: `spec_edit.py apply` refuses a patch that names them and recorded edits never replay them. A missing `cs-approval.js` is a broken install: the Node tools stop with an error, the Studio refuses to approve, the A1 gate reports the check as unverifiable.
+The creator's own claims never block; the team's are gated by SRC1 (`team-number`, `team-claim`, `cover-consequence`). A source caveat is stored on the claim and listed to the creator by `claim present`. `ext.scriptImport` records the ready-script import (`at`, `fingerprint`, `cover`); it is not an approval.
+
+**Approvals.** `approvals.script` and `approvals.design` carry `{at, rev, via: chat|studio, fingerprint, brandFingerprint?, mediaDigests?}`. The fingerprint is `hash16` of the fields listed in `data/approval-inputs.json`, read by both engines (`_cs/approval.py`, `src/lib/approval.js`, one conformance test). Script: the slides' words, the cover, the caption pack and the literals of free designs. Design: style and tone choices, free designs, assets and their bytes (embedded pictures hashed in the page and the clip file next to the spec), picture placements, the cover variant and the motion inputs the cover artwork reads (the caption's first line, `ext.coverSymbol`), the frozen lines and sizes, and the brand's look. An approval is valid only while its fingerprint matches; every writer (`spec_edit.py`, `script_to_spec.py`, `merge-free.mjs`, `plates.mjs`, `plan.mjs --save-plan`, the Studio) clears the one that no longer matches and lists it in `ext.reviewPending`. Approvals made before fingerprints exist keep working until the words or the look change. A picture's «no text inside» check (`ext.assetChecks[id]`) may carry `bytesHash`; with it the check stands only for those bytes. A hosted picture whose bytes cannot be read is compared with the digest the design approval stored at upload; with neither, the gate says so in the NOTE `A1.check-unbound`. A stored digest also stands in for bytes a runtime cannot read when an approval is compared.
+
+**Fingerprint text rules.** Strings are NFC-normalised by the canonical JSON; tashkeel, tatweel and every other character are kept as written, so a change in them is a change in the words (script) or the look (design). Numbers must be within the canonical JSON range (from 1e-6 up to, not including, 1e21 in magnitude): outside it both engines refuse. Key order never matters; absent, empty and `null` fields are different documents. The literal text of a free design is read by one parser per engine (`text.free_text` in Python, `CS.core.approval.freeText` in JavaScript); `tests/conformance/approvals-deep.test.mjs` runs both on the same snippets. The approval code is its own runtime chunk, `cs-approval.js` (after `cs-core.js`), exposed as `CS.core.approval`; callers guard for its absence. `approve design` needs `--brand`, so a brand change clears the approval.
+
 ### 8.2 Who writes what
 | Step | Writer | File |
 |---|---|---|
@@ -1256,10 +1271,10 @@ home: <Brand Home URL or ->
 | `<script type="application/json" id="cs-schemas">` | `{brand, spec, preset, occasion, hook, plan, "qa-report"}` |
 | `<script type="application/json" id="cs-fonts-meta">` | `{registry, coverage}` restricted to embedded families |
 | `<style id="cs-fonts">` | `@font-face` rules, base64 TTFs (unmodified) |
-| `<script type="application/json" id="cs-ui-strings">` | `ui-strings.json` (about.* removed when `creditFree`) |
+| `<script type="application/json" id="cs-ui-strings">` | Merged `ui-strings.json`, `ui-strings-visual.json` and `ui-strings-studio.json` (about.* removed when `creditFree`) |
 | `<style id="cs-studio-css">` | `studio.css` |
 | `<script type="text/plain" id="cs-hf-template">` | `templates/cover.hf.html` with every `</` stored as `<\/` (markers `<!--CS:FONTS-->` … are filled, and the escape undone, by `CS.motion.hf.composition`) |
-| `<script id="cs-chunk-<name>">` ×9 | the runtime chunks in load order (`name` = `core qa paint motion hf mp4 export ui brandbook`); the `id` lets `CS.motion.hf.runtimeSource()` and `CS.ui.serializeSource()` read the chunk text |
+| `<script id="cs-chunk-<name>">` ×13 | the runtime chunks in load order (`name` = `core qa paint motion hf mp4 export ui brandbook art visual qa-visual visual-ui`); the `id` lets `CS.motion.hf.runtimeSource()` and `CS.ui.serializeSource()` read the chunk text |
 | `<script>` | one boot script after the chunks: `CS.core.boot().then(function (d) { CS.ui.mountStudio(document.getElementById("cs-app"), d); })` (Brand Home: `mountBrandHome`) |
 `--fonts auto` (default) embeds the families of **all shipped presets** plus the brand's fonts, so restyling needs no network; `--fonts current` embeds only the current preset and brand fonts.
 
@@ -1271,9 +1286,11 @@ home: <Brand Home URL or ->
 5. Guided mode: user reviews the **Script view** (Arabic is reviewed here, never as chat text) → «تمام، صمّم» → the page sets `checkpoint:"design"` and `approvals.script`; fast mode opens in **Design view**.
 
 ### 8.6 Edits coming back
-- **A. Studio save (preferred).** «حفظ» → `CS.core.spec.bump(spec,"studio")` (rev+1), serialise the running page with the new `cs-spec` block (`CS.ui.serializeForPublish(spec)`; unsaved editor state excluded, stashed in `sessionStorage`), publish to the same URL through the self-publish capability. On a version conflict show «Claude عدّل البوست — نرجّع تعديلاتك؟» and re-apply the user's patch on the newer `rev`.
+- **A. Studio save.** «حفظ» snapshots the edited spec, including style and motion, increments its revision and republishes the page through the host’s `artifact.publish` capability. The header shows the saved time after acknowledgement. Edits made during publication remain a draft against the new revision.
+- The browser keeps a per-post recovery patch and its base revision in local storage. Closing and reopening the same page on the same browser restores the draft. Older session-storage drafts are read on upgrade. When browser storage is unavailable, the header explains the limitation. A different base revision requires an explicit recovery decision.
+- **First-run hint.** The first time a Studio opens on a device, an inline, non-modal card shows three steps (read the text, look at the design, export). Dismissing it stores the single flag `cs-hint-done` in local storage and it is never shown again on that device (each published Studio is its own browser origin, so the flag is per published Studio). When storage is blocked it stays closed for the rest of the page. It holds no post content.
 - **B. Claude-side edit.** Claude reads the artifact (Artifact tool, `read`), `extract_spec.py page.html -o spec.json --expect-rev <rev>` (exit 75 on mismatch ⇒ re-read), edits `spec.json`, re-validates, `build_studio.py`, republishes to the **same URL** with the same file path. A publish refused for conflict hands back the live version: re-run extract, merge, publish again — never overwrite.
-- **C. JSON-patch fallback** (when page-side publishing is unavailable): «انسخ التعديلات» copies a `CS.core.patch.envelope` (`{"carouselStudioPatch":1,"specId","baseRev","patch":[{"op":"test","path":"/rev","value":N}, …]}`) which the user pastes in chat; Claude applies it with `extract_spec.py --apply-patch` against its own `spec.json` (exit 75 if `baseRev` ≠ current `rev`).
+- **C. File or read-only view.** «حفظ» saves on this device and provides a revision-checked `carouselStudioPatch` for the creator to paste into their Claude conversation. Clipboard refusal opens a selectable copy box. The saved time is labelled as local, and the file keeps its embedded base revision for subsequent patches. Claude uses `extract_spec.py --apply-patch` against its own spec and reopens the newer page after a revision conflict.
 - `rev` increments on **every** write by any party; `meta.updatedBy` records who.
 
 ### 8.7 Brand Home
@@ -1347,7 +1364,11 @@ Reads the creative team's production board (`team/charter.md` section 5): sectio
 **`carousel-create/scripts/hook_features.py`** (B10)
 `hook_features.py (--text STRING | --batch FILE.json) --dialect D [--role cover|slide2|caption-line1|spoken] [--intent reach|save|send|sell] [--awareness A] [--family CODE] [--brand FILE] [--library DIR] [--format json]`
 Per hook: `{gates:{HG1..HG5:{pass,reason}}, rules:{scannability,specificity,awarenessFit,voiceFit (0–10 each), R (0–40)}, penalties:{familyRepeat,similar,emoji,latinOnly}, similarity:{max,hookId}, lints:[…]}`. HG1 length (hero ≤ 6, total ≤ 12, ≤ 3 lines), HG2 truth (numbers sourced), HG3 one specific gap not answered, HG4 register (dialect deny markers, one digit system, spelling lint), HG5 policy (bait, conspiracy, fear stacking, life-changing promises, empty-slot hype). `--batch` input: `[{"id","text","cover","dialect"?…}]`.
-*As built (additions, none removes a contract field):* extra options `--cover STRING`, `--history FILE` (earlier hook texts for the similarity penalty), `--sourced 90,52` (vouched figures for HG2), `--judge FILE.json` (`{id: J}` with J 0–40, added to the ranking), `--format text`, `--lang`; extra output keys `prior:{P,basis,ownEvidence}`, `partial` (R + P + penalties), `cover:{hero,sub,words,heroWords,lines,breakAt}`, `similarity.libraryMax/libraryId` (informational) and, for a batch, `{results, summary, ranking, top3}`. The hero is the first beat (up to the first «…», ؟ ? ! : or line break). Weights live in `data/hooks/scoring.json` (P 20, R 40, J 40; a test asserts the sums) with the word lists in `data/hooks/lexicon.json`. Exit 0 all gates passed (single) or a survivor exists (batch), 2 otherwise.
+*As built (additions, none removes a contract field):* extra options `--cover STRING`, `--history FILE` (earlier hook texts for the similarity penalty), `--sourced 90,52` (vouched figures for HG2), `--judge FILE.json` (`{id: J}` with J 0–40, added to the ranking), `--format text`, `--lang`; extra output keys `prior:{P,basis,ownEvidence}`, `partial` (R + P + penalties), `cover:{hero,sub,words,heroWords,lines,breakAt}`, `similarity.libraryMax/libraryId` (informational) and, for a batch, `{results, summary, ranking, top3}`. The hero is the first beat (up to the first «…», ؟ ? ! : or line break). Weights live in `data/hooks/scoring.json` (P 20, R 40, J 40; a test asserts the sums) with the word lists in `data/hooks/lexicon.json`. Exit 0 requires the single gates or a complete lane batch. Exit 2 reports a short count, insufficient family spread or missing eligible choices.
+
+Use `--catalog --brand FILE --dialect D` for available templates in pack-first order. Team drafts carry `templateId` or a one-line `freeReason`. The visible cover must fit the ordered skeleton in its dialect and the entry must allow covers. Guided uses 12+ distinct drafts across 4–6 families, up to three per family. Fast uses 8–12 across at least three. Ready retains the supplied opening. The 20-point prior combines intent (12/7/2) with up to eight evidence points. Eligible account medians take precedence over seed tiers.
+
+`spec_edit.py choose-hook --batch FILE --lab FILE --judge FILE --pick ID --checks FILE` re-scores in the post’s lane. The lab supplies the fitted fields, preset and size at 130 px. The chosen and two alternate hooks carry the scored `candidateId`, `source`, `templateId` (also their existing `id` for templates), optional `pack` or `freeReason`, and `fitted`. Ready import writes `source: "creator"`. Before delivery `check-hook` reports the family’s usual failure and the five checks on one line.
 
 **`carousel-create/scripts/compress.py`** (B10)
 `compress.py --text STRING --dialect D [--hero-max 6] [--total-max 12] [--format json]`
@@ -1382,6 +1403,10 @@ Never fetches URLs (Claude fetches and passes text). JSON: `{keyPoints:[{id,text
 
 **`brand-setup/scripts/import_hooks.py`** (B8)
 `import_hooks.py --in FILE.(md|csv) [--visibility brand-private] [--brand FILE] [--out FILE] [--format json]` — maps statuses («معتمد» → `approved`, «اختيار/نشر» → `used`, else `proposed`), marks embedded figures (88 %, 52 %, 2M views) `verified:false`, turns sentence/abstracted templates into slot skeletons; output is a `hook-library` document (`visibility: brand-private`). Client copy is never imported into public files.
+
+With `--brand FILE` the importer installs `hooks/<slug>.json` beside that file and updates `hooks.packs`. A missing pack produces a note. `brand_io.py learn-hooks --slug S --file FILE` replaces priors from local CSV or JSON rows with `postId,family,saves,views`. Each family receives the median per-post saves/views and its distinct post count (minimum three), compared with the median across all supplied posts.
+
+After design approval, `remember --slug S --file memory.json --spec spec.json` saves creative memory and hook history together. `record-hook --slug S --spec spec.json` records just the cover. `--approved` denotes explicit approval of that exact design. Each post has one dated row in `hooks.history`. Its cover text and optional CTA keyword live in `ext.hookHistory[postId]` so 1.2.0 can still read the brand. `backfill-hooks --slug S` recovers confirmed cover texts from creative memory. `ext.commentAutoReply` is the setup answer for comment-keyword delivery.
 
 **`arabic-proofread/scripts/ortho_lint.py`** (B8)
 `ortho_lint.py (--text STRING | --file F | --spec FILE) --dialect D [--digits western|arabic-indic] [--allow w1,w2] [--allow-file F] [--fix] [--format table|json] [--out F]` — wrapper over `_cs.lint.lint_text`. JSON: `{issues:[{rule,sev,confidence,original,fix,start,end,slide?,el?,autofix}], fixed?:string}`. `--fix` applies only `autofix:true` issues. Exit 0/1/2.

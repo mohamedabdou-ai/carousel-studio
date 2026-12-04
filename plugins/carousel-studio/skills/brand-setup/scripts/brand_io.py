@@ -22,6 +22,9 @@ workspace (CS_WORKSPACE or ~/CarouselStudio). Commands:
     import         --file brand.json [--overwrite]
     approve        --slug S       stamp the Brand Book approval (version, approvedAt)
     remember       --slug S (--json ENTRY | --file F)   append a post to the creative team's memory (last 30, newest last)
+    record-hook    --slug S --spec FILE [--approved]   record the design-approved hook
+    backfill-hooks --slug S       recover approved cover text from creative memory
+    learn-hooks    --slug S --file FILE   local CSV/JSON saves-per-view medians
     memory         --slug S       what the Creative Director reads at the brief: recent posts, what to rest (family, move, recipe, preset,
                    intent), the call-to-action kinds to avoid, the last covers, the pitch habit, the open series, what was loved or rejected
     pose-add       --slug S --pose NAME --file PHOTO [--framed] [--face x,y,w,h]
@@ -37,6 +40,8 @@ Nothing here touches the network.
 import argparse
 import base64
 import copy
+import csv
+from statistics import median
 import json
 import os
 import re
@@ -50,7 +55,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _cs import canon, paths, schema  # noqa: E402
+from _cs import canon, hook_history, paths, schema  # noqa: E402
 import presenter_assets as presenter  # noqa: E402
 
 paths.ensure_utf8_stdio()
@@ -737,6 +742,162 @@ MEMORY_MAX = 30
 MEMORY_RECENT = 5
 
 
+def save_hook_rows(brand, rows, details):
+    # Stable chronological order also preserves insertion order for posts on the same day.
+    rows = sorted(rows, key=lambda row: row["date"])[-MEMORY_MAX:]
+    brand.setdefault("hooks", {})["history"] = rows
+    brand.setdefault("ext", {})["hookHistory"] = {r["postId"]: details[r["postId"]] for r in rows if r["postId"] in details}
+    brand["updatedAt"] = now_iso()
+    check_or_fail(brand)
+
+
+def record_approved_hook(args, brand):
+    try:
+        spec = paths.read_json(args.spec)
+    except (ValueError, OSError) as exc:
+        fail("E_SCHEMA", "cannot read the approved spec: %s" % exc, EXIT_DATA)
+    if spec.get("brand", {}).get("slug") != args.slug:
+        fail("E_SCHEMA", "spec and brand slugs differ", EXIT_DATA)
+    design = (spec.get("approvals") or {}).get("design") or {}
+    rev = spec.get("rev")
+    # Studio stamps the live revision, freezes it, then increments once on save.
+    studio_save = (spec.get("meta", {}).get("updatedBy") == "studio" and spec.get("checkpoint") in ("ready", "exported")
+                   and isinstance(rev, int) and design.get("rev") == rev - 1 and bool(spec.get("frozen")))
+    stamped = design.get("at") and (design.get("rev") == rev or studio_save) and rev
+    if not (args.approved or stamped):
+        fail("E_USAGE", "record after design approval; a fresh explicit approval may be supplied with --approved", EXIT_USAGE)
+    hook = spec.get("hook") or {}
+    slides = spec.get("slides") or []
+    if not slides or slides[0].get("type") not in ("cover", "poster"):
+        fail("E_SCHEMA", "approved post has no cover", EXIT_DATA)
+    visible = hook_history.cover_text(slides[0])
+    legacy = hook.get("source") is None and hook.get("id") not in (None, "edited-cover", "team-script")
+    matches = hook_history.cover_key(visible) == hook_history.cover_key(hook.get("cover"))
+    # 1.2.0 often kept just the hero in spec.hook. Its approved slide still carries both beats.
+    if legacy and hook_history.cover_key(hook.get("cover")) == hook_history.cover_key(slides[0].get("headline")):
+        matches = True
+    if not visible or not matches:
+        fail("E_SCHEMA", "approved cover differs from the selected hook; reconcile the choice", EXIT_DATA)
+    source = hook.get("source")
+    if not legacy and source not in ("pack", "library", "creator", "free"):
+        fail("E_SCHEMA", "the post has no recorded hook choice", EXIT_DATA)
+    if source in ("pack", "library") and (not hook.get("templateId") or hook["templateId"] != hook.get("id")):
+        fail("E_SCHEMA", "missing or inconsistent selected template id", EXIT_DATA)
+    if source == "free" and not hook.get("freeReason"):
+        fail("E_SCHEMA", "missing free-written reason", EXIT_DATA)
+    post = spec["id"]
+    rows = list((brand.get("hooks") or {}).get("history") or [])
+    previous = next((r for r in rows if r["postId"] == post), {})
+    day = (design["at"][:10] if stamped else previous.get("date") or now_iso()[:10])
+    row = {"postId": post, "date": day, "family": hook.get("family")}
+    detail = {"text": visible}
+    if source in ("pack", "library"):
+        row["hookId"] = hook["templateId"]
+    cta = next((s["cta"]["kind"] for s in reversed(slides) if s.get("cta")), None)
+    if legacy and previous.get("hookId") == hook.get("id") and previous.get("family") == row["family"]:
+        row["hookId"] = previous["hookId"]
+    if cta:
+        row["cta"] = cta
+    if spec.get("architecture"):
+        row["architecture"] = spec["architecture"]
+    asset = (spec.get("captionPack") or {}).get("asset") or {}
+    if cta == "keyword-dm" and asset.get("keyword"):
+        detail["keyword"] = asset["keyword"]
+    details = dict((brand.get("ext") or {}).get("hookHistory") or {})
+    details[post] = detail
+    if previous:
+        position = rows.index(previous)
+        rows = [r for r in rows if r["postId"] != post]
+        rows.insert(position, row)
+    else:
+        rows.append(row)
+    save_hook_rows(brand, rows, details)
+    return row
+
+
+def cmd_record_hook(args):
+    """Upsert a design-approved cover and its keyword from the final post."""
+    brand = load_brand(args, args.slug)
+    row = record_approved_hook(args, brand)
+    save_brand(args, brand)
+    emit(args, {"ok": True, **row}, "Recorded cover for " + row["postId"])
+    return EXIT_OK
+
+
+def cmd_backfill_hooks(args):
+    """Recover missing cover text from matching approved entries in this brand's creative memory."""
+    brand = load_brand(args, args.slug)
+    rows = list((brand.get("hooks") or {}).get("history") or [])
+    details = dict((brand.get("ext") or {}).get("hookHistory") or {})
+    by_id = {r["postId"]: r for r in rows}
+    count = 0
+    for memory in brand.get("creativeMemory") or []:
+        post = memory["postId"]
+        if memory.get("verdict") not in ("ship", "revised") or not memory.get("hook") or not memory.get("family"):
+            continue
+        if post in by_id and by_id[post]["family"] != memory["family"]:
+            continue
+        if details.get(post, {}).get("text"):
+            continue
+        if post not in by_id:
+            row = {k: memory[k] for k in ("postId", "date", "family", "cta") if k in memory}
+            by_id[post] = row
+            rows.append(row)
+        details.setdefault(post, {})["text"] = memory["hook"]
+        count += 1
+    if count:
+        save_hook_rows(brand, rows, details)
+        save_brand(args, brand)
+    emit(args, {"ok": True, "count": count}, "Recovered %d approved cover texts" % count)
+    return EXIT_OK
+
+
+def cmd_learn_hooks(args):
+    """Replace family priors using one local CSV or JSON snapshot of postId, family, saves, views."""
+    brand = load_brand(args, args.slug)
+    source = Path(args.file)
+    allowed = schema.load_schema("brand")["$defs"]["hookFamily"]["enum"]
+    try:
+        if source.suffix.lower() == ".csv":
+            with source.open(encoding="utf-8-sig", newline="") as stream:
+                rows = [{k.strip(): v for k, v in row.items() if k is not None} for row in csv.DictReader(stream)]
+        elif source.suffix.lower() == ".json":
+            snapshot = paths.read_json(source)
+            rows = snapshot.get("posts") if isinstance(snapshot, dict) else snapshot
+        else:
+            raise ValueError("use a CSV or a JSON array")
+        if not isinstance(rows, list) or not rows:
+            raise ValueError("provide at least one post")
+        families, seen, rates = {}, set(), []
+        for i, row in enumerate(rows, 1):
+            if not isinstance(row, dict):
+                raise ValueError("row %d must be an object" % i)
+            post = str(row.get("postId") or row.get("post_id") or row.get("post id") or "").strip()
+            family = str(row.get("family") or "").strip().upper()
+            if not post or post in seen or family not in allowed:
+                raise ValueError("row %d needs a unique postId and a known family" % i)
+            if any(not re.fullmatch(r"[0-9]+", str(row.get(k, "")).strip()) for k in ("saves", "views")):
+                raise ValueError("row %d needs non-negative integer saves and views" % i)
+            saves, views = int(row["saves"]), int(row["views"])
+            if not views:
+                raise ValueError("row %d needs positive views to measure saves per view" % i)
+            seen.add(post)
+            rate = saves / views
+            rates.append(rate)
+            families.setdefault(family, []).append(rate)
+    except (ValueError, OSError, csv.Error) as exc:
+        fail("E_SCHEMA", "cannot learn hook priors: %s" % exc, EXIT_DATA)
+    baseline = median(rates)
+    priors = {family: {"metric": "saves-per-view", "value": median(sample), "baseline": baseline, "n": len(sample)}
+              for family, sample in families.items() if len(sample) >= 3}
+    brand.setdefault("hooks", {})["familyPriors"] = priors
+    brand["updatedAt"] = now_iso()
+    check_or_fail(brand)
+    save_brand(args, brand)
+    emit(args, {"ok": True, "posts": len(seen), "familyPriors": priors}, "Recorded %d family medians from %d posts" % (len(priors), len(seen)))
+    return EXIT_OK
+
+
 def cmd_remember(args):
     """Append one post to the creative team's memory (the last 30 are kept, newest last)."""
     brand = load_brand(args, args.slug)
@@ -748,6 +909,11 @@ def cmd_remember(args):
         fail("E_SCHEMA", "the memory entry is not readable JSON: %s" % exc, EXIT_DATA)
     if not isinstance(entry, dict):
         fail("E_SCHEMA", "the memory entry must be a JSON object", EXIT_DATA)
+    if args.spec:
+        row = record_approved_hook(args, brand)
+        if row["postId"] != entry.get("postId"):
+            fail("E_SCHEMA", "the approval and memory entry name different posts", EXIT_DATA)
+        entry.update(family=row["family"], hook=brand["ext"]["hookHistory"][row["postId"]]["text"][:160])
     entry.setdefault("date", now_iso()[:10])
     # the same post replaces its earlier entry, so approving a revision twice never writes it twice
     memory = [e for e in brand.get("creativeMemory") or [] if e.get("postId") != entry.get("postId")]
@@ -998,7 +1164,13 @@ def build_parser():
     memory_fields = schema.load_schema("brand")["properties"]["creativeMemory"]["items"]["properties"]
     memory_help = "; ".join(field + ": " + ", ".join(memory_fields[field]["enum"]) for field in ("move", "verdict"))
     remember = add("remember", cmd_remember, slug, (("--json",), {"help": "entry as a JSON object; " + memory_help}), (("--file",), {"help": "file holding the same entry object"}))
+    remember.add_argument("--spec", help="atomically record the approved hook with this memory entry")
+    remember.add_argument("--approved", action="store_true", help="the creator explicitly approved this exact design")
     remember.description = "Remember a post. Allowed values: " + memory_help + "."
+    add("record-hook", cmd_record_hook, slug, (("--spec",), {"required": True}),
+        (("--approved",), {"action": "store_true", "help": "creator explicitly approved this exact design"}))
+    add("backfill-hooks", cmd_backfill_hooks, slug)
+    add("learn-hooks", cmd_learn_hooks, slug, (("--file",), {"required": True}))
     add("memory", cmd_memory, slug)
     pose = (("--pose",), {"required": True, "choices": ("avatar", *presenter.POSES)})
     add("pose-add", cmd_pose_edit, slug, pose, (("--file",), {"required": True}),
@@ -1013,7 +1185,8 @@ def build_parser():
 def main(argv=None):
     args = build_parser().parse_args(argv)
     if args.cmd in ("get", "set", "save-section", "resume", "validate", "migrate", "capsule", "snapshot-hash",
-                    "approve", "remember", "memory", "pose-add", "pose-list", "pose-remove", "pose-frequency") and not args.slug:
+                    "approve", "remember", "memory", "record-hook", "backfill-hooks", "learn-hooks",
+                    "pose-add", "pose-list", "pose-remove", "pose-frequency") and not args.slug:
         sys.stderr.write("cs-error: E_USAGE: %s needs --slug\n" % args.cmd)
         return EXIT_USAGE
     try:

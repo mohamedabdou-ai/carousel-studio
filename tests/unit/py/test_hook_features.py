@@ -83,7 +83,12 @@ class ScoringDataTests(unittest.TestCase):
             self.assertIn(needle, doc)
 
     def test_families_and_libraries_agree(self) -> None:
-        families = {f["code"] for f in json.loads((DATA / "families.json").read_text(encoding="utf-8"))["families"]}
+        records = json.loads((DATA / "families.json").read_text(encoding="utf-8"))["families"]
+        families = {f["code"] for f in records}
+        for language in ("ar", "en"):
+            failures = {f["fails"][language].strip() for f in records}
+            self.assertEqual(len(failures), 26)
+            self.assertTrue(all(failures))
         self.assertEqual(len(families), 26)
         for lang in ("ar", "en"):
             lib = json.loads((DATA / ("library.%s.json" % lang)).read_text(encoding="utf-8"))
@@ -98,7 +103,7 @@ class FixtureTests(unittest.TestCase):
         cls.fx = json.loads((FIXTURES / "hook-candidates.eg.json").read_text(encoding="utf-8"))
         cls.brand = FIXTURES / "brand.eg.creator.json"
         res = run_cli("--batch", str(FIXTURES / "hook-candidates.eg.json"), "--dialect", "eg", "--brand", str(cls.brand), "--intent", "save", "--awareness", "problem")
-        assert res.returncode == 0, res.stdout + res.stderr
+        assert res.returncode == 2, res.stderr  # this five-gate corpus spans more than six guided families
         cls.out = json.loads(res.stdout)
         cls.by_id = {r["id"]: r for r in cls.out["results"]}
 
@@ -267,6 +272,22 @@ class ScoreTests(unittest.TestCase):
         self.assertEqual(hf.score_prior(ctx, "NOPE", "save")[0], 0)
         self.assertLessEqual(on_intent, 20)
 
+    def test_account_median_from_three_posts_replaces_seed_evidence(self):
+        saved = ctx.brand
+        try:
+            prior = {"metric": "saves-per-view", "n": 3, "value": .25, "baseline": .15}
+            ctx.brand = {"hooks": {"familyPriors": {"P1": prior}}}
+            points, basis, own = hf.score_prior(ctx, "P1", "save")
+            self.assertEqual(points, 13.2)
+            self.assertTrue(own)
+            self.assertIn("brand", basis)
+            prior["value"] = .1
+            self.assertEqual(hf.score_prior(ctx, "P1", "save")[0], 12)
+            prior["n"] = 2
+            self.assertNotIn("brand", hf.score_prior(ctx, "P1", "save")[1])
+        finally:
+            ctx.brand = saved
+
     def test_a_small_sample_is_ignored(self) -> None:
         saved = ctx.families["P1"]["priors"]
         try:
@@ -409,6 +430,8 @@ class CliTests(unittest.TestCase):
     def test_batch_accepts_a_plain_list_and_the_judge_reorders(self) -> None:
         rows = [{"id": "a", "text": "5 أدوات ببلاش", "family": "P1"}, {"id": "b", "text": "ليه محدش بيحفظ بوستك؟", "family": "P6"},
                 {"id": "c", "text": "نص كتير ولا نص قليل؟ جرّبت الاتنين", "family": "P2"}]
+        for row in rows:
+            row["freeReason"] = "A fresh opening for the synthetic workshop."
         batch = self.write("batch.json", rows)
         first = json.loads(run_cli("--batch", str(batch), "--dialect", "eg").stdout)
         worst = first["ranking"][-1]
@@ -416,6 +439,8 @@ class CliTests(unittest.TestCase):
         second = json.loads(run_cli("--batch", str(batch), "--dialect", "eg", "--judge", str(judge)).stdout)
         self.assertEqual(second["ranking"][0], worst)
         self.assertEqual(len(second["top3"]), 3)
+        self.assertFalse(second["summary"]["ok"])
+        self.assertIn("Too few", " ".join(second["summary"]["problems"]))
 
     def test_batch_without_survivors_exits_two(self) -> None:
         batch = self.write("bad.json", [{"id": "x", "text": "الحقيقة الصادمة عن الكاروسيل", "family": "P5"}])
@@ -437,7 +462,7 @@ class CliTests(unittest.TestCase):
         self.assertEqual(run_cli("--text", "x", "--dialect", "zz").returncode, 64)
         self.assertEqual(run_cli("--dialect", "eg").returncode, 64)
         self.assertEqual(run_cli("--batch", str(self.tmp / "nope.json"), "--dialect", "eg").returncode, 66)
-        self.assertEqual(run_cli("--batch", str(self.write("empty.json", [])), "--dialect", "eg").returncode, 65)
+        self.assertEqual(run_cli("--batch", str(self.write("empty.json", [])), "--dialect", "eg").returncode, 2)
         broken = self.tmp / "broken.json"
         broken.write_text("{nope", encoding="utf-8")
         self.assertEqual(run_cli("--batch", str(broken), "--dialect", "eg").returncode, 65)

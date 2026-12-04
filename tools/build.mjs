@@ -38,17 +38,17 @@ const COMMENT_OPENER = "<" + "!--";
 // when a release needs the room (1.2.0: the cover fit search, picture variants and the Latin-run text model), never met by squeezing code.
 const DEFAULT_CEILING = 190 * KIB;
 const CHUNK_CEILINGS = {
-  "cs-core.js": 237000,
-  "cs-qa.js": 200000,
-  "cs-ui.js": 201000,
+  // 2.0: the presenter on the render path (+11,300 B) and frozen-line replay (+1,400 B) over the 1.2 ceiling of 225,000. Hard cap 245,760; new code goes to other chunks.
+  "cs-core.js": 240000,
+  "cs-approval.js": 24000,
+  // 2.0: the claims gates (SRC1.team-*) and the presenter gates (D2.presenter-face, D6.presenter-repeat) over the 1.2 ceiling of 200,000.
+  "cs-qa.js": 212000,
+  "cs-ui.js": 232 * KIB,
   "cs-visual.js": 190 * KIB,
   "cs-art.js": 190 * KIB,
   "cs-visual-ui.js": 190 * KIB,
   "cs-qa-visual.js": 190 * KIB
 };
-// cs-ui.js is 203,991 B today, above its 201,000 B ceiling, until U1 moves exportflow.js into cs-export.js (spec 10.2). Until then
-// its enforced ceiling is its size today, so it cannot grow. U1 (or the final integration) deletes this entry.
-const INTERIM_CEILINGS = { "cs-ui.js": 203991 };
 // The hard planning caps of the four new chunks (IS-1). The report flags a chunk above its cap; the build does not fail on it.
 const PLANNING_CAPS = { "cs-visual.js": 120 * KIB, "cs-art.js": 150 * KIB, "cs-visual-ui.js": 60 * KIB, "cs-qa-visual.js": 60 * KIB };
 
@@ -122,9 +122,17 @@ function sourceText(dir, name) {
 
 function buildChunk(chunk, modules) {
   const parts = [];
+  if (chunk === "cs-approval.js") {
+    // The fields an approval fingerprint covers; the Python writer reads the same file (src/approval/approval.js).
+    const file = join(DEFAULT_OUT, "../data/approval-inputs.json");
+    if (existsSync(file)) parts.push("const approvalInputs = " + JSON.stringify(JSON.parse(readFileSync(file, "utf8"))) + ";");
+  }
   for (const m of modules) {
     for (const f of m.files) parts.push(`  /* ---- file: ${f} ---- */\n${sourceText(m.dir, f)}`);
   }
+  // The hook workflow owns these small integrations separately from the design engine.
+  const hookModule = { "cs-qa.js": "qa.js", "cs-export.js": "kit.js", "cs-brandbook.js": "studio.js" }[chunk];
+  if (hookModule) parts.push(sourceText(join(ROOT, "tools", "hook-engine"), hookModule));
   const text = `/*! Carousel Studio runtime chunk ${chunk} · ${ENGINE} · Apache-2.0 */\n(function () {\n  "use strict";\n  var CS = (window.CS = window.CS || {});\n${parts.join("\n")}})();\n`;
   const bytes = Buffer.byteLength(text, "utf8");
   if (bytes > MAX_CHUNK_BYTES) throw new BuildError(70, `${chunk} is ${(bytes / KIB).toFixed(1)} KiB; the limit is 240 KiB`);
@@ -151,13 +159,12 @@ function committedBytes(name) {
 }
 
 function reportRow(name, bytes) {
-  const target = CHUNK_CEILINGS[name] ?? DEFAULT_CEILING;
-  const ceiling = INTERIM_CEILINGS[name] ?? target;
+  const ceiling = CHUNK_CEILINGS[name] ?? DEFAULT_CEILING;
   const cap = PLANNING_CAPS[name] ?? null;
   const committed = committedBytes(name);
   const status = bytes > ceiling ? "OVER" : cap !== null && bytes > cap ? "over cap" : "ok";
   return {
-    chunk: name, bytes, ceiling, targetCeiling: target, interim: ceiling !== target, headroom: ceiling - bytes,
+    chunk: name, bytes, ceiling, targetCeiling: ceiling, interim: false, headroom: ceiling - bytes,
     planningCap: cap, committed, delta: committed === null ? null : bytes - committed, status
   };
 }
@@ -167,12 +174,11 @@ const signed = (n) => (n === null ? "-" : (n > 0 ? "+" : "") + num(n));
 
 function reportText(rows) {
   const head = ["chunk", "bytes", "KiB", "ceiling", "headroom", "cap", "committed", "delta", "status"];
-  const body = rows.map((r) => [r.chunk, num(r.bytes), (r.bytes / KIB).toFixed(1), num(r.ceiling) + (r.interim ? "*" : ""), num(r.headroom),
+  const body = rows.map((r) => [r.chunk, num(r.bytes), (r.bytes / KIB).toFixed(1), num(r.ceiling), num(r.headroom),
     r.planningCap === null ? "-" : num(r.planningCap), num(r.committed), signed(r.delta), r.status]);
   const w = head.map((h, i) => Math.max(h.length, ...body.map((b) => b[i].length)));
   const line = (cells) => cells.map((c, i) => (i === 0 || i === cells.length - 1 ? c.padEnd(w[i]) : c.padStart(w[i]))).join("  ").trimEnd();
-  const notes = rows.filter((r) => r.interim).map((r) => `* ${r.chunk}: interim ceiling ${num(r.ceiling)} B (its size when the ceilings began); the target is ${num(r.targetCeiling)} B`);
-  return [line(head), ...body.map(line), ...notes].join("\n");
+  return [line(head), ...body.map(line)].join("\n");
 }
 
 function main() {

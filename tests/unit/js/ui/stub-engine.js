@@ -142,7 +142,7 @@
       var sw = document.createElement("span"); sw.className = "cs-swipe"; sw.setAttribute("data-pos", "end");
       sw.textContent = strings.swipeCue.labels[spec.locale.swipeCue][spec.locale.dialect] || strings.swipeCue.labels[spec.locale.swipeCue]["msa-white"]; footer.appendChild(sw);
     }
-    if ((tokens.chrome.savePill.showOn || []).indexOf(slide.type) >= 0) {
+    if (((tokens.chrome.savePill || {}).showOn || []).indexOf(slide.type) >= 0) {
       var sp = document.createElement("span"); sp.className = "cs-savepill"; sp.setAttribute("data-pos", "start"); sp.textContent = strings.slideStrings.savePill[spec.locale.dialect]; footer.appendChild(sp);
     }
     [bg, decor, header, main, footer].forEach(function (n) { el.appendChild(n); });

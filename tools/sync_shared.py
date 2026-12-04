@@ -97,7 +97,7 @@ _ICON_DATA = ("pack.json", "index.json", "concepts.json", "objects.json", "stem.
 MANIFEST: dict[str, tuple[Entry, ...]] = {
     "carousel-create": (
         Entry("schemas", ("spec.schema.json", "hook.schema.json"), "data/schemas", managed=True),
-        Entry("data", ("qa-rules.json", "platform-instagram.json", "locale-defaults.json", "glossary.json"), "data"),
+        Entry("data", ("qa-rules.json", "platform-instagram.json", "locale-defaults.json", "glossary.json", "approval-inputs.json"), "data"),
         _FREE_DESIGN,
         Entry("data/rules", ("copy.json", "ortho.json"), "data/rules", managed=True),
         _DIALECTS,
@@ -115,10 +115,10 @@ MANIFEST: dict[str, tuple[Entry, ...]] = {
     "brand-setup": (
         Entry("schemas", ("brand.schema.json", "hook.schema.json"), "data/schemas", managed=True),
         Entry("scripts", ("chromium.mjs", "pose_image.mjs", "presenter_assets.py"), "scripts"),
-        Entry("data", ("locale-defaults.json", "glossary.json"), "data"),
+        Entry("data", ("locale-defaults.json", "glossary.json", "approval-inputs.json"), "data"),
         _FREE_DESIGN,
         Entry("scripts", ("validate.py",), "scripts"),
-        _cs("__init__", "paths", "schema", "canon", "text", "color", "free"),
+        _cs("__init__", "paths", "schema", "canon", "text", "color", "free", "hook_history", "approval"),
     ),
     "arabic-proofread": (
         Entry("data", ("qa-rules.json", "glossary.json"), "data"),
@@ -129,10 +129,10 @@ MANIFEST: dict[str, tuple[Entry, ...]] = {
     ),
     "content-plan": (
         Entry("schemas", ("plan.schema.json",), "data/schemas", managed=True),
-        Entry("data", ("platform-instagram.json", "locale-defaults.json"), "data"),
+        Entry("data", ("platform-instagram.json", "locale-defaults.json", "approval-inputs.json"), "data"),
         _FREE_DESIGN,
         Entry("scripts", ("validate.py",), "scripts"),
-        _cs("__init__", "paths", "schema", "canon", "text", "free"),
+        _cs("__init__", "paths", "schema", "canon", "text", "free", "approval"),
     ),
     "visual-prompts": (),
 }

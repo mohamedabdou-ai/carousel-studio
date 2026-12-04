@@ -121,16 +121,6 @@ function createCtx(root, data, opts) {
 
   /* ---- mutation core ---------------------------------------------------------------------------------------- */
 
-  /** Drop the approved layout when something that affects pixels changed (CONTRACT 8.1: ready needs a verifying freeze). */
-  function invalidateLayout(spec) {
-    if (!spec.frozen && !(spec.approvals && spec.approvals.design) && ["ready", "exported"].indexOf(spec.checkpoint) < 0) return spec;
-    var next = Object.assign({}, spec);
-    delete next.frozen;
-    if (next.approvals && next.approvals.design) { next.approvals = Object.assign({}, next.approvals); delete next.approvals.design; }
-    if (next.checkpoint === "ready" || next.checkpoint === "exported") next.checkpoint = "design";
-    return next;
-  }
-
   /**
    * Apply a change. fn(spec) must return a NEW spec. opts: {origin, path, slides: [ids] | "all", layout: false, history: false, quiet: true}.
    * Returns true when the spec changed.
@@ -140,7 +130,7 @@ function createCtx(root, data, opts) {
     var prev = ctx.spec;
     var next = fn(prev);
     if (!next || next === prev || same(prev, next)) return false;
-    if (o.layout !== false) next = invalidateLayout(next);
+    next = CS.core.approval.studioEdit(prev, next, ctx.brand, o.origin);
     if (o.history !== false) {
       ctx.past.push(prev);
       if (ctx.past.length > HISTORY_LIMIT) ctx.past.shift();
@@ -153,7 +143,7 @@ function createCtx(root, data, opts) {
       var at = Math.min(Math.max(slideIndex(prev, ctx.sel), 0), next.slides.length - 1);
       ctx.sel = next.slides[at] ? next.slides[at].id : null;
     }
-    var detail = { origin: o.origin || "studio", slides: o.slides || "all", path: o.path || "", layout: o.layout !== false, structure: !!o.structure };
+    var detail = { origin: o.origin || "studio", slides: o.slides || "all", path: o.path || "", layout: o.layout !== false, structure: !!o.structure, quiet: !!o.quiet };
     bus.emit("spec", detail);
     guard("emit spec-change", function () { CS.emit("cs:spec-change", { spec: next, path: detail.path, source: "studio" }); });
     return true;

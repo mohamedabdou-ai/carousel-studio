@@ -1,0 +1,79 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const vm = require("node:vm");
+const { load, cleanSpec } = require("./support/env.cjs");
+const root = path.resolve(__dirname, "../../../..");
+
+test("cover measurements follow the source in both compact lanes", () => {
+  const { CS } = load();
+  const spec = cleanSpec();
+  spec.mode = "fast";
+  spec.slides[0] = { id: "s01", n: 1, type: "cover", headline: "one two three four five six seven eight", sub: "nine ten eleven twelve thirteen fourteen" };
+  for (const [source, severity] of [["creator-script", "NOTE"], ["team-script", "BLOCK"]]) {
+    spec.ext = { source };
+    const findings = CS.qa.runText({ spec }, { gates: ["C1"] });
+    for (const [rule, size] of [["C1.hero-words", 8], ["C1.total-words", 14]]) {
+      const finding = findings.find(r => r.rule === rule);
+      assert.equal(finding.sev, severity);
+      assert.match(finding.msg.en, new RegExp(String(size)));
+    }
+  }
+});
+
+test("comment keyword is topical, delivered by auto-reply and checked against other posts", () => {
+  const { CS } = load();
+  const spec = cleanSpec();
+  spec.brief = { topic: "organize a shelf" };
+  spec.slides.at(-1).cta = { kind: "keyword-dm", text: "Comment shelf for the drawer chart" };
+  spec.captionPack = { asset: { keyword: "shelf", description: "drawer chart", delivery: "instant" } };
+  const brand = { ext: { commentAutoReply: true, hookHistory: { previous: { keyword: "Shelf" } } },
+    hooks: { history: [{ postId: "previous" }] } };
+  const run = () => CS.qa.runText({ spec, brand }, { gates: ["C4"] }).map(f => f.rule);
+  assert.ok(run().includes("C4.keyword-repeat"));
+  assert.ok(!run().includes("C4.keyword-promise"));
+  brand.ext.commentAutoReply = false;
+  assert.ok(run().includes("C4.keyword-promise"));
+  brand.ext.commentAutoReply = true;
+  spec.slides.at(-1).cta.text = "Comment shelf for a file";
+  assert.ok(run().includes("C4.keyword-promise"));
+  spec.captionPack.asset.keyword = "stamp";
+  spec.slides.at(-1).cta.text = "Comment stamp for the drawer chart";
+  assert.ok(run().includes("C4.keyword-promise"));
+});
+
+test("the publishing kit includes both alternate covers in its caption notes and ZIP", () => {
+  const { CS, ctx } = load(undefined, { location: { search: "" }, URLSearchParams });
+  const chunk = path.join(root, "plugins/carousel-studio/skills/carousel-design/runtime/cs-export.js");
+  vm.runInContext(fs.readFileSync(chunk, "utf8"), ctx);
+  const spec = cleanSpec();
+  spec.hook.alternates = [{ cover: "Which ==tray== fits?" }, { cover: "Which drawer jams?" }];
+  const file = CS.export.text.slideCaptions(spec);
+  assert.equal(file.path, "slide-captions.txt");
+  assert.ok(new TextDecoder().decode(file.bytes).includes("أغلفة بديلة\n1. Which tray fits?\n2. Which drawer jams?"));
+  const zip = CS.export.zip([file], { name: "sample.zip" });
+  assert.ok(Buffer.from(zip.bytes).includes(Buffer.from("أغلفة بديلة")));
+  delete spec.hook.alternates;
+  assert.ok(!new TextDecoder().decode(CS.export.text.slideCaptions(spec).bytes).includes("أغلفة بديلة"));
+});
+
+test("two Studio swaps retain the measured fields, template ID and source of all three", () => {
+  const choice = (name, family, source) => ({ id: name, candidateId: "draft-" + name, templateId: name, family, source, cover: name,
+    fitted: { headline: name, ...(family === "P1" ? { sub: "second beat" } : {}) } });
+  const first = choice("paper-tray", "P1", "pack"), second = choice("drawer-label", "P2", "library");
+  const third = choice("pen-stand", "P3", "pack");
+  let spec = { hook: { ...first, alternates: [second, third] }, slides: [{ id: "s01", ...first.fitted }] };
+  const editor = { commit(fn) { spec = fn(spec); return true; } };
+  const CS = { ui: { mountStudio() { return { _ctx: editor }; } } };
+  vm.runInNewContext(fs.readFileSync(path.join(root, "tools/hook-engine/studio.js"), "utf8"), { CS });
+  CS.ui.mountStudio();
+  for (const expected of [second, first]) {
+    editor.commit(previous => ({ ...previous, hook: { id: expected.id } }), { path: "/hook" });
+    assert.equal(spec.hook.source, expected.source);
+    assert.equal(spec.hook.candidateId, expected.candidateId);
+    assert.equal(spec.hook.templateId, expected.id);
+    assert.equal(spec.slides[0].sub, expected.fitted.sub);
+    assert.ok(spec.hook.alternates.every(a => a.source && a.templateId && a.fitted));
+  }
+});

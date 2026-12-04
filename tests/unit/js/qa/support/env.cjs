@@ -24,6 +24,8 @@ function load(bundleOverrides, extraGlobals) {
   const ctx = vm.createContext(sandbox);
   vm.runInContext(fs.readFileSync(path.join(REPO, "src/lib/text.js"), "utf8"), ctx);
   sandbox.CS.core.text = Object.assign({}, text, { visualFields: sandbox.CS.core.text.visualFields });
+  // The approval chunk is part of every install; the A1 gate does not guess without it.
+  for (const f of ["lib/canon.js", "approval/approval.js"]) vm.runInContext(fs.readFileSync(path.join(REPO, "src", f), "utf8"), ctx);
   vm.runInContext(fs.readFileSync(CHUNK, "utf8"), ctx, { filename: "cs-qa.js" });
   return { CS: sandbox.CS, ctx, bundle };
 }

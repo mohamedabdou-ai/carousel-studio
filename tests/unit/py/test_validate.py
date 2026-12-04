@@ -157,6 +157,40 @@ class ValidateTests(unittest.TestCase):
         self.assertIn("C1.hero-words", res.stdout)
         self.assertIn("BLOCK", res.stdout)
 
+    def test_cover_words_are_measured_notes_only_for_creator_copy(self):
+        spec = self.spec()
+        cover = spec["slides"][0]
+        cover.update(headline="one two three four five six seven eight", sub="nine ten eleven twelve thirteen fourteen")
+        cover.pop("kicker", None)
+        for source, severity in (("creator-script", "NOTE"), ("team-script", "BLOCK")):
+            spec["ext"] = {"source": source}
+            res = run("spec", str(self.write("size.json", spec)), "--lint", "--format", "json")
+            findings = {r["rule"]: r for r in json.loads(res.stdout)["qa"]["results"]}
+            for rule, size in (("C1.hero-words", 8), ("C1.total-words", 14)):
+                self.assertEqual(findings[rule]["sev"], severity)
+                self.assertIn(str(size), findings[rule]["msg"]["en"])
+
+    def test_keyword_must_name_the_asset_and_use_a_topic_word_with_auto_reply(self):
+        spec = self.spec()
+        spec["brief"]["topic"] = "organize a shelf"
+        spec["slides"][-1]["cta"] = {"kind": "keyword-dm", "text": "Comment shelf for the drawer chart"}
+        spec["captionPack"]["asset"] = {"keyword": "shelf", "description": "drawer chart", "delivery": "instant"}
+        brand = {"ext": {"commentAutoReply": True, "hookHistory": {"old": {"keyword": "Shelf"}}},
+                 "hooks": {"history": [{"postId": "old"}]}}
+        from _cs import qa
+        def checks():
+            return {f["rule"] for f in qa.run_text_gates(spec, brand)}
+        self.assertIn("C4.keyword-repeat", checks())
+        self.assertNotIn("C4.keyword-promise", checks())
+        brand["ext"]["commentAutoReply"] = False
+        self.assertIn("C4.keyword-promise", checks())
+        brand["ext"]["commentAutoReply"] = True
+        spec["slides"][-1]["cta"]["text"] = "Comment shelf for a file"
+        self.assertIn("C4.keyword-promise", checks())
+        spec["captionPack"]["asset"]["keyword"] = "stamp"
+        spec["slides"][-1]["cta"]["text"] = "Comment stamp for the drawer chart"
+        self.assertIn("C4.keyword-promise", checks())
+
     def test_json_report_shape_and_out_file(self) -> None:
         spec = self.spec()
         spec["slides"][0]["headline"] = LONG_COVER

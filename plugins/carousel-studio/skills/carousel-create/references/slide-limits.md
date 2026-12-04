@@ -28,8 +28,8 @@ Body lines should be at least 15 characters: long lines read better in Arabic th
 ## The rules, by id
 | Rule | Condition | Severity | Fix |
 |---|---|---|---|
-| `C1.hero-words` | first beat over 6 words | BLOCK (overridable) | keep the meaning words, move the rest to `sub` or cut |
-| `C1.total-words` | kicker + headline + sub over 12 | BLOCK (overridable) | drop the kicker or the sub |
+| `C1.hero-words` | first beat over 6 words | team BLOCK (overridable), creator script NOTE with count | keep the meaning words, move the rest to `sub` or cut |
+| `C1.total-words` | kicker + headline + sub over 12 | team BLOCK (overridable), creator script NOTE with count | drop the kicker or the sub |
 | `C1.lines` | more than 3 lines | FIX | fewer forced breaks, shorter lines |
 | `C1.number-words` | a number written in words on the cover | FIX | use digits: «ثلاثة أدوات» becomes «3 أدوات» |
 | `C1.meaning-word`, `C1.gap-answered` | the meaning word is not first; the cover answers its own question | judged by the reviewer | put the noun or numeral first; keep the answer for slide 2 |

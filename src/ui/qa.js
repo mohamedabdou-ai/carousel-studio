@@ -50,6 +50,17 @@ function lengthSiblings(results, r) {
 
 function attachQa(ctx) {
   var ruleIndex = null;
+  ctx.qa.generation = 0;
+  ctx.bus.on("spec", function (d) {
+    if ((d.origin === "qa" && !d.layout) || d.origin === "save" || d.origin === "export") return;
+    ctx.qa.generation++;
+    ctx.qa.stale = true;
+    ctx.qa.failed = false;
+    ctx.qa.preflightFiles = [];
+    ctx.qa.fileFindings = [];
+  });
+  ctx.findingText = findingText;
+  ctx.jumpFinding = function (r) { jumpFinding(ctx, r); };
   function rules() {
     if (ruleIndex) return ruleIndex;
     var block = guard("qa.rules", function () { return CS.qa.rules(); }, null) || (readJsonBlock("cs-rules") || {}).qaRules || { gates: [] };
@@ -69,6 +80,13 @@ function attachQa(ctx) {
   /** All findings currently valid: the last full run while it is fresh, else the fast text run. */
   ctx.results = function () {
     var list = ctx.qa.stale ? ctx.qa.text : (ctx.qa.all || ctx.qa.text);
+    if (ctx.qa.preflightFiles?.length || ctx.qa.fileFindings?.length) {
+      var byKey = new Map();
+      list.concat(ctx.qa.preflightFiles || [], ctx.qa.fileFindings || []).forEach(function (r) {
+        byKey.set(JSON.stringify([r.rule || r.gate, r.slide, r.el, r.msg && (r.msg.en || r.msg.ar)]), r);
+      });
+      list = Array.from(byKey.values());
+    }
     return sortFindings(list, ctx.spec);
   };
   ctx.summary = function () { return summarizeFindings(ctx.results()); };
@@ -88,33 +106,42 @@ function attachQa(ctx) {
     if (ctx.qa.promise) return ctx.qa.promise;
     ctx.qa.running = true;
     ctx.bus.emit("qa", { kind: "start" });
-    var spec = ctx.spec;
+    var spec = ctx.spec, generation = ctx.qa.generation;
     ctx.qa.promise = (async function () {
-      var report = null;
+      var report = null, fileChecks = [];
       try {
         report = await ctx.withDeck(spec, "export", function (deck) {
-          return CS.qa.run({ spec: spec, brand: ctx.brand, tokens: deck.tokens, deck: deck, checkpoint: spec.checkpoint, lane: "studio" });
-        }, o.useFrozen);
+          return CS.qa.run({ spec: spec, brand: ctx.brand, tokens: deck.tokens, deck: deck, checkpoint: "exported", lane: "studio" });
+        }, o.useFrozen === undefined ? !!spec.frozen : o.useFrozen);
+        var tx = CS.export && CS.export.text;
+        if (report && tx && typeof tx.caption === "function" && typeof CS.qa.runExport === "function") {
+          var files = [tx.caption(spec), tx.hashtags(spec), tx.slideCaptions(spec), tx.alt(spec)];
+          fileChecks = await CS.qa.runExport({ spec: spec, brand: ctx.brand, files: files, expected: [] }, { gates: ["X1"] });
+        }
       } catch (e) {
+        report = null;
         reportError("qa.run", e);
         toast(t("check.run.failed"), "error");
       }
       ctx.qa.running = false;
       ctx.qa.promise = null;
+      if (generation !== ctx.qa.generation) report = null;
       if (report) {
-        var results = carryOverrides(spec.qa && spec.qa.results, report.results || []);
+        ctx.qa.preflightFiles = fileChecks;
+        var results = carryOverrides(ctx.spec.qa && ctx.spec.qa.results, report.results || []);
         ctx.qa.report = Object.assign({}, report, { results: results });
         ctx.qa.all = results;
         ctx.qa.text = results.filter(function (r) { return /^(C|O|N|SRC|SEN)/.test(r.gate); });
         ctx.qa.at = Date.now();
-        ctx.qa.stale = ctx.spec !== spec && !same(ctx.spec.slides, spec.slides);
+        ctx.qa.stale = false;
         var sum = summarizeFindings(results);
         var stored = { status: sum.status, runAt: report.createdAt || isoNow(), engine: report.engine || (CS.version || "cs-1.2.0"), results: results.slice(0, 400) };
         ctx.commit(function (sp) { return Object.assign({}, sp, { qa: stored }); }, { layout: false, quiet: true, history: false, slides: [], origin: "qa" });
         guard("emit cs:qa", function () { CS.emit("cs:qa", { report: ctx.qa.report }); });
-      }
+      } else ctx.qa.stale = true;
+      ctx.qa.failed = !report && generation === ctx.qa.generation;
       ctx.bus.emit("qa", { kind: "done" });
-      return ctx.qa.report;
+      return report ? ctx.qa.report : null;
     })();
     return ctx.qa.promise;
   };
@@ -156,10 +183,13 @@ function attachQa(ctx) {
 
   /* ---- approvals --------------------------------------------------------------------------------------------- */
 
-  /** Approve a checkpoint. opts.save === false skips the publish that normally follows (publishing reloads the page, so a running export must not trigger it). */
+  /** Approvals only apply to the content the user actually reviewed. */
   ctx.approve = async function (cp, opts) {
-    var spec = ctx.spec;
+    var spec = ctx.spec, generation = ctx.qa.generation;
+    if (!CS.core.approval) return toast(t("approve.design.failed"), "error");
     if (cp === "script") {
+      var o = CS.core.approval.unpresented(spec);
+      if (o.added.concat(o.caveats, o.decided).length) { toast(t("approve.script.unpresented"), "warn"); return; }
       var blocks = ctx.runTextQa().filter(function (r) { return r.sev === "BLOCK" && !r.overridden; });
       if (blocks.length) {
         var go = await dialog({
@@ -168,6 +198,7 @@ function attachQa(ctx) {
         });
         if (go !== "go") { if (go === "review") ctx.go("check"); return; }
       }
+      if (generation !== ctx.qa.generation) return;
       ctx.commit(function (sp) {
         var next = Object.assign({}, sp, { approvals: Object.assign({}, sp.approvals, { script: { at: isoNow(), rev: sp.rev } }) });
         if (ctx.checkpointRank() < 2) next.checkpoint = "design";
@@ -182,6 +213,7 @@ function attachQa(ctx) {
     if (cp === "design") {
       toast(t("approve.design.checking"), "info", { ttl: 2200 });
       var report = await ctx.runQa({ useFrozen: false });
+      if (!report || generation !== ctx.qa.generation) { toast(t("approve.design.failed"), "warn"); return; }
       var hard = ctx.blockers();
       if (hard.length) {
         var pick = await dialog({
@@ -193,8 +225,10 @@ function attachQa(ctx) {
       }
       var frozen = null;
       try {
-        frozen = await ctx.withDeck(ctx.spec, "export", function (deck) { return CS.core.freeze.capture(deck.slides, ctx.spec, deck.tokens); }, false);
+        frozen = await ctx.withDeck(spec, "export", function (deck) { return CS.core.freeze.capture(deck.slides, spec, deck.tokens); }, false);
       } catch (e) { reportError("freeze.capture", e); toast(t("approve.design.failed"), "error"); return; }
+      await CS.core.approval.hydrate(ctx.spec);
+      if (!frozen || generation !== ctx.qa.generation) { toast(t("approve.design.failed"), "warn"); return; }
       ctx.commit(function (sp) {
         return Object.assign({}, sp, {
           frozen: frozen,

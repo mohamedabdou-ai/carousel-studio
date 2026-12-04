@@ -26,18 +26,22 @@ JSON, one hook: {"id","family","role","dialect","gates":{"HG1".."HG5":{"pass","j
   "lints":[{"id","status":"pass|fail|judge","reason"}],"partial"}
 JSON, a batch: {"results":[...],"summary":{...},"ranking":[ids],"top3":[ids]}.
 
-Exit codes: 0 done (a single hook that passes all gates, or any batch with a survivor), 2 a single hook failed a gate or a batch
-has no survivor, 64 usage error, 65 unreadable JSON, 66 input missing, 70 the shared _cs package is unavailable.
+Exit codes: 0 done (a single hook that passes all gates, or a batch that meets its lane requirements), 2 a single hook failed a gate or a batch
+is incomplete for its lane, 64 usage error, 65 unreadable JSON, 66 input missing, 70 the shared _cs package is unavailable.
 """
 import argparse
 import json
+import math
+from collections import Counter
+from difflib import SequenceMatcher
+from functools import lru_cache
 import re
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 try:
-    from _cs import lint as cs_lint, paths, qa as cs_qa, rules as cs_rules, text as cs_text
+    from _cs import hook_history, lint as cs_lint, paths, qa as cs_qa, rules as cs_rules, text as cs_text
 except ImportError as exc:      # the shared package is synced next to the scripts; say so plainly
     sys.stderr.write("cs-error: E_DEP_LOAD: the shared _cs package is missing next to this script: %s\n" % exc)
     sys.exit(70)
@@ -65,6 +69,7 @@ def build_parser():
     p = _Parser(prog="hook_features.py", description="Hard gates HG1-HG5, rule scores, prior and penalties for hook drafts.")
     src = p.add_mutually_exclusive_group(required=True)
     src.add_argument("--text", help="one hook (the cover text for role cover)")
+    src.add_argument("--catalog", action="store_true", help="list cover templates in drafting order")
     src.add_argument("--batch", help="a JSON file of hook candidates")
     p.add_argument("--dialect", choices=DIALECTS, required=True, help="the post's dialect (a batch item may override it)")
     p.add_argument("--cover", help="with --text: the cover when --text holds the long version")
@@ -76,6 +81,9 @@ def build_parser():
     p.add_argument("--library", help="folder with families.json, library.*.json, lexicon.json and scoring.json (default: this skill's data/hooks)")
     p.add_argument("--history", help="earlier hook texts for the similarity penalty")
     p.add_argument("--sourced", help="comma-separated figures that have a source")
+    p.add_argument("--lane", choices=("guided", "fast", "ready"), default="guided")
+    p.add_argument("--lab", help="JSON from render.mjs --covers; intersect scores with measured fits")
+    p.add_argument("--preset", help="only offer covers that fit this preset")
     p.add_argument("--judge", help="with --batch: JSON {id: J} to add the judge's points to the ranking")
     p.add_argument("--format", choices=("json", "text"), default="json", help="output format (default: json)")
     p.add_argument("--lang", choices=("ar", "en"), default="ar", help="language of the reasons in text output (default: ar)")
@@ -121,30 +129,46 @@ class Context:
         lib = Path(args.library) if args.library else SKILL / "data" / "hooks"
         self.lib_dir = lib
         self.scoring = load_json(lib / "scoring.json", "scoring.json")
+        if "lanes" not in self.scoring["selection"]:
+            self.scoring["selection"]["lanes"] = load_json(SKILL / "data/hooks/scoring.json", "scoring.json")["selection"]["lanes"]
         self.lexicon = load_json(lib / "lexicon.json", "lexicon.json")
         fam_doc = load_json(lib / "families.json", "families.json")
         self.families = {f["code"]: f for f in fam_doc.get("families", [])}
-        self.libraries = {}
+        self.brand = load_json(args.brand, "brand file") if args.brand else {}
+        self.notes = []
+        self.catalog = {"ar": {}, "en": {}}
+        self.by_source = {"ar": {}, "en": {}}
+        self.entries, self.examples, self.libraries = {}, {}, {}
+        for slug in (self.brand.get("hooks") or {}).get("packs") or []:
+            if not isinstance(slug, str) or not re.fullmatch(r"[a-z0-9][a-z0-9-]{1,39}", slug):
+                fail("E_SCHEMA", "invalid hook pack slug", 65)
+            folder = Path(args.brand).parent / "hooks"
+            pack = folder / (slug + ".json")
+            if pack.is_file():
+                libraries = load_json(pack, slug).get("libraries", {})
+            else:
+                libraries = {lang: load_json(path, slug) for lang in self.catalog
+                             if (path := folder / (slug + "." + lang + ".json")).is_file()}
+            if not libraries:
+                self.notes.append("Hook pack %s is missing beside the brand. Continuing with available templates." % slug)
+            for lang, doc in libraries.items():
+                self.add_library(lang, doc, slug)
         for lang in ("ar", "en"):
             path = lib / ("library.%s.json" % lang)
             if path.is_file():
                 self.libraries[lang] = load_json(path, path.name)
-        self.entries = {}           # id -> entry (the Arabic library's when both exist)
-        self.examples = {}          # id -> [(text, dialect)] across both libraries
-        for lang in ("en", "ar"):
-            for e in (self.libraries.get(lang) or {}).get("entries", []):
-                self.entries[e["id"]] = e
-                self.examples.setdefault(e["id"], [])
-                self.examples[e["id"]] += [(ex["text"], ex.get("dialect")) for ex in e.get("examples", [])]
-        self.brand = load_json(args.brand, "brand file") if args.brand else {}
+                self.add_library(lang, self.libraries[lang], None)
         bundle = cs_rules.load_bundle()
         self.copy = (bundle.get("copy") or {}).get("lists") or {}
         self.clitics = cs_rules.clitics()
         self.history_texts = []     # [(hookId|None, text)]
         if args.history:
             self.history_texts += self._read_history(load_json(args.history, "history file"))
-        self.history_posts = ((self.brand.get("hooks") or {}).get("history")) or []
+        self.history_posts = list(hook_history.history(self.brand))
         for item in self.history_posts[-self.scoring["thresholds"]["historyWindow"]:]:
+            if item.get("text"):
+                self.history_texts.append((item.get("hookId"), hook_history.cover_key(item["text"])))
+                continue
             for text, _dialect in self.examples.get(item.get("hookId"), []):
                 self.history_texts.append((item["hookId"], text))
         digits = ((self.brand.get("locale") or {}).get("digits")) or "western"
@@ -157,6 +181,26 @@ class Context:
             "slide2Words": cs_rules.platform("plugin.slide2.maxWords", 12),
             "firstLine": cs_rules.platform("plugin.caption.firstLineMaxChars", 125),
         }
+
+    def add_library(self, lang, doc, pack):
+        if lang not in self.catalog or not isinstance(doc, dict) or doc.get("kind") != "hook-library":
+            fail("E_SCHEMA", "invalid hook library in %s" % (pack or lang), 65)
+        for entry in doc.get("entries", []):
+            key = entry["id"]
+            # A link earlier in the brand's list owns an overlapping id in this language.
+            self.by_source[lang][pack, key] = entry
+            if key in self.catalog[lang]:
+                continue
+            self.catalog[lang][key] = (entry, pack)
+            self.entries.setdefault(key, entry)
+            self.examples.setdefault(key, []).extend((ex["text"], ex.get("dialect")) for ex in entry.get("examples", []))
+
+    def resolve(self, lang, hook):
+        key = hook.get("templateId") or hook.get("hookId") or hook.get("entry")
+        if hook.get("pack") or hook.get("source") == "library":
+            pack = hook.get("pack")
+            return self.by_source[lang].get((pack, key)), pack
+        return self.catalog[lang].get(key, (None, None))
 
     @staticmethod
     def _read_history(data):
@@ -245,7 +289,7 @@ def gate(ok, reason_ar, reason_en, judged=False, applies=True):
     return g
 
 
-def gate_hg1(ctx, role, subject, lang):
+def gate_hg1(ctx, role, subject, lang, creator=False):
     P = ctx.platform
     width = ctx.scoring["lines"]["heroLineChars"][lang]
     hero, sub = split_beats(subject)
@@ -269,10 +313,10 @@ def gate_hg1(ctx, role, subject, lang):
     if hero_words == 0:
         problems_ar.append("لا يوجد نص")
         problems_en.append("no text")
-    if hero_words > P["heroMax"]:
+    if not creator and hero_words > P["heroMax"]:
         problems_ar.append("الجملة الأولى %s والحد %d" % (cs_text.ar_count(hero_words, "word"), P["heroMax"]))
         problems_en.append("the first beat has %d words; the limit is %d" % (hero_words, P["heroMax"]))
-    if total > P["totalMax"]:
+    if not creator and total > P["totalMax"]:
         problems_ar.append("الغلاف %s والحد %d" % (cs_text.ar_count(total, "word"), P["totalMax"]))
         problems_en.append("the cover has %d words; the limit is %d" % (total, P["totalMax"]))
     if info["lines"]["hero"] > P["maxLines"]:
@@ -280,6 +324,11 @@ def gate_hg1(ctx, role, subject, lang):
         problems_en.append("the first beat runs past %d lines" % P["maxLines"])
     if problems_ar:
         return gate(False, "؛ ".join(problems_ar) + ".", "; ".join(problems_en).capitalize() + "."), info
+    if creator and (hero_words > P["heroMax"] or total > P["totalMax"]):
+        note = gate(True, "الغلاف %d كلمات، منها %d في العنوان." % (total, hero_words),
+                    "Creator cover: %d words, %d in the hero." % (total, hero_words))
+        note["severity"] = "NOTE"
+        return note, info
     return gate(True, "الطول ضمن الحدود (%s، الجملة الأولى %d)." % (cs_text.ar_count(total, "word"), hero_words),
                 "Within the limits (%d words, first beat %d)." % (total, hero_words)), info
 
@@ -524,12 +573,13 @@ def score_prior(ctx, family, intent):
         if pts > best:
             best, tag_used = pts, prior.get("tag")
     brand_prior = ((ctx.brand.get("hooks") or {}).get("familyPriors") or {}).get(family)
-    if brand_prior and (brand_prior.get("n") or 0) >= th["priorMinN"]:
+    if brand_prior and (brand_prior.get("n") or 0) >= th.get("ownPriorMinN", 3):
         baseline = brand_prior.get("baseline")
         if baseline is None or brand_prior.get("value", 0) >= baseline:
             pts = P["evidence"]["D-own"] * min(1.0, brand_prior["n"] / float(P["evidenceFullN"]))
-            if pts >= best:
-                best, tag_used, own = pts, "D-own(brand)", True
+            best, tag_used, own = pts, "D-own(brand)", True
+        else:
+            best, tag_used = 0, "below account baseline"
     own = own or tag_used == "D-own"
     total = clamp(round(base + best, 2), 0, ctx.scoring["weights"]["P"])
     return total, "%s; evidence: %s" % (why, tag_used or "none"), own
@@ -588,12 +638,88 @@ LINT_FROM_GATE = {
 }
 
 
+def form_words(value):
+    plain = cs_text.convert_digits(cs_text.strip_markup(value), "western")
+    return re.findall(r"\w+", fold(plain))
+
+
+def fits_template(entry, cover, dialect):
+    """Match ordered literal words and bounded filled slots on the visible cover."""
+    skeleton = entry.get("skeleton", {}).get(dialect)
+    if not skeleton:
+        return False
+    slots = entry.get("slots") or {}
+    tokens = []
+    # Split slots before folding: Arabic conjunctions and prepositions may touch a slot.
+    for part in re.split(r"(\{[\w-]+\})", skeleton):
+        if part.startswith("{") and part.endswith("}"):
+            tokens.append(("slot", part[1:-1]))
+        else:
+            tokens.extend(("word", word) for word in form_words(part))
+    words = form_words(cover)
+    if not words or not tokens:
+        return False
+    if not any(kind == "slot" for kind, _ in tokens):
+        # An imported example has no annotated slots. Allow a short substitution,
+        # but require most of both lines to retain the original words in order.
+        original = [word for _, word in tokens]
+        matched = sum(m.size for m in SequenceMatcher(None, original, words, autojunk=False).get_matching_blocks())
+        return matched >= min(2, len(original)) and matched >= .7 * max(len(original), len(words))
+    # Match joined tokens so "و{item}" matches a bound Arabic conjunction.
+    # Use a memoized search, not a backtracking regex with adjacent slot wildcards.
+    surface = " ".join(words)
+
+    @lru_cache(None)
+    def match(i, pos):
+        while pos < len(surface) and surface[pos] == " ":
+            pos += 1
+        if i == len(tokens):
+            return pos == len(surface)
+        kind, name = tokens[i]
+        if kind == "word":
+            end = pos + len(name)
+            if not surface.startswith(name, pos):
+                return False
+            if end < len(surface) and surface[end] != " " and name not in ("و", "ب", "ل", "ف", "ال"):
+                return False
+            return match(i + 1, end)
+        slot = slots.get(name, {})
+        limit = 1 if slot.get("type") == "number" else min(12, slot.get("maxWords", 4) + 1)
+        for n, word in enumerate(re.finditer(r"\S+", surface[pos:]), 1):
+            if n > limit or (slot.get("type") == "number" and not word.group().isdigit()):
+                break
+            if match(i + 1, pos + word.end()):
+                return True
+        return False
+
+    anchored = any(kind == "word" or slots.get(key, {}).get("type") == "number" for kind, key in tokens)
+    return anchored and match(0, 0)
+
+
+def provenance(ctx, hook, dialect, family, subject, role, lane):
+    if lane == "ready":
+        return {"source": "creator"}, None
+    template = hook.get("templateId") or hook.get("hookId") or hook.get("entry")
+    reason = hook.get("freeReason")
+    if family not in ctx.families or role != "cover":
+        return {}, "A cover candidate needs a cover role and a known family."
+    if template and not reason:
+        entry, pack = ctx.resolve("en" if dialect == "en" else "ar", hook)
+        if entry:
+            if entry["family"] == family and "cover" in entry.get("roles", []) and fits_template(entry, subject, dialect):
+                return {"templateId": template, "source": "pack" if pack else "library", **({"pack": pack} if pack else {})}, None
+        return {}, "The template id, family, dialect, cover role and filled skeleton must match."
+    if not template and isinstance(reason, str) and 0 < len(reason.strip()) <= 200 and len(reason.splitlines()) == 1:
+        return {"source": "free", "freeReason": reason.strip()}, None
+    return {}, "Name the templateId or give one line in freeReason."
+
+
 def analyse(ctx, hook, defaults):
     dialect = hook.get("dialect") or defaults["dialect"]
     lang = "en" if dialect == "en" else "ar"
     role = hook.get("role") or defaults["role"]
     family = hook.get("family") or defaults.get("family")
-    entry = ctx.entries.get(hook.get("hookId") or hook.get("entry"))
+    entry, _ = ctx.resolve(lang, hook)
     if not family and entry:
         family = entry.get("family")
     fam = ctx.families.get(family) if family else None
@@ -607,7 +733,8 @@ def analyse(ctx, hook, defaults):
     sourced = set(ctx.sourced_default) | Context._numbers(",".join(str(x) for x in (hook.get("sourced") or [])))
     needs_source = bool(entry and entry.get("needsSource")) and role == "cover"
 
-    hg1, shape = gate_hg1(ctx, role, subject, lang)
+    lane = defaults.get("lane")
+    hg1, shape = gate_hg1(ctx, role, subject, lang, creator=lane == "ready")
     hg2, unsourced = gate_hg2(ctx, subject, lang, sourced, needs_source)
     hg3, answered = gate_hg3(ctx, subject, lang, role)
     hg4, ortho_issues = gate_hg4(ctx, subject, dialect)
@@ -627,7 +754,7 @@ def analyse(ctx, hook, defaults):
     pen = {"familyRepeat": 0, "similar": 0, "emoji": 0, "latinOnly": 0}
     if family and family in last_posts_families(ctx):
         pen["familyRepeat"] = pen_cfg["familyRepeat"]
-    sim_max, sim_id = similarity_to(ctx.history_texts, subject) if ctx.history_texts else (0.0, None)
+    sim_max, sim_id = similarity_to(ctx.history_texts, hook_history.cover_key(subject)) if ctx.history_texts else (0.0, None)
     if sim_max >= th["similarity"]:
         pen["similar"] = pen_cfg["similar"]
     lib_max, lib_id = similarity_to(library_examples(ctx, lang), subject)
@@ -638,7 +765,11 @@ def analyse(ctx, hook, defaults):
     pen["total"] = pen["familyRepeat"] + pen["similar"] + pen["emoji"] + pen["latinOnly"]
 
     lints = family_lints(ctx, fam, role, subject, gates, policy, unsourced, answered, shape, lang, hg5)
+    trace, trace_error = provenance(ctx, hook, dialect, family, subject, role, lane) if lane else ({}, None)
+    if trace_error:
+        failed.append("provenance")
     return {
+        **trace, "provenanceError": trace_error, "coverText": subject, "slide2": hook.get("slide2") or "",
         "id": hook.get("id") or None,
         "family": family,
         "role": role,
@@ -705,13 +836,15 @@ def rank(results, ctx, judge):
     th = ctx.scoring["selection"]
     survivors = [r for r in results if not r["discarded"]]
 
-    def total(r):
-        j = judge.get(r["id"]) if r["id"] is not None else None
-        return r["partial"] + (j if isinstance(j, (int, float)) else 0)
-
     for r in results:
-        r["total"] = round(total(r), 2) if not r["discarded"] else None
-    survivors.sort(key=lambda r: (-total(r), not r["prior"]["ownEvidence"], r["cover"]["words"], str(r["id"])))
+        j = judge.get(r["id"], 0)
+        if not isinstance(j, (int, float)) or isinstance(j, bool) or not math.isfinite(j):
+            fail("E_USAGE", "judge scores must be finite numbers", 65)
+        r["J"] = clamp(j, 0, ctx.scoring["weights"]["J"])
+        r["total"] = round(clamp(r["partial"] + r["J"], 0, 100), 2) if not r["discarded"] else None
+    if any(r.get("source") in ("pack", "library") for r in survivors):
+        survivors = [r for r in survivors if r.get("source") != "free"]
+    survivors.sort(key=lambda r: (r.get("source") != "pack", -r["total"], not r["prior"]["ownEvidence"], r["cover"]["words"], str(r["id"])))
     top, families = [], set()
     for r in survivors:
         if th["distinctFamilies"] and r["family"] in families:
@@ -726,12 +859,93 @@ def rank(results, ctx, judge):
 def read_batch(path):
     data = load_json(path, "batch file")
     rows = data.get("candidates") if isinstance(data, dict) else data
-    if not isinstance(rows, list) or not rows:
+    if not isinstance(rows, list):
         fail("E_USAGE", "the batch file must hold a list of candidates (or {\"candidates\": [...]})", 65)
     for i, row in enumerate(rows):
-        if not isinstance(row, dict) or not (row.get("text") or row.get("cover")):
+        if not isinstance(row, dict) or not isinstance(row.get("text") or row.get("cover"), str):
+            fail("E_USAGE", "candidate %d needs text or a cover string" % (i + 1), 65)
+        for key in ("id", "text", "cover", "family", "templateId", "hookId", "entry", "pack", "slide2"):
+            if key in row and not isinstance(row[key], str):
+                fail("E_USAGE", "candidate %d: %s must be a string" % (i + 1, key), 65)
+        for key, values in (("dialect", DIALECTS), ("intent", INTENTS), ("awareness", AWARENESS), ("role", ROLES)):
+            if key in row and row[key] not in values:
+                fail("E_USAGE", "candidate %d: unknown %s" % (i + 1, key), 65)
+        if not (row.get("cover") or row.get("text")).strip():
             fail("E_USAGE", "candidate %d has no text" % (i + 1), 65)
     return rows
+
+
+def score_batch(ctx, args):
+    rows = read_batch(args.batch)
+    ready = args.lane == "ready"
+    if ready and rows:
+        opening = rows[0]
+        rows = [{**opening, "id": opening.get("id") or "creator-script"}]
+    defaults = {k: getattr(args, k) for k in ("dialect", "role", "family", "intent", "awareness", "lane")}
+    judge = load_json(args.judge, "judge file") if args.judge else {}
+    if not isinstance(judge, dict):
+        fail("E_USAGE", "judge file must map candidate ids to scores", 65)
+    results = [analyse(ctx, row, defaults) for row in rows]
+    limits = ctx.scoring["selection"]["lanes"][args.lane]
+    problems, seen = [], set()
+    spread = Counter()
+    ids = set()
+    duplicate = False
+    for row in results:
+        key = hook_history.cover_key(row["coverText"]).casefold()
+        if not isinstance(row["id"], str) or not row["id"] or row["id"] in ids:
+            problems.append("Every draft needs a unique candidate id.")
+        ids.add(row["id"])
+        if row.get("provenanceError"):
+            continue
+        if key in seen:
+            duplicate = True
+            continue
+        seen.add(key)
+        if row["family"]:
+            spread[row["family"]] += 1
+    if duplicate and not ready:
+        problems.append("Duplicate cover wording: give every draft a distinct cover.")
+    enough = ready or len(seen) >= limits["minCandidates"]
+    diverse = ready or len(spread) >= limits["minFamilies"]
+    if not enough:
+        problems.append("Too few distinct cover candidates with provenance: %d of %d." % (len(seen), limits["minCandidates"]))
+    if not diverse:
+        problems.append("Too few draft families: %d of %d." % (len(spread), limits["minFamilies"]))
+    if args.lane == "guided" and (len(spread) > 6 or any(n > 3 for n in spread.values())):
+        problems.append("Guided needs 4 to 6 families and at most 3 drafts per family.")
+    if args.lane == "fast" and len(rows) > 12:
+        problems.append("Team fast accepts 8 to 12 drafts.")
+    ranking, top = rank(results, ctx, judge)
+    if ready:
+        top = ranking[:1]
+    if not ranking:
+        problems.append("No eligible cover passed the gates.")
+    if args.lab:
+        lab = load_json(args.lab, "cover lab")
+        if lab.get("mode") != "covers" or not isinstance(lab.get("rows"), list):
+            fail("E_SCHEMA", "expected render.mjs --covers JSON with measured rows", 65)
+        by_id = {r["id"]: r for r in results}
+        top, used = [], set()
+        for key in ranking:
+            r = by_id[key]
+            fits = [v for v in lab["rows"] if v.get("id") == key and not v.get("error") and
+                    (not args.preset or v.get("preset") == args.preset.split("@")[0]) and
+                    v.get("hero130Px", 0) >= 14 and v.get("counts", {}).get("fix") == 0 and v["counts"].get("block") == 0 and
+                    hook_history.cover_key(hook_history.cover_text(v.get("arrangement", {}).get("fields", {}))) == hook_history.cover_key(r["coverText"])]
+            if fits:
+                fit = min(fits, key=lambda v: v.get("rank", 0))
+                r["fit"] = {"preset": fit["preset"], "fields": fit["arrangement"]["fields"], "hero130Px": fit["hero130Px"]}
+                if r["family"] not in used and len(top) < (1 if ready else 3):
+                    used.add(r["family"])
+                    top.append(key)
+    if not ready and len(top) < 3:
+        problems.append("Need three eligible covers from different families" + (" that fit at 130 px." if args.lab else "."))
+    return {"results": results, "summary": {
+        "ok": not problems, "lane": args.lane, "total": len(results), "survivors": len(ranking),
+        "discarded": [r["id"] for r in results if r["discarded"]], "families": sorted(spread),
+        "enoughCandidates": enough, "enoughFamilies": diverse, "top3Possible": len(top) >= 3, "problems": problems},
+        "notes": ctx.notes, "ranking": ranking, "top3": top, "labSpecId": lab.get("specId") if args.lab else None}
 
 
 def render_text(payload, lang, batch):
@@ -739,7 +953,7 @@ def render_text(payload, lang, batch):
         flags = " ".join("%s:%s" % (k, "ok" if g["pass"] else "FAIL") for k, g in r["gates"].items())
         lines = ["%s [%s] %s" % (r["id"] or "-", r["family"] or "-", r["subject"]), "   gates  %s" % flags]
         for k in r["failed"]:
-            lines.append("   %s: %s" % (k, r["gates"][k]["reason"][lang]))
+            lines.append("   %s: %s" % (k, r["provenanceError"] if k == "provenance" else r["gates"][k]["reason"][lang]))
         rules = r["rules"]
         lines.append("   R %d (scan %d, spec %d, aware %d, voice %d)  P %s  penalties %d  partial %s" % (
             rules["R"], rules["scannability"], rules["specificity"], rules["awarenessFit"], rules["voiceFit"], r["prior"]["P"], r["penalties"]["total"], r["partial"]))
@@ -748,11 +962,13 @@ def render_text(payload, lang, batch):
     if batch:
         for r in payload["results"]:
             out += one(r)
+        out.extend(payload["notes"] + payload["summary"]["problems"])
         s = payload["summary"]
         out.append("")
         out.append("%d hooks, %d survive, %d discarded; top 3: %s" % (s["total"], s["survivors"], len(s["discarded"]), ", ".join(str(x) for x in payload["top3"]) or "-"))
     else:
         out += one(payload)
+        out.extend(payload.get("notes", []))
     return "\n".join(out) + "\n"
 
 
@@ -760,34 +976,30 @@ def main(argv=None):
     args = build_parser().parse_args(argv)
     ctx = Context(args)
     defaults = {"dialect": args.dialect, "role": args.role, "family": args.family, "intent": args.intent, "awareness": args.awareness}
+    if args.catalog:
+        catalog = ctx.by_source["en" if args.dialect == "en" else "ar"]
+        entries = [{"templateId": key, "source": "pack" if pack else "library", "pack": pack, "family": e["family"],
+                    "skeleton": e["skeleton"][args.dialect], "slots": e.get("slots", {})}
+                   for (pack, key), e in catalog.items() if args.dialect in e["skeleton"] and "cover" in e["roles"]]
+        print(json.dumps({"templates": entries, "notes": ctx.notes}, ensure_ascii=False))
+        return 0
     if args.text is not None:
         if not args.text.strip():
             fail("E_USAGE", "--text is empty", 64)
         hook = {"id": None, "text": args.text, "cover": args.cover or (args.text if args.role == "cover" else "")}
-        result = analyse(ctx, hook, defaults)
+        result = analyse(ctx, hook, {**defaults, "lane": "ready"} if args.lane == "ready" else defaults)
+        result["notes"] = ctx.notes
         out = {k: v for k, v in result.items() if k != "subject"}
         sys.stdout.write(json.dumps(out, ensure_ascii=False, indent=2) + "\n" if args.format == "json" else render_text(result, args.lang, False))
         return 2 if result["discarded"] else 0
-    rows = read_batch(args.batch)
-    judge = load_json(args.judge, "judge file") if args.judge else {}
-    results = [analyse(ctx, row, defaults) for row in rows]
-    ranking, top3 = rank(results, ctx, judge)
-    sel = ctx.scoring["selection"]
-    families = {r["family"] for r in results if not r["discarded"]}
-    summary = {
-        "total": len(results), "survivors": len(ranking), "discarded": [r["id"] for r in results if r["discarded"]],
-        "families": sorted(f for f in families if f), "enoughCandidates": len(results) >= sel["minCandidates"],
-        "enoughFamilies": len({r["family"] for r in results if r["family"]}) >= sel["minFamilies"],
-        "top3Possible": len(top3) >= sel["top"],
-    }
-    payload = {"results": [{k: v for k, v in r.items()} for r in results], "summary": summary, "ranking": ranking, "top3": top3}
+    payload = score_batch(ctx, args)
     if args.format == "json":
         for r in payload["results"]:
             r.pop("subject", None)
         sys.stdout.write(json.dumps(payload, ensure_ascii=False, indent=2) + "\n")
     else:
         sys.stdout.write(render_text(payload, args.lang, True))
-    return 0 if ranking else 2
+    return 0 if payload["summary"]["ok"] else 2
 
 
 if __name__ == "__main__":

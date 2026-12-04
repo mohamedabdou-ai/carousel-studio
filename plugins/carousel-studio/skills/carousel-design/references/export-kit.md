@@ -6,6 +6,8 @@ At most 10 slides, including the still or video cover: Instagram’s publishing 
 
 `qa-report.md` and `qa-report.json` are always written, even with `--formats png`. JSON `qa.exitCode` describes the findings; top-level `exitCode` describes the export.
 
+When the creator picks from three covers, `slide-captions.txt` ends with «أغلفة بديلة» and the other two fitted covers for a later re-post.
+
 ## 1. File specifications
 | File | Spec |
 |---|---|

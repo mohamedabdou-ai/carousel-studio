@@ -14,8 +14,10 @@ from pathlib import Path
 import re
 import sys
 
+import hook_features as hooks
 import script_to_spec as lane
 from _cs import CSError, paths, schema, text as cstext
+from _cs import approval, claims as csclaims
 
 PRESETS = ("creator", "notebook", "poster", "swiss", "interface", "heritage")
 FONT_IDS = ("ibm-plex-sans-arabic", "readex-pro", "alexandria", "playpen-sans-arabic", "noto-kufi-arabic", "reem-kufi",
@@ -59,6 +61,24 @@ def parser():
     def command(name, help_text):
         return commands.add_parser(name, help=help_text, parents=[shared(False)])
     command("show", "outline, word counts, style, sources and current QA")
+    sign = command("approve", "record the creator's chat approval of this script or design")
+    sign.add_argument("stage", choices=("script", "design"))
+    claim = command("claim", "the claims record: list, add, source, attest, dismiss, present")
+    claim.add_argument("action", choices=("list", "add", "source", "attest", "dismiss", "present"))
+    claim.add_argument("ref", nargs="?", help="a claim id from: claim list")
+    claim.add_argument("--where", help="add: the place, e.g. s03.body or caption.body")
+    claim.add_argument("--text", help="add: the words, exactly as they appear there")
+    claim.add_argument("--kind", choices=csclaims.KINDS)
+    claim.add_argument("--type", choices=("official", "third-party"), help="source: who published it")
+    claim.add_argument("--url")
+    claim.add_argument("--title")
+    claim.add_argument("--quote", help="source: the sentence that says it")
+    claim.add_argument("--page-date", help="source: the date on the page")
+    claim.add_argument("--caveat", help="source: a warning that came with the source, in the creator's language")
+    claim.add_argument("--reason", choices=tuple(csclaims.REASONS), help="dismiss: why a helper false positive is not a claim ("
+                       + "; ".join("%s = %s" % kv for kv in csclaims.REASONS.items()) + "). Nothing else: ask the creator")
+    claim.add_argument("--creator", action="store_true", help="attest or dismiss: the creator vouches for it in his own words")
+    claim.add_argument("--words", help="with --creator: what the creator typed in this conversation, exactly as he wrote it")
     command("reset-record", "back up the saved edits and start a new record without changing the spec")
     style = command("style", "change the preset")
     style.add_argument("preset")
@@ -66,6 +86,14 @@ def parser():
     cover.add_argument("--headline", required=True)
     cover.add_argument("--sub")
     cover.add_argument("--kicker")
+    pick = command("choose-hook", "lock one of the three scored, fitted covers")
+    for name in ("batch", "lab", "pick", "checks"):
+        pick.add_argument("--" + name, required=True)
+    pick.add_argument("--judge", help="judge scores keyed by candidate id")
+    pick.add_argument("--sourced", help="comma-separated verified figures")
+    check = command("check-hook", "print the final one-line hook check without changing the spec")
+    check.add_argument("--checks", required=True, help="review for the current hook id")
+    check.add_argument("--lab", required=True, help="cover lab JSON for the current cover and style")
     text = command("text", "change a slide's title, body or bridge")
     text.add_argument("slide")
     text.add_argument("--field", required=True, choices=("title", "body", "bridge"))
@@ -155,12 +183,168 @@ def scalar_override(assignment):
     return key, value
 
 
+CHECKS = {"concrete": ("رقم أو شيء ملموس", "number or object"), "reader": ("القارئ هو البطل", "reader is the subject"),
+          "payoff": ("الوعد في سلايد 2", "slide 2 pays off"), "size": ("مقروء عند 130 بكسل", "130 px size floor"),
+          "open": ("السطر الثاني يسيب السؤال مفتوح", "second line keeps the gap")}
+
+
+def hook_check(ctx, row, checks, dialect):
+    en = dialect == "en"
+    verdicts = {**checks, "size": row.get("fit", {}).get("hero130Px", 0) >= 14}
+    ok = all(verdicts.get(key) is True for key in CHECKS)
+    family = ctx.families[row["family"]]
+    items = " · ".join(("✓ " if verdicts.get(k) is True else "□ ") + labels[en] for k, labels in CHECKS.items())
+    label = ("PASS" if ok else "FIX") if en else ("سليم" if ok else "تعديل")
+    lang = "en" if en else "ar"
+    return ok, "%s %s | %s | %s | %s" % (family["code"], family["label"][lang], family["fails"][lang], items, label)
+
+
+def chosen_hook(args, spec):
+    if (spec.get("ext") or {}).get("source") == "creator-script":
+        usage("The ready-script opening is kept at import. Use check-hook to review it.")
+    if not args.brand:
+        usage("choose-hook needs the post's --brand")
+    if lane.read_json(Path(args.brand)).get("slug") != spec["brand"]["slug"]:
+        usage("the supplied brand belongs to a different post")
+    dialect = spec["locale"]["dialect"]
+    opts = argparse.Namespace(**{**vars(args), "library": None, "history": None, "role": "cover", "family": None,
+                                 "lane": spec.get("mode", "guided"), "dialect": dialect, "preset": spec["style"]["presetId"],
+                                 "intent": spec.get("intent"), "awareness": spec.get("awareness")})
+    ctx = hooks.Context(opts)
+    scored = hooks.score_batch(ctx, opts)
+    if not scored["summary"]["ok"]:
+        usage(" ".join(scored["summary"]["problems"]))
+    if scored["labSpecId"] != spec["id"] or args.pick not in scored["top3"]:
+        usage("choose one of the three fitted candidates offered for this post and preset")
+    review = lane.read_json(Path(args.checks))
+    if not isinstance(review, dict):
+        usage("checks must map candidate ids to checklist items")
+    by_id = {r["id"]: r for r in scored["results"]}
+    order = [args.pick] + [cid for cid in scored["top3"] if cid != args.pick]
+    choices = []
+    for cid in order:
+        row = by_id[cid]
+        if not row["slide2"].strip() or row["dialect"] != dialect:
+            usage("each offered cover needs its slide-2 payoff in the post's dialect")
+        marks = review.get(cid, {})
+        ok, line = hook_check(ctx, row, marks if isinstance(marks, dict) else {}, dialect)
+        if not ok:
+            usage("%s | %s" % (cid, line))
+        if cid == args.pick:
+            args.hook_check_line = line
+        fields = row["fit"]["fields"]
+        hid = row.get("templateId") or "free-" + cid
+        choice = {"id": hid, "candidateId": cid, "family": row["family"], "text": row["text"] or row["coverText"],
+                  "cover": row["coverText"], "slide2": row["slide2"], "fitted": fields,
+                  "score": {"R": row["rules"]["R"], "P": row["prior"]["P"], "J": row["J"], "total": row["total"]}}
+        choice.update({k: row[k] for k in ("source", "templateId", "pack", "freeReason") if k in row})
+        choices.append(choice)
+    winner = choices[0]
+    winner["alternates"] = choices[1:]
+    fields = {"sub": "", "kicker": "", **winner["fitted"]}
+    original = {k: v for k, v in spec["slides"][0].items() if k in fields}
+    return {"kind": "cover", "fields": fields, "original": original, "hook": winner}
+
+
+def check_current_hook(args, spec):
+    hook = spec.get("hook") or {}
+    dialect = spec["locale"]["dialect"]
+    ctx = hooks.Context(argparse.Namespace(brand=args.brand, library=None, history=None, sourced=None))
+    if hook.get("family") not in ctx.families or hook.get("source") not in ("pack", "library", "free", "creator"):
+        usage("lock the scored hook or import the creator's opening first")
+    lab = lane.read_json(Path(args.lab))
+    visible = hooks.hook_history.cover_key(hooks.hook_history.cover_text(spec["slides"][0]))
+    if visible != hooks.hook_history.cover_key(hook["cover"]) or lab.get("specId") != spec["id"] or lab.get("mode") != "covers":
+        usage("the hook, cover and measured post must agree")
+    preset = spec["style"]["presetId"].split("@")[0]
+    fits = [r for r in lab.get("rows", []) if r.get("preset") == preset and not r.get("error") and
+            r.get("counts", {}).get("block") == 0 and r["counts"].get("fix") == 0 and
+            all(hooks.hook_history.cover_key(r.get("arrangement", {}).get("fields", {}).get(k)) ==
+                hooks.hook_history.cover_key(spec["slides"][0].get(k)) for k in ("headline", "sub", "kicker"))]
+    review = lane.read_json(Path(args.checks))
+    marks = review.get(hook.get("candidateId"), review.get(hook["id"], {})) if isinstance(review, dict) else {}
+    if not isinstance(marks, dict):
+        usage("checks must map each hook id to checklist items")
+    ok, line = hook_check(ctx, {**hook, "fit": {"hero130Px": max((r["hero130Px"] for r in fits), default=0)}}, marks, dialect)
+    if args.format == "json":
+        lane.output_json({"ok": ok, "hookCheck": line})
+    else:
+        lane.output(line + "\n")
+    return 0 if ok else 2
+
+
+CLAIM_LABEL = {"ar": {"caveat": "تنبيه جاي مع المصدر"}, "en": {"caveat": "A note that came with the source"}}
+
+
+def claim_command(args, spec):
+    """One review step on the claims record. The helper proposes; a person decides."""
+    action, notes = args.action, []
+    if "claims" not in spec:
+        csclaims.seed(spec)
+    else:
+        csclaims.refresh(spec, "team")
+    try:
+        if action == "add":
+            if not (args.where and args.text):
+                usage("claim add needs --where and --text")
+            row = csclaims.add_manual(spec, args.where, args.text, args.kind or "other")
+            notes.append("added claim %s" % row["id"])
+        elif action == "source":
+            if not (args.ref and args.type):
+                usage("claim source needs a claim id and --type")
+            if not args.url and (args.type == "official" or not (args.title and args.quote)):
+                usage("a source needs its address (--url); only a third-party source with no address may give a --title and a --quote instead")
+            row = csclaims.parse_ref(spec, args.ref)
+            source = {"type": args.type}
+            for key, value in (("url", args.url), ("title", args.title), ("quote", args.quote), ("pageDate", args.page_date)):
+                if value:
+                    source[key] = value
+            row.update(status=args.type, review="confirmed", source=source, decidedBy="team", decidedAt=lane.now())
+            row.pop("creatorWords", None)
+            if args.caveat:
+                row["caveat"] = args.caveat
+            notes.append("sourced %s as %s" % (row["id"], args.type))
+        elif action in ("attest", "dismiss") and args.creator:
+            if not args.words:
+                usage("the creator's own words are needed: --creator --words \"what he typed\"")
+            rows = [csclaims.parse_ref(spec, args.ref)] if args.ref else [
+                c for c in spec["claims"] if c.get("introducedBy") == "creator-script" and c.get("status") == "not-checked"
+                and c.get("review") != "dismissed"]
+            for row in rows:
+                row.update(status="creator-word", review="confirmed", creatorWords=args.words, decidedBy="creator", decidedAt=lane.now())
+                row.pop("reason", None)
+            notes.append("recorded %d claim(s) as the creator's own word" % len(rows))
+        elif action == "attest":
+            usage("only the creator vouches for a claim: pass --creator and the exact words he typed in this conversation")
+        elif action == "dismiss":
+            if not (args.ref and args.reason):
+                usage("claim dismiss needs a claim id and --reason (%s); to wave a figure through, ask the creator and use --creator --words"
+                      % ", ".join(csclaims.REASONS))
+            row = csclaims.parse_ref(spec, args.ref)
+            row.update(review="dismissed", reason=args.reason, decidedBy="team", decidedAt=lane.now())
+            notes.append("set %s aside as not a claim (%s); it stays listed in claim present" % (row["id"], csclaims.REASONS[args.reason]))
+        elif action == "present":
+            label = CLAIM_LABEL["en" if (spec.get("locale") or {}).get("dialect") == "en" else "ar"]
+            args.presented = csclaims.present(spec, label)
+    except ValueError as exc:
+        usage(str(exc))
+    return notes
+
+
+def claim_result(args, spec):
+    if args.action == "present":
+        return getattr(args, "presented", {"addedMaterial": [], "caveats": []})
+    return {"claims": spec.get("claims", [])}
+
+
 def edit_for(args, spec):
     digits = spec["locale"]["digits"]
     def text(value):
         return cstext.convert_digits(value, digits)
     def fields(slide, values):
         return {"kind": "fields", "slides": {slide["id"]: values}}
+    if args.command == "choose-hook":
+        return chosen_hook(args, spec)
     if args.command == "style":
         name, _, version = args.preset.partition("@")
         if name not in PRESETS or (version and version != "1.0"):
@@ -252,6 +436,9 @@ def edit_for(args, spec):
         post, slides = data.get("post", {}), data.get("slides", {})
         if not isinstance(post, dict) or set(post) - {"style", "cover", "captionPack", "sources", "assets", "compat", "meta", "ext"}:
             usage("apply post fields: style, cover, captionPack, sources, assets, compat, meta, ext")
+        if post.get("ext") is not None and (not isinstance(post["ext"], dict) or set(post["ext"]) & set(lane.TRUST_EXT)):
+            usage("apply cannot write %s in ext: they belong to the approval and claims commands (approve, claim)"
+                  % ", ".join(sorted(set(lane.TRUST_EXT))))
         if "meta" in post and (not isinstance(post["meta"], dict) or set(post["meta"]) - {"studioUrl", "brandHomeUrl"}):
             usage("apply meta fields: studioUrl, brandHomeUrl")
         if not isinstance(slides, dict):
@@ -305,27 +492,74 @@ def main(argv=None):
                 raise CSError("E_SCHEMA", "; ".join(e["path"] + " " + e["message"] for e in errors[:8]))
             if args.expect_rev is not None and spec.get("rev") != args.expect_rev:
                 raise CSError("E_CONFLICT", "expected rev %s, found %s" % (args.expect_rev, spec.get("rev")))
+            if args.command == "check-hook":
+                return check_current_hook(args, spec)
             notes = []
             if args.command == "reset-record":
                 lane.discard_record(spec_path)
                 paths.write_json(lane.record_path(spec_path), lane.new_record(spec))
                 notes.append("saved edits backed up as spec.edits.json.bak; the spec is unchanged")
                 rep = lane.check_spec(copy.deepcopy(spec), brand, legacy=True)
+            elif args.command == "claim":
+                notes.extend(claim_command(args, spec))
+                rep = lane.check_spec(spec, brand, legacy=True)
+                if args.action != "list":
+                    if spec_path.read_bytes() != before:
+                        raise CSError("E_CONFLICT", "spec changed during the claim review; run it again")
+                    spec["rev"] = int(spec.get("rev") or 0) + 1
+                    spec.setdefault("meta", {}).update({"updatedAt": lane.now(), "updatedBy": "tool"})
+                    paths.write_json(spec_path, spec)
+            elif args.command == "approve":
+                if args.stage == "design" and not brand:
+                    usage("approve design needs --brand <the post's brand.json>: the approval covers the brand's look, so a brand change must clear it")
+                if args.stage == "script":
+                    if "claims" not in spec:
+                        csclaims.seed(spec)
+                    csclaims.refresh(spec, "team")
+                    open_items = csclaims.unpresented(spec)
+                    if open_items["added"] or open_items["caveats"] or open_items["decided"]:
+                        raise CSError("E_CONFLICT", "اعرض للمبدع الأول اللي الفريق ضافه على كلامه (%d) وتنبيهات المصادر (%d) وقرارات الفريق على الادعاءات (%d) بالأمر claim present، وبعدين وافق على السكريبت. "
+                                      "Show the creator what the team added to his words (%d), the source caveats (%d) and the team's decisions on claims (%d) with claim present, then approve the script."
+                                      % tuple(len(open_items[k]) for k in ("added", "caveats", "decided", "added", "caveats", "decided")))
+                # Approval is an observation of the current file, never replayable editing intent.
+                previous = copy.deepcopy(spec)
+                media = approval.media_digests(spec, spec_path.parent, required=args.stage == "design")
+                lane.bump(spec, previous, brand, spec_path.parent)
+                spec["approvals"][args.stage] = approval.stamp(spec, args.stage, lane.now(), "chat", brand, media)
+                approval.clear_pending(spec, args.stage)
+                if args.stage == "design" and spec.get("frozen"):
+                    spec["checkpoint"] = "ready"  # ready means an approved layout that verifies; only the Studio captures one
+                elif spec.get("checkpoint") in ("angle", "script"):
+                    spec["checkpoint"] = "design"
+                rep = lane.check_spec(spec, brand, legacy=True)
+                if args.stage == "design" and (rep["structure"] or rep["qa"]["counts"]["block"]):
+                    raise CSError("E_SCHEMA", "resolve the design's open BLOCKs before approval: " +
+                                  "; ".join([e["message"] for e in rep["structure"]] +
+                                            [r["rule"] for r in rep["qa"]["results"] if r["sev"] == "BLOCK" and not r.get("overridden")]))
+                if spec_path.read_bytes() != before:
+                    raise CSError("E_CONFLICT", "spec changed before approval; review it again")
+                paths.write_json(spec_path, spec)
+                notes.append("approved %s at %s" % (args.stage, spec["approvals"][args.stage]["at"]))
             elif args.command != "show":
                 previous = copy.deepcopy(spec)
+                if "claims" not in spec:
+                    csclaims.seed(spec)  # the words the post already had
+                    previous = copy.deepcopy(spec)
                 record = lane.read_record(spec_path, spec)
+                managed = lane.managed_plates(spec_path)
                 if not lane.record_path(spec_path).exists():
-                    lane.migrate_record(spec, record)
+                    lane.migrate_record(spec, record, managed)
                 else:
-                    lane.reconcile_fill(spec, record)
-                    lane.capture_design(spec, spec, record)
+                    lane.reconcile_fill(spec, record, managed)
+                    lane.capture_design(spec, spec, record, managed=managed)
                 edit = edit_for(args, spec)
                 if edit.get("kind") == "keep-cta" or (args.command == "cta" and args.kind):
                     record["edits"] = [e for e in record["edits"] if e.get("kind") != "keep-cta"]
                 record["edits"].append(edit)
-                notes = lane.replay_edits(spec, record)
+                notes = lane.replay_edits(spec, record, managed)
                 lane.bind_all(spec)
-                lane.bump(spec, previous)
+                lane.bump(spec, previous, brand, spec_path.parent)
+                csclaims.refresh(spec, "team")
                 keep = lane.recorded_keeps(record, spec)
                 rep = lane.check_spec(spec, brand, keep, legacy=True)
                 lane.saved_keep_marks(spec, rep, record)
@@ -333,7 +567,13 @@ def main(argv=None):
             else:
                 rep = lane.check_spec(spec, brand, legacy=True)
         result = outline(spec, rep)
+        if args.command == "approve":
+            result["approval"] = spec["approvals"][args.stage]
+        if args.command == "claim":
+            result.update(claim_result(args, spec))
         result["notes"] = notes
+        if args.command == "choose-hook":
+            result["hookCheck"] = args.hook_check_line
         status = 2 if rep["structure"] else rep["qa"]["exitCode"]
         result["exit"] = status
         if args.format == "json":
@@ -345,6 +585,8 @@ def main(argv=None):
                 lines += ["source %s %s %s" % (s["id"], s["kind"], s.get("ref", "")) for s in result["sources"]]
             lines += ["note: " + n for n in notes]
             lines += lane.report(status, rep)
+            if args.command == "choose-hook":
+                lines.append(args.hook_check_line)
             lane.output("\n".join(lines) + "\n")
         return status
     except CSError as exc:
