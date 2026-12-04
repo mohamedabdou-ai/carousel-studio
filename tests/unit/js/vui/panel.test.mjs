@@ -100,6 +100,9 @@ function load() {
   };
   sb.window = sb;
   vm.createContext(sb);
+  // the approval code is the real one, like in tests/unit/js/ui: the real canon source and the real cs-approval.js chunk, before cs-ui.js
+  vm.runInContext("(function () { var CS = window.CS;\n" + fs.readFileSync(path.join(root, "src", "lib", "canon.js"), "utf8") + "\n})();", sb, { filename: "canon.js" });
+  vm.runInContext(chunk("cs-approval.js"), sb, { filename: "cs-approval.js" });
   vm.runInContext(chunk("cs-ui.js").replace(/\}\)\(\);\s*$/, "CS.ui.__test = { createCtx };\n})();"), sb, { filename: "cs-ui.js" });
   vm.runInContext(chunk("cs-visual-ui.js"), sb, { filename: "cs-visual-ui.js" });
   sb.CS.ui._pure.loadUiStrings();
