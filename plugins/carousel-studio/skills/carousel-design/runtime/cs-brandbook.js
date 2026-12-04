@@ -751,14 +751,21 @@ function mountBrandHome(root, data) {
   }
 
   /** The values the last two posts shared: a third time would repeat the same family, move or recipe three posts running. */
+  /** A motion recipe shows by its name, never by its id; an unknown id shows nothing. */
+  function motionLabel(id) {
+    var list = guard("motion.list", function () { return CS.motion.list({ shippedOnly: true }); }, []);
+    var r = list.filter(function (x) { return x.id === id; })[0];
+    return r && r.label ? (uiLang() === "en" ? r.label.en : r.label.ar) || "" : "";
+  }
+
   function teamRest(memory) {
     var out = [];
     if (memory.length < 2) return out;
     var a = memory[memory.length - 2], b = memory[memory.length - 1];
     [["family", "team.k.family", function (v) { return v; }], ["move", "team.k.move", function (v) { return t("team.move." + v); }],
-      ["motion", "team.k.motion", function (v) { return v; }], ["preset", "team.k.preset", function (v) { return v; }],
+      ["motion", "team.k.motion", motionLabel], ["preset", "team.k.preset", function (v) { return v; }],
       ["intent", "team.k.intent", function (v) { return t("intent." + v); }]].forEach(function (k) {
-      if (a[k[0]] && a[k[0]] === b[k[0]]) out.push(t(k[1]) + ": " + k[2](b[k[0]]));
+      if (a[k[0]] && a[k[0]] === b[k[0]]) { var shown = k[2](b[k[0]]); if (shown) out.push(t(k[1]) + ": " + shown); }
     });
     return out;
   }
@@ -783,10 +790,9 @@ function mountBrandHome(root, data) {
           h("p", { class: "ui-slot-title", html: bidi(e.idea) }),
           e.hook ? h("p", { class: "ui-hint" }, t("team.hook") + ": ", h("span", { html: bidi(e.hook) })) : null,
           h("div", { class: "ui-chips" },
-            e.family ? h("span", { class: "ui-chip" }, h("span", { class: "ui-chip-k" }, t("team.k.family")), h("bdi", { class: "ui-chip-v", dir: "ltr" }, e.family)) : null,
             e.move ? h("span", { class: "ui-chip" }, h("span", { class: "ui-chip-k" }, t("team.k.move")), h("span", { class: "ui-chip-v" }, t("team.move." + e.move))) : null,
             e.preset ? h("span", { class: "ui-chip" }, h("span", { class: "ui-chip-k" }, t("team.k.preset")), h("bdi", { class: "ui-chip-v", dir: "ltr" }, e.preset)) : null,
-            e.motion ? h("span", { class: "ui-chip" }, h("span", { class: "ui-chip-k" }, t("team.k.motion")), h("bdi", { class: "ui-chip-v", dir: "ltr" }, e.motion)) : null,
+            e.motion && motionLabel(e.motion) ? h("span", { class: "ui-chip" }, h("span", { class: "ui-chip-k" }, t("team.k.motion")), h("span", { class: "ui-chip-v" }, motionLabel(e.motion))) : null,
             e.intent ? h("span", { class: "ui-chip" }, h("span", { class: "ui-chip-v" }, t("intent." + e.intent))) : null,
             e.pitch ? h("span", { class: "ui-chip" }, h("span", { class: "ui-chip-k" }, t("team.k.pitch")), h("span", { class: "ui-chip-v" }, t("team.pitch." + e.pitch))) : null,
             e.cta ? h("span", { class: "ui-chip" }, h("span", { class: "ui-chip-k" }, t("team.k.cta")), h("span", { class: "ui-chip-v" }, t("cta.kind." + e.cta))) : null,
@@ -1867,7 +1873,7 @@ function ExportScreen(ctx) {
       ctx.spec.cover?.motion?.clip && !opts.video ? h("p", { class: "ui-hint" }, t("export.clip.poster")) : null,
       h("p", { class: "ui-hint" }, t("export.pack-check")),
       state.reason ? h("p", { class: "ui-note ui-note--warn", id: "ui-export-reason", dataset: { csExportReason: state.reason } }, icon("circle-alert"), t("export.reason." + state.reason)) : null,
-      h("button", { type: "button", class: "ui-btn ui-btn--primary ui-btn--lg", disabled: running || !state.ok, "aria-describedby": state.reason ? "ui-export-reason" : null, dataset: { csAction: "export-kit" }, onclick: function () { ctx.exportKit(); } }, icon("package-open"), t("export.kit.button")),
+      h("button", { type: "button", class: "ui-btn ui-btn--primary ui-btn--lg", disabled: running || !state.ok, "aria-busy": String(!!running), "aria-describedby": state.reason ? "ui-export-reason" : null, dataset: { csAction: "export-kit" }, onclick: function () { ctx.exportKit(); } }, running ? h("span", { class: "ui-spinner", "aria-hidden": "true" }) : icon("package-open"), t("export.kit.button")),
       h("p", { class: "ui-hint", dataset: { csDeliveryMode: state.delivery } }, t("export.delivery." + state.delivery))));
     if (isTouchDevice() && ctx.exp.capsValue?.webShareFiles) {
       kitHost.appendChild(h("div", { class: "ui-card ui-card--quiet" }, h("p", { class: "ui-hint" }, t("export.photos.text")),

@@ -308,6 +308,30 @@ await scenario("first-run hint: three steps, dismissed once, never again, and no
   eq(await page.locator("[data-cs-hint=first-run]").count(), 0, "remembered on the device after a reload");
 });
 
+for (const [label, viewport] of [["phone", { width: 390, height: 844 }], ["desktop", { width: 1280, height: 860 }]]) {
+  await scenario(`${label}: Tab walks the page in reading order and every stop shows a focus ring`, viewport, async (page) => {
+    await ready(page, "/studio.html?mock=");
+    await page.locator('[data-cs-action="dismiss-hint"]').click();
+    await page.waitForTimeout(300);
+    const positive = await page.evaluate(() => [...document.querySelectorAll("[tabindex]")].filter((e) => +e.getAttribute("tabindex") > 0).length);
+    eq(positive, 0, "no positive tabindex");
+    await page.evaluate(() => { document.activeElement && document.activeElement.blur(); window.scrollTo(0, 0); });
+    const stops = [];
+    for (let i = 0; i < 16; i++) {
+      await page.keyboard.press("Tab");
+      stops.push(await page.evaluate(() => {
+        const el = document.activeElement, all = [...document.querySelectorAll("a[href], button:not([disabled]), input:not([disabled]), select, textarea, summary, [tabindex='0']")].filter((e) => !e.closest("[hidden]"));
+        const s = getComputedStyle(el), r = el.getBoundingClientRect();
+        return { index: all.indexOf(el), ring: s.outlineStyle !== "none" && parseFloat(s.outlineWidth) >= 2, name: (el.getAttribute("aria-label") || el.textContent || "").trim().slice(0, 20), top: r.top };
+      }));
+    }
+    for (let i = 1; i < stops.length; i++) if (stops[i].index <= stops[i - 1].index) throw new Error("Tab went backwards at stop " + i + ": " + JSON.stringify(stops.slice(i - 1, i + 1)));
+    const noRing = stops.filter((x) => !x.ring);
+    if (noRing.length) throw new Error("no visible focus ring on: " + JSON.stringify(noRing));
+    if (!stops[0].name) throw new Error("the first stop has no name");
+  });
+}
+
 await browser.close();
 server.close();
 fs.rmSync(out, { recursive: true, force: true });

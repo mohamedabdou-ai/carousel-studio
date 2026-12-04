@@ -175,10 +175,11 @@ function mountStudio(root, data, opts) {
     chrome.qa.title = t("top.qa.open") + (count ? " · " + t("sev." + severity) + " (" + count + ")" : "");
     chrome.qa.setAttribute("aria-label", chrome.qa.title);
     clear(chrome.save);
-    chrome.save.appendChild(icon("save"));
+    chrome.save.appendChild(ctx.busy.save ? h("span", { class: "ui-spinner", "aria-hidden": "true" }) : icon("save"));
     chrome.save.appendChild(h("span", { class: "ui-btn-label" }, t("top.save")));
     chrome.save.setAttribute("aria-label", t("top.save"));
     chrome.save.disabled = !!ctx.busy.save;
+    chrome.save.setAttribute("aria-busy", String(!!ctx.busy.save));
     paintNavBadges();
     paintNext();
   }
