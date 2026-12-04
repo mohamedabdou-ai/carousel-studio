@@ -1,0 +1,259 @@
+#!/usr/bin/env python3
+"""The kit you can trust and publish with one word: export one kit per revision, check its own files, write the final alt text,
+prepare the publish/ handoff, show the pre-publish card, record the post after publishing.
+
+  publish_kit.py export  --post DIR --brand FILE [--video internal|hyperframes|none] [--variants 3x4,4x5] [--formats png,jpeg,pdf,zip,qa] [--contact-sheet]
+  publish_kit.py seal    --post DIR --brand FILE --from DIR [--render-json FILE]     (a kit exported elsewhere)
+  publish_kit.py status  --post DIR [--brand FILE]
+  publish_kit.py alt-brief --post DIR | alt --post DIR --file alt.json
+  publish_kit.py handoff --post DIR --brand FILE [--first-comment TEXT] [--at ISO --timezone ZONE]
+  publish_kit.py card    --post DIR --brand FILE [--dialect eg|gulf|levant|msa-white|en]
+  publish_kit.py after   --post DIR --brand FILE --url ADDRESS --date YYYY-MM-DD [--live FILE]
+  publish_kit.py route   --brand FILE (--show | --clear | --set --kind manual|tool [--tool NAME] [--profile NAME] [--platforms instagram] [--staging yes|no] [--never TEXT]...)
+  publish_kit.py route-question [--dialect D] | validate-handoff --post DIR
+
+Nothing here publishes, contacts a publishing tool or makes a network request. It prepares files and words, and refuses when something
+the creator would rely on is out of date. Exit: 0 fine, 1 the kit still needs its alt text, 2 refused or not ready, 64 usage, 65 bad data,
+66 missing input, 70 internal or missing tool, 73 cannot write. Errors go to stderr as `cs-error: <code>: <message>`.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+
+from _cs import CSError, paths, publish, route as routes, schema  # noqa: E402
+
+EXIT = {"ok": 0, "fix": 1, "block": 2, "usage": 64, "data": 65, "noinput": 66, "internal": 70, "nowrite": 73}
+
+
+def fail(code, message, exit_code):
+    sys.stderr.write("cs-error: %s: %s\n" % (code, message))
+    return exit_code
+
+
+def load(path, what):
+    try:
+        return paths.read_json(path)
+    except OSError:
+        raise CSError("E_USAGE", "%s not found: %s" % (what, path), {"exit": EXIT["noinput"]})
+    except ValueError as exc:
+        raise CSError("E_SCHEMA", "%s is not valid JSON (%s)" % (what, exc), {"exit": EXIT["data"]})
+
+
+def build_parser():
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("command", choices=("export", "seal", "status", "alt-brief", "alt", "handoff", "card", "after", "route", "route-question", "validate-handoff"))
+    p.add_argument("--post", help="the post's folder (holds spec.json)")
+    p.add_argument("--spec", help="the spec (default: <post>/spec.json)")
+    p.add_argument("--brand", help="the brand's brand.json")
+    p.add_argument("--dialect", choices=publish.DIALECTS, help="the creator's dialect (default: the brand's app dialect, then the post's)")
+    p.add_argument("--format", choices=("text", "json"), default="text")
+    p.add_argument("--video", choices=("internal", "hyperframes", "none"), default="internal")
+    p.add_argument("--variants", default="3x4,4x5")
+    p.add_argument("--formats", default=",".join(publish.DEFAULT_FORMATS))
+    p.add_argument("--contact-sheet", action="store_true")
+    p.add_argument("--timeout", default="600")
+    p.add_argument("--from", dest="source", help="seal: a folder an export already wrote")
+    p.add_argument("--render-json", help="seal: the summary render.mjs printed, to know which files the export wrote")
+    p.add_argument("--file", help="alt: the JSON with {slides: [...], whole: '...'}")
+    p.add_argument("--first-comment", help="handoff: the first comment, if the creator wants one")
+    p.add_argument("--at", help="handoff: a scheduled time with its offset, 2026-12-06T20:30:00+02:00")
+    p.add_argument("--timezone", help="handoff: the time zone's name, Africa/Cairo")
+    p.add_argument("--platform", action="append", help="handoff: a platform the creator named (default: the route's, else Instagram)")
+    p.add_argument("--url", help="after: the live post's address")
+    p.add_argument("--date", help="after: the day it went live, YYYY-MM-DD")
+    p.add_argument("--show", action="store_true", help="route: print the saved route")
+    p.add_argument("--clear", action="store_true", help="route: forget the saved route")
+    p.add_argument("--set", action="store_true", help="route: save a route")
+    p.add_argument("--kind", choices=routes.KINDS, help="route: manual files or a connected tool")
+    p.add_argument("--tool", help="route: the tool's name, as the creator calls it")
+    p.add_argument("--profile", help="route: the creator's profile name in that tool, exactly as the tool lists it")
+    p.add_argument("--platforms", help="route: comma separated, Instagram only unless the creator named others")
+    p.add_argument("--staging", choices=("yes", "no"), help="route: prepare a draft first, not live")
+    p.add_argument("--never", action="append", help="route: something the assistant must never do (repeat, at most five)")
+    p.add_argument("--live", help="after: JSON of what the tool or the creator showed: {count, kinds: [image|video...], caption}")
+    return p
+
+
+def out(args, data, text):
+    if args.format == "json":
+        sys.stdout.write(json.dumps(data, ensure_ascii=False) + "\n")
+    else:
+        sys.stdout.write(text.rstrip("\n") + "\n")
+
+
+STATE_EXIT = {"current": EXIT["ok"], "pending": EXIT["fix"], "red": EXIT["block"], "stale": EXIT["block"], "missing": EXIT["block"]}
+
+
+def report_state(args, state, spec, brand, dialect, extra=None):
+    manifest = state.get("manifest") or {}
+    if state["state"] == "missing":
+        line = publish.say("verdict", "missing", dialect)
+    else:
+        line = publish.verdict_line(manifest, dialect, spec, state["state"])
+    step = {"missing": "publish_kit.py export", "stale": "publish_kit.py export", "pending": "publish_kit.py alt-brief, write the alt text from the exported slides, then publish_kit.py alt",
+            "red": "fix what the manifest lists (kit/kit-manifest.json), then publish_kit.py export", "current": "publish_kit.py handoff, then publish_kit.py card"}[state["state"]]
+    data = {"state": state["state"], "verdict": line, "assistantStep": step, "revision": manifest.get("revision"), "fingerprints": manifest.get("fingerprints"),
+            "reasons": [{"id": c["id"], "params": c.get("params", {}), "message": publish.explain(c, dialect, spec)} for c in state.get("reasons", [])], **(extra or {})}
+    out(args, data, line + "\nassistant: " + step)
+    return STATE_EXIT[state["state"]]
+
+
+def run_render(args, post, spec_file, brand_file, staging):
+    render = HERE / "render.mjs"
+    if not render.is_file() or not shutil.which("node"):
+        raise CSError("E_NO_CAPABILITY", "Node.js 22 or newer and render.mjs are needed to export the kit", {"exit": EXIT["internal"]})
+    cmd = ["node", str(render), "--spec", str(spec_file), "--out", str(staging), "--formats", args.formats, "--variants", args.variants,
+           "--video", args.video, "--format", "json", "--timeout", str(int(args.timeout) * 1000)]
+    if brand_file:
+        cmd += ["--brand", str(brand_file)]
+    if args.contact_sheet:
+        cmd.append("--contact-sheet")
+    done = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", env={**os.environ, "PYTHONIOENCODING": "utf-8"})
+    lines = [l for l in done.stdout.splitlines() if l.strip().startswith("{")]
+    try:
+        summary = json.loads(lines[-1])
+    except (IndexError, ValueError):
+        raise CSError("E_INTERNAL", "the export did not finish: %s" % (done.stderr.strip().splitlines() or ["no output"])[-1], {"exit": EXIT["internal"]})
+    return summary
+
+
+def run_route(args):
+    """Saves, shows or clears the creator's route in the brand's ext space. A route is a preference and holds no secret."""
+    if not args.brand:
+        raise CSError("E_USAGE", "route needs --brand <brand.json>", {"exit": EXIT["usage"]})
+    brand_file = Path(args.brand).resolve()
+    brand = load(brand_file, "the brand")
+    dialect = publish.dialect_of(None, brand, args.dialect)
+    if args.show or not (args.set or args.clear):
+        route = routes.read(brand)
+        out(args, {"route": route}, json.dumps(route, ensure_ascii=False) if route else publish.say("labels", "none", dialect))
+        return EXIT["ok"]
+    if args.clear:
+        routes.apply(brand, None)
+        message = publish.say("route", "cleared", dialect)
+    else:
+        if not args.kind:
+            raise CSError("E_USAGE", "--set needs --kind manual or --kind tool", {"exit": EXIT["usage"]})
+        route = routes.build(args.kind, args.tool, args.profile, [p for p in (args.platforms or "").split(",") if p.strip()] or None,
+                             None if args.staging is None else args.staging == "yes", args.never, publish.now_iso())
+        routes.apply(brand, route)
+        message = publish.say("route", "saved", dialect, route=publish._route_line(route, dialect))
+    brand["updatedAt"] = publish.now_iso()
+    problems = schema.validate_named("brand", brand)
+    if problems:
+        raise CSError("E_SCHEMA", "the brand would no longer match its schema: %s" % problems[0]["message"], {"exit": EXIT["data"]})
+    paths.write_json(brand_file, brand)
+    out(args, {"ok": True, "route": routes.read(brand), "message": message}, message)
+    return EXIT["ok"]
+
+
+def main(argv=None):
+    paths.ensure_utf8_stdio()
+    args = build_parser().parse_args(argv)
+    try:
+        if args.command == "route-question":
+            dialect = args.dialect or "eg"
+            out(args, {"question": publish.say("route", "question", dialect)}, publish.say("route", "question", dialect))
+            return EXIT["ok"]
+        if args.command == "route":
+            return run_route(args)
+        if not args.post:
+            raise CSError("E_USAGE", "--post is required", {"exit": EXIT["usage"]})
+        post = Path(args.post).resolve()
+        spec_file = Path(args.spec).resolve() if args.spec else post / "spec.json"
+        spec = load(spec_file, "the spec")
+        brand_file = Path(args.brand).resolve() if args.brand else None
+        brand = load(brand_file, "the brand") if brand_file else None
+        dialect = publish.dialect_of(spec, brand, args.dialect)
+        variants = [v.strip() for v in args.variants.split(",") if v.strip()]
+        if args.command == "export":
+            if any(v not in ("3x4", "4x5") for v in variants) or not variants:
+                raise CSError("E_USAGE", "--variants takes 3x4 and/or 4x5", {"exit": EXIT["usage"]})
+            before = publish.fingerprints(spec, brand, post)
+            staging = post / publish.STAGING
+            shutil.rmtree(staging, ignore_errors=True)
+            summary = run_render(args, post, spec_file, brand_file, staging)
+            written = [f["path"] for f in summary.get("files", [])]
+            if not staging.is_dir() or not written:
+                raise CSError("E_INTERNAL", "the export wrote nothing", {"exit": EXIT["internal"]})
+            spec_after = load(spec_file, "the spec")
+            if publish.fingerprints(spec_after, brand, post) != before:
+                shutil.rmtree(staging, ignore_errors=True)
+                raise CSError("E_CONFLICT", "the post changed while it was being exported; export it again", {"exit": EXIT["block"]})
+            video = bool((summary.get("video") or {}).get("requested")) if isinstance(summary.get("video"), dict) else publish.expects_video(spec, args.video)
+            publish.seal(post, spec, brand, staging, written, variants=variants, video=video, formats=args.formats.split(","),
+                         spec_file=spec_file, fps=before)
+            return report_state(args, publish.kit_state(post, spec, brand), spec, brand, dialect, {"export": {"ok": summary.get("ok"), "exitCode": summary.get("exitCode")}})
+        if args.command == "seal":
+            if not args.source:
+                raise CSError("E_USAGE", "seal needs --from <the folder the export wrote>", {"exit": EXIT["usage"]})
+            source = Path(args.source).resolve()
+            if not source.is_dir():
+                raise CSError("E_USAGE", "not a folder: %s" % source, {"exit": EXIT["noinput"]})
+            staging = post / publish.STAGING
+            shutil.rmtree(staging, ignore_errors=True)
+            shutil.copytree(source, staging)
+            summary = load(Path(args.render_json), "the render summary") if args.render_json else None
+            written = [f["path"] for f in summary.get("files", [])] if summary else None
+            video = publish.expects_video(spec, args.video) and (staging / "3x4" / "01-cover.mp4").exists()
+            publish.seal(post, spec, brand, staging, written, variants=variants, video=video, formats=args.formats.split(","), spec_file=spec_file)
+            return report_state(args, publish.kit_state(post, spec, brand), spec, brand, dialect)
+        if args.command == "status":
+            return report_state(args, publish.kit_state(post, spec, brand), spec, brand, dialect)
+        if args.command == "alt-brief":
+            brief = publish.alt_brief(post, spec, brand)
+            out(args, brief, json.dumps(brief, ensure_ascii=False, indent=2))
+            return EXIT["ok"]
+        if args.command == "alt":
+            if not args.file:
+                raise CSError("E_USAGE", "alt needs --file alt.json with {slides: [...], whole: '...'}", {"exit": EXIT["usage"]})
+            record = publish.record_alt(post, spec, brand, load(Path(args.file), "the alt text file"))
+            return report_state(args, publish.kit_state(post, spec, brand), spec, brand, dialect, {"altRecordedAt": record["at"]})
+        if args.command == "handoff":
+            when = {"schedule_at": args.at, "timezone_name": args.timezone}
+            handoff = publish.build_handoff(post, spec, brand, first_comment=args.first_comment, platforms=args.platform, **when)
+            problems = schema.validate_named("handoff", handoff)
+            if problems:
+                raise CSError("E_SCHEMA", "the handoff does not match its schema: %s %s" % (problems[0]["path"], problems[0]["message"]), {"exit": EXIT["data"]})
+            out(args, {"ok": True, "files": [f["path"] for f in handoff["files"]], "handoff": str(post / publish.PUBLISH / publish.HANDOFF)},
+                "publish/handoff.json: %d files in posting order" % len(handoff["files"]))
+            return EXIT["ok"]
+        if args.command == "card":
+            result = publish.card(post, spec, brand, dialect)
+            out(args, result, result["text"])
+            return EXIT["ok"] if result["ok"] else EXIT["block"]
+        if args.command == "validate-handoff":
+            problems = schema.validate_named("handoff", load(post / publish.PUBLISH / publish.HANDOFF, "the handoff"))
+            out(args, {"ok": not problems, "errors": problems}, "OK" if not problems else "\n".join("%s %s" % (e["path"], e["message"]) for e in problems))
+            return EXIT["ok"] if not problems else EXIT["data"]
+        if args.command == "after":
+            live = load(Path(args.live), "the live post's details") if args.live else None
+            result = publish.record_published(post, spec, brand, url=args.url or "", date=args.date or "", live=live, dialect=dialect)
+            if brand_file and result["hookHistory"] == "recorded":
+                problems = schema.validate_named("brand", brand)
+                if problems:
+                    raise CSError("E_SCHEMA", "the brand no longer matches its schema: %s" % problems[0]["message"], {"exit": EXIT["data"]})
+                paths.write_json(brand_file, brand)
+            out(args, result, result["line"])
+            return EXIT["ok"]
+    except CSError as exc:
+        code = (exc.detail or {}).get("exit") if isinstance(exc.detail, dict) else None
+        if code is None:
+            code = {"E_USAGE": EXIT["usage"], "E_SCHEMA": EXIT["data"], "E_CONFLICT": EXIT["block"]}.get(exc.code, EXIT["internal"])
+        return fail(exc.code, str(exc), code)
+    except OSError as exc:
+        return fail("E_WRITE", str(exc), EXIT["nowrite"])
+    return EXIT["usage"]
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -96,8 +96,8 @@ _ICON_DATA = ("pack.json", "index.json", "concepts.json", "objects.json", "stem.
 # CONTRACT 2.4. Paths are relative to carousel-design/ (source) and to the consumer skill (destination).
 MANIFEST: dict[str, tuple[Entry, ...]] = {
     "carousel-create": (
-        Entry("schemas", ("spec.schema.json", "hook.schema.json"), "data/schemas", managed=True),
-        Entry("data", ("qa-rules.json", "platform-instagram.json", "locale-defaults.json", "glossary.json", "approval-inputs.json"), "data"),
+        Entry("schemas", ("spec.schema.json", "hook.schema.json", "handoff.schema.json"), "data/schemas", managed=True),
+        Entry("data", ("qa-rules.json", "platform-instagram.json", "locale-defaults.json", "glossary.json", "approval-inputs.json", "publish-card.json"), "data"),
         _FREE_DESIGN,
         Entry("data/rules", ("copy.json", "ortho.json"), "data/rules", managed=True),
         _DIALECTS,

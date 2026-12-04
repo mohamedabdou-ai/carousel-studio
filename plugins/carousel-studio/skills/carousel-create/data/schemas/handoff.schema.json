@@ -1,0 +1,142 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Carousel Studio publish handoff",
+  "description": "publish/handoff.json: everything an assistant driving a publishing tool needs for one post, and nothing more. Closed on purpose: there is no field that could carry a key, a token or a password, and the route holds only the tool's name and the creator's profile name there. Written by _cs/publish.py from a current, sound kit; the pre-publish card is built from this file.",
+  "x-sharedDefs": [],
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["handoffVersion", "post", "kit", "platforms", "primaryVariant", "files", "caption", "hashtags", "altText", "schedule", "rules", "builtAt"],
+  "properties": {
+    "handoffVersion": {"const": 1},
+    "post": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "format", "revision"],
+      "properties": {
+        "id": {"type": "string", "pattern": "^[A-Za-z0-9._-]{1,64}$"},
+        "format": {"enum": ["carousel", "single"]},
+        "dialect": {"enum": ["eg", "gulf", "levant", "msa-white", "en"]},
+        "revision": {"type": "integer", "minimum": 0}
+      }
+    },
+    "kit": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["revision", "scriptFingerprint", "designFingerprint", "exportedAt", "verdict"],
+      "properties": {
+        "revision": {"type": "integer", "minimum": 0},
+        "scriptFingerprint": {"type": "string", "pattern": "^[0-9a-f]{16}$"},
+        "designFingerprint": {"type": "string", "pattern": "^[0-9a-f]{16}$"},
+        "exportedAt": {"type": "string", "maxLength": 40},
+        "verdict": {"const": "green"}
+      }
+    },
+    "platforms": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 9,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "kind"],
+        "properties": {
+          "name": {"enum": ["instagram", "facebook", "threads", "tiktok", "youtube", "linkedin", "x", "pinterest", "bluesky"]},
+          "kind": {"enum": ["carousel", "single"]}
+        }
+      }
+    },
+    "primaryVariant": {"enum": ["3x4", "4x5"]},
+    "files": {"type": "array", "minItems": 1, "maxItems": 10, "items": {"$ref": "#/$defs/file"}},
+    "alternates": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "3x4": {"type": "array", "minItems": 1, "maxItems": 10, "items": {"$ref": "#/$defs/file"}},
+        "4x5": {"type": "array", "minItems": 1, "maxItems": 10, "items": {"$ref": "#/$defs/file"}}
+      }
+    },
+    "caption": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["text", "chars"],
+      "properties": {
+        "text": {"type": "string", "minLength": 1, "maxLength": 2200},
+        "chars": {"type": "integer", "minimum": 1, "maximum": 2200},
+        "firstLine": {"type": "string", "maxLength": 300}
+      }
+    },
+    "hashtags": {"type": "array", "maxItems": 5, "items": {"type": "string", "minLength": 2, "maxLength": 61}},
+    "firstComment": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "properties": {"text": {"type": "string", "minLength": 1, "maxLength": 2200}}
+    },
+    "commentKeyword": {"type": ["string", "null"], "maxLength": 60},
+    "altText": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["whole", "perFile"],
+      "properties": {
+        "whole": {"type": "string", "minLength": 1, "maxLength": 1000},
+        "perFile": {"type": "array", "minItems": 1, "maxItems": 10, "items": {"type": "string", "minLength": 1, "maxLength": 1000}}
+      }
+    },
+    "aiLabel": {"type": "boolean"},
+    "schedule": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["mode"],
+      "properties": {
+        "mode": {"enum": ["now", "scheduled"]},
+        "at": {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}(:[0-9]{2})?([+-][0-9]{2}:[0-9]{2}|Z)$"},
+        "timezone": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_+-]*(/[A-Za-z0-9_+-]+){0,2}$", "maxLength": 60}
+      }
+    },
+    "route": {"type": ["object", "null"], "additionalProperties": false, "properties": {
+      "kind": {"enum": ["manual", "tool"]},
+      "tool": {"type": "string", "minLength": 1, "maxLength": 60},
+      "profile": {"type": "string", "minLength": 1, "maxLength": 60},
+      "platforms": {"type": "array", "minItems": 1, "maxItems": 9, "items": {"enum": ["instagram", "facebook", "threads", "tiktok", "youtube", "linkedin", "x", "pinterest", "bluesky"]}},
+      "staging": {"type": "boolean"},
+      "never": {"type": "array", "maxItems": 5, "items": {"type": "string", "minLength": 1, "maxLength": 140}}
+    }},
+    "claimsSetAside": {
+      "type": "array",
+      "maxItems": 40,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {"where": {"type": ["string", "null"]}, "text": {"type": ["string", "null"]}, "reason": {"type": ["string", "null"]}}
+      }
+    },
+    "rules": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["publishOnlyOnTheCreatorsYes", "neverSendASecret", "neverChooseThePlatformOrAccount"],
+      "properties": {
+        "publishOnlyOnTheCreatorsYes": {"const": true},
+        "neverSendASecret": {"const": true},
+        "neverChooseThePlatformOrAccount": {"const": true}
+      }
+    },
+    "builtAt": {"type": "string", "maxLength": 40}
+  },
+  "$defs": {
+    "file": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["order", "path", "kind", "mime", "bytes", "sha256", "width", "height", "alt"],
+      "properties": {
+        "order": {"type": "integer", "minimum": 1, "maximum": 10},
+        "path": {"type": "string", "pattern": "^(3x4|4x5)/[A-Za-z0-9._-]+$"},
+        "kind": {"enum": ["image", "video"]},
+        "mime": {"enum": ["image/png", "image/jpeg", "video/mp4"]},
+        "bytes": {"type": "integer", "minimum": 1},
+        "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "width": {"type": "integer", "minimum": 1},
+        "height": {"type": "integer", "minimum": 1},
+        "alt": {"type": "string", "minLength": 1, "maxLength": 1000}
+      }
+    }
+  }
+}

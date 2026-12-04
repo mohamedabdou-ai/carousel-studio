@@ -1,0 +1,630 @@
+{
+  "schemaVersion": 1,
+  "dataVersion": "1.0.0",
+  "description": "Words the creator reads around publishing: the pre-publish card, the one-line verdict on the kit, the refusals (each with its next step), the route question and the after-publishing line. Read by _cs/publish.py. Every string is {eg, gulf, levant, msa-white, en}; {name} marks a value filled in by the script. No rule id, file code or command ever appears in these strings.",
+  "dialectStatus": {
+    "eg": "written",
+    "msa-white": "written",
+    "en": "written",
+    "gulf": "beta, not reviewed by a native writer yet",
+    "levant": "beta, not reviewed by a native writer yet"
+  },
+  "labels": {
+    "title": {
+      "eg": "كارت النشر: راجعه قبل ما أبعت أي حاجة",
+      "gulf": "كرت النشر: راجعه قبل لا أرسل شي",
+      "levant": "كرت النشر: راجعو قبل ما ابعت شي",
+      "msa-white": "بطاقة النشر: راجعها قبل إرسال أي شيء",
+      "en": "Publishing card: check it before anything goes out"
+    },
+    "platformCarousel": {
+      "eg": "Instagram، كاروسيل",
+      "gulf": "Instagram، كاروسيل",
+      "levant": "Instagram، كاروسيل",
+      "msa-white": "Instagram، كاروسيل",
+      "en": "Instagram, carousel"
+    },
+    "platformSingle": {
+      "eg": "Instagram، بوست واحد",
+      "gulf": "Instagram، منشور واحد",
+      "levant": "Instagram، منشور واحد",
+      "msa-white": "Instagram، منشور واحد",
+      "en": "Instagram, single post"
+    },
+    "accountNone": {
+      "eg": "لسه ما اتحددش",
+      "gulf": "ما انحدد لين الحين",
+      "levant": "لسا ما اتحدد",
+      "msa-white": "لم يُحدَّد بعد",
+      "en": "not set yet"
+    },
+    "routeManual": {
+      "eg": "يدوي، إنت اللي بتنشر من التطبيق",
+      "gulf": "يدوي، أنت اللي تنشر من التطبيق",
+      "levant": "يدوي، إنت اللي بتنشر من التطبيق",
+      "msa-white": "يدوي، تنشر أنت من التطبيق",
+      "en": "by hand, you post from the app"
+    },
+    "routeTool": {
+      "eg": "{tool}، البروفايل: {profile}",
+      "gulf": "{tool}، البروفايل: {profile}",
+      "levant": "{tool}، البروفايل: {profile}",
+      "msa-white": "{tool}، الملف: {profile}",
+      "en": "{tool}, profile: {profile}"
+    },
+    "routeToolNoProfile": {
+      "eg": "{tool}، البروفايل لسه ما اتحددش",
+      "gulf": "{tool}، البروفايل ما انحدد لين الحين",
+      "levant": "{tool}، البروفايل لسا ما اتحدد",
+      "msa-white": "{tool}، لم يُحدَّد الملف بعد",
+      "en": "{tool}, profile not set yet"
+    },
+    "stagingYes": {
+      "eg": " (بيتجهّز الأول من غير نشر)",
+      "gulf": " (يتجهّز أول من دون نشر)",
+      "levant": " (بيتجهّز أول بلا نشر)",
+      "msa-white": " (يُجهَّز أولًا دون نشر)",
+      "en": " (staged first, not live)"
+    },
+    "stagingNo": {
+      "eg": " (بينزل على طول)",
+      "gulf": " (ينزل على طول)",
+      "levant": " (بينزل على طول)",
+      "msa-white": " (يُنشر مباشرة)",
+      "en": " (goes live directly)"
+    },
+    "firstVideo": {
+      "eg": "فيديو الغلاف المتحرك",
+      "gulf": "فيديو الغلاف المتحرك",
+      "levant": "فيديو الغلاف المتحرك",
+      "msa-white": "فيديو الغلاف المتحرك",
+      "en": "the animated cover video"
+    },
+    "firstImage": {
+      "eg": "صورة الغلاف",
+      "gulf": "صورة الغلاف",
+      "levant": "صورة الغلاف",
+      "msa-white": "صورة الغلاف",
+      "en": "the cover image"
+    },
+    "caption": {
+      "eg": "الكابشن ({chars} حرف)",
+      "gulf": "الكابشن ({chars} حرف)",
+      "levant": "الكابشن ({chars} حرف)",
+      "msa-white": "الوصف المكتوب ({chars} حرفًا)",
+      "en": "Caption ({chars} characters)"
+    },
+    "captionCut": {
+      "eg": "… (ده أول {shown} حرف من {chars}، والكابشن كامل في ملفات النشر)",
+      "gulf": "… (هذا أول {shown} حرف من {chars}، والكابشن كامل في ملفات النشر)",
+      "levant": "… (هاد أول {shown} حرف من {chars}، والكابشن كامل بملفات النشر)",
+      "msa-white": "… (هذه أول {shown} حرفًا من {chars}، والنص كاملًا في ملفات النشر)",
+      "en": "… (first {shown} of {chars} characters; the full caption is in the publish files)"
+    },
+    "hashtags": {
+      "eg": "الهاشتاجات ({n})",
+      "gulf": "الهاشتاقات ({n})",
+      "levant": "الهاشتاغات ({n})",
+      "msa-white": "الوسوم ({n})",
+      "en": "Hashtags ({n})"
+    },
+    "none": {
+      "eg": "مفيش",
+      "gulf": "ما فيه",
+      "levant": "ما في",
+      "msa-white": "لا يوجد",
+      "en": "none"
+    },
+    "firstComment": {
+      "eg": "أول كومنت",
+      "gulf": "أول تعليق",
+      "levant": "أول تعليق",
+      "msa-white": "أول تعليق",
+      "en": "First comment"
+    },
+    "commentKeyword": {
+      "eg": "كلمة الكومنت",
+      "gulf": "كلمة التعليق",
+      "levant": "كلمة التعليق",
+      "msa-white": "كلمة التعليق",
+      "en": "Comment keyword"
+    },
+    "alt": {
+      "eg": "وصف الصور (alt)",
+      "gulf": "وصف الصور (alt)",
+      "levant": "وصف الصور (alt)",
+      "msa-white": "النص البديل للصور (alt)",
+      "en": "Alt text"
+    },
+    "altValue": {
+      "eg": "وصف واحد للبوست كله ({chars} حرف): «{whole}»، ومعاه وصف لكل ملف",
+      "gulf": "وصف واحد للمنشور كله ({chars} حرف): «{whole}»، ومعه وصف لكل ملف",
+      "levant": "وصف واحد للمنشور كله ({chars} حرف): «{whole}»، ومعو وصف لكل ملف",
+      "msa-white": "وصف واحد للمنشور كله ({chars} حرفًا): «{whole}»، مع وصف لكل ملف",
+      "en": "one for the whole post ({chars} characters): \"{whole}\", plus one per file"
+    },
+    "whenNow": {
+      "eg": "دلوقتي أول ما تقول انشر",
+      "gulf": "الحين أول ما تقول انشر",
+      "levant": "هلق أول ما تقول انشر",
+      "msa-white": "فور أن تقول انشر",
+      "en": "right away once you say publish"
+    },
+    "whenAt": {
+      "eg": "{at} بتوقيت {tz}",
+      "gulf": "{at} بتوقيت {tz}",
+      "levant": "{at} بتوقيت {tz}",
+      "msa-white": "{at} بتوقيت {tz}",
+      "en": "{at}, time zone {tz}"
+    },
+    "quietClaims": {
+      "eg": "ملحوظة: الفريق اعتبر {items} مش ادعاء. لو مش موافق قولّي.",
+      "gulf": "ملاحظة: الفريق اعتبر {items} مو ادعاء. إذا ما توافق قل لي.",
+      "levant": "ملاحظة: الفريق اعتبر {items} مش ادعاء. إذا مش موافق قلّي.",
+      "msa-white": "ملاحظة: اعتبر الفريق {items} ليس ادعاءً. أخبرني إن لم توافق.",
+      "en": "Note: the team set {items} aside as not a claim. Tell me if you disagree."
+    },
+    "never": {
+      "eg": "المساعد مش هيعمل: {list}",
+      "gulf": "المساعد ما بيسوي: {list}",
+      "levant": "المساعد ما رح يعمل: {list}",
+      "msa-white": "لن يفعل المساعد: {list}",
+      "en": "The assistant will not: {list}"
+    },
+    "ask": {
+      "eg": "أنشر كده؟ ردّ بكلمة «انشر». أو قولّي إيه اللي يتغيّر.",
+      "gulf": "أنشر كذا؟ رد بكلمة «انشر». أو قل لي وش يتغير.",
+      "levant": "ننشر هيك؟ ردّ بكلمة «انشر». أو قلّي شو بدك يتغيّر.",
+      "msa-white": "هل أنشر هكذا؟ أجب بكلمة «انشر»، أو أخبرني بما يجب تغييره.",
+      "en": "Publish this? Reply with the word «انشر» (publish), or tell me what to change."
+    },
+    "askManual": {
+      "eg": "الملفات جاهزة بالترتيب. قولّي «انشر» وأقولك الخطوات واحدة واحدة على جوالك.",
+      "gulf": "الملفات جاهزة بالترتيب. قل «انشر» وأعطيك الخطوات وحدة وحدة على جوالك.",
+      "levant": "الملفات جاهزة بالترتيب. قول «انشر» وبعطيك الخطوات وحدة وحدة عالموبايل.",
+      "msa-white": "الملفات جاهزة بالترتيب. قل «انشر» فأعطيك الخطوات واحدة واحدة على هاتفك.",
+      "en": "The files are ready in order. Say «انشر» (publish) and I will walk you through it on your phone."
+    },
+    "platformAccount": {
+      "eg": "المنصة: {platform} · الحساب: {account}",
+      "gulf": "المنصة: {platform} · الحساب: {account}",
+      "levant": "المنصة: {platform} · الحساب: {account}",
+      "msa-white": "المنصة: {platform} · الحساب: {account}",
+      "en": "Platform: {platform} · account: {account}"
+    },
+    "routeLine": {
+      "eg": "طريقة النشر: {route}{staging}",
+      "gulf": "طريقة النشر: {route}{staging}",
+      "levant": "طريقة النشر: {route}{staging}",
+      "msa-white": "طريقة النشر: {route}{staging}",
+      "en": "How it goes out: {route}{staging}"
+    },
+    "filesLine": {
+      "eg": "الملفات ({n}) بالترتيب: {first} ثم صور {w}×{h}، الإجمالي {mb} {unit}",
+      "gulf": "الملفات ({n}) بالترتيب: {first} ثم صور {w}×{h}، المجموع {mb} {unit}",
+      "levant": "الملفات ({n}) بالترتيب: {first} ثم صور {w}×{h}، المجموع {mb} {unit}",
+      "msa-white": "الملفات ({n}) بالترتيب: {first} ثم صور {w}×{h}، المجموع {mb} {unit}",
+      "en": "Files ({n}) in order: {first}, then images at {w}×{h}, {mb} {unit} in all"
+    },
+    "filesLineSingle": {
+      "eg": "الملف: صورة {w}×{h}، {mb} {unit}",
+      "gulf": "الملف: صورة {w}×{h}، {mb} {unit}",
+      "levant": "الملف: صورة {w}×{h}، {mb} {unit}",
+      "msa-white": "الملف: صورة {w}×{h}، {mb} {unit}",
+      "en": "File: one image at {w}×{h}, {mb} {unit}"
+    },
+    "whenLine": {
+      "eg": "الموعد: {when} · نسخة الحزمة {rev} (بصمة {fp})",
+      "gulf": "الموعد: {when} · نسخة الحزمة {rev} (بصمة {fp})",
+      "levant": "الموعد: {when} · نسخة الحزمة {rev} (بصمة {fp})",
+      "msa-white": "الموعد: {when} · نسخة الحزمة {rev} (بصمة {fp})",
+      "en": "When: {when} · kit revision {rev} (fingerprint {fp})"
+    }
+  },
+  "units": {
+    "mb": {
+      "eg": "ميجا",
+      "gulf": "ميجا",
+      "levant": "ميغا",
+      "msa-white": "ميغابايت",
+      "en": "MB"
+    }
+  },
+  "verdict": {
+    "green": {
+      "eg": "الحزمة سليمة: {n} ملف بالترتيب، {size}، والكابشن {chars} حرف.",
+      "gulf": "الحزمة سليمة: {n} ملف بالترتيب، {size}، والكابشن {chars} حرف.",
+      "levant": "الحزمة سليمة: {n} ملف بالترتيب، {size}، والكابشن {chars} حرف.",
+      "msa-white": "الحزمة سليمة: {n} ملفًا بالترتيب، {size}، والوصف {chars} حرفًا.",
+      "en": "The kit is sound: {n} files in order, {size}, caption {chars} characters."
+    },
+    "pending": {
+      "eg": "الحزمة سليمة بس ناقصها وصف الصور من الشكل النهائي.",
+      "gulf": "الحزمة سليمة بس ناقصها وصف الصور من الشكل النهائي.",
+      "levant": "الحزمة سليمة بس ناقصها وصف الصور من الشكل النهائي.",
+      "msa-white": "الحزمة سليمة، وينقصها وصف الصور المأخوذ من الشكل النهائي.",
+      "en": "The kit is sound but still needs the alt text written from the final slides."
+    },
+    "red": {
+      "eg": "الحزمة مش جاهزة: {why}.",
+      "gulf": "الحزمة مو جاهزة: {why}.",
+      "levant": "الحزمة مش جاهزة: {why}.",
+      "msa-white": "الحزمة غير جاهزة: {why}.",
+      "en": "The kit is not ready: {why}."
+    },
+    "redMore": {
+      "eg": "{first}، وفي {k} مشكلة كمان",
+      "gulf": "{first}، وفيه {k} مشكلة ثانية",
+      "levant": "{first}، وفي {k} مشكلة كمان",
+      "msa-white": "{first}، ومعها {k} مشكلة أخرى",
+      "en": "{first}, and {k} more"
+    },
+    "stale": {
+      "eg": "الحزمة قديمة: البوست اتغيّر بعد التصدير، لازم تتصدّر من جديد.",
+      "gulf": "الحزمة قديمة: المنشور تغيّر بعد التصدير، لازم تنصدّر من جديد.",
+      "levant": "الحزمة قديمة: المنشور تغيّر بعد التصدير، لازم تتصدّر من جديد.",
+      "msa-white": "الحزمة قديمة: تغيّر المنشور بعد التصدير، ولا بد من تصديرها من جديد.",
+      "en": "The kit is out of date: the post changed after export, so it must be exported again."
+    },
+    "missing": {
+      "eg": "مفيش حزمة للبوست ده لسه.",
+      "gulf": "ما فيه حزمة للمنشور هذا لين الحين.",
+      "levant": "ما في حزمة للمنشور هاد لسا.",
+      "msa-white": "لا توجد حزمة لهذا المنشور بعد.",
+      "en": "This post has no kit yet."
+    }
+  },
+  "checks": {
+    "slides-count": {
+      "eg": "عدد الملفات مش مظبوط (المفروض {want} والموجود {have})",
+      "gulf": "عدد الملفات مو مضبوط (المفروض {want} والموجود {have})",
+      "levant": "عدد الملفات مش مظبوط (المفروض {want} والموجود {have})",
+      "msa-white": "عدد الملفات غير صحيح (المطلوب {want} والموجود {have})",
+      "en": "the number of files is wrong (expected {want}, found {have})"
+    },
+    "slides-order": {
+      "eg": "أسماء الملفات أو ترتيبها مش مظبوط",
+      "gulf": "أسماء الملفات أو ترتيبها مو مضبوط",
+      "levant": "أسماء الملفات أو ترتيبها مش مظبوط",
+      "msa-white": "أسماء الملفات أو ترتيبها غير صحيح",
+      "en": "the file names or their order are wrong"
+    },
+    "slide-size": {
+      "eg": "مقاس {file} مش مظبوط ({w}×{h} بدل {ew}×{eh})",
+      "gulf": "مقاس {file} مو مضبوط ({w}×{h} بدل {ew}×{eh})",
+      "levant": "مقاس {file} مش مظبوط ({w}×{h} بدل {ew}×{eh})",
+      "msa-white": "مقاس {file} غير صحيح ({w}×{h} بدلًا من {ew}×{eh})",
+      "en": "{file} has the wrong size ({w}×{h} instead of {ew}×{eh})"
+    },
+    "slide-alpha": {
+      "eg": "{file} فيها شفافية والمطلوب صورة معتمة",
+      "gulf": "{file} فيها شفافية والمطلوب صورة معتمة",
+      "levant": "{file} فيها شفافية والمطلوب صورة معتمة",
+      "msa-white": "{file} فيها شفافية والمطلوب صورة معتمة",
+      "en": "{file} has transparency and must be opaque"
+    },
+    "file-broken": {
+      "eg": "{file} ناقص أو بايظ",
+      "gulf": "{file} ناقص أو خربان",
+      "levant": "{file} ناقص أو معطوب",
+      "msa-white": "{file} ناقص أو تالف",
+      "en": "{file} is incomplete or damaged"
+    },
+    "file-big": {
+      "eg": "{file} أكبر من الحد المسموح ({mb} ميجا)",
+      "gulf": "{file} أكبر من الحد المسموح ({mb} ميجا)",
+      "levant": "{file} أكبر من الحد المسموح ({mb} ميغا)",
+      "msa-white": "{file} أكبر من الحد المسموح ({mb} ميغابايت)",
+      "en": "{file} is over the size limit ({mb} MB)"
+    },
+    "video-missing": {
+      "eg": "الغلاف المتحرك ناقص",
+      "gulf": "الغلاف المتحرك ناقص",
+      "levant": "الغلاف المتحرك ناقص",
+      "msa-white": "الغلاف المتحرك ناقص",
+      "en": "the animated cover is missing"
+    },
+    "video-bad": {
+      "eg": "الفيديو مش سليم: {why}",
+      "gulf": "الفيديو مو سليم: {why}",
+      "levant": "الفيديو مش سليم: {why}",
+      "msa-white": "الفيديو غير سليم: {why}",
+      "en": "the video is not sound: {why}"
+    },
+    "video-unchecked": {
+      "eg": "الفيديو ما اتفحصش لأن ffmpeg مش متثبّت",
+      "gulf": "الفيديو ما انفحص لأن ffmpeg مو مثبّت",
+      "levant": "الفيديو ما انفحص لأنو ffmpeg مش مثبّت",
+      "msa-white": "لم يُفحص الفيديو لأن ffmpeg غير مثبّت",
+      "en": "the video was not checked because ffmpeg is not installed"
+    },
+    "caption-long": {
+      "eg": "الكابشن {chars} حرف والحد {max}",
+      "gulf": "الكابشن {chars} حرف والحد {max}",
+      "levant": "الكابشن {chars} حرف والحد {max}",
+      "msa-white": "النص {chars} حرفًا والحد {max}",
+      "en": "the caption is {chars} characters and the limit is {max}"
+    },
+    "caption-missing": {
+      "eg": "ملف الكابشن ناقص أو فاضي",
+      "gulf": "ملف الكابشن ناقص أو فاضي",
+      "levant": "ملف الكابشن ناقص أو فاضي",
+      "msa-white": "ملف الوصف المكتوب ناقص أو فارغ",
+      "en": "the caption file is missing or empty"
+    },
+    "caption-differs": {
+      "eg": "الكابشن في الحزمة مختلف عن اللي في البوست",
+      "gulf": "الكابشن في الحزمة غير اللي في المنشور",
+      "levant": "الكابشن بالحزمة غير اللي بالمنشور",
+      "msa-white": "الوصف في الحزمة يختلف عمّا في المنشور",
+      "en": "the caption in the kit differs from the one in the post"
+    },
+    "hashtags-many": {
+      "eg": "الهاشتاجات {n} والحد {max}",
+      "gulf": "الهاشتاقات {n} والحد {max}",
+      "levant": "الهاشتاغات {n} والحد {max}",
+      "msa-white": "الوسوم {n} والحد {max}",
+      "en": "there are {n} hashtags and the limit is {max}"
+    },
+    "alt-missing": {
+      "eg": "وصف الصور لسه ما اتكتبش من الشكل النهائي",
+      "gulf": "وصف الصور ما انكتب من الشكل النهائي",
+      "levant": "وصف الصور ما انكتب من الشكل النهائي",
+      "msa-white": "لم يُكتب وصف الصور من الشكل النهائي",
+      "en": "the alt text has not been written from the final slides"
+    },
+    "alt-stale": {
+      "eg": "وصف الصور اتكتب لشكل قديم",
+      "gulf": "وصف الصور انكتب لشكل قديم",
+      "levant": "وصف الصور انكتب لشكل قديم",
+      "msa-white": "كُتب وصف الصور لشكل قديم",
+      "en": "the alt text was written for an older version"
+    },
+    "qa-block": {
+      "eg": "فحص التصدير لقى مشكلة لازم تتصلّح",
+      "gulf": "فحص التصدير لقى مشكلة لازم تنصلّح",
+      "levant": "فحص التصدير لقى مشكلة لازم تنصلّح",
+      "msa-white": "وجد فحص التصدير مشكلة يجب إصلاحها",
+      "en": "the export check found a problem that must be fixed"
+    },
+    "foreign-file": {
+      "eg": "في الحزمة ملف ما طلعش من التصدير ({file})",
+      "gulf": "في الحزمة ملف ما طلع من التصدير ({file})",
+      "levant": "بالحزمة ملف ما طلع من التصدير ({file})",
+      "msa-white": "في الحزمة ملف لم يخرج من التصدير ({file})",
+      "en": "the kit holds a file the export did not write ({file})"
+    },
+    "changed-file": {
+      "eg": "ملف اتغيّر بعد التصدير ({file})",
+      "gulf": "ملف تغيّر بعد التصدير ({file})",
+      "levant": "ملف تغيّر بعد التصدير ({file})",
+      "msa-white": "تغيّر ملف بعد التصدير ({file})",
+      "en": "a file changed after the export ({file})"
+    },
+    "too-many": {
+      "eg": "الملفات {n} والحد {max}",
+      "gulf": "الملفات {n} والحد {max}",
+      "levant": "الملفات {n} والحد {max}",
+      "msa-white": "الملفات {n} والحد {max}",
+      "en": "there are {n} files and the limit is {max}"
+    }
+  },
+  "videoWhy": {
+    "V1.loop": {
+      "eg": "مش بيرجع للغلاف بدقة",
+      "gulf": "ما يرجع للغلاف بدقة",
+      "levant": "ما بيرجع للغلاف بدقة",
+      "msa-white": "لا يعود إلى الغلاف بدقة",
+      "en": "it does not land back on the cover"
+    },
+    "V1.blank": {
+      "eg": "فيه لقطات فاضية",
+      "gulf": "فيه لقطات فارغة",
+      "levant": "فيه لقطات فاضية",
+      "msa-white": "فيه لقطات فارغة",
+      "en": "it has blank frames"
+    },
+    "V1.flashes": {
+      "eg": "بيومّض كتير",
+      "gulf": "يومّض كثير",
+      "levant": "بيومّض كتير",
+      "msa-white": "يومض كثيرًا",
+      "en": "it flashes too much"
+    },
+    "V1.size": {
+      "eg": "مقاسه مش مظبوط",
+      "gulf": "مقاسه مو مضبوط",
+      "levant": "مقاسو مش مظبوط",
+      "msa-white": "مقاسه غير صحيح",
+      "en": "its size is wrong"
+    },
+    "other": {
+      "eg": "مش مطابق لمواصفات الفيديو",
+      "gulf": "مو مطابق لمواصفات الفيديو",
+      "levant": "مش مطابق لمواصفات الفيديو",
+      "msa-white": "لا يطابق مواصفات الفيديو",
+      "en": "it does not meet the video specification"
+    },
+    "damaged": {
+      "eg": "الملف بايظ ومش بيتفتح",
+      "gulf": "الملف خربان وما ينفتح",
+      "levant": "الملف معطوب وما بينفتح",
+      "msa-white": "الملف تالف ولا يُفتح",
+      "en": "the file is damaged and will not open"
+    }
+  },
+  "refusals": {
+    "approval-script-missing": {
+      "eg": "لسه ما وافقتش على الكلام (السكريبت والكابشن). راجعه وقولّي «وافقت».",
+      "gulf": "لين الحين ما وافقت على الكلام (السكريبت والكابشن). راجعه وقل لي «وافقت».",
+      "levant": "لسا ما وافقت عالكلام (السكريبت والكابشن). راجعو وقلّي «وافقت».",
+      "msa-white": "لم تعتمد الكلام بعد (السكريبت والوصف). راجعه وقل لي «وافقت».",
+      "en": "You have not approved the words yet (script and caption). Review them and tell me «approved»."
+    },
+    "approval-script-stale": {
+      "eg": "الكلام اتغيّر بعد ما وافقت عليه. راجع النسخة الجديدة وقولّي «وافقت».",
+      "gulf": "الكلام تغيّر بعد ما وافقت عليه. راجع النسخة الجديدة وقل لي «وافقت».",
+      "levant": "الكلام تغيّر بعد ما وافقت عليه. راجع النسخة الجديدة وقلّي «وافقت».",
+      "msa-white": "تغيّر الكلام بعد اعتماده. راجع النسخة الجديدة وقل لي «وافقت».",
+      "en": "The words changed after you approved them. Review the new version and tell me «approved»."
+    },
+    "approval-design-missing": {
+      "eg": "لسه ما وافقتش على التصميم. بص عليه وقولّي «وافقت».",
+      "gulf": "لين الحين ما وافقت على التصميم. شوفه وقل لي «وافقت».",
+      "levant": "لسا ما وافقت عالتصميم. شوفو وقلّي «وافقت».",
+      "msa-white": "لم تعتمد التصميم بعد. شاهده وقل لي «وافقت».",
+      "en": "You have not approved the design yet. Look at it and tell me «approved»."
+    },
+    "approval-design-stale": {
+      "eg": "الشكل اتغيّر بعد ما وافقت عليه. بص على الجديد وقولّي «وافقت».",
+      "gulf": "الشكل تغيّر بعد ما وافقت عليه. شوف الجديد وقل لي «وافقت».",
+      "levant": "الشكل تغيّر بعد ما وافقت عليه. شوف الجديد وقلّي «وافقت».",
+      "msa-white": "تغيّر الشكل بعد اعتماده. شاهد الجديد وقل لي «وافقت».",
+      "en": "The look changed after you approved it. Look at the new one and tell me «approved»."
+    },
+    "kit-missing": {
+      "eg": "مفيش حزمة نشر للبوست ده لسه. هطلّعها وأفحصها الأول.",
+      "gulf": "ما فيه حزمة نشر للمنشور هذا. بطلّعها وأفحصها أول.",
+      "levant": "ما في حزمة نشر للمنشور هاد. رح طلّعها وافحصها أول.",
+      "msa-white": "لا توجد حزمة نشر لهذا المنشور بعد. سأصدّرها وأفحصها أولًا.",
+      "en": "There is no publishing kit for this post yet. I will export it and check it first."
+    },
+    "kit-stale": {
+      "eg": "الحزمة قديمة لأن البوست اتغيّر بعد ما اتصدّرت. هصدّرها من جديد وأفحصها وبعدين أعرض الكارت.",
+      "gulf": "الحزمة قديمة لأن المنشور تغيّر بعد التصدير. بصدّرها من جديد وأفحصها وبعدين أعرض الكرت.",
+      "levant": "الحزمة قديمة لأنو المنشور تغيّر بعد التصدير. رح صدّرها من جديد وافحصها وبعدين اعرض الكرت.",
+      "msa-white": "الحزمة قديمة لأن المنشور تغيّر بعد تصديرها. سأصدّرها من جديد وأفحصها ثم أعرض البطاقة.",
+      "en": "The kit is out of date because the post changed after it was exported. I will export it again, check it, and then show the card."
+    },
+    "kit-red": {
+      "eg": "الحزمة فيها مشكلة: {why}. هصلّحها وأصدّر تاني قبل ما أعرض الكارت.",
+      "gulf": "الحزمة فيها مشكلة: {why}. بصلّحها وأصدّر مرة ثانية قبل ما أعرض الكرت.",
+      "levant": "الحزمة فيها مشكلة: {why}. رح صلّحها وصدّر مرة تانية قبل ما اعرض الكرت.",
+      "msa-white": "في الحزمة مشكلة: {why}. سأصلحها وأصدّر من جديد قبل عرض البطاقة.",
+      "en": "The kit has a problem: {why}. I will fix it and export again before showing the card."
+    },
+    "kit-pending": {
+      "eg": "الحزمة ناقصها وصف الصور من الشكل النهائي. هكتبه من السلايدات اللي اتصدّرت وأرجعلك.",
+      "gulf": "الحزمة ناقصها وصف الصور من الشكل النهائي. بكتبه من السلايدات المصدّرة وأرجع لك.",
+      "levant": "الحزمة ناقصها وصف الصور من الشكل النهائي. رح كتبو من السلايدات المصدّرة وارجعلك.",
+      "msa-white": "تنقص الحزمة كتابة وصف الصور من الشكل النهائي. سأكتبه من الشرائح المصدّرة وأعود إليك.",
+      "en": "The kit still needs the alt text written from the final slides. I will write it from the exported slides and come back."
+    },
+    "claim-blocking": {
+      "eg": "في {n} رقم أو ادعاء في البوست من غير مصدر لسه. نحط له مصدر، أو تأكدلي إنه من عندك.",
+      "gulf": "فيه {n} رقم أو ادعاء في المنشور بدون مصدر لين الحين. نحط له مصدر، أو تأكد لي إنه من عندك.",
+      "levant": "في {n} رقم أو ادعاء بالمنشور بلا مصدر لسا. منحطلو مصدر، أو أكدلي إنو من عندك.",
+      "msa-white": "في المنشور {n} من الأرقام أو الادعاءات بلا مصدر. نضيف مصدرًا، أو تؤكد لي أنها من عندك.",
+      "en": "{n} figure or claim in the post still has no source. Let us add a source, or confirm it is your own."
+    },
+    "handoff-missing": {
+      "eg": "ملفات النشر لسه ما اتجهزتش. هجهّزها من الحزمة وبعدين أعرض الكارت.",
+      "gulf": "ملفات النشر ما انجهزت لين الحين. بجهّزها من الحزمة وبعدين أعرض الكرت.",
+      "levant": "ملفات النشر ما تجهزت لسا. رح جهّزها من الحزمة وبعدين اعرض الكرت.",
+      "msa-white": "لم تُجهَّز ملفات النشر بعد. سأجهزها من الحزمة ثم أعرض البطاقة.",
+      "en": "The publish files are not prepared yet. I will prepare them from the kit and then show the card."
+    },
+    "handoff-changed": {
+      "eg": "ملفات النشر اتغيّرت بعد ما اتجهزت ({file}). هجهّزها تاني من الحزمة.",
+      "gulf": "ملفات النشر تغيّرت بعد التجهيز ({file}). بجهّزها مرة ثانية من الحزمة.",
+      "levant": "ملفات النشر تغيّرت بعد ما تجهزت ({file}). رح جهّزها مرة تانية من الحزمة.",
+      "msa-white": "تغيّرت ملفات النشر بعد تجهيزها ({file}). سأجهزها من جديد من الحزمة.",
+      "en": "The publish files changed after they were prepared ({file}). I will prepare them again from the kit."
+    },
+    "handoff-old": {
+      "eg": "ملفات النشر معمولة من حزمة قديمة. هجهّزها تاني من الحزمة الحالية.",
+      "gulf": "ملفات النشر معمولة من حزمة قديمة. بجهّزها مرة ثانية من الحزمة الحالية.",
+      "levant": "ملفات النشر معمولة من حزمة قديمة. رح جهّزها مرة تانية من الحزمة الحالية.",
+      "msa-white": "ملفات النشر مأخوذة من حزمة قديمة. سأجهزها من جديد من الحزمة الحالية.",
+      "en": "The publish files were made from an older kit. I will prepare them again from the current kit."
+    }
+  },
+  "route": {
+    "question": {
+      "eg": "هتنشر ازاي؟ (1) أجهّز لك الملفات بالترتيب وإنت تنشر من تطبيق Instagram. (2) أجهّزها لأداة نشر موصولة عندك: قولّي اسمها واسم البروفايل بتاعك فيها. أي حاجة تختارها تقدر تغيّرها بجملة في أي وقت، ومش هنشر حاجة من غير ما أعرضلك كارت وتقول «انشر».",
+      "gulf": "كيف بتنشر؟ (1) أجهّز لك الملفات بالترتيب وأنت تنشر من تطبيق Instagram. (2) أجهّزها لأداة نشر موصولة عندك: قل لي اسمها واسم البروفايل حقك فيها. أي شي تختاره تقدر تغيّره بجملة في أي وقت، وما أنشر شي بدون ما أعرض لك كرت وتقول «انشر».",
+      "levant": "كيف رح تنشر؟ (1) جهّزلك الملفات بالترتيب وإنت بتنشر من تطبيق Instagram. (2) جهّزها لأداة نشر موصولة عندك: قلّي اسمها واسم البروفايل تبعك فيها. أي شي بتختاره بتقدر تغيّرو بجملة بأي وقت، وما رح انشر شي بلا ما اعرضلك كرت وتقول «انشر».",
+      "msa-white": "كيف ستنشر؟ (1) أجهز لك الملفات بالترتيب وتنشر أنت من تطبيق Instagram. (2) أجهزها لأداة نشر موصولة لديك: أخبرني باسمها واسم ملفك الشخصي فيها. يمكنك تغيير اختيارك بجملة في أي وقت، ولن أنشر شيئًا دون أن أعرض بطاقة وتقول «انشر».",
+      "en": "How will you publish? (1) I prepare the files in order and you post from the Instagram app. (2) I prepare them for a publishing tool you have connected: tell me its name and your profile name in it. You can change this in one sentence at any time, and nothing goes out until I show you a card and you say «انشر» (publish)."
+    },
+    "saved": {
+      "eg": "اتحفظت طريقة النشر: {route}. تقدر تغيّرها بجملة في أي وقت.",
+      "gulf": "انحفظت طريقة النشر: {route}. تقدر تغيّرها بجملة في أي وقت.",
+      "levant": "انحفظت طريقة النشر: {route}. بتقدر تغيّرها بجملة بأي وقت.",
+      "msa-white": "حُفظت طريقة النشر: {route}. يمكنك تغييرها بجملة في أي وقت.",
+      "en": "Publishing route saved: {route}. You can change it in one sentence at any time."
+    },
+    "cleared": {
+      "eg": "مسحت طريقة النشر المحفوظة. هسألك تاني قبل النشر الجاي.",
+      "gulf": "مسحت طريقة النشر المحفوظة. بسألك مرة ثانية قبل النشر الجاي.",
+      "levant": "مسحت طريقة النشر المحفوظة. رح سألك مرة تانية قبل النشر الجاي.",
+      "msa-white": "حذفت طريقة النشر المحفوظة. سأسألك مجددًا قبل النشر القادم.",
+      "en": "Saved route cleared. I will ask again before the next post."
+    }
+  },
+  "after": {
+    "match": {
+      "eg": "طلع زي الحزمة بالظبط: {n} ملف بنفس الترتيب والغلاف {cover} والكابشن مطابق. اتسجّل الرابط والتاريخ.",
+      "gulf": "طلع مثل الحزمة بالضبط: {n} ملف بنفس الترتيب والغلاف {cover} والكابشن مطابق. انسجّل الرابط والتاريخ.",
+      "levant": "طلع متل الحزمة بالضبط: {n} ملف بنفس الترتيب والغلاف {cover} والكابشن مطابق. انسجّل الرابط والتاريخ.",
+      "msa-white": "ظهر مطابقًا للحزمة: {n} ملفًا بالترتيب نفسه والغلاف {cover} والوصف مطابق. سُجّل الرابط والتاريخ.",
+      "en": "The live post matches the kit: {n} files in the same order, {cover} cover, same caption. The link and date are recorded."
+    },
+    "differs": {
+      "eg": "اللي طلع مختلف عن الحزمة: {what}. اتسجّل الرابط والتاريخ، راجعه.",
+      "gulf": "اللي طلع غير الحزمة: {what}. انسجّل الرابط والتاريخ، راجعه.",
+      "levant": "اللي طلع غير الحزمة: {what}. انسجّل الرابط والتاريخ، راجعو.",
+      "msa-white": "ما نُشر يختلف عن الحزمة: {what}. سُجّل الرابط والتاريخ، فراجعه.",
+      "en": "What went live differs from the kit: {what}. The link and date are recorded; please check."
+    },
+    "unchecked": {
+      "eg": "اتسجّل الرابط والتاريخ، بس ما قارنتش البوست بالحزمة لأن بياناته ما وصلتنيش.",
+      "gulf": "انسجّل الرابط والتاريخ، بس ما قارنت المنشور بالحزمة لأن بياناته ما وصلتني.",
+      "levant": "انسجّل الرابط والتاريخ، بس ما قارنت المنشور بالحزمة لأنو بياناتو ما وصلتني.",
+      "msa-white": "سُجّل الرابط والتاريخ، لكنني لم أقارن المنشور بالحزمة لأن بياناته لم تصلني.",
+      "en": "The link and date are recorded, but I could not compare the post with the kit because its details did not reach me."
+    },
+    "coverVideo": {
+      "eg": "فيديو",
+      "gulf": "فيديو",
+      "levant": "فيديو",
+      "msa-white": "فيديو",
+      "en": "video"
+    },
+    "coverImage": {
+      "eg": "صورة",
+      "gulf": "صورة",
+      "levant": "صورة",
+      "msa-white": "صورة",
+      "en": "image"
+    },
+    "diffCount": {
+      "eg": "العدد {live} بدل {want}",
+      "gulf": "العدد {live} بدل {want}",
+      "levant": "العدد {live} بدل {want}",
+      "msa-white": "العدد {live} بدلًا من {want}",
+      "en": "{live} files instead of {want}"
+    },
+    "diffOrder": {
+      "eg": "ترتيب الأنواع",
+      "gulf": "ترتيب الأنواع",
+      "levant": "ترتيب الأنواع",
+      "msa-white": "ترتيب الأنواع",
+      "en": "the order of the files"
+    },
+    "diffCover": {
+      "eg": "نوع الغلاف",
+      "gulf": "نوع الغلاف",
+      "levant": "نوع الغلاف",
+      "msa-white": "نوع الغلاف",
+      "en": "the cover type"
+    },
+    "diffCaption": {
+      "eg": "الكابشن",
+      "gulf": "الكابشن",
+      "levant": "الكابشن",
+      "msa-white": "الوصف المكتوب",
+      "en": "the caption"
+    }
+  }
+}
