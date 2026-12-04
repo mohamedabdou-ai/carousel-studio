@@ -1,0 +1,106 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:carousel-studio:news-desk:items:1",
+  "title": "News Desk shortlist",
+  "description": "List one entry per real-world event, best candidate first. The offline validator also checks calendar freshness, event keys, repeated headlines and repeated evidence from the same source page.",
+  "x-sharedDefs": [],
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["items"],
+  "properties": {
+    "items": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 12,
+      "items": {"$ref": "#/$defs/item"}
+    },
+    "shortfall": {
+      "$ref": "#/$defs/nonblank",
+      "type": "string",
+      "pattern": "[ء-غف-يٱ-ۓ]",
+      "description": "Explain in Arabic why only 1–7 suitable events could be sourced."
+    }
+  },
+  "oneOf": [
+    {"required": ["shortfall"], "properties": {"items": {"maxItems": 7}}},
+    {"properties": {"items": {"minItems": 8}}, "additionalProperties": false}
+  ],
+  "$defs": {
+    "nonblank": {
+      "type": "string",
+      "pattern": "[^\\u0000-\\u0020\\u007f-\\u00a0\\u00ad\\u061c\\u1680\\u180e\\u2000-\\u200f\\u2028-\\u202f\\u205f-\\u206f\\u3000\\ufeff]",
+      "allOf": [{"pattern": "^[^\\ud800-\\udfff]*$"}]
+    },
+    "item": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["storyId", "headline", "why", "source", "verification", "hook"],
+      "properties": {
+        "storyId": {
+          "type": "string",
+          "maxLength": 80,
+          "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+          "description": "Use a short lowercase kebab-case key for the event, shared by all coverage of it."
+        },
+        "headline": {
+          "$ref": "#/$defs/nonblank",
+          "type": "string", "maxLength": 240, "pattern": "[ء-غف-يٱ-ۓ]",
+          "description": "Write a short Arabic headline naming the event."
+        },
+        "why": {
+          "type": "array", "minItems": 2, "maxItems": 2,
+          "description": "Two short lines explaining why this matters to the audience.",
+          "items": {"$ref": "#/$defs/nonblank", "maxLength": 240}
+        },
+        "source": {"$ref": "#/$defs/source"},
+        "verification": {"type": "string", "enum": ["verified", "unverified"]},
+        "verificationNote": {"$ref": "#/$defs/nonblank", "description": "Explain what still needs confirmation."},
+        "hook": {"$ref": "#/$defs/hook"}
+      },
+      "oneOf": [
+        {"properties": {"verification": {"const": "verified"}}},
+        {"properties": {"verification": {"const": "unverified"}}, "required": ["verificationNote"]}
+      ]
+    },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["url", "title", "date", "kind", "excerpt"],
+      "properties": {
+        "url": {
+          "$ref": "#/$defs/nonblank",
+          "type": "string", "format": "uri",
+          "pattern": "^[Hh][Tt][Tt][Pp][Ss]?://[^/?#@\\u0000-\\u0020\\u005c\\u007f-\\u00a0\\u1680\\u2000-\\u200f\\u2028-\\u202f\\u205f\\u2060-\\u206f\\u3000\\ufeff]+([/?#][^\\u0000-\\u0020\\u005c\\u007f-\\u00a0\\u1680\\u2000-\\u200f\\u2028-\\u202f\\u205f\\u2060-\\u206f\\u3000\\ufeff]*)?$",
+          "description": "Use an absolute HTTP or HTTPS source page URL without credentials, whitespace, controls or backslashes."
+        },
+        "title": {"$ref": "#/$defs/nonblank", "description": "Copy the title verbatim from the source page."},
+        "date": {
+          "type": "string", "format": "date", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+          "description": "Use the date visible on the page in YYYY-MM-DD, from the local reference day or its three preceding calendar days."
+        },
+        "kind": {"type": "string", "enum": ["official", "third-party"]},
+        "excerpt": {
+          "$ref": "#/$defs/nonblank", "maxLength": 600,
+          "description": "Quote a short passage verbatim that supports the event and any figures. Multiple events on one release-notes page need distinct passages."
+        }
+      }
+    },
+    "hook": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["text", "family", "familyLabel"],
+      "properties": {
+        "text": {"$ref": "#/$defs/nonblank", "description": "Write the proposed opening line."},
+        "family": {
+          "type": "string",
+          "enum": ["P1", "P2", "P3", "P4", "P5", "P6", "P7", "P8", "P9", "P10", "P11", "P12", "P13", "P14", "P15", "P16", "F17", "F18", "F19", "F20", "F21", "F22", "F23", "S1", "S2", "S3"]
+        },
+        "familyLabel": {
+          "$ref": "#/$defs/nonblank",
+          "type": "string", "maxLength": 80, "pattern": "[ء-غف-يٱ-ۓ]",
+          "description": "Give the family a short, readable Arabic label."
+        }
+      }
+    }
+  }
+}

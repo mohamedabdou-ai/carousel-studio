@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>منصة الأخبار</title>
+<style>
+:root {
+$colors
+  --rule: var(--inkMuted);
+  --rule: color-mix(in srgb, var(--ink) 24%, var(--surface));
+  font-family: "Segoe UI", Tahoma, Arial, sans-serif;
+  font-synthesis: none;
+  color: var(--pageInk);
+  background: var(--bg);
+  line-height: 1.65;
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+main { width: min(76rem, 100%); margin-inline: auto; padding: clamp(1rem, 4vw, 3.5rem); }
+header { padding-block: 1rem 1.5rem; border-block: .35rem solid currentColor; }
+.masthead, .meta { display: flex; flex-wrap: wrap; align-items: baseline; gap: .5rem; }
+.masthead { justify-content: space-between; }
+.masthead time { margin-inline-start: auto; }
+h1, h2, h3, p { margin: 0; }
+h1 { margin-block-start: .5rem; font-size: clamp(2.25rem, 7vw, 4.75rem); line-height: 1.25; }
+section { margin-block-start: 2rem; }
+h2 { font-size: 1.25rem; margin-block-end: .75rem; }
+.cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+#top .cards { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+article { min-width: 0; padding: clamp(1rem, 2.5vw, 1.75rem); background: var(--surface); color: var(--ink);
+  border: 1px solid var(--rule); display: flex; flex-direction: column; gap: .8rem; overflow-wrap: anywhere; }
+#top article { border-block-start: .4rem solid var(--accent); }
+h3 { font-size: clamp(1.35rem, 2vw, 1.85rem); line-height: 1.45; }
+.meta, .source, .hook-label, .status { font-size: .94rem; color: var(--inkMuted); }
+.why p + p { margin-block-start: .2rem; }
+a, summary { color: var(--ink); text-underline-offset: .2em; }
+.source { margin-block-end: .35rem; }
+.hook { margin-block-start: auto; padding-inline-start: .8rem; border-inline-start: .22rem solid var(--accent); }
+.hook-label { margin-block-end: .2rem; }
+.warning, .notice { border-inline-start: .22rem solid var(--ink); padding-inline-start: .7rem; }
+.notice { margin-block-start: 1rem; }
+.actions { display: grid; gap: .5rem; justify-items: start; padding-block-start: .65rem; border-block-start: 1px solid var(--rule); }
+button, textarea { font: inherit; }
+button { min-height: 2.75rem; padding: .4rem 1rem; border: 0; border-radius: .35rem;
+  background: var(--ink); color: var(--surface); cursor: pointer; }
+details { width: 100%; }
+summary { cursor: pointer; padding-block: .4rem; }
+textarea { width: 100%; min-height: 6rem; padding: .5rem; resize: vertical; color: var(--ink); background: var(--surface); }
+:focus-visible { outline: 3px solid currentColor; outline-offset: 3px; }
+button:focus-visible { outline-color: var(--ink); }
+.status:empty { display: none; }
+@media (max-width: 54rem) { #top .cards { grid-template-columns: 1fr; } }
+@media (max-width: 38rem) { .cards { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="masthead"><span>$brand</span>$date</div>
+    <h1>منصة الأخبار</h1>
+  </header>
+  $notice
+  $sections
+</main>
+<script>
+for (const button of document.querySelectorAll("article button")) {
+  button.hidden = false;
+  button.addEventListener("click", async () => {
+    const card = button.closest("article");
+    const details = card.querySelector("details");
+    const field = card.querySelector("textarea");
+    const status = card.querySelector('[role="status"]');
+    try {
+      await navigator.clipboard.writeText(field.value);
+    } catch {
+      const wasOpen = details.open;
+      details.open = true;
+      field.focus();
+      field.select();
+      let copied = false;
+      try { copied = document.execCommand("copy"); } catch {}
+      if (!copied) {
+        status.textContent = "النص محدد. انسخه والصقه في محادثة كاروسيل ستوديو.";
+        return;
+      }
+      details.open = wasOpen;
+      button.focus();
+    }
+    status.textContent = "تم نسخ الطلب. الصقه في محادثة كاروسيل ستوديو.";
+  });
+}
+</script>
+</body>
+</html>

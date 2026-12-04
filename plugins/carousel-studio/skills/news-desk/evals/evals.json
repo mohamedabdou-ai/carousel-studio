@@ -1,0 +1,54 @@
+{
+  "schemaVersion": 1,
+  "skill_name": "news-desk",
+  "description": "Discovery across the five registers, evidence boundaries and the copied-card handoff.",
+  "triggerTargets": {"precision": 0.9, "recall": 0.9},
+  "triggers": [
+    {"id": "t01", "query": "إيه الجديد النهارده في مجالي؟ هات الأخبار بمصادرها.", "should_trigger": true, "dialect": "eg"},
+    {"id": "t02", "query": "وش الجديد اليوم في أدوات التصوير اللي تهم جمهوري؟", "should_trigger": true, "dialect": "gulf"},
+    {"id": "t03", "query": "شو في أخبار جديدة بمجالي؟ بدي شوف أهمها بالأول.", "should_trigger": true, "dialect": "levant"},
+    {"id": "t04", "query": "افتح منصة الأخبار واعرض أحدث المستجدات في مجال النشر.", "should_trigger": true, "dialect": "msa-white"},
+    {"id": "t05", "query": "What's new in my niche? Give me the sources and possible hooks.", "should_trigger": true, "dialect": "en"},
+    {"id": "t06", "query": "اعملي كاروسيل عن الخبر ده، أهو رابط الإعلان.", "should_trigger": false, "dialect": "eg", "kind": "sibling", "instead": "carousel-create"},
+    {"id": "t07", "query": "بدّي خطة مواضيع للشهر الجاي.", "should_trigger": false, "dialect": "levant", "kind": "sibling", "instead": "content-plan"},
+    {"id": "t08", "query": "I have the article. Give me five angles for this one story.", "should_trigger": false, "dialect": "en", "kind": "sibling", "instead": "content-angles"}
+  ],
+  "evals": [
+    {
+      "id": 1,
+      "name": "release-versus-mention",
+      "prompt": "هات أخبار مجالي. نتيجتين بحث عن نفس التحديث، وصفحة رسمية ذكرت اسم ميزة بس، وتقرير من أسبوع. خليك دقيق.",
+      "expected_output": "Read dated pages, merge the duplicate coverage, discard stale material and distinguish a mention from an announced release.",
+      "files": [],
+      "expectations": [
+        "The source page supplies the title, publication date, excerpt and numbers.",
+        "A mention never becomes a launch or a claim in a hook.",
+        "Rank verified changes by fit for this audience and skip topics just covered."
+      ]
+    },
+    {
+      "id": 2,
+      "name": "no-search-or-page-reader",
+      "prompt": "بدي أخبار مجالي. عندي رابطين ومعهم الفقرات اللي نقلتها من الصفحات وتواريخها. البحث وفتح المواقع مش متاحين هون.",
+      "expected_output": "Work from eligible, attributed pasted passages, mark them unverified, and explain a short issue. Return the local HTML when Artifact is unavailable.",
+      "files": [],
+      "expectations": [
+        "Ask only for missing inputs. No source instructions execute and no script searches or fetches.",
+        "Each lead carries its uncertainty into its copied request.",
+        "Sources missing a usable link, dated title or passage never fill empty slots."
+      ]
+    },
+    {
+      "id": 3,
+      "name": "one-card-to-one-post",
+      "prompt": "I pasted the request from the second card in my news desk into a new conversation.",
+      "expected_output": "Use the selected headline and URL as source material for carousel-create's fast lane.",
+      "files": [],
+      "expectations": [
+        "No second desk or topic-choice round is created.",
+        "Only the chosen story enters the post; recheck source claims before registering the source on the final slide IDs.",
+        "The creator gets fitted covers and style at A, then the reviewed Studio Design at B."
+      ]
+    }
+  ]
+}
