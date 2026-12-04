@@ -2723,38 +2723,10 @@ function ScriptScreen(ctx) {
     var box = h("div", { class: "ui-hook" },
       h("div", { class: "ui-eyebrow" }, t("script.hook")),
       h("div", { class: "ui-hook-main" },
-        h("p", { class: "ui-hook-text", html: bidi(fieldEmphasis(String(hook.cover || hook.text || "")).plain.replace(/\n/g, " ")) }),
-        null));
-    var alts = hook.alternates || [];
-    if (alts.length) {
-      var row = h("div", { class: "ui-hook-alts" }, h("span", { class: "ui-label" }, t("script.hook.alternates")));
-      alts.forEach(function (a) {
-        row.appendChild(h("button", {
-          type: "button", class: "ui-hook-alt", onclick: function () { swapHook(a); }
-        }, h("span", { class: "ui-hook-alt-text", html: bidi(fieldEmphasis(String(a.cover || a.text || "")).plain.replace(/\n/g, " ")) }), h("span", { class: "ui-hook-alt-use" }, t("script.hook.use"))));
-      });
-      box.appendChild(row);
-    }
+        h("p", { class: "ui-hook-text", html: bidi(fieldEmphasis(String(hook.cover || hook.text || "")).plain.replace(/\n/g, " ")) })));
+    var covers = CS.ui._.coverChooser ? CS.ui._.coverChooser(ctx) : null;
+    if (covers) box.appendChild(h("div", { class: "ui-hook-covers" }, h("p", { class: "ui-hint" }, t("covers.lede")), covers));
     return box;
-  }
-
-  function swapHook(alt) {
-    ctx.commit(function (spec) {
-      var cur = spec.hook;
-      var oldRef = { id: cur.id, family: cur.family, cover: cur.cover };
-      ["text", "score", "slide2"].forEach(function (k) { if (cur[k] !== undefined) oldRef[k] = cur[k]; });
-      var next = Object.assign({}, alt, { alternates: [oldRef].concat((cur.alternates || []).filter(function (a) { return a.id !== alt.id; })).slice(0, 2) });
-      var out = setPath(spec, ["hook"], next);
-      var cover = out.slides[0];
-      if (cover && (cover.type === "cover" || cover.type === "poster") && alt.cover) {
-        var place = placeCover(alt.cover, ctx.plugin && ctx.plugin.cover && ctx.plugin.cover.heroMaxWords, ctx.words);
-        out = setPath(out, ["slides", 0, "headline"], place.headline);
-        if (place.sub) out = setPath(out, ["slides", 0, "sub"], place.sub);
-      }
-      return out;
-    }, { path: "/hook", slides: [(ctx.slides()[0] || {}).id] });
-    ctx.runTextQa();
-    toast(t("script.hook.swapped"), "ok", { action: { label: t("common.undo"), fn: function () { ctx.undo(); } } });
   }
 
   /* ---- cards ------------------------------------------------------------------------------------------------ */
@@ -2926,32 +2898,6 @@ function radioCards(options, value, onPick, cls) {
 function StyleTab(ctx) {
   var el = h("div", { class: "ui-tabpanel" });
 
-  function presetGallery() {
-    var grid = h("div", { class: "ui-presets" });
-    var current = String(ctx.spec.style.presetId).split("@")[0];
-    var c = ctx.canvas();
-    var cover = ctx.slides()[0];
-    var sig = [cover && cover.headline, cover && cover.kicker, cover && cover.sub, ctx.spec.locale.dialect, ctx.spec.locale.digits, ctx.spec.style.occasionId || "", ctx.spec.style.metaLabel || "", ctx.spec.rev].join("|");
-    ctx.presets().forEach(function (p) {
-      var f = makeFrame(c.w, c.h, "ui-preset-frame is-loading");
-      var btn = h("button", {
-        type: "button", class: "ui-preset", dataset: { preset: p.id }, "aria-pressed": String(p.id === current),
-        title: msgOf(p.description),
-        onclick: function () { ctx.applyPreset(p.id); }
-      }, f.frame, h("span", { class: "ui-preset-name" }, msgOf(p.name), p.id === current ? icon("check") : null));
-      grid.appendChild(btn);
-      var variant = Object.assign({}, ctx.spec, { style: { presetId: p.id + "@" + p.version, occasionId: ctx.spec.style.occasionId, metaLabel: ctx.spec.style.metaLabel } });
-      if (!variant.style.occasionId) delete variant.style.occasionId;
-      if (!variant.style.metaLabel) delete variant.style.metaLabel;
-      ctx.renderVariant(p.id + "|" + sig, variant, 0).then(function (node) {
-        if (!f.frame.isConnected) return;
-        f.inner.appendChild(node.cloneNode(true));
-        f.frame.classList.remove("is-loading");
-      }, function (e) { reportError("preset thumb", e); f.frame.classList.remove("is-loading"); f.frame.classList.add("is-failed"); });
-    });
-    return sec(t("style.presets"), null, grid, "ui-preset-gallery");
-  }
-
   function accentSection() {
     var tokens = ctx.tokens;
     var current = tokens && tokens.roles ? tokens.roles.accent : null;
@@ -3057,24 +3003,16 @@ function StyleTab(ctx) {
     return sec(t("style.meta"), t("style.meta.hint"), input);
   }
 
-  function occasionSection() {
-    var occ = guard("occasions", function () { return CS.core.registry.listOccasions(); }, []);
-    if (!occ.length) return null;
-    var cur = ctx.spec.style.occasionId || "";
-    var sel = selectBox([{ value: "", label: t("style.occasion.none") }].concat(occ.map(function (o) { return { value: o.id, label: msgOf(o.names) }; })), cur, function (v) { ctx.applyOccasion(v); }, t("style.occasion"));
-    return sec(t("style.occasion"), t("style.occasion.hint"), sel);
-  }
-
   function build() {
     var open = !!el.querySelector(".ui-style-options[open]");
     releaseFrames(el);
     clear(el);
-    el.appendChild(presetGallery());
+    appendTo(el, CS.ui._.looksSection ? CS.ui._.looksSection(ctx) : null);
     var current = ctx.preset();
     var options = h("details", { class: "ui-details ui-style-options", open: open },
       h("summary", {}, t("style.options")),
       current && current.description ? h("p", { class: "ui-preset-desc", html: bidi(msgOf(current.description)) }) : null);
-    [occasionSection(), accentSection(), fontSection(), cueSection(), metaSection()].forEach(function (s) { if (s) options.appendChild(s); });
+    [accentSection(), fontSection(), cueSection(), metaSection()].forEach(function (s) { if (s) options.appendChild(s); });
     runExtensions(options, CS.ui._.panels.style, ctx, ctx.slide());
     el.appendChild(options);
   }
@@ -3208,6 +3146,27 @@ function SlideTab(ctx) {
   var el = h("div", { class: "ui-tabpanel" });
   var tray = h("div", { class: "ui-regen-tray", "aria-live": "polite" });
 
+  /** On the cover: the three covers to choose from (the hook step's choice and its two alternates). */
+  function coverSection(s) {
+    if (ctx.index(s.id) !== 0) return null;
+    var chooser = CS.ui._.coverChooser ? CS.ui._.coverChooser(ctx, { compact: true }) : null;
+    return chooser ? sec(t("covers.title"), t("covers.lede"), chooser, "ui-cover-sec") : null;
+  }
+
+  /** The slide borders: on a phone they live here, with the slide in view above (the stage bar has no room for them). */
+  function guidesSection() {
+    var box = h("div", { class: "ui-toggles" }, ["safe", "crop", "content", "keepouts"].map(function (key) {
+      return switchBox(t("guides." + key), ctx.guides[key], function (on) { ctx.guides[key] = on; if (ctx.paintGuides) ctx.paintGuides(); });
+    }));
+    return sec(t("design.guides"), null, box, "ui-guides-phone");
+  }
+
+  function teamSection() {
+    var card = teamLogCard(ctx.spec);
+    if (card) card.classList.add("ui-team--sheet");
+    return card;
+  }
+
   function variantsSection(s) {
     var preset = ctx.preset();
     var list = (preset && preset.variants && preset.variants[s.type]) || [];
@@ -3293,7 +3252,7 @@ function SlideTab(ctx) {
     clear(el);
     var s = ctx.slide();
     if (!s) return;
-    [variantsSection(s), structureSection(s), ctx.owner && ctx.caps.sample !== false ? regenSection(s) : chatLine(s), notesSection(s)].forEach(function (x) { if (x) el.appendChild(x); });
+    [coverSection(s), variantsSection(s), structureSection(s), ctx.owner && ctx.caps.sample !== false ? regenSection(s) : chatLine(s), notesSection(s), guidesSection(), teamSection()].forEach(function (x) { if (x) el.appendChild(x); });
     runExtensions(el, CS.ui._.panels.slide, ctx, s);
   }
   build();
@@ -3368,7 +3327,7 @@ function DesignScreen(ctx) {
   var editbar = h("div", { class: "ui-editbar", hidden: true, role: "toolbar", "aria-label": t("design.editbar") });
   var fitNotes = h("div", { class: "ui-fitnotes", "aria-live": "polite" });
   var stageNav = makeStageNav(ctx, function (d) { step(d); });
-  var guideBtn = h("button", { type: "button", class: "ui-btn ui-btn--ghost ui-btn--sm", "aria-expanded": "false", onclick: function () {
+  var guideBtn = h("button", { type: "button", class: "ui-btn ui-btn--ghost ui-btn--sm ui-guide-btn", "aria-expanded": "false", onclick: function () {
     guideOptions.hidden = !guideOptions.hidden;
     guideBtn.setAttribute("aria-expanded", String(!guideOptions.hidden));
     if (!guideOptions.hidden) paintGuideOptions();
@@ -3394,10 +3353,14 @@ function DesignScreen(ctx) {
       onclick: function () { ctx.setTab(name); }
     }, icon(name === "style" ? "palette" : name === "text" ? "type" : name === "visual" ? "image" : "layers"), h("span", {}, t("tab." + name))));
   });
-  var panel = h("aside", { class: "ui-panel" }, tablist, panelBody);
+  var panel = h("aside", { class: "ui-panel", "aria-label": t("design.panel") }, tablist, panelBody);
 
   el.appendChild(h("h1", { class: "ui-h1", id: "ui-h-design" }, t("design.title")));
-  el.appendChild(h("div", { class: "ui-design" }, panel, stage, teamLogCard(ctx.spec)));
+  /* the slide comes first: on a phone it sits on top and the tools (the panel) are a sheet under it */
+  var designEl = h("div", { class: "ui-design" }, stage, panel, teamLogCard(ctx.spec));
+  designEl.style.setProperty("--ui-r", String(c.w / c.h));
+  el.appendChild(designEl);
+  var sheet = CS.ui._.toolSheet ? CS.ui._.toolSheet(ctx, { panel: panel, tablist: tablist, body: panelBody }) : null;
 
   function tabFor(name) {
     if (tabs[name]) return tabs[name];
@@ -3418,6 +3381,7 @@ function DesignScreen(ctx) {
     panelBody.setAttribute("aria-labelledby", "ui-tab-" + ctx.tab);
     tab.refresh();
     panelBody.appendChild(tab.el);
+    if (sheet) sheet.refresh();
   }
 
   tablist.addEventListener("keydown", function (e) {
@@ -3444,6 +3408,7 @@ function DesignScreen(ctx) {
     var s = ctx.slide();
     stageNav.el.setAttribute("title", s ? typeLabel(s.type) : "");
   }
+  function refreshSheet() { if (sheet) sheet.refresh(); }
 
   function paintGuideOptions() {
     clear(guideOptions);
@@ -3461,6 +3426,7 @@ function DesignScreen(ctx) {
     guides = guidesLayer(ctx, ctx.guides);
     big.inner.appendChild(guides);
   }
+  ctx.paintGuides = paintGuides;
 
   function paintApprove() {
     clear(approveHost);
@@ -3482,6 +3448,7 @@ function DesignScreen(ctx) {
     } else {
       approveHost.appendChild(h("button", {
         type: "button", class: "ui-btn ui-btn--primary", dataset: { csAction: "approve-design" }, disabled: approving,
+        "aria-label": t(approving ? "approve.design.checking" : movingCover ? "design.approve-motion" : "design.approve"),
         "aria-busy": String(approving), onclick: async function () {
           if (approving) return;
           approving = true; paintApprove();
@@ -3489,7 +3456,8 @@ function DesignScreen(ctx) {
           finally { approving = false; paintApprove(); }
         }
       }, approving ? h("span", { class: "ui-spinner", "aria-hidden": "true" }) : icon("lock-open"),
-        t(approving ? "approve.design.checking" : movingCover ? "design.approve-motion" : "design.approve")));
+        h("span", { class: "ui-btn-full" }, t(approving ? "approve.design.checking" : movingCover ? "design.approve-motion" : "design.approve")),
+        h("span", { class: "ui-btn-short", "aria-hidden": "true" }, t(approving ? "approve.design.checking" : "design.approve.short"))));
     }
   }
 
@@ -3807,7 +3775,7 @@ function DesignScreen(ctx) {
     paintApprove();
     paintFilmSelection();
     loadEditor();
-    if (ctx.tab !== "style") showTab();
+    if (ctx.tab !== "style") showTab(); else refreshSheet();
   });
   ctx.bus.on("tab", function () { if (active) showTab(); else tabDirty = true; });
   ctx.bus.on("spec", function (d) {
@@ -3825,6 +3793,7 @@ function DesignScreen(ctx) {
     else if (d.origin === "inplace" && ctx.tab === "text") {
       panelBody.querySelectorAll("textarea").forEach(function (input) { if (input.syncStored) input.syncStored(); });
     }
+    if (d.origin === "form" || d.origin === "inplace") refreshSheet();
   });
   ctx.bus.on("thumbs", function () { if (built) { /* frames repaint themselves; refresh the dots */ refreshDots(); } });
   ctx.bus.on("qa", function () { if (built) refreshDots(); });
@@ -4088,6 +4057,16 @@ var SCREENS = [
   { id: "export", icon: "package-open", build: lateScreen("export") },
   { id: "about", icon: "info", build: lateScreen("about") }
 ];
+/** The small mark of the save state. Its shape tells the states apart, so colour is never the only difference. */
+function saveIndicator(key) {
+  switch (key) {
+    case "save.saving": return { shape: "spinner", tone: "mute" };
+    case "top.unsaved": case "save.file-unsaved": return { shape: "dot", tone: "warn" };
+    case "save.no-storage": return { shape: "slash", tone: "warn" };
+    case "save.device-time": case "save.host-time": return { shape: "check", tone: "ok" };
+    default: return { shape: "ring", tone: "mute" };
+  }
+}
 var NEXT_SCREEN = { script: "design", design: "preview", preview: "motion", motion: "copy", copy: "check", check: "export" };
 
 function applyTheme(mode) {
@@ -4158,8 +4137,10 @@ function mountStudio(root, data, opts) {
 
   /* ---- top bar ---------------------------------------------------------------------------------------------- */
   function buildTop() {
-    chrome.title = h("span", { class: "ui-doc-title" });
-    chrome.state = h("span", { class: "ui-doc-state", role: "status", "aria-live": "polite" });
+    chrome.title = h("span", { class: "ui-doc-title", dir: "auto" });
+    chrome.stateMark = h("span", { class: "ui-state-mark", "aria-hidden": "true" });
+    chrome.stateText = h("span", { class: "ui-state-text" });
+    chrome.state = h("span", { class: "ui-doc-state", role: "status", "aria-live": "polite" }, chrome.stateMark, chrome.stateText);
     chrome.undo = h("button", { type: "button", class: "ui-btn ui-btn--icon ui-btn--ghost", "aria-label": t("top.undo"), title: t("top.undo"), onclick: function () { ctx.undo(); } }, icon("undo-2", "ui-i-dir"));
     chrome.redo = h("button", { type: "button", class: "ui-btn ui-btn--icon ui-btn--ghost", "aria-label": t("top.redo"), title: t("top.redo"), onclick: function () { ctx.redo(); } }, icon("redo-2", "ui-i-dir"));
     chrome.qa = h("button", { type: "button", class: "ui-qachip", onclick: function () { ctx.go("check"); } });
@@ -4187,6 +4168,8 @@ function mountStudio(root, data, opts) {
     var next = theme === "auto" ? "light" : theme === "light" ? "dark" : "auto";
     var phone = window.matchMedia("(max-width: 759px)").matches;
     var shortcuts = phone ? [
+      { label: chrome.stateText.textContent, icon: "info", disabled: true },
+      { divider: true },
       { label: t("top.undo"), icon: "undo-2", disabled: !ctx.canUndo(), onSelect: ctx.undo },
       { label: t("top.redo"), icon: "redo-2", disabled: !ctx.canRedo(), onSelect: ctx.redo },
       { label: t("nav.preview"), icon: "smartphone", onSelect: function () { ctx.go("preview"); } },
@@ -4211,7 +4194,7 @@ function mountStudio(root, data, opts) {
 
   function paintTop() {
     var topic = (ctx.spec.brief && ctx.spec.brief.topic) || (ctx.brand && ctx.brand.name) || t("app.name");
-    chrome.title.innerHTML = bidi(topic);
+    chrome.title.textContent = topic;   // plain text: its own first strong letter sets its direction, so a long title is cut at its end
     chrome.title.title = topic;
     var localTime = ctx.deviceSavedAt();
     var unsaved = pendingInput || (ctx.dirty && !localTime);
@@ -4219,7 +4202,15 @@ function mountStudio(root, data, opts) {
     var stateKey = ctx.busy.save ? "save.saving" : !ctx.draftDurable ? "save.no-storage" :
       unsaved ? (ctx.caps.publish === false || !ctx.writer ? "save.file-unsaved" : "top.unsaved") : localTime ? "save.device-time" : time ? "save.host-time" : "save.original";
     var state = t(stateKey, { time: time ? new Date(time).toLocaleTimeString(uiLang(), { hour: "2-digit", minute: "2-digit" }) : "" });
-    if (chrome.state.textContent !== state) chrome.state.textContent = state;
+    if (chrome.stateText.textContent !== state) chrome.stateText.textContent = state;
+    var mark = saveIndicator(stateKey);
+    if (chrome.stateMark.dataset.shape !== mark.shape) {
+      chrome.stateMark.dataset.shape = mark.shape;
+      clear(chrome.stateMark);
+      if (mark.shape === "check") chrome.stateMark.appendChild(icon("check"));
+      else if (mark.shape === "slash") chrome.stateMark.appendChild(icon("triangle-alert"));
+    }
+    chrome.state.dataset.tone = mark.tone;
     chrome.state.classList.toggle("is-dirty", unsaved || !ctx.draftDurable);
     chrome.notice.hidden = noticeDismissed || (ctx.caps.publish !== false && ctx.writer);
     chrome.undo.disabled = !ctx.canUndo();
@@ -4228,7 +4219,7 @@ function mountStudio(root, data, opts) {
     chrome.qa.className = "ui-qachip ui-qachip--" + sum.status;
     clear(chrome.qa);
     chrome.qa.appendChild(icon("shield-check"));
-    chrome.qa.appendChild(h("span", {}, t("nav.check")));
+    chrome.qa.appendChild(h("span", { class: "ui-qa-label" }, t("nav.check")));
     // The chip and rail both count the most urgent open severity.
     var count = counts.block || counts.fix || counts.note;
     if (count) chrome.qa.appendChild(h("span", { class: "ui-qa-count" }, String(count)));
@@ -4406,6 +4397,7 @@ function mountStudio(root, data, opts) {
   disposers.push(function () { document.removeEventListener("keydown", onKey); });
 
   /* ---- start ------------------------------------------------------------------------------------------------ */
+  disposers.push(CS.ui._.watchKeyboard ? CS.ui._.watchKeyboard(root) : function () {});
   buildShell();
   var cfgView = data.config && data.config.view;
   var firstScreen = cfgView === "design" ? "design" : "script";
@@ -4499,14 +4491,14 @@ Object.assign(CS.ui, {
     // receive (ctx, slide); editors.<field>(ctx, slide, options) runs on both text surfaces.
     panels: {}, editors: {}, checkExtras: [], screens: {},
     textEditor: textEditor, selectBox: selectBox, sec: sec, field: field, runExtensions: runExtensions,
-    addableTypes: addableTypes
+    addableTypes: addableTypes, MEDIA_SLOTS: MEDIA_SLOTS
   },
   /** Pure helpers, exposed for the unit tests (tests/unit/js/ui). Not part of the contract. */
   _pure: {
     validateVariant: validateVariant, summarizeFindings: summarizeFindings, carryOverrides: carryOverrides, lengthSiblings: lengthSiblings, placeCover: placeCover, realignCaption: realignCaption,
     convertSpecDigits: convertSpecDigits, fallbackDiff: fallbackDiff, fillTemplate: fillTemplate, fieldLimit: fieldLimit, slideTotals: slideTotals,
     toggleEmphasis: toggleEmphasis, loadUiStrings: loadUiStrings, jsonBlock: jsonBlock, htmlComment: htmlComment, sortFindings: sortFindings,
-    withAssetCheck: withAssetCheck, pluralCategory: pluralCategory, fontPairings: fontPairings
+    withAssetCheck: withAssetCheck, pluralCategory: pluralCategory, fontPairings: fontPairings, saveIndicator: saveIndicator
   }
 });
 })();

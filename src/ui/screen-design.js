@@ -65,7 +65,7 @@ function DesignScreen(ctx) {
   var editbar = h("div", { class: "ui-editbar", hidden: true, role: "toolbar", "aria-label": t("design.editbar") });
   var fitNotes = h("div", { class: "ui-fitnotes", "aria-live": "polite" });
   var stageNav = makeStageNav(ctx, function (d) { step(d); });
-  var guideBtn = h("button", { type: "button", class: "ui-btn ui-btn--ghost ui-btn--sm", "aria-expanded": "false", onclick: function () {
+  var guideBtn = h("button", { type: "button", class: "ui-btn ui-btn--ghost ui-btn--sm ui-guide-btn", "aria-expanded": "false", onclick: function () {
     guideOptions.hidden = !guideOptions.hidden;
     guideBtn.setAttribute("aria-expanded", String(!guideOptions.hidden));
     if (!guideOptions.hidden) paintGuideOptions();
@@ -91,10 +91,14 @@ function DesignScreen(ctx) {
       onclick: function () { ctx.setTab(name); }
     }, icon(name === "style" ? "palette" : name === "text" ? "type" : name === "visual" ? "image" : "layers"), h("span", {}, t("tab." + name))));
   });
-  var panel = h("aside", { class: "ui-panel" }, tablist, panelBody);
+  var panel = h("aside", { class: "ui-panel", "aria-label": t("design.panel") }, tablist, panelBody);
 
   el.appendChild(h("h1", { class: "ui-h1", id: "ui-h-design" }, t("design.title")));
-  el.appendChild(h("div", { class: "ui-design" }, panel, stage, teamLogCard(ctx.spec)));
+  /* the slide comes first: on a phone it sits on top and the tools (the panel) are a sheet under it */
+  var designEl = h("div", { class: "ui-design" }, stage, panel, teamLogCard(ctx.spec));
+  designEl.style.setProperty("--ui-r", String(c.w / c.h));
+  el.appendChild(designEl);
+  var sheet = CS.ui._.toolSheet ? CS.ui._.toolSheet(ctx, { panel: panel, tablist: tablist, body: panelBody }) : null;
 
   function tabFor(name) {
     if (tabs[name]) return tabs[name];
@@ -115,6 +119,7 @@ function DesignScreen(ctx) {
     panelBody.setAttribute("aria-labelledby", "ui-tab-" + ctx.tab);
     tab.refresh();
     panelBody.appendChild(tab.el);
+    if (sheet) sheet.refresh();
   }
 
   tablist.addEventListener("keydown", function (e) {
@@ -141,6 +146,7 @@ function DesignScreen(ctx) {
     var s = ctx.slide();
     stageNav.el.setAttribute("title", s ? typeLabel(s.type) : "");
   }
+  function refreshSheet() { if (sheet) sheet.refresh(); }
 
   function paintGuideOptions() {
     clear(guideOptions);
@@ -158,6 +164,7 @@ function DesignScreen(ctx) {
     guides = guidesLayer(ctx, ctx.guides);
     big.inner.appendChild(guides);
   }
+  ctx.paintGuides = paintGuides;
 
   function paintApprove() {
     clear(approveHost);
@@ -179,6 +186,7 @@ function DesignScreen(ctx) {
     } else {
       approveHost.appendChild(h("button", {
         type: "button", class: "ui-btn ui-btn--primary", dataset: { csAction: "approve-design" }, disabled: approving,
+        "aria-label": t(approving ? "approve.design.checking" : movingCover ? "design.approve-motion" : "design.approve"),
         "aria-busy": String(approving), onclick: async function () {
           if (approving) return;
           approving = true; paintApprove();
@@ -186,7 +194,8 @@ function DesignScreen(ctx) {
           finally { approving = false; paintApprove(); }
         }
       }, approving ? h("span", { class: "ui-spinner", "aria-hidden": "true" }) : icon("lock-open"),
-        t(approving ? "approve.design.checking" : movingCover ? "design.approve-motion" : "design.approve")));
+        h("span", { class: "ui-btn-full" }, t(approving ? "approve.design.checking" : movingCover ? "design.approve-motion" : "design.approve")),
+        h("span", { class: "ui-btn-short", "aria-hidden": "true" }, t(approving ? "approve.design.checking" : "design.approve.short"))));
     }
   }
 
@@ -504,7 +513,7 @@ function DesignScreen(ctx) {
     paintApprove();
     paintFilmSelection();
     loadEditor();
-    if (ctx.tab !== "style") showTab();
+    if (ctx.tab !== "style") showTab(); else refreshSheet();
   });
   ctx.bus.on("tab", function () { if (active) showTab(); else tabDirty = true; });
   ctx.bus.on("spec", function (d) {
@@ -522,6 +531,7 @@ function DesignScreen(ctx) {
     else if (d.origin === "inplace" && ctx.tab === "text") {
       panelBody.querySelectorAll("textarea").forEach(function (input) { if (input.syncStored) input.syncStored(); });
     }
+    if (d.origin === "form" || d.origin === "inplace") refreshSheet();
   });
   ctx.bus.on("thumbs", function () { if (built) { /* frames repaint themselves; refresh the dots */ refreshDots(); } });
   ctx.bus.on("qa", function () { if (built) refreshDots(); });

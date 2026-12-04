@@ -53,6 +53,518 @@ function FirstRunHint(ctx) {
   return el;
 }
 
+  /* ---- file: looks.js ---- */
+/* brandbook/looks.js · the Style tab's looks: the shipped looks, the creator's personal look, the occasion switch.
+ *
+ * lookEntries() is the pure model (order, one-liner, what a look needs, which one is current); LooksSection() draws it as cards.
+ * The phone's quick row reads the same entries, so both places always agree. No family or preset code reaches the creator. */
+
+var LOOK_ORDER = ["creator", "notebook", "poster", "swiss", "interface", "heritage", "presence"];
+
+function presetBase(id) { return String(id || "").split("@")[0]; }
+
+/**
+ * The personal look saved in the brand: { id: "personal", kind: "personal", name, presetId, overrides } or null.
+ * Shape (the personal-style task): brand.ext.savedLook = { name, presetId, overrides }, a shipped look plus the style overrides it allows.
+ * The older savedLook (palette, fonts and a note only) is a reference kept from an earlier skill, never a look.
+ */
+function personalLookOf(brand, hasPreset) {
+  var look = brand && brand.ext && brand.ext.savedLook;
+  if (!look || typeof look !== "object") return null;
+  var base = presetBase(look.presetId || look.preset || look.base);
+  var name = typeof look.name === "string" ? look.name.trim() : look.name ? msgOf(look.name).trim() : "";
+  var all = look.overrides;
+  if (!base || !name || !all || typeof all !== "object" || Array.isArray(all)) return null;
+  if (hasPreset && !hasPreset(base)) return null;
+  var overrides = {};
+  Object.keys(all).forEach(function (k) { if (typeof all[k] === "string" && all[k]) overrides[k] = all[k]; });
+  return { id: "personal", kind: "personal", name: name, presetId: base, overrides: overrides };
+}
+
+/** A look whose cover is a person's portrait asks for one. True when the brand or the post already holds a portrait. */
+function presenterReady(spec, brand) {
+  var cover = spec && spec.cover && spec.cover.presenter;
+  if (cover && cover.assetId) return true;
+  var lib = brand && brand.visual && brand.visual.presenter;
+  return !!(lib && (lib.avatarAssetId || (lib.poses && Object.keys(lib.poses).length)));
+}
+
+function usesPresenter(preset) {
+  var cover = preset && preset.variants && preset.variants.cover;
+  return !!(cover && cover.indexOf("presenter") >= 0);
+}
+
+/** The one-line "best for" of a look: the string written for it, else the first sentence of its own description. */
+function lookBest(preset) {
+  var key = "look.best." + preset.id;
+  if (hasStr(key)) return t(key);
+  var text = msgOf(preset.description).trim();
+  var cut = text.search(/[.。]/);
+  return cut > 0 ? text.slice(0, cut + 1) : text;
+}
+
+function sameOverrides(have, want) {
+  return Object.keys(want).every(function (k) { return have && have[k] === want[k]; });
+}
+
+/** Every look for the Style tab, in display order: the personal look first, then the shipped looks. */
+function lookEntries(input) {
+  var spec = input.spec, brand = input.brand || null;
+  var base = presetBase(spec.style && spec.style.presetId);
+  var have = {};
+  input.presets.forEach(function (p) { have[p.id] = true; });
+  var personal = personalLookOf(brand, function (id) { return !!have[id]; });
+  var ready = presenterReady(spec, brand);
+  var shown = input.presets.map(function (p, i) { return { p: p, i: i }; }).sort(function (a, b) {
+    var x = LOOK_ORDER.indexOf(a.p.id), y = LOOK_ORDER.indexOf(b.p.id);
+    return (x < 0 ? 99 : x) - (y < 0 ? 99 : y) || a.i - b.i;
+  });
+  var personalOn = !!personal && personal.presetId === base && sameOverrides(spec.style && spec.style.overrides, personal.overrides);
+  var out = [];
+  if (personal) {
+    var host = input.presets.filter(function (p) { return p.id === personal.presetId; })[0];
+    out.push(Object.assign({}, personal, { best: t("look.personal.sub"), needs: null, needsText: "", current: personalOn, version: host.version }));
+  }
+  shown.forEach(function (x) {
+    var p = x.p, needs = usesPresenter(p) && !ready ? "photo" : null;
+    out.push({ id: p.id, kind: "preset", name: msgOf(p.name), best: lookBest(p), presetId: p.id, version: p.version, needs: needs, needsText: needs ? t("look.needs." + needs) : "", current: !personalOn && p.id === base });
+  });
+  return out;
+}
+
+/** The post's own cover as it looks in `entry`: the shipped look plain, the personal look with its values; occasion and label carry over. */
+function lookPreviewSpec(spec, entry) {
+  var style = { presetId: entry.presetId + "@" + (entry.version || "1.0") };
+  if (spec.style.occasionId) style.occasionId = spec.style.occasionId;
+  if (spec.style.metaLabel) style.metaLabel = spec.style.metaLabel;
+  if (entry.kind === "personal" && Object.keys(entry.overrides).length) style.overrides = entry.overrides;
+  return Object.assign({}, spec, { style: style });
+}
+
+/** The style after choosing `entry`. The personal look's own values leave with it; the creator's other overrides stay. */
+function styleForLook(style, entry, personal, version) {
+  var next = Object.assign({}, style, { presetId: entry.presetId + "@" + version });
+  var ov = Object.assign({}, style.overrides || {});
+  if (personal) Object.keys(personal.overrides).forEach(function (k) { if (ov[k] === personal.overrides[k]) delete ov[k]; });
+  if (entry.kind === "personal") Object.assign(ov, entry.overrides);
+  if (Object.keys(ov).length) next.overrides = ov; else delete next.overrides;
+  return next;
+}
+
+function applyLook(ctx, entry) {
+  if (entry.current) return false;
+  var personal = lookEntries({ presets: ctx.presets(), spec: ctx.spec, brand: ctx.brand }).filter(function (e) { return e.kind === "personal"; })[0] || null;
+  var changed = ctx.commit(function (spec) {
+    return Object.assign({}, spec, { style: styleForLook(spec.style, entry, personal, entry.version || "1.0") });
+  }, { path: "/style" });
+  if (changed) toast(t("style.preset.applied", { name: entry.name }), "ok", { action: { label: t("common.undo"), fn: function () { ctx.undo(); } } });
+  return changed;
+}
+
+/** The creator's own cover in one look, as a frame that fills itself when the render is ready. */
+function lookFrame(ctx, entry, cls) {
+  var c = ctx.canvas(), cover = ctx.slides()[0];
+  var f = makeFrame(c.w, c.h, cls + " is-loading");
+  var sig = [cover && cover.headline, cover && cover.kicker, cover && cover.sub, ctx.spec.locale.dialect, ctx.spec.locale.digits, ctx.spec.style.occasionId || "", ctx.spec.style.metaLabel || "", ctx.spec.rev].join("|");
+  ctx.renderVariant(entry.id + "|" + sig, lookPreviewSpec(ctx.spec, entry), 0).then(function (node) {
+    if (!f.frame.isConnected) return;
+    f.inner.appendChild(node.cloneNode(true));
+    f.frame.classList.remove("is-loading");
+  }, function (e) { reportError("look preview", e); f.frame.classList.remove("is-loading"); f.frame.classList.add("is-failed"); });
+  return f;
+}
+
+function lookCard(ctx, entry) {
+  var f = lookFrame(ctx, entry, "ui-preset-frame");
+  var ids = U.uid("look");
+  var kids = [f.frame, h("span", { class: "ui-look-body" },
+    h("span", { class: "ui-preset-name" }, h("span", {}, entry.name), entry.current ? icon("check") : null),
+    h("span", { class: "ui-look-best", id: ids + "-b" }, entry.best),
+    entry.needs ? h("span", { class: "ui-look-needs", id: ids + "-n" }, icon("info"), h("span", {}, entry.needsText)) : null)];
+  return h("button", {
+    type: "button", class: "ui-preset ui-look" + (entry.kind === "personal" ? " ui-look--personal" : ""), dataset: { preset: entry.id, look: entry.kind },
+    "aria-pressed": String(entry.current), "aria-describedby": ids + "-b" + (entry.needs ? " " + ids + "-n" : ""),
+    onclick: function () { applyLook(ctx, entry); }
+  }, kids);
+}
+
+/** One switch for each occasion pack the page carries (the occasion pack of the season). Only one can be on at a time. */
+function occasionSwitches(ctx) {
+  var packs = guard("occasions", function () { return CS.core.registry.listOccasions(); }, []);
+  if (!packs.length) return null;
+  var current = ctx.spec.style.occasionId || "";
+  var base = presetBase(ctx.spec.style.presetId);
+  var box = h("div", { class: "ui-toggles ui-occasions", role: "group", "aria-label": t("style.occasion") });
+  packs.forEach(function (pack) {
+    var allowed = !(pack.presetsAllowed && pack.presetsAllowed.length) || pack.presetsAllowed.indexOf(base) >= 0;
+    var sw = switchBox(msgOf(pack.names), current === pack.id, function (on) { ctx.applyOccasion(on ? pack.id : ""); }, t("style.occasion.hint"));
+    sw.dataset.csOccasion = pack.id;
+    if (!allowed) sw.querySelector("input").disabled = true;
+    box.appendChild(sw);
+  });
+  return box;
+}
+
+/** The Style tab's first section: the looks, then the occasion switch. */
+function LooksSection(ctx) {
+  var entries = lookEntries({ presets: ctx.presets(), spec: ctx.spec, brand: ctx.brand });
+  var grid = h("div", { class: "ui-presets ui-looks" + (entries.length === 3 ? " ui-looks--3" : "") });
+  entries.forEach(function (e) { grid.appendChild(lookCard(ctx, e)); });
+  var body = [grid];
+  var occ = occasionSwitches(ctx);
+  if (occ) body.push(occ);
+  return U.sec(t("style.presets"), null, body, "ui-preset-gallery");
+}
+
+  /* ---- file: covers.js ---- */
+/* brandbook/covers.js · three covers to choose from: the chosen hook and the two alternates the hook step wrote into the spec.
+ *
+ * Choosing one is a change of spec.hook through ctx.commit with path "/hook". The hook workflow's wrapper (tools/hook-engine/studio.js) completes it:
+ * it carries the alternate's fitted fields onto the cover slide and keeps the old cover, with where it came from, as an alternate.
+ * coverPreviewSpec() only reads that same rule to draw what a choice will give; the choice itself never goes through it. */
+
+var COVER_FIELDS = ["headline", "sub", "kicker"];
+
+/** The chosen cover first, then the alternates, each with where it came from. */
+function coverCandidates(spec) {
+  var hook = spec && spec.hook;
+  if (!hook || !hook.id) return [];
+  var out = [Object.assign({ role: "chosen" }, hookInfo(hook))];
+  (hook.alternates || []).forEach(function (a) { out.push(Object.assign({ role: "alternate" }, hookInfo(a))); });
+  return out;
+}
+
+function hookInfo(h0) {
+  return { id: h0.id, cover: String(h0.cover || h0.text || ""), source: h0.source || "", pack: h0.pack || "" };
+}
+
+/** Keep the cards where they were while the same three covers are on show; a new set starts with the chosen one first. */
+function coverOrder(candidates, previous) {
+  var ids = candidates.map(function (c) { return c.id; });
+  if (previous && previous.length === ids.length && ids.every(function (id) { return previous.indexOf(id) >= 0; })) return previous.slice();
+  var chosen = candidates.filter(function (c) { return c.role === "chosen"; }).map(function (c) { return c.id; });
+  return chosen.concat(ids.filter(function (id) { return chosen.indexOf(id) < 0; }));
+}
+
+function plainRef(hook) {
+  var out = Object.assign({}, hook);
+  delete out.alternates;
+  return out;
+}
+
+/** The spec after choosing alternate `altId`, as the commit will leave it. opts: { heroMax, words }. */
+function coverPreviewSpec(spec, altId, opts) {
+  var cur = spec.hook, alt = (cur.alternates || []).filter(function (a) { return a.id === altId; })[0];
+  if (!alt) return spec;
+  var rest = (cur.alternates || []).filter(function (a) { return a.id !== altId; });
+  var old = plainRef(cur);
+  var slides = spec.slides.slice();
+  var first = slides[0] && Object.assign({}, slides[0]);
+  var isCover = first && (first.type === "cover" || first.type === "poster");
+  var next;
+  if (alt.source && alt.fitted) {
+    next = Object.assign({}, alt, { alternates: [old].concat(rest) });
+    if (first) {
+      COVER_FIELDS.forEach(function (k) { delete first[k]; });
+      slides[0] = Object.assign(first, alt.fitted);
+    }
+  } else {
+    var oldRef = { id: cur.id, family: cur.family, cover: cur.cover };
+    ["text", "score", "slide2", "source", "candidateId", "templateId", "pack", "freeReason", "fitted"].forEach(function (k) { if (cur[k] !== undefined) oldRef[k] = cur[k]; });
+    next = Object.assign({}, alt, { alternates: [oldRef].concat(rest).slice(0, 2) });
+    if (isCover && alt.cover) {
+      var place = CS.ui._pure.placeCover(alt.cover, opts && opts.heroMax, opts && opts.words);
+      first.headline = place.headline;
+      if (place.sub) first.sub = place.sub;
+      slides[0] = first;
+    }
+  }
+  return Object.assign({}, spec, { hook: next, slides: slides });
+}
+
+/** Choose a cover: one change of the hook, undoable from the toast. True when something changed. */
+function chooseCover(ctx, id) {
+  var cur = ctx.spec.hook;
+  if (!cur || cur.id === id || !(cur.alternates || []).some(function (a) { return a.id === id; })) return false;
+  var first = ctx.slides()[0] || {};
+  var changed = ctx.commit(function (spec) {
+    return coverPreviewSpec(spec, id, { heroMax: ctx.plugin && ctx.plugin.cover && ctx.plugin.cover.heroMaxWords, words: ctx.words });
+  }, { path: "/hook", slides: [first.id] });
+  if (!changed) return false;
+  ctx.runTextQa();
+  U.toast(t("script.hook.swapped"), "ok", { action: { label: t("common.undo"), fn: function () { ctx.undo(); } } });
+  return true;
+}
+
+function sourceLine(c) {
+  return c.source && hasStr("covers.src." + c.source) ? t("covers.src." + c.source) : "";
+}
+
+var coverMemory = { ids: null };
+
+/** Three real rendered covers side by side. Used on the Text screen and in the Slide tab of the cover. */
+function CoverChooser(ctx, opts) {
+  var list = coverCandidates(ctx.spec);
+  if (list.length < 2) return null;
+  var order = coverOrder(list, coverMemory.ids);
+  coverMemory.ids = order;
+  var byId = {};
+  list.forEach(function (c) { byId[c.id] = c; });
+  var c0 = ctx.canvas();
+  var wrap = h("div", { class: "ui-covers" + (opts && opts.compact ? " ui-covers--compact" : ""), role: "radiogroup", "aria-label": t("covers.title"), dataset: { csCovers: "" } });
+  order.forEach(function (id, i) {
+    var c = byId[id], chosen = c.role === "chosen";
+    var variant = chosen ? ctx.spec : coverPreviewSpec(ctx.spec, id, { heroMax: ctx.plugin && ctx.plugin.cover && ctx.plugin.cover.heroMaxWords, words: ctx.words });
+    var f = makeFrame(c0.w, c0.h, "ui-cover-frame is-loading");
+    var slide = variant.slides[0] || {};
+    var key = "cover|" + id + "|" + JSON.stringify([slide, variant.style, variant.locale, variant.hook && variant.hook.id]);
+    ctx.renderVariant(key, variant, 0).then(function (node) {
+      if (!f.frame.isConnected) return;
+      f.inner.appendChild(node.cloneNode(true));
+      f.frame.classList.remove("is-loading");
+    }, function (e) { reportError("cover preview", e); f.frame.classList.remove("is-loading"); f.frame.classList.add("is-failed"); });
+    var src = sourceLine(c);
+    wrap.appendChild(h("button", {
+      type: "button", role: "radio", class: "ui-cover" + (chosen ? " is-chosen" : ""), "aria-checked": String(chosen), dataset: { coverId: id },
+      "aria-label": t("covers.n", { n: i + 1 }) + " · " + (chosen ? t("covers.chosen") : t("covers.alt")) + " · " + c.cover.replace(/==/g, ""),
+      onclick: function () {
+        if (!chooseCover(ctx, id)) return;
+        // The screens rebuild on the change: put focus back on the same cover's new card.
+        var again = Array.prototype.filter.call(ctx.root.querySelectorAll('[data-cover-id="' + id + '"]'), function (n) { return n.offsetParent; })[0];
+        if (again) again.focus({ preventScroll: true });
+      }
+    }, f.frame, h("span", { class: "ui-cover-meta" },
+      h("span", { class: "ui-cover-state" }, chosen ? icon("check") : null, t(chosen ? "covers.chosen" : "covers.alt")),
+      src ? h("span", { class: "ui-cover-src" }, src) : null)));
+  });
+  return wrap;
+}
+
+  /* ---- file: editor.js ---- */
+/* brandbook/editor.js · the phone editor: the tools sheet under the slide (its state, its quick row, the keyboard) and the choices each tool offers.
+ *
+ * The Design screen builds the panel (tabs and the full tool). On a phone this file turns it into a bottom sheet: a grip, the four tool tabs,
+ * the current tool's main choices as one scrolling row, and a button that pulls the full tool up. From 760 px the sheet parts are hidden
+ * by the stylesheet and the panel stays a side panel. Nothing here waits for a transition to finish, so reduced motion behaves the same. */
+
+var PHONE_QUERY = "(max-width: 759px)";
+var SHEET_FLICK = 0.5;      // px per ms: a flick decides by direction alone
+var SHEET_SLIP = 24;        // px: a slower drag shorter than this is a slip of the thumb
+var SLOT_ICONS = { none: "minus", icon: "sparkles", photo: "image", cutout: "scissors", plate: "frame", screenshot: "scan-line", ui: "layout-grid" };
+var KEYBOARD_MIN = 80;      // px: a smaller gap is the browser's own bar moving, not a keyboard
+
+/** The sheet's next state. open: current state; ev: {type: toggle|open|close|drag, dy, vy} (dy > 0 is down, vy in px per ms). */
+function sheetNext(open, ev) {
+  switch (ev.type) {
+    case "toggle": return !open;
+    case "open": return true;
+    case "close": return false;
+    case "drag":
+      if (Math.abs(ev.vy || 0) > SHEET_FLICK) return ev.vy < 0;
+      if (Math.abs(ev.dy || 0) < SHEET_SLIP) return open;
+      return ev.dy < 0;
+    default: return open;
+  }
+}
+
+/** Pixels of the layout viewport covered by the on-screen keyboard, from the visual viewport. */
+function keyboardInset(layoutHeight, vv) {
+  if (!vv) return 0;
+  var gap = Math.round(layoutHeight - vv.height - (vv.offsetTop || 0));
+  return gap > KEYBOARD_MIN ? gap : 0;
+}
+
+function firstEditable(ctx) { return ctx.root.querySelector('.ui-big [data-edit="text"]'); }
+
+/** The main choices of each tool, as plain descriptors: {key, kind: look|cover|chip|action, label, icon, pressed, disabled, entry, run}. */
+function quickChoices(ctx, tool) {
+  var s = ctx.slide(), out = [];
+  if (tool === "style") {
+    var runLook = ctx.applyLook || function (e) { return applyLook(ctx, e); };
+    lookEntries({ presets: ctx.presets(), spec: ctx.spec, brand: ctx.brand }).forEach(function (e) {
+      out.push({ key: "look:" + e.id, kind: "look", label: e.name, pressed: e.current, entry: e, run: function () { runLook(e); } });
+    });
+  } else if (tool === "text") {
+    out.push({ key: "edit", kind: "action", icon: "pencil", label: t("quick.text.edit"), run: function () {
+      var n = firstEditable(ctx);
+      if (n) { n.focus(); var r = document.createRange(); r.selectNodeContents(n); r.collapse(false); var sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(r); }
+    } });
+    ["western", "arabic-indic"].forEach(function (v) {
+      out.push({ key: "digits:" + v, kind: "chip", icon: "hash", label: t("digits." + v), pressed: ctx.spec.locale.digits === v, run: function () { ctx.setDigits(v); } });
+    });
+    var rules = CS.core && CS.core.registry ? guard("rules", function () { return CS.core.registry.rules(); }, null) : null;
+    var dialects = rules && rules.locale && rules.locale.dialects ? Object.keys(rules.locale.dialects) : [];
+    dialects.forEach(function (d) {
+      out.push({ key: "dialect:" + d, kind: "chip", icon: "languages", label: U.dialectLabel(d), pressed: ctx.spec.locale.dialect === d, run: function () { ctx.setDialect(d); } });
+    });
+  } else if (tool === "visual" && s) {
+    var media = s.media || { slot: "none" };
+    U.MEDIA_SLOTS.forEach(function (v) {
+      out.push({ key: "slot:" + v, kind: "chip", icon: SLOT_ICONS[v] || "image", label: t("media.slot." + v), pressed: media.slot === v, run: function () { ctx.setSlide(s.id, { media: Object.assign({}, s.media, { slot: v }) }); } });
+    });
+    out.push({ key: "upload", kind: "action", icon: "upload", label: t("visual.upload"), run: function () {
+      var input = h("input", { type: "file", accept: "image/*,video/mp4,video/webm", hidden: true });
+      input.addEventListener("change", function () {
+        var f = input.files && input.files[0];
+        if (f) ctx.attachFile(s.id, f, media.slot && media.slot !== "none" ? media.slot : "photo");
+        input.remove();
+      });
+      ctx.root.appendChild(input);
+      input.click();
+    } });
+  } else if (tool === "slide" && s) {
+    if (ctx.index() === 0) {
+      coverCandidates(ctx.spec).forEach(function (c) {
+        out.push({ key: "cover:" + c.id, kind: "cover", id: c.id, label: t("covers.n", { n: out.length + 1 }), pressed: c.role === "chosen", cand: c, run: function () { chooseCover(ctx, c.id); } });
+      });
+    }
+    var preset = ctx.preset(), variants = (preset && preset.variants && preset.variants[s.type]) || [];
+    if (variants.length > 1) variants.forEach(function (v) {
+      out.push({ key: "variant:" + v, kind: "chip", icon: "layout-grid", label: t("variant." + v), pressed: (s.variant || variants[0]) === v, run: function () { ctx.setSlide(s.id, { variant: v === variants[0] ? undefined : v }, { origin: "variant" }); } });
+    });
+    var i = ctx.index(), n = ctx.slides().length;
+    out.push({ key: "move:-1", kind: "action", icon: "arrow-up", label: t("slide.move-earlier"), disabled: i <= 0, run: function () { ctx.moveSlide(s.id, -1); } });
+    out.push({ key: "move:1", kind: "action", icon: "arrow-down", label: t("slide.move-later"), disabled: i >= n - 1, run: function () { ctx.moveSlide(s.id, 1); } });
+    out.push({ key: "duplicate", kind: "action", icon: "copy-plus", label: t("slide.duplicate"), run: function () { var id = ctx.duplicateSlide(s.id); if (id) ctx.select(id); } });
+  }
+  return out;
+}
+
+/** One item of the quick row. */
+function quickItem(ctx, c) {
+  var common = { type: "button", dataset: { quick: c.key }, onclick: c.run };
+  if (c.kind === "look") {
+    return h("button", Object.assign({}, common, { class: "ui-quick-item ui-quick-look", "aria-pressed": String(c.pressed), dataset: { quick: c.key, quickLook: c.entry.id } }),
+      lookFrame(ctx, c.entry, "ui-quick-frame").frame, h("span", { class: "ui-quick-name" }, c.label));
+  }
+  if (c.kind === "cover") {
+    var c0 = ctx.canvas(), f = makeFrame(c0.w, c0.h, "ui-quick-frame is-loading");
+    var variant = c.pressed ? ctx.spec : coverPreviewSpec(ctx.spec, c.id, { heroMax: ctx.plugin && ctx.plugin.cover && ctx.plugin.cover.heroMaxWords, words: ctx.words });
+    var slide = variant.slides[0] || {};
+    ctx.renderVariant("cover|" + c.id + "|" + JSON.stringify([slide, variant.style, variant.locale, variant.hook && variant.hook.id]), variant, 0).then(function (node) {
+      if (!f.frame.isConnected) return;
+      f.inner.appendChild(node.cloneNode(true));
+      f.frame.classList.remove("is-loading");
+    }, function () { f.frame.classList.remove("is-loading"); f.frame.classList.add("is-failed"); });
+    return h("button", Object.assign({}, common, { class: "ui-quick-item ui-quick-cover", "aria-pressed": String(c.pressed), "aria-label": c.label + " · " + (c.pressed ? t("covers.chosen") : t("covers.alt")), dataset: { quick: c.key, coverId: c.id } }),
+      f.frame, h("span", { class: "ui-quick-name" }, t(c.pressed ? "covers.chosen" : "covers.alt")));
+  }
+  var attrs = Object.assign({}, common, { class: "ui-quick-item ui-quick-tile", disabled: !!c.disabled });
+  if (c.kind === "chip") attrs["aria-pressed"] = String(!!c.pressed);
+  return h("button", attrs, h("span", { class: "ui-quick-glyph", "aria-hidden": "true" }, icon(c.icon || "sparkles")), h("span", { class: "ui-quick-name" }, c.label));
+}
+
+/**
+ * Turn the Design panel into the phone sheet. parts: { panel, tablist, body, tabs }.
+ * Returns { refresh(), open(), close(), isOpen() }; refresh() redraws the quick row after the tool or the spec changed.
+ */
+function ToolSheet(ctx, parts) {
+  var panel = parts.panel, host = panel.parentNode;
+  var state = { open: false, tool: null };
+  var bodyId = U.uid("tool");
+  parts.body.id = bodyId;
+  var grip = h("div", { class: "ui-sheet-grip", "aria-hidden": "true" }, h("span"));
+  var toggle = h("button", { type: "button", class: "ui-btn ui-btn--icon ui-btn--ghost ui-sheet-toggle", "aria-controls": bodyId, dataset: { csSheet: "toggle" },
+    onclick: function () { set(sheetNext(state.open, { type: "toggle" })); } }, icon("chevron-up"));
+  var bar = h("div", { class: "ui-sheet-bar" }, parts.tablist, toggle);
+  var quick = h("div", { class: "ui-quick", role: "group", "aria-label": t("sheet.quick"), dataset: { csQuick: "" } });
+  clear(panel);
+  [grip, bar, quick, parts.body].forEach(function (n) { panel.appendChild(n); });
+  var region = host && host.classList && host.classList.contains("ui-design") ? host : null;
+
+  function paintState() {
+    var v = state.open ? "expanded" : "collapsed";
+    panel.dataset.sheet = v;
+    if (region) region.dataset.sheet = v;
+    toggle.setAttribute("aria-expanded", String(state.open));
+    var label = t(state.open ? "sheet.close" : "sheet.open");
+    toggle.setAttribute("aria-label", label);
+    toggle.title = label;
+  }
+  function set(open) {
+    if (open === state.open) return;
+    state.open = open;
+    paintState();
+    measure();
+  }
+
+  /** The stage leaves room for the sheet: its height, measured, becomes a variable the stylesheet reads. */
+  function measure() {
+    ctx.root.style.setProperty("--ui-sheet-h", Math.ceil(panel.getBoundingClientRect().height) + "px");
+  }
+  if (typeof ResizeObserver !== "undefined") new ResizeObserver(measure).observe(panel);
+
+  /* a thumb drag on the grip or the bar: its direction and speed decide */
+  var drag = null;
+  function dragStart(e) {
+    if (e.target.closest && e.target.closest("button")) return;
+    drag = { y: e.clientY, t: e.timeStamp, id: e.pointerId };
+  }
+  function dragEnd(e) {
+    if (!drag || drag.id !== e.pointerId) return;
+    var dy = e.clientY - drag.y, dt = Math.max(1, e.timeStamp - drag.t);
+    drag = null;
+    set(sheetNext(state.open, { type: "drag", dy: dy, vy: dy / dt }));
+  }
+  [grip, bar].forEach(function (n) {
+    n.addEventListener("pointerdown", dragStart);
+    n.addEventListener("pointerup", dragEnd);
+    n.addEventListener("pointercancel", function () { drag = null; });
+  });
+
+  /* touching the tool that is already on pulls the full tool up or puts it away (phone only) */
+  var before = null;
+  parts.tablist.addEventListener("click", function (e) { before = ctx.tab; }, true);
+  parts.tablist.addEventListener("click", function (e) {
+    var b = e.target.closest && e.target.closest("[data-cs-tab]");
+    if (b && b.dataset.csTab === before && matchMedia(PHONE_QUERY).matches) set(sheetNext(state.open, { type: "toggle" }));
+  });
+  /* Escape puts the full tool away, wherever focus is (a choice rebuilds the tool and drops focus), unless a menu or dialog is open */
+  document.addEventListener("keydown", function (e) {
+    if (e.key !== "Escape" || !state.open || !panel.isConnected || !matchMedia(PHONE_QUERY).matches) return;
+    if (document.querySelector(".ui-menu, .ui-overlay")) return;
+    set(false);
+    toggle.focus();
+  });
+
+  /** Redraw the quick row, keeping its scroll position and the focused item. */
+  function refresh() {
+    var tool = ctx.tab;
+    var keep = quick.scrollLeft, focused = document.activeElement && quick.contains(document.activeElement) ? document.activeElement.dataset.quick : null;
+    var firstOfTool = state.tool !== tool;
+    state.tool = tool;
+    clear(quick);
+    var items = quickChoices(ctx, tool);
+    items.forEach(function (c) { quick.appendChild(quickItem(ctx, c)); });
+    quick.appendChild(h("button", { type: "button", class: "ui-quick-item ui-quick-tile ui-quick-more", onclick: function () { set(true); toggle.focus(); } },
+      h("span", { class: "ui-quick-glyph", "aria-hidden": "true" }, icon("chevron-up")), h("span", { class: "ui-quick-name" }, t("sheet.more"))));
+    if (firstOfTool) {
+      var on = quick.querySelector('[aria-pressed="true"]');
+      quick.scrollLeft = 0;
+      if (on && quick.clientWidth) quick.scrollLeft += (on.getBoundingClientRect().left + on.getBoundingClientRect().right - quick.getBoundingClientRect().left - quick.getBoundingClientRect().right) / 2;
+    } else quick.scrollLeft = keep;
+    if (focused) { var again = quick.querySelector('[data-quick="' + focused.replace(/"/g, "") + '"]'); if (again) again.focus({ preventScroll: true }); }
+    measure();
+  }
+  paintState();
+  return { refresh: refresh, open: function () { set(true); }, close: function () { set(false); }, isOpen: function () { return state.open; } };
+}
+
+/** Follow the visual viewport: the on-screen keyboard lifts the editor and hides the rail, so the slide and the tools stay in view. */
+function watchKeyboard(root) {
+  var vv = window.visualViewport;
+  if (!vv) return function () {};
+  function apply() {
+    var inset = keyboardInset(window.innerHeight, vv);
+    root.style.setProperty("--ui-kb", inset + "px");
+    root.classList.toggle("is-keyboard", inset > 0);
+  }
+  vv.addEventListener("resize", apply);
+  vv.addEventListener("scroll", apply);
+  apply();
+  return function () { vv.removeEventListener("resize", apply); vv.removeEventListener("scroll", apply); root.classList.remove("is-keyboard"); };
+}
+
   /* ---- file: css.js ---- */
 /* brandbook/css.js · styles of the Brand Book. They live with the book so the printable copy can reuse them.
  * Colours come only from the --bb-* tokens that mountBook sets from the brand palette. */
@@ -2053,6 +2565,11 @@ CS.ui.mountBrandHome = mountBrandHome;
 CS.ui._.firstRunHint = FirstRunHint;
 CS.ui._pure = CS.ui._pure || {};
 CS.ui._pure.motionLabel = motionLabel;
+Object.assign(CS.ui._, { looksSection: LooksSection, coverChooser: CoverChooser, chooseCover: chooseCover, toolSheet: ToolSheet, watchKeyboard: watchKeyboard });
+Object.assign(CS.ui._pure, {
+  sheetNext: sheetNext, keyboardInset: keyboardInset, quickChoices: quickChoices, lookEntries: lookEntries, personalLookOf: personalLookOf, styleForLook: styleForLook,
+  lookPreviewSpec: lookPreviewSpec, coverCandidates: coverCandidates, coverOrder: coverOrder, coverPreviewSpec: coverPreviewSpec
+});
 Object.assign(CS.ui._.screens, { preview: PreviewScreen, motion: MotionScreen, copy: CopyScreen, export: ExportScreen, about: AboutScreen });
 
 // The Script screen can choose an alternate again after a save. Carry its scored record

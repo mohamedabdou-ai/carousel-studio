@@ -105,38 +105,10 @@ function ScriptScreen(ctx) {
     var box = h("div", { class: "ui-hook" },
       h("div", { class: "ui-eyebrow" }, t("script.hook")),
       h("div", { class: "ui-hook-main" },
-        h("p", { class: "ui-hook-text", html: bidi(fieldEmphasis(String(hook.cover || hook.text || "")).plain.replace(/\n/g, " ")) }),
-        null));
-    var alts = hook.alternates || [];
-    if (alts.length) {
-      var row = h("div", { class: "ui-hook-alts" }, h("span", { class: "ui-label" }, t("script.hook.alternates")));
-      alts.forEach(function (a) {
-        row.appendChild(h("button", {
-          type: "button", class: "ui-hook-alt", onclick: function () { swapHook(a); }
-        }, h("span", { class: "ui-hook-alt-text", html: bidi(fieldEmphasis(String(a.cover || a.text || "")).plain.replace(/\n/g, " ")) }), h("span", { class: "ui-hook-alt-use" }, t("script.hook.use"))));
-      });
-      box.appendChild(row);
-    }
+        h("p", { class: "ui-hook-text", html: bidi(fieldEmphasis(String(hook.cover || hook.text || "")).plain.replace(/\n/g, " ")) })));
+    var covers = CS.ui._.coverChooser ? CS.ui._.coverChooser(ctx) : null;
+    if (covers) box.appendChild(h("div", { class: "ui-hook-covers" }, h("p", { class: "ui-hint" }, t("covers.lede")), covers));
     return box;
-  }
-
-  function swapHook(alt) {
-    ctx.commit(function (spec) {
-      var cur = spec.hook;
-      var oldRef = { id: cur.id, family: cur.family, cover: cur.cover };
-      ["text", "score", "slide2"].forEach(function (k) { if (cur[k] !== undefined) oldRef[k] = cur[k]; });
-      var next = Object.assign({}, alt, { alternates: [oldRef].concat((cur.alternates || []).filter(function (a) { return a.id !== alt.id; })).slice(0, 2) });
-      var out = setPath(spec, ["hook"], next);
-      var cover = out.slides[0];
-      if (cover && (cover.type === "cover" || cover.type === "poster") && alt.cover) {
-        var place = placeCover(alt.cover, ctx.plugin && ctx.plugin.cover && ctx.plugin.cover.heroMaxWords, ctx.words);
-        out = setPath(out, ["slides", 0, "headline"], place.headline);
-        if (place.sub) out = setPath(out, ["slides", 0, "sub"], place.sub);
-      }
-      return out;
-    }, { path: "/hook", slides: [(ctx.slides()[0] || {}).id] });
-    ctx.runTextQa();
-    toast(t("script.hook.swapped"), "ok", { action: { label: t("common.undo"), fn: function () { ctx.undo(); } } });
   }
 
   /* ---- cards ------------------------------------------------------------------------------------------------ */
