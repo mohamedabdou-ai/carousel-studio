@@ -20,6 +20,39 @@ var toast = U.toast, dialog = U.dialog, askText = U.askText, openMenu = U.openMe
 var pill = U.pill, segmented = U.segmented, switchBox = U.switchBox, ltr = U.ltr, markSvg = U.markSvg;
 var makeFrame = U.makeFrame, releaseFrames = U.releaseFrames, filmDirection = U.filmDirection, guidesLayer = U.guidesLayer, makeStageNav = U.makeStageNav;
 
+  /* ---- file: firstrun.js ---- */
+/* brandbook/firstrun.js · the first-run hint: three short steps, shown until the creator dismisses it, remembered on this device. */
+
+var FIRST_RUN_KEY = "cs-hint-done";
+var firstRunClosed = false;   // storage can be blocked: the hint still stays closed for the rest of this page
+
+function FirstRunHint(ctx) {
+  var store = CS.ui._.local;
+  if (firstRunClosed || store.get(FIRST_RUN_KEY, "") === "1") return null;
+  var steps = ["hint.1", "hint.2", "hint.3"];
+  var headId = U.uid("hint");
+  var el = h("aside", { class: "ui-firstrun", role: "region", "aria-labelledby": headId, dataset: { csHint: "first-run" } });
+  function close() {
+    var hadFocus = !!(el.contains && document.activeElement && el.contains(document.activeElement));
+    firstRunClosed = true;
+    store.set(FIRST_RUN_KEY, "1");
+    el.className += " is-out";
+    setTimeout(function () { if (el.remove) el.remove(); }, 180);
+    if (hadFocus) {   // the button that had focus is going away: hand focus to the page heading
+      var heading = document.querySelector(".ui-screen:not([hidden]) h1");
+      if (heading) { heading.setAttribute("tabindex", "-1"); heading.focus({ preventScroll: true }); }
+    }
+  }
+  el.appendChild(h("div", { class: "ui-firstrun-head" },
+    h("h2", { class: "ui-h3", id: headId }, t("hint.title")),
+    h("button", { type: "button", class: "ui-btn ui-btn--icon ui-btn--ghost", "aria-label": t("common.close"), onclick: close }, icon("x"))));
+  el.appendChild(h("ol", { class: "ui-firstrun-steps" }, steps.map(function (s, i) {
+    return h("li", {}, h("span", { class: "ui-firstrun-n", "aria-hidden": "true", dir: "ltr" }, String(i + 1)), h("span", { html: bidi(t(s)) }));
+  })));
+  el.appendChild(h("button", { type: "button", class: "ui-btn ui-btn--secondary", dataset: { csAction: "dismiss-hint" }, onclick: close }, t("hint.done")));
+  return el;
+}
+
   /* ---- file: css.js ---- */
 /* brandbook/css.js · styles of the Brand Book. They live with the book so the printable copy can reuse them.
  * Colours come only from the --bb-* tokens that mountBook sets from the brand palette. */
@@ -510,6 +543,13 @@ function printableHtml(el, brand, theme, state) {
 var HOME_TABS = ["book", "plan", "ideas", "posts", "team"];
 var STATUS_ORDER = ["idea", "angled", "scripted", "designed", "exported", "posted"];
 
+/** A motion recipe shows by its name, never by its id; an unknown id shows nothing. */
+function motionLabel(id) {
+  var list = guard("motion.list", function () { return CS.motion.list({ shippedOnly: true }); }, []);
+  var r = list.filter(function (x) { return x.id === id; })[0];
+  return r && r.label ? (uiLang() === "en" ? r.label.en : r.label.ar) || "" : "";
+}
+
 function mountBrandHome(root, data) {
   if (!data || !data.brand) throw new CS.CSError("E_SCHEMA", "mountBrandHome needs a brand");
   U.captureBoot(root);
@@ -728,10 +768,10 @@ function mountBrandHome(root, data) {
     var out = [];
     if (memory.length < 2) return out;
     var a = memory[memory.length - 2], b = memory[memory.length - 1];
-    [["family", "team.k.family", function (v) { return v; }], ["move", "team.k.move", function (v) { return t("team.move." + v); }],
-      ["motion", "team.k.motion", function (v) { return v; }], ["preset", "team.k.preset", function (v) { return v; }],
+    [["move", "team.k.move", function (v) { return t("team.move." + v); }],
+      ["motion", "team.k.motion", motionLabel], ["preset", "team.k.preset", function (v) { return v; }],
       ["intent", "team.k.intent", function (v) { return t("intent." + v); }]].forEach(function (k) {
-      if (a[k[0]] && a[k[0]] === b[k[0]]) out.push(t(k[1]) + ": " + k[2](b[k[0]]));
+      if (a[k[0]] && a[k[0]] === b[k[0]]) { var shown = k[2](b[k[0]]); if (shown) out.push(t(k[1]) + ": " + shown); }
     });
     return out;
   }
@@ -756,10 +796,9 @@ function mountBrandHome(root, data) {
           h("p", { class: "ui-slot-title", html: bidi(e.idea) }),
           e.hook ? h("p", { class: "ui-hint" }, t("team.hook") + ": ", h("span", { html: bidi(e.hook) })) : null,
           h("div", { class: "ui-chips" },
-            e.family ? h("span", { class: "ui-chip" }, h("span", { class: "ui-chip-k" }, t("team.k.family")), h("bdi", { class: "ui-chip-v", dir: "ltr" }, e.family)) : null,
             e.move ? h("span", { class: "ui-chip" }, h("span", { class: "ui-chip-k" }, t("team.k.move")), h("span", { class: "ui-chip-v" }, t("team.move." + e.move))) : null,
             e.preset ? h("span", { class: "ui-chip" }, h("span", { class: "ui-chip-k" }, t("team.k.preset")), h("bdi", { class: "ui-chip-v", dir: "ltr" }, e.preset)) : null,
-            e.motion ? h("span", { class: "ui-chip" }, h("span", { class: "ui-chip-k" }, t("team.k.motion")), h("bdi", { class: "ui-chip-v", dir: "ltr" }, e.motion)) : null,
+            e.motion && motionLabel(e.motion) ? h("span", { class: "ui-chip" }, h("span", { class: "ui-chip-k" }, t("team.k.motion")), h("span", { class: "ui-chip-v" }, motionLabel(e.motion))) : null,
             e.intent ? h("span", { class: "ui-chip" }, h("span", { class: "ui-chip-v" }, t("intent." + e.intent))) : null,
             e.pitch ? h("span", { class: "ui-chip" }, h("span", { class: "ui-chip-k" }, t("team.k.pitch")), h("span", { class: "ui-chip-v" }, t("team.pitch." + e.pitch))) : null,
             e.cta ? h("span", { class: "ui-chip" }, h("span", { class: "ui-chip-k" }, t("team.k.cta")), h("span", { class: "ui-chip-v" }, t("cta.kind." + e.cta))) : null,
@@ -1840,7 +1879,7 @@ function ExportScreen(ctx) {
       ctx.spec.cover?.motion?.clip && !opts.video ? h("p", { class: "ui-hint" }, t("export.clip.poster")) : null,
       h("p", { class: "ui-hint" }, t("export.pack-check")),
       state.reason ? h("p", { class: "ui-note ui-note--warn", id: "ui-export-reason", dataset: { csExportReason: state.reason } }, icon("circle-alert"), t("export.reason." + state.reason)) : null,
-      h("button", { type: "button", class: "ui-btn ui-btn--primary ui-btn--lg", disabled: running || !state.ok, "aria-describedby": state.reason ? "ui-export-reason" : null, dataset: { csAction: "export-kit" }, onclick: function () { ctx.exportKit(); } }, icon("package-open"), t("export.kit.button")),
+      h("button", { type: "button", class: "ui-btn ui-btn--primary ui-btn--lg", disabled: running || !state.ok, "aria-busy": String(!!running), "aria-describedby": state.reason ? "ui-export-reason" : null, dataset: { csAction: "export-kit" }, onclick: function () { ctx.exportKit(); } }, running ? h("span", { class: "ui-spinner", "aria-hidden": "true" }) : icon("package-open"), t("export.kit.button")),
       h("p", { class: "ui-hint", dataset: { csDeliveryMode: state.delivery } }, t("export.delivery." + state.delivery))));
     if (isTouchDevice() && ctx.exp.capsValue?.webShareFiles) {
       kitHost.appendChild(h("div", { class: "ui-card ui-card--quiet" }, h("p", { class: "ui-hint" }, t("export.photos.text")),
@@ -1957,7 +1996,7 @@ function AboutScreen(ctx) {
   var el = h("section", { class: "ui-screen ui-screen--about", dataset: { csScreen: "about" }, "aria-labelledby": "ui-h-about" });
   var built = false;
 
-  function row(label, value) { return h("div", {}, h("dt", {}, label), h("dd", { dir: "ltr" }, value)); }
+  function row(label, value, dir) { return h("div", {}, h("dt", {}, label), h("dd", { dir: dir || "ltr" }, value)); }
 
   function build() {
     clear(el);
@@ -1966,7 +2005,7 @@ function AboutScreen(ctx) {
 
     var info = h("dl", { class: "ui-facts" }, row(t("legal.version"), CS.version || "cs-1.2.0"));
     if (cfg.buildId) info.appendChild(row(t("legal.build"), cfg.buildId));
-    if (cfg.builtAt) info.appendChild(row(t("legal.built"), fmtDate(cfg.builtAt, uiLang())));
+    if (cfg.builtAt) info.appendChild(row(t("legal.built"), fmtDate(cfg.builtAt, uiLang()), uiDir()));
     var painter = window.__csPainter || null;
     if (painter) info.appendChild(row(t("legal.painter"), painter));
     el.appendChild(h("div", { class: "ui-card ui-about-hero" }, h("div", { class: "ui-about-mark" }, markSvg()), h("div", {}, h("h2", { class: "ui-h2" }, t("app.name")), h("p", { class: "ui-hint" }, t("legal.tagline"))), info));
@@ -2011,6 +2050,9 @@ function AboutScreen(ctx) {
 
 CS.ui.brandBook = { mount: mountBook };
 CS.ui.mountBrandHome = mountBrandHome;
+CS.ui._.firstRunHint = FirstRunHint;
+CS.ui._pure = CS.ui._pure || {};
+CS.ui._pure.motionLabel = motionLabel;
 Object.assign(CS.ui._.screens, { preview: PreviewScreen, motion: MotionScreen, copy: CopyScreen, export: ExportScreen, about: AboutScreen });
 
 // The Script screen can choose an alternate again after a save. Carry its scored record

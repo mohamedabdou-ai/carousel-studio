@@ -175,10 +175,11 @@ function mountStudio(root, data, opts) {
     chrome.qa.title = t("top.qa.open") + (count ? " · " + t("sev." + severity) + " (" + count + ")" : "");
     chrome.qa.setAttribute("aria-label", chrome.qa.title);
     clear(chrome.save);
-    chrome.save.appendChild(icon("save"));
+    chrome.save.appendChild(ctx.busy.save ? h("span", { class: "ui-spinner", "aria-hidden": "true" }) : icon("save"));
     chrome.save.appendChild(h("span", { class: "ui-btn-label" }, t("top.save")));
     chrome.save.setAttribute("aria-label", t("top.save"));
     chrome.save.disabled = !!ctx.busy.save;
+    chrome.save.setAttribute("aria-busy", String(!!ctx.busy.save));
     paintNavBadges();
     paintNext();
   }
@@ -281,6 +282,8 @@ function mountStudio(root, data, opts) {
     var topEl = buildTop();
     chrome.foot = h("footer", { class: "ui-foot" }, chrome.credit || null);
     chrome.main = h("main", { class: "ui-main", id: "ui-main", tabindex: "-1" }, chrome.notice, chrome.foot);
+    var hint = CS.ui._.firstRunHint ? CS.ui._.firstRunHint(ctx) : null;
+    if (hint) chrome.main.insertBefore(hint, chrome.notice.nextSibling);
     var layer = h("div", { class: "ui-layer" });
     root.appendChild(h("a", { class: "ui-skip", href: "#ui-main", onclick: function (e) { e.preventDefault(); chrome.main.focus(); } }, t("a11y.skip")));
     root.appendChild(topEl);

@@ -102,21 +102,18 @@ function ScriptScreen(ctx) {
 
   function hookBlock() {
     var hook = ctx.spec.hook;
-    var sc = hook.score;
     var box = h("div", { class: "ui-hook" },
       h("div", { class: "ui-eyebrow" }, t("script.hook")),
       h("div", { class: "ui-hook-main" },
         h("p", { class: "ui-hook-text", html: bidi(fieldEmphasis(String(hook.cover || hook.text || "")).plain.replace(/\n/g, " ")) }),
-        h("div", { class: "ui-hook-meta" },
-          pill(hook.family, "info"),
-          sc ? h("span", { class: "ui-score", dir: "ltr", title: t("script.score.hint") }, "R " + (sc.R === undefined ? "–" : sc.R) + " · J " + (sc.J === undefined ? "–" : sc.J) + " · P " + (sc.P === undefined ? "–" : sc.P)) : null)));
+        null));
     var alts = hook.alternates || [];
     if (alts.length) {
       var row = h("div", { class: "ui-hook-alts" }, h("span", { class: "ui-label" }, t("script.hook.alternates")));
       alts.forEach(function (a) {
         row.appendChild(h("button", {
           type: "button", class: "ui-hook-alt", onclick: function () { swapHook(a); }
-        }, h("span", { class: "ui-hook-alt-text", html: bidi(fieldEmphasis(String(a.cover || a.text || "")).plain.replace(/\n/g, " ")) }), pill(a.family, "mute"), h("span", { class: "ui-hook-alt-use" }, t("script.hook.use"))));
+        }, h("span", { class: "ui-hook-alt-text", html: bidi(fieldEmphasis(String(a.cover || a.text || "")).plain.replace(/\n/g, " ")) }), h("span", { class: "ui-hook-alt-use" }, t("script.hook.use"))));
       });
       box.appendChild(row);
     }

@@ -768,3 +768,111 @@ test("a changed script needs its own approval again while a restyle keeps the re
   assert.equal(ctx.spec.approvals.script, undefined);
   assert.equal(ctx.spec.checkpoint, "script");
 });
+
+/* ---- Studio part 2a: first-run hint, switch markup and the stylesheet's system ----------------------------------------------------------- */
+const nodesOf = (n) => [n, ...(n.children || []).flatMap(nodesOf)];
+const fakeStore = (blocked = false) => {
+  const m = new Map();
+  return { getItem: (k) => { if (blocked) throw new Error("blocked"); return m.has(k) ? m.get(k) : null; }, setItem: (k, v) => { if (blocked) throw new Error("blocked"); m.set(k, String(v)); }, removeItem: (k) => m.delete(k), _m: m };
+};
+
+test("the first-run hint shows three steps, is dismissible and is remembered on the device", () => {
+  const store = fakeStore();
+  const w = loadChunks();
+  w.localStorage = store;
+  w.CS.ui._.loadUiStrings();
+  w.CS.ui.setUiDialect("eg");
+  const hint = w.CS.ui._.firstRunHint({});
+  assert.ok(hint, "a first visit shows the hint");
+  assert.equal(hint.attrs.role, "region");
+  assert.equal(nodesOf(hint).filter((n) => n.tagName === "li").length, 3);
+  const buttons = nodesOf(hint).filter((n) => n.tagName === "button");
+  assert.ok(buttons.length >= 2, "an icon close and a text button");
+  assert.ok(buttons.some((b) => b.attrs["aria-label"]), "the icon-only close has a label");
+  assert.equal(store._m.size, 0, "showing the hint writes nothing");
+  buttons[buttons.length - 1].listeners.click();
+  assert.equal(store.getItem("cs-hint-done"), "1");
+  assert.equal(w.CS.ui._.firstRunHint({}), null, "a rebuild in the same page does not bring it back");
+  // a new page on the same device
+  const next = loadChunks();
+  next.localStorage = store;
+  next.CS.ui._.loadUiStrings();
+  assert.equal(next.CS.ui._.firstRunHint({}), null, "a later visit never shows it again");
+});
+
+test("the first-run hint stays closed for the page when storage is blocked", () => {
+  const w = loadChunks();
+  w.localStorage = fakeStore(true);
+  w.CS.ui._.loadUiStrings();
+  const hint = w.CS.ui._.firstRunHint({});
+  assert.ok(hint);
+  nodesOf(hint).filter((n) => n.tagName === "button").pop().listeners.click();
+  assert.equal(w.CS.ui._.firstRunHint({}), null);
+});
+
+test("the first-run hint has its words in every dialect", () => {
+  for (const key of ["hint.title", "hint.1", "hint.2", "hint.3", "hint.done", "frame.failed"]) {
+    for (const d of ["eg", "gulf", "levant", "msa-white", "en"]) {
+      const v = strings.strings[key]?.[d];
+      assert.ok(typeof v === "string" && v.trim().length > 2, `${key} / ${d}`);
+      if (d !== "en") assert.match(v, /[؀-ۿ]/, `${key} / ${d} is Arabic`);
+    }
+  }
+});
+
+test("a switch keeps its input first and puts the state word next to the track", () => {
+  const sw = win.CS.ui._.switchBox("Label", true, () => {}, "hint");
+  const kids = sw.children;
+  assert.equal(kids[0].tagName, "input");
+  const ctl = kids.find((k) => k.className === "ui-switch-ctl");
+  assert.ok(ctl, "the track and its state word share one control group");
+  const inner = nodesOf(ctl);
+  assert.ok(inner.some((n) => /ui-switch-value/.test(n.className || "")), "state word inside the control group");
+  assert.ok(inner.some((n) => /ui-switch-track/.test(n.className || "")), "track inside the control group");
+});
+
+const css = fs.readFileSync(path.join(skill, "runtime", "studio.css"), "utf8");
+test("the stylesheet works from one type scale, one radius set and one motion rule", () => {
+  for (const token of ["--ui-fs-title", "--ui-fs-section", "--ui-fs-body", "--ui-fs-meta", "--ui-s-4", "--ui-r-0", "--ui-r-3", "--ui-r-pill", "--ui-shadow-sm", "--ui-shadow-lg", "--ui-t-fast", "--ui-t", "--ui-ctl"]) {
+    assert.match(css, new RegExp(token + ":"), token);
+  }
+  const literal = [...css.matchAll(/(?<![-\w])font-size:\s*(\d+(?:\.\d+)?)px/g)].map((m) => m[1]);
+  assert.deepEqual([...new Set(literal)].sort(), ["16", "20", "22", "24"].filter((v) => literal.includes(v)), "type sizes come from the scale; only specimens keep a literal");
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\)/);
+  assert.match(css, /\.ui-app :focus-visible \{ outline: 3px solid var\(--ui-accent\)/);
+  assert.match(css, /\.ui-btn\[aria-busy="true"\]/);
+});
+
+test("both dark blocks define every colour token the light theme defines", () => {
+  const tokens = (block) => new Set([...block.matchAll(/(--ui-[a-z0-9-]+):/g)].map((m) => m[1]));
+  const light = tokens(css.slice(css.indexOf(":root {"), css.indexOf("@media (prefers-color-scheme: dark)")));
+  const mediaDark = tokens(css.slice(css.indexOf("@media (prefers-color-scheme: dark)"), css.indexOf(':root[data-theme="dark"]')));
+  const forcedDark = tokens(css.slice(css.indexOf(':root[data-theme="dark"]'), css.indexOf("html, body {")));
+  const colours = [...light].filter((k) => /^--ui-(bg|surface|surface-2|well|ink|ink-2|muted|line|line-2|accent|accent-ink|accent-text|accent-soft|ok|ok-soft|warn|warn-soft|bad|bad-soft|info|info-soft|shadow|shadow-sm|shadow-lg|toast-ok|toast-hl|toast-bad)$/.test(k));
+  assert.ok(colours.length >= 24, "the colour tokens were found");
+  for (const k of colours) { assert.ok(mediaDark.has(k), "auto dark: " + k); assert.ok(forcedDark.has(k), "forced dark: " + k); }
+});
+
+test("the Text screen shows no internal hook code, and the Brand Home names a motion recipe instead of its id", () => {
+  const src = fs.readFileSync(path.join(root, "src/ui/screen-script.js"), "utf8");
+  const hookBlock = src.slice(src.indexOf("function hookBlock"), src.indexOf("function swapHook"));
+  assert.ok(hookBlock.length > 200 && !/\.family|\.score|pill\(/.test(hookBlock) && !/ui-score|ui-hook-meta/.test(src), "no hook family or score reaches the creator's Text screen");
+  assert.ok(!/ui-score|ui-hook-meta/.test(css), "no dead rule for the removed codes");
+  const home = fs.readFileSync(path.join(root, "src/brandbook/home.js"), "utf8");
+  assert.ok(!/team\.k\.family/.test(home), "the team memory never lists a family code");
+  const w = loadChunks();
+  w.CS.motion = { list: () => [{ id: "stamp", label: { ar: "ختم", en: "Stamp" } }] };
+  w.CS.ui._.loadUiStrings();
+  w.CS.ui.setUiDialect("eg");
+  assert.equal(w.CS.ui._pure.motionLabel("stamp"), "ختم");
+  assert.equal(w.CS.ui._pure.motionLabel("highlight-sweep"), "", "an unknown id shows nothing, never the id");
+  w.CS.ui.setUiDialect("en");
+  assert.equal(w.CS.ui._pure.motionLabel("stamp"), "Stamp");
+});
+
+test("the hint card is named by its heading, control sizes read one token and transitions read the motion tokens", () => {
+  const hint = fs.readFileSync(path.join(root, "src/brandbook/firstrun.js"), "utf8");
+  assert.ok(/aria-labelledby/.test(hint) && !/"aria-label": t\("hint.title"\)/.test(hint));
+  assert.ok(!/min-(height|width|block-size|inline-size):\s*4[024]px/.test(css), "no literal 40/42/44 px control size");
+  assert.ok(!/transition:[^;}]*\.\d+s/.test(css), "transitions read the motion tokens");
+});

@@ -268,7 +268,8 @@ await scenario("Brand Home: book, font pick, approve", { width: 390, height: 844
   });
   eq(await page.evaluate(() => document.querySelectorAll("[data-cs-memory]").length), 2, "two memory cards");
   eq(await page.evaluate(() => document.querySelector("[data-cs-memory]").getAttribute("data-cs-memory")), "post-0002b", "newest first");
-  eq(await page.evaluate(() => /P4/.test(document.querySelector("[data-cs-team-rest]").textContent)), true, "the shared family is to rest");
+  eq(await page.evaluate(() => /العدو/.test(document.querySelector("[data-cs-team-rest]").textContent)), true, "the shared move is to rest");
+  eq(await page.evaluate(() => /P4/.test(document.querySelector("[data-cs-team-rest]").textContent)), false, "no internal family code is shown");
   eq(await page.evaluate(() => document.querySelector("[data-cs-panel]").textContent.includes("2")), true, "the panel's result is shown");
   eq(await page.evaluate(() => document.querySelectorAll("[data-cs-team-cta]").length), 1, "the call-to-action kinds to avoid are named");
 });
@@ -291,6 +292,48 @@ await scenario("the team log: a card under the script summary and under the desi
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   if (overflow > 1) throw new Error("horizontal page scroll of " + overflow + "px");
 });
+
+await scenario("first-run hint: three steps, dismissed once, never again, and no screen is covered", { width: 390, height: 844 }, async (page) => {
+  await ready(page, "/studio.html?mock=");
+  eq(await page.locator("[data-cs-hint=first-run] li").count(), 3, "a first visit shows three steps");
+  const box = await page.locator("[data-cs-hint=first-run]").boundingBox();
+  if (!box || box.height > 420) throw new Error("the hint is inline and short, not a wall: " + JSON.stringify(box));
+  await page.evaluate(() => CS.ui.current._ctx.go("export"));
+  eq(await page.locator("[data-cs-hint=first-run]").isVisible(), false, "the hint belongs to the text and design screens only");
+  await page.evaluate(() => CS.ui.current._ctx.go("script"));
+  await page.locator('[data-cs-action="dismiss-hint"]').click();
+  await page.waitForTimeout(300);
+  eq(await page.locator("[data-cs-hint=first-run]").count(), 0, "dismissed");
+  eq(await page.evaluate(() => document.activeElement && document.activeElement.tagName), "H1", "focus moves to the page heading, not to the body");
+  eq(await page.evaluate(() => /(^|\s)P\d{1,2}(\s|$)|R \d.*J \d/.test(document.querySelector('section[data-cs-screen="script"] .ui-hook').textContent)), false, "the hook row shows no internal code");
+  await page.goto(base + "/studio.html?mock=");
+  await page.waitForFunction(() => window.__csReady === true);
+  eq(await page.locator("[data-cs-hint=first-run]").count(), 0, "remembered on the device after a reload");
+});
+
+for (const [label, viewport] of [["phone", { width: 390, height: 844 }], ["desktop", { width: 1280, height: 860 }]]) {
+  await scenario(`${label}: Tab walks the page in reading order and every stop shows a focus ring`, viewport, async (page) => {
+    await ready(page, "/studio.html?mock=");
+    await page.locator('[data-cs-action="dismiss-hint"]').click();
+    await page.waitForTimeout(300);
+    const positive = await page.evaluate(() => [...document.querySelectorAll("[tabindex]")].filter((e) => +e.getAttribute("tabindex") > 0).length);
+    eq(positive, 0, "no positive tabindex");
+    await page.evaluate(() => { document.activeElement && document.activeElement.blur(); window.scrollTo(0, 0); });
+    const stops = [];
+    for (let i = 0; i < 16; i++) {
+      await page.keyboard.press("Tab");
+      stops.push(await page.evaluate(() => {
+        const el = document.activeElement, all = [...document.querySelectorAll("a[href], button:not([disabled]), input:not([disabled]), select, textarea, summary, [tabindex='0']")].filter((e) => !e.closest("[hidden]"));
+        const s = getComputedStyle(el), r = el.getBoundingClientRect();
+        return { index: all.indexOf(el), ring: s.outlineStyle !== "none" && parseFloat(s.outlineWidth) >= 2, name: (el.getAttribute("aria-label") || el.textContent || "").trim().slice(0, 20), top: r.top };
+      }));
+    }
+    for (let i = 1; i < stops.length; i++) if (stops[i].index <= stops[i - 1].index) throw new Error("Tab went backwards at stop " + i + ": " + JSON.stringify(stops.slice(i - 1, i + 1)));
+    const noRing = stops.filter((x) => !x.ring);
+    if (noRing.length) throw new Error("no visible focus ring on: " + JSON.stringify(noRing));
+    if (!stops[0].name) throw new Error("the first stop has no name");
+  });
+}
 
 await browser.close();
 server.close();

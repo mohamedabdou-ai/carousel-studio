@@ -194,8 +194,8 @@ function switchBox(label, checked, onChange, hint) {
     onChange(input.checked);
   } });
   return h("label", { class: "ui-switch", for: id },
-    input, h("span", { class: "ui-switch-track", "aria-hidden": "true" }, h("span", { class: "ui-switch-thumb" })),
-    h("span", { class: "ui-switch-text" }, h("span", { html: bidi(label) }), hint ? h("small", { class: "ui-hint", html: bidi(hint) }) : null), state);
+    input, h("span", { class: "ui-switch-text" }, h("span", { html: bidi(label) }), hint ? h("small", { class: "ui-hint", html: bidi(hint) }) : null),
+    h("span", { class: "ui-switch-ctl" }, state, h("span", { class: "ui-switch-track", "aria-hidden": "true" }, h("span", { class: "ui-switch-thumb" }))));
 }
 
 /** Small status pill. kind: ok | warn | bad | info | mute. */

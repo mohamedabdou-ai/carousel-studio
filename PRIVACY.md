@@ -15,7 +15,7 @@ This page describes what runs where, so you can check the claim yourself. The `t
 
 Claude itself processes what you type and attach in a conversation. That processing is governed by Anthropic's terms and privacy policy for the Claude product you use. Installing this plugin does not change it, and the plugin adds no second copy of your conversation.
 
-The Studio keeps a recovery patch in this browser’s local storage so you can close a tab and return to your edits. In a file or read-only view, Save keeps the changes on this device and gives you a copy to paste into Claude. In a writable Claude view, Save and approval use the artifact’s existing publish capability to update your page.
+The Studio keeps a recovery patch in this browser’s local storage so you can close a tab and return to your edits. It also remembers on this device that you dismissed the first-run hint, and your theme and language choice. In a file or read-only view, Save keeps the changes on this device and gives you a copy to paste into Claude. In a writable Claude view, Save and approval use the artifact’s existing publish capability to update your page.
 
 ## Network requests the plugin can cause
 

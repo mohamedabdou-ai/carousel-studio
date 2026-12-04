@@ -526,6 +526,48 @@
    "msa-white": "قد يصعب تشغيل فيديو الغلاف {file} على بعض الأجهزة.",
    "en": "Some devices may have trouble playing the cover video {file}."
   },
+  "frame.failed": {
+   "eg": "السلايد ده ماظهرش. جرّب تعدّل فيه أو افتح الصفحة تاني.",
+   "gulf": "ما ظهر هذا السلايد. جرّب تعدّل عليه أو افتح الصفحة من جديد.",
+   "levant": "ما ظهرت هالسلايد. جرّب تعدّل عليها أو افتح الصفحة من جديد.",
+   "msa-white": "تعذّر عرض هذه الشريحة. جرّب تعديلها أو أعد فتح الصفحة.",
+   "en": "This slide didn't draw. Try editing it, or reopen the page."
+  },
+  "hint.1": {
+   "eg": "اقرا النص وعدّل أي كلمة مش عاجباك.",
+   "gulf": "اقرأ النص وعدّل أي كلمة ما تعجبك.",
+   "levant": "اقرا النص وعدّل أي كلمة ما عجبتك.",
+   "msa-white": "اقرأ النص وعدّل أي كلمة لا تعجبك.",
+   "en": "Read the text and fix any word you don't like."
+  },
+  "hint.2": {
+   "eg": "بص على التصميم وغيّر الستايل لو عايز.",
+   "gulf": "شف التصميم وغيّر الستايل إذا تبي.",
+   "levant": "شوف التصميم وغيّر الستايل إذا بدك.",
+   "msa-white": "راجع التصميم وغيّر الأسلوب إن أردت.",
+   "en": "Look at the design and change the style if you want."
+  },
+  "hint.3": {
+   "eg": "صدّر الحزمة وانشرها.",
+   "gulf": "صدّر الحزمة وانشرها.",
+   "levant": "صدّر الحزمة وانشرها.",
+   "msa-white": "صدّر الحزمة وانشرها.",
+   "en": "Export the kit and post it."
+  },
+  "hint.done": {
+   "eg": "تمام، فهمت",
+   "gulf": "تمام، فهمت",
+   "levant": "تمام، فهمت",
+   "msa-white": "فهمت",
+   "en": "Got it"
+  },
+  "hint.title": {
+   "eg": "تلات خطوات وتخلّص",
+   "gulf": "ثلاث خطوات وتخلص",
+   "levant": "تلات خطوات وبتخلص",
+   "msa-white": "ثلاث خطوات وينتهي الأمر",
+   "en": "Three steps and you're done"
+  },
   "motion.applied": {
    "eg": "اخترت «{name}» للغلاف.",
    "gulf": "اخترت «{name}» للغلاف.",

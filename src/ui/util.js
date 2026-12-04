@@ -221,7 +221,7 @@ function fitFrame(frame) {
 /** A box that shows a 1080-wide slide scaled to its own width. Physical left/top are intentional: the slide is a fixed pixel canvas. */
 function makeFrame(cw, ch, cls) {
   var inner = h("div", { class: "ui-frame-in", style: { width: cw + "px", height: ch + "px" } });
-  var frame = h("div", { class: "ui-frame" + (cls ? " " + cls : ""), dataset: { cw: cw }, style: { aspectRatio: cw + " / " + ch } }, inner);
+  var frame = h("div", { class: "ui-frame" + (cls ? " " + cls : ""), dataset: { cw: cw, failed: t("frame.failed") }, style: { aspectRatio: cw + " / " + ch } }, inner);
   if (frameObserver) frameObserver.observe(frame);
   requestAnimationFrame(function () { fitFrame(frame); });
   return { frame: frame, inner: inner };
