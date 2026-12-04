@@ -1,0 +1,25 @@
+{
+  "angle": ["brief.topic", "angle", "intent", "awareness", "contentType", "architecture"],
+  "script": ["hook.cover", "hook.text", "captionPack"],
+  "scriptSlide": [
+    "kicker", "headline", "sub", "title", "body", "bridge", "attribution", "bullets", "sides",
+    "number.value", "number.unit", "cta.text", "items.title", "items.text", "items.value",
+    "demo.lines.text", "demo.caption", "visual.anchor.captions", "visual.anchor.word", "visual.anchor.unit",
+    "visual.anchor.chart.values.label", "visual.anchor.mock.title", "visual.anchor.mock.lines.text",
+    "visual.anchor.mock.items", "visual.anchor.mock.caption", "visual.anchor.mock.stamp"
+  ],
+  "design": [
+    "id", "brand.slug", "format", "canvas", "locale", "cover", "architecture", "brief.topic", "angle.title",
+    "hook.family", "hook.cover", "hook.text", "ext.coverSymbol", "captionPack.firstLine",
+    "style.presetId", "style.occasionId", "style.overrides", "style.metaLabel", "style.footerAvatarAssetId",
+    "style.visualMode", "style.planV", "style.world", "style.motif", "style.rail", "style.thread", "style.panorama",
+    "frozen.engine", "frozen.tokensHash", "frozen.lines", "frozen.sizes", "frozen.visual"
+  ],
+  "designSlide": [
+    "id", "n", "type", "variant", "ord", "kashidaWord", "overrides", "visual", "free",
+    "media", "cta.kind", "cta.assetId", "items.icon", "items.hi", "items.mark", "demo.lines.kind"
+  ],
+  "coverSlide": ["kicker", "headline", "sub"],
+  "asset": ["id", "kind", "ref", "mime", "width", "height", "mirror"],
+  "brand": ["handle", "name", "visual", "ext.savedLook.palette.accent"]
+}

@@ -46,6 +46,7 @@ For a keyword CTA, choose a topic word, flag reuse, confirm `ext.commentAutoRepl
 - Run `scripts/lint_copy.py`, `scripts/validate.py` and `scripts/voice_check.py` on what you wrote and fix every BLOCK before you hand off. Pass `--brand`, so the gate that refuses a stock handle or name (B2) can see the brand.
 - Write the hybrid when the director asks for one: the duel's score leader and the panel's favourite are different hooks, so one cover carries the favourite's word-first tension and the leader's visible number (`الهجين: id — «cover» — يحمل: …`).
 - Check freshness against `creativeMemory`: no echo of a recent winning cover, and a call to action of a different kind from the last two posts.
+- Anything you add to a creator's ready script beyond his words (a caption line, a bridge, a figure) is the team's claim, not his: it stays listed in `spec_edit.py claim present` for him once, and a figure with no source is a BLOCK. Never put a date, a price, «free», who can use something or a line attributed to a person into the caption unless a source in the claims record supports it.
 - Creator's script with no CTA: offer one closing line once, never add it silently. Only explicit «زي ما هو» authorises the director's `spec_edit.py cta --keep`, recording `C4.count` and `C5.skeleton` as overrides. Keep that ending and never flag it as a defect or invent a caption ask.
 - Make each duel candidate stand alone: a hook that needs the caption to be understood is a weak hook.
 

@@ -707,3 +707,21 @@ test("A1: a free placeholder keeps the original media checks when it uses that a
   const res = plain(await CS.qa.runExport({ spec, files: [] })).filter(r => r.gate === "A1");
   assert.deepEqual(res.map(r => r.rule).sort(), ["A1.calm-zone", "A1.flag", "A1.text-check"]);
 });
+
+test("A1: the no-text check belongs to the picture bytes it was given for", async () => {
+  const { CS, ctx } = load(), fs = require("node:fs"), vm = require("node:vm"), path = require("node:path");
+  for (const file of ["canon.js", "approval.js"]) {
+    vm.runInContext((file === "approval.js" ? "const approvalInputs = {}; " : "") + fs.readFileSync(path.join(__dirname, "../../../../src/lib", file), "utf8"), ctx);
+  }
+  const spec = cleanSpec(); spec.slides.forEach(s => { delete s.media; });
+  const png = bytes => "data:image/png;base64," + Buffer.from(bytes).toString("base64");
+  spec.assets = [{ id: "pic", kind: "image", ref: png([1, 2, 3, 4, 5]), aiGenerated: true }];
+  slide(spec, "s03").free = { html: '<div data-picture="pic"></div>' };
+  const check = async () => plain(await CS.qa.runExport({ spec, files: [] })).filter(r => r.gate === "A1");
+  spec.ext = { assetChecks: { pic: { textChecked: true, at: "2026-12-01T10:00:00Z", bytesHash: CS.core.approval.imageHash(spec.assets[0]) } } };
+  assert.deepEqual(await check(), []);
+  spec.assets[0].ref = png([9, 9, 9]);
+  assert.equal((await check())[0].rule, "A1.text-check", "a replaced picture needs the check again");
+  spec.ext.assetChecks.pic = { textChecked: true, at: "2026-12-01T10:00:00Z" };
+  assert.deepEqual(await check(), [], "a check recorded before hashes existed still stands");
+});

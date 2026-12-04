@@ -475,15 +475,16 @@
 
   function chainOf(w, root) {
     var chain = [], n = w.parentNode;
-    while (n && n !== root) {
-      if (!(n.parentNode === root && n.classList.contains("cs-ln"))) chain.unshift(n);
-      n = n.parentNode;
-    }
+    while (n && n !== root) { chain.unshift(n); n = n.parentNode; }
     return chain;
   }
 
   /** Recover the span count of each approved line. A clitic, punctuation or markup can split one printed word across several .w spans. */
   function wrapFrozenLines(slotEl, lines) {
+    var squash = function (x) { return x.normalize("NFC").replace(/\s/g, ""); };
+    var done = Array.prototype.filter.call(slotEl.children, function (c) { return c.classList && c.classList.contains("cs-ln"); });
+    // Already wrapped (a second apply): keep the blocks when they are the approved lines, never nest new ones inside.
+    if (done.length) return done.length === lines.length && done.every(function (l, i) { return squash(l.textContent) === squash(lines[i]); }) ? done : null;
     var words = slotEl.querySelectorAll(".w");
     function countsFor(normalize) {
       var counts = [], at = 0;
@@ -496,7 +497,7 @@
       return at === words.length ? counts : null;
     }
     // Capture stores rendered glyphs. Verify also accepts punctuation and diacritic edits with the same text skeleton.
-    var counts = countsFor(function (s) { return s.normalize("NFC").replace(/\s/g, ""); }) || countsFor(core.text.skeleton);
+    var counts = countsFor(squash) || countsFor(core.text.skeleton);
     return counts && wrapLinesBy(slotEl, counts);
   }
 

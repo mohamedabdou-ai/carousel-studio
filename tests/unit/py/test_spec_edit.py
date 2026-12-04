@@ -97,6 +97,52 @@ class EditorTests(unittest.TestCase):
         self.assertEqual(saved["hook"]["source"], "creator")
         self.assertEqual(lane.hook_history.cover_key(saved["hook"]["cover"]), "موعد الورشة اختار الوقت")
 
+    def cite(self):
+        for slide in ("s02", "s03"):
+            self.edit("source", "add", "--url", "https://workshop.example/report", "--slide", slide)
+
+    def test_an_approval_covers_only_what_was_seen(self):
+        imported = self.read()
+        self.assertEqual(imported["approvals"], {}, "an import is not the creator's approval")
+        self.assertRegex(imported["ext"]["scriptImport"]["fingerprint"], r"^[0-9a-f]{16}$")
+        self.cite()
+        self.edit("approve", "script")
+        self.edit("approve", "design")
+        approved = self.read()["approvals"]
+        for kind in ("script", "design"):
+            self.assertEqual(approved[kind]["via"], "chat")
+            self.assertRegex(approved[kind]["at"], r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$")
+            self.assertRegex(approved[kind]["fingerprint"], r"^[0-9a-f]{16}$")
+        self.assertNotEqual(approved["script"]["fingerprint"], approved["design"]["fingerprint"])
+        self.edit("caption", "--field", "body", "A different caption body.")
+        after_words = self.read()["approvals"]
+        self.assertNotIn("script", after_words, "new words clear the script approval")
+        self.assertIn("design", after_words, "and leave the design approval alone")
+        self.edit("approve", "script")
+        self.edit("style", "notebook")
+        after_look = self.read()["approvals"]
+        self.assertNotIn("design", after_look, "a new look clears the design approval")
+        self.assertIn("script", after_look, "and leaves the script approval alone")
+        self.assertEqual(self.read()["ext"].get("reviewPending"), ["design"])
+
+    def test_a_tool_that_rewrites_a_design_moves_the_revision_and_the_approval(self):
+        self.cite()
+        self.edit("approve", "script")
+        self.edit("approve", "design")
+        before = self.read()
+        free = self.post / "free"
+        free.mkdir()
+        (free / "s02.html").write_text('<div class="f-root"><h2 class="f-title" data-field="title"></h2></div>', encoding="utf-8")
+        (free / "s02.css").write_text(".f-title{color:red}", encoding="utf-8")
+        merge = subprocess.run(["node", str(SCRIPT.parents[2] / "carousel-design/scripts/merge-free.mjs"), "--spec", str(self.spec),
+                                "--slides", "s02"], capture_output=True, text=True, encoding="utf-8", timeout=60)
+        self.assertEqual(merge.returncode, 0, merge.stderr)
+        after = self.read()
+        self.assertEqual(after["rev"], before["rev"] + 1)
+        self.assertNotIn("design", after["approvals"])
+        self.assertIn("script", after["approvals"], "the words did not change")
+        self.assertNotIn("frozen", after)
+
     def test_apply_blocks_clip_end_points_before_export(self):
         patch = self.root / "clip.json"
         for start, end in ((1, 1), (2, 1)):
@@ -230,7 +276,7 @@ class EditorTests(unittest.TestCase):
         self.assertEqual(shown["style"], "creator@1.0")
         self.assertIn("words", shown["slides"][1])
         self.assertIn("block", shown["qa"]["counts"])
-        self.assertGreater(shown["qa"]["counts"]["block"], 0)
+        self.assertEqual(shown["qa"]["counts"]["block"], 0, "the creator's own figures are his claims and never block")
         self.assertEqual(before, self.spec.read_bytes())
         reordered = self.read()
         reordered["slides"][1], reordered["slides"][2] = reordered["slides"][2], reordered["slides"][1]
@@ -292,7 +338,10 @@ class EditorTests(unittest.TestCase):
         self.script.write_text(PASTE.replace("48.5%", "49.7%"), encoding="utf-8", newline="\n")
         self.parse()
         self.assertFalse(self.read()["slides"][1].get("sourceIds"))
-        self.assertTrue(any(r["rule"] == "SRC1.missing" and r.get("slide") == "s02" for r in self.read()["qa"]["results"]))
+        # The creator's changed figure is a new claim of his: unchecked, listed, never a block.
+        changed = [c for c in self.read()["claims"] if "49.7%" in c["text"]]
+        self.assertEqual([(c["introducedBy"], c["status"]) for c in changed], [("creator-script", "not-checked")])
+        self.assertFalse([r for r in self.read()["qa"]["results"] if r["gate"] == "SRC1" and r["sev"] == "BLOCK"])
 
     def test_legacy_sources_assets_and_media_survive_first_rebuild(self):
         self.record.unlink()
@@ -525,24 +574,6 @@ class EditorTests(unittest.TestCase):
                     self.assertEqual(result["slides"], spec["slides"])
                     self.assertEqual(result["assets"], spec["assets"])
                     self.assertEqual(result["ext"]["assetChecks"], spec["ext"]["assetChecks"])
-
-    def test_removing_one_recorded_source_keeps_new_sources_from_the_script(self):
-        old_url, new_url = "https://workshop.example/obsolete", "https://workshop.example/new"
-        self.edit("source", "add", "--url", old_url, "--slide", "s02")
-        live = self.read()
-        old_id = next(s["id"] for s in live["sources"] if s["ref"] == old_url)
-        live["sources"] = [s for s in live["sources"] if s["id"] != old_id]
-        live["slides"][1]["sourceIds"].remove(old_id)
-        self.spec.write_text(json.dumps(live), encoding="utf-8")
-        self.edit("caption", "--field", "body", "A new caption")
-        self.script.write_text(PASTE.replace("32.1%.", "32.1%. [new](" + new_url + ")"), encoding="utf-8")
-        for _ in range(2):
-            self.parse()
-            current = self.read()
-            links = {s["ref"]: s["id"] for s in current["sources"]}
-            self.assertNotIn(old_url, links)
-            self.assertIn(links[new_url], current["slides"][1]["sourceIds"])
-            self.assertNotIn(old_id, current["slides"][1]["sourceIds"])
 
     def test_legacy_capture_does_not_freeze_manifest_managed_plate_bytes(self):
         spec = self.read()

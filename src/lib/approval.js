@@ -70,6 +70,16 @@
     if (next.approvals) result.approvals = marks;
     return result;
   }
+  /* A tool (not the Studio) rewrote the spec file. Words or look moved: the revision goes up and the approvals follow the change. */
+  function afterTool(previous, next, brand) {
+    if (!["script", "design"].some(kind => fingerprint(previous, kind) !== fingerprint(next, kind))) return next;
+    const result = JSON.parse(JSON.stringify(next));
+    if (result.rev === previous.rev) {
+      result.rev = (previous.rev || 0) + 1;
+      result.meta = Object.assign({}, result.meta, { updatedAt: new Date().toISOString().replace(/\.\d{3}Z$/, "Z"), updatedBy: "tool" });
+    }
+    return reconcile(previous, result, brand, undefined);
+  }
   function pending(spec, kind, on) {
     const list = new Set(spec.ext?.reviewPending || []);
     if (on) list.add(kind); else list.delete(kind);
@@ -79,6 +89,13 @@
   }
 
   const digests = new Map();
+  /* Hosted pictures are read once before the design is approved, so the stamp covers their real bytes. */
+  async function hydrate(spec, load) {
+    for (const a of spec.assets || []) {
+      if (!a.ref?.startsWith("asset:") || digests.has(a.ref)) continue;
+      try { await registerMedia(a.ref, await load(a.ref.slice(6))); } catch (_) { /* approving then asks for the bytes */ }
+    }
+  }
   function mediaFor(spec) {
     const names = (spec.assets || []).map(a => a.ref).filter(ref => ref?.startsWith("asset:"));
     const clip = spec.cover?.motion?.clip?.file;
@@ -110,16 +127,28 @@
     return (spec.assets || []).some(a => a.ref?.startsWith("asset:") && !media[a.ref]) ||
       (spec.cover?.motion?.clip?.file && !media["clip:" + spec.cover.motion.clip.file]);
   }
+  const B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+  function unbase64(text) {
+    const clean = text.replace(/[^A-Za-z0-9+/]/g, ""), out = [];
+    let bits = 0, acc = 0;
+    for (let i = 0; i < clean.length; i++) {
+      acc = (acc << 6) | B64.indexOf(clean[i]); bits += 6;
+      if (bits >= 8) { bits -= 8; out.push((acc >> bits) & 255); acc &= (1 << bits) - 1; }
+    }
+    return Uint8Array.from(out);
+  }
+  /* The bytes of an embedded picture, hashed the same way in every runtime. Hosted pictures are hashed when the Studio has read them. */
   function imageHash(asset) {
     if (!asset?.ref) return null;
     if (asset.ref.startsWith("asset:")) return digests.get(asset.ref) || null;
     const match = /^data:image\/[^,]+;base64,(.+)$/i.exec(asset.ref);
-    if (!match) return null;
-    try { return C.hashBytes(Uint8Array.from(atob(match[1]), c => c.charCodeAt(0))); }
-    catch (_) { return null; }
+    return match ? C.hashBytes(unbase64(match[1])) : null;
   }
-  function reviewed(asset, check) {
-    return !!(check?.textChecked && check.at && check.bytesHash && check.bytesHash === imageHash(asset));
+  /* A reviewed «no text inside» check still stands: an old check without a hash is kept, a hashed one needs the same bytes. */
+  function holds(asset, check) {
+    if (!check || check.textChecked !== true) return false;
+    const now = check.bytesHash ? imageHash(asset) : null;
+    return !check.bytesHash || now === null || now === check.bytesHash;
   }
-  CS.core.approval = { fingerprint, matches, stamp, reconcile, studioEdit, registerMedia, mediaFor, imageHash, reviewed };
+  CS.core.approval = { fingerprint, matches, stamp, reconcile, afterTool, studioEdit, registerMedia, hydrate, mediaFor, imageHash, holds, reviewed: holds };
 })();

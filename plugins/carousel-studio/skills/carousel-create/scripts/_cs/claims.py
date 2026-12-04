@@ -1,0 +1,214 @@
+"""The claims record: every statement on a post that could be wrong, and where it stands.
+
+The helper only proposes. It reads the slide and caption text, finds sentences that carry a number, a date,
+a price or "free", who can use something, a line somebody said, or a comparison, and writes them to
+``spec["claims"]``. A person (the writer, the strategist, or the creator) then sources, confirms or dismisses
+each one. The gates (SRC1) read the record; they never guess on their own.
+"""
+from __future__ import annotations
+
+import re
+
+from . import canon, qa, text as cstext
+
+KINDS = ("number", "date", "price", "availability", "attribution", "comparison", "other")
+STATUSES = ("official", "third-party", "creator-word", "not-checked")
+CHECKED = ("official", "third-party", "creator-word")
+
+_DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹", "01234567890123456789")
+
+_MONTHS = ("يناير فبراير مارس أبريل ابريل إبريل مايو يونيو يوليو أغسطس اغسطس سبتمبر أكتوبر اكتوبر نوفمبر ديسمبر "
+           "كانون شباط آذار اذار نيسان أيار ايار حزيران تموز آب أيلول ايلول تشرين "
+           "january february march april may june july august september october november december "
+           "jan feb mar apr jun jul aug sep sept oct nov dec")
+_NUMBER_WORDS = ("اتنين اثنين اثنان اثنتين تلات ثلاث ثلاثة تلاتة اربع أربع أربعة اربعة خمس خمسة خمسه ست ستة سته "
+                 "سبع سبعة سبعه تمان ثمان ثماني ثمانية تمانية تسع تسعة تسعه عشر عشرة عشره احداشر اتناشر عشرين ثلاثين تلاتين "
+                 "اربعين أربعين خمسين ستين سبعين ثمانين تمانين تسعين مية ميه مئة مائة مئتين ميتين ألف الف ألفين مليون مليار "
+                 "two three four five six seven eight nine ten eleven twelve twenty thirty forty fifty sixty seventy "
+                 "eighty ninety hundred thousand million billion dozen")
+_FREE = ("free ببلاش بلاش مجاني مجانية مجانا مجانًا مجاناً مجانى gratis complimentary no-cost")
+_PRICE = ("price prices pricing cost costs costing paid subscription fee fees per-month سعر اسعار أسعار بسعر تكلفة تكلف يكلف "
+          "بتكلف رسوم اشتراك مدفوع مقابل")
+_CURRENCY = ("دولار دولارات جنيه جنيهات ريال ريالات درهم دراهم دينار دنانير يورو dollar dollars usd egp sar aed eur euro euros "
+             "pound pounds riyal riyals dirham dirhams")
+_AVAILABLE = ("متوفر متوفرة متوفرين متاح متاحة متاحين available availability everyone everybody anyone للجميع "
+              "مفتوح مفتوحة مفتوحه")
+_SAID = ("said says say claims claimed announced announces according stated states told tells confirmed confirms "
+         "قال قالت يقول تقول قالوا أعلن اعلن أعلنت اعلنت حسب بحسب وفقا وفقًا ذكر ذكرت صرح صرّح أكد اكد أكدت اكدت "
+         "بيقول بتقول بيقولوا")
+_COMPARE = ("أرخص ارخص أغلى اغلى أفضل افضل أحسن احسن أسرع اسرع أبطأ ابطأ أوفر اوفر أقوى اقوى أسهل اسهل أصعب اصعب "
+            "أكتر اكتر أكثر اكثر أقل اقل cheaper faster slower better worse stronger easier harder bigger smaller "
+            "best worst instead versus vs")
+_RIGHTS = re.compile(r"\b(?:more|less|fewer|higher|lower|rather)\s+than\b|\b\w+er\s+than\b|(?:أكتر|اكتر|أكثر|اكثر|أقل|اقل|أفضل|افضل|أحسن|احسن)\s+من", re.I)
+
+_SPLIT = re.compile(r"(?<=[.!?؟۔…])\s+|\n+")
+
+
+def _set(words: str) -> frozenset:
+    return frozenset(w for w in words.split() if w)
+
+
+MARKERS = {
+    "months": _set(_MONTHS), "numbers": _set(_NUMBER_WORDS), "free": _set(_FREE), "price": _set(_PRICE),
+    "currency": _set(_CURRENCY), "available": _set(_AVAILABLE), "said": _set(_SAID), "compare": _set(_COMPARE),
+}
+_PREFIXES = ("وال", "بال", "كال", "فال", "لل", "ال", "و", "ف", "ب", "ل", "ك")
+
+
+def _forms(word: str):
+    yield word
+    for p in _PREFIXES:
+        if len(word) > len(p) + 1 and word.startswith(p):
+            yield word[len(p):]
+
+
+def _tokens(sentence: str) -> list[str]:
+    plain = qa.strip(sentence).translate(_DIGITS).lower()
+    plain = re.sub(r"[ً-ٰٟـ]", "", plain)  # tashkeel and tatweel
+    return re.findall(r"[a-z]+(?:-[a-z]+)*|[؀-ۿ]+", plain)
+
+
+def _has(tokens: list[str], group: str) -> bool:
+    words = MARKERS[group]
+    return any(form in words for t in tokens for form in _forms(t))
+
+
+def numeric_env(spec: dict) -> tuple:
+    """What the number gate itself uses to tell a claimed figure from a count: its units, and the step-label words."""
+    ctx = qa.Ctx(spec, None, None, None, False, None)
+    P = ctx.param("SRC1.missing")
+    return P, qa._unit_index(P.get("units")), qa._bind_labels(ctx)
+
+
+def kind_of(sentence: str, env: tuple | None = None) -> str | None:
+    """The kind of claim a sentence carries, or None when it carries none."""
+    tokens = _tokens(sentence)
+    plain = qa.strip(sentence).translate(_DIGITS)
+    digits = re.search(r"\d", plain) is not None
+    has_number = _has(tokens, "numbers")
+    if re.search(r"[$€£]\s*\d|\d\s*[$€£]", plain) or _has(tokens, "free") or _has(tokens, "price") or             ((digits or has_number) and _has(tokens, "currency")):
+        return "price"
+    if _has(tokens, "available"):
+        return "availability"
+    if _has(tokens, "said"):
+        return "attribution"
+    if _has(tokens, "compare") or _RIGHTS.search(plain):
+        return "comparison"
+    if _has(tokens, "months") or re.search(r"(?:19|20)\d\d", plain) or re.search(r"\d{1,2}[/-]\d{1,2}[/-]\d{2,4}", plain):
+        return "date"
+    if has_number:
+        return "number"
+    if digits and env is not None and qa.find_claims(qa.strip(sentence), *env):
+        return "number"  # a figure with a unit, a percent or a currency sign; a bare count of items is not a claim
+    return None
+
+
+def claim_id(where: str, text: str) -> str:
+    return "clm-" + canon.hash16(where + "|" + " ".join(text.split()))[:8]
+
+
+def _fields(spec: dict) -> list[dict]:
+    rows = []
+    for s in spec.get("slides") or []:
+        if isinstance(s, dict):
+            rows.extend(f for f in qa.slide_fields(s) if f["field"] not in ("sides.label", "bridge"))
+            n = s.get("number")
+            if isinstance(n, dict) and n.get("value") not in (None, ""):
+                rows.append({"key": s.get("id", "s00") + ".number", "text": qa.number_text(s)})
+    rows.extend(f for f in qa.caption_fields(spec, False) if f["field"] != "perSlide")
+    return rows
+
+
+def candidates(spec: dict) -> list[dict]:
+    """Proposed claims: [{where, text, kind}] in reading order, one per sentence."""
+    found, seen, env = [], set(), numeric_env(spec)
+    for f in _fields(spec):
+        for sentence in _SPLIT.split(qa.strip(f["text"]).strip()):
+            sentence = sentence.strip()
+            if not sentence:
+                continue
+            kind = kind_of(sentence, env)
+            key = (f["key"], " ".join(sentence.split()))
+            if kind and key not in seen:
+                seen.add(key)
+                found.append({"where": f["key"], "text": sentence, "kind": kind})
+    return found
+
+
+def present_texts(spec: dict) -> dict:
+    """{where: whole plain text of that field}, to test that a claim still stands where it was found."""
+    return {f["key"]: " ".join(qa.strip(f["text"]).split()) for f in _fields(spec)}
+
+
+def refresh(spec: dict, origin: str) -> None:
+    """Keep the record in line with the text: reviewed claims stay, new sentences are proposed, gone ones leave.
+
+    ``origin`` says who wrote what is new: ``creator-script`` for the creator's own words at import,
+    ``team`` for anything written or changed by a tool after that."""
+    old = {c.get("id"): c for c in spec.get("claims") or [] if isinstance(c, dict)}
+    now = present_texts(spec)
+    keep, listed = [], set()
+    for c in old.values():
+        if c.get("where") in now and " ".join(str(c.get("text", "")).split()) in now[c["where"]]:
+            keep.append(c)
+            listed.add(c["id"])
+    for cand in candidates(spec):
+        cid = claim_id(cand["where"], cand["text"])
+        if cid in listed:
+            continue
+        keep.append({"id": cid, "where": cand["where"], "text": cand["text"], "kind": cand["kind"],
+                     "introducedBy": origin, "review": "proposed", "status": "not-checked"})
+        listed.add(cid)
+    spec["claims"] = keep
+
+
+def carry_review(spec: dict, previous: dict | None) -> None:
+    """After a rebuild: a claim with the same place and words keeps what was decided about it, and a claim a person
+    added by hand stays while its words are still there."""
+    before = [c for c in (previous or {}).get("claims") or [] if isinstance(c, dict) and c.get("id")]
+    now = present_texts(spec)
+    rows = {c.get("id"): c for c in spec.get("claims") or [] if isinstance(c, dict)}
+    for old in before:
+        row = rows.get(old["id"])
+        if row:
+            row.update({k: v for k, v in old.items() if k not in ("where", "text")})
+        elif old.get("where") in now and " ".join(str(old.get("text", "")).split()) in now[old["where"]]:
+            spec.setdefault("claims", []).append(dict(old))
+
+
+def parse_ref(spec: dict, ref: str) -> dict:
+    row = next((c for c in spec.get("claims") or [] if isinstance(c, dict) and c.get("id") == ref), None)
+    if row is None:
+        raise ValueError("unknown claim %s; list them with: claim list" % ref)
+    return row
+
+
+def add_manual(spec: dict, where: str, text: str, kind: str) -> dict:
+    fields = present_texts(spec)
+    if where not in fields:
+        raise ValueError("no text at %s; valid places: %s" % (where, ", ".join(sorted(fields)[:12])))
+    if " ".join(text.split()) not in fields[where]:
+        raise ValueError("the words are not in %s; copy them exactly as they appear there" % where)
+    cid = claim_id(where, text)
+    row = next((c for c in spec.setdefault("claims", []) if c.get("id") == cid), None)
+    if row is None:
+        row = {"id": cid, "where": where, "text": text, "kind": kind, "introducedBy": "team",
+               "review": "confirmed", "status": "not-checked"}
+        spec["claims"].append(row)
+    else:
+        row.update(kind=kind, review="confirmed")
+    return row
+
+
+def present(spec: dict, label: dict) -> dict:
+    """What the creator is told, once: the words the team added and the caveats that came with the sources."""
+    claims = [c for c in spec.get("claims") or [] if isinstance(c, dict)]
+    ready = spec.get("ext", {}).get("source") == "creator-script"
+    added = [{"where": c["where"], "text": c["text"]} for c in claims
+             if ready and c.get("introducedBy") == "team" and not c.get("presented") and c.get("review") != "dismissed"]
+    caveats = [{"where": c["where"], "text": "%s «%s»: %s" % (label["caveat"], c["text"], c["caveat"])}
+               for c in claims if c.get("caveat") and c.get("review") != "dismissed"]
+    for c in claims:
+        if ready and c.get("introducedBy") == "team" and c.get("review") != "dismissed":
+            c["presented"] = True
+    return {"addedMaterial": added, "caveats": caveats}

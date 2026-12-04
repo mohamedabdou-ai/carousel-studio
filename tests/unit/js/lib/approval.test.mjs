@@ -1,0 +1,73 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { loadPlanner } from "../../../../plugins/carousel-studio/skills/carousel-design/scripts/plan.mjs";
+
+const A = loadPlanner().CS.core.approval;
+const plain = value => JSON.parse(JSON.stringify(value));  // results come from another realm
+const post = () => ({
+  id: "post-20261201-0001", rev: 3, checkpoint: "ready", style: { presetId: "creator@1.0" },
+  slides: [{ id: "s01", type: "cover", headline: "عنوان" }, { id: "s02", type: "item", body: "نص" }],
+  captionPack: { firstLine: "سطر", body: "جسم" }, assets: [], approvals: {}, ext: {}
+});
+const approved = () => {
+  const spec = post();
+  spec.approvals = { script: A.stamp(spec, "script", "2026-12-01T10:00:00Z", "chat"), design: A.stamp(spec, "design", "2026-12-01T10:00:00Z", "chat") };
+  return spec;
+};
+
+test("a tool that changes the words clears only the script approval and moves the revision", () => {
+  const before = approved(), next = structuredClone(before);
+  next.slides[1].body = "نص جديد";
+  const after = A.afterTool(before, next);
+  assert.equal(after.rev, 4);
+  assert.deepEqual(plain(Object.keys(after.approvals)), ["design"]);
+  assert.deepEqual(plain(after.ext.reviewPending), ["script"]);
+});
+
+test("a tool that changes the look clears only the design approval and drops the frozen layout", () => {
+  const before = approved(), next = structuredClone(before);
+  before.frozen = next.frozen = { engine: "x", tokensHash: "t", lines: {}, sizes: {} };
+  before.approvals.design = A.stamp(before, "design", "2026-12-01T10:00:00Z", "chat");
+  next.slides[1].free = { html: '<div data-slot="body"></div>', css: ".x{color:red}" };
+  const after = A.afterTool(before, next);
+  assert.deepEqual(plain(Object.keys(after.approvals)), ["script"]);
+  assert.deepEqual(plain(after.ext.reviewPending), ["design"]);
+  assert.equal(after.frozen, undefined);
+  assert.equal(after.checkpoint, "design");
+});
+
+test("a rewrite that changes nothing an approval covers leaves the file as it was", () => {
+  const before = approved(), next = structuredClone(before);
+  next.qa = { status: "pass" };
+  next.rev = 3;
+  assert.equal(A.afterTool(before, next), next);
+});
+
+test("the Studio signs an approval with the fingerprint and a later edit moves it", () => {
+  const prev = post(), next = structuredClone(prev);
+  next.approvals = { script: { at: "2026-12-01T10:00:00Z", rev: 3 } };
+  const signed = A.studioEdit(prev, next, undefined, "approve");
+  assert.equal(signed.approvals.script.via, "studio");
+  assert.equal(signed.approvals.script.fingerprint, A.fingerprint(next, "script"));
+  const edited = structuredClone(signed);
+  edited.slides[1].body = "كلام تاني";
+  assert.equal(A.studioEdit(signed, edited, undefined, "studio").approvals.script, undefined);
+});
+
+test("an approval stamped before fingerprints stands until the words or the look change", () => {
+  const spec = post();
+  spec.approvals = { script: { at: "2026-11-01T10:00:00Z", rev: 1 } };
+  assert.ok(A.matches(spec, "script", spec.approvals.script));
+  const next = structuredClone(spec);
+  next.captionPack.body = "غير";
+  assert.equal(A.afterTool(spec, next).approvals.script, undefined);
+});
+
+test("a no-text check stands for its bytes only", () => {
+  const png = bytes => ({ id: "p", ref: "data:image/png;base64," + Buffer.from(bytes).toString("base64") });
+  const asset = png([1, 2, 3]);
+  const check = { textChecked: true, at: "2026-12-01T10:00:00Z", bytesHash: A.imageHash(asset) };
+  assert.ok(A.holds(asset, check));
+  assert.ok(!A.holds(png([4, 5, 6]), check));
+  assert.ok(A.holds(png([4, 5, 6]), { textChecked: true, at: "2026-11-01T10:00:00Z" }), "an older check without a hash is kept");
+});

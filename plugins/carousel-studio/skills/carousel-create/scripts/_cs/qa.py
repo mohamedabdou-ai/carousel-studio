@@ -1016,9 +1016,86 @@ def source_material(x: dict) -> str:
     return " ".join(p for p in parts if non_empty(p))
 
 
+_CHECKED_CLAIM = ("official", "third-party", "creator-word")
+
+
+def _claim_settled(c: dict) -> bool:
+    """A claim nobody has to answer for: sourced, the creator's word, dismissed, or written by the creator in his script."""
+    return c.get("status") in _CHECKED_CLAIM or c.get("review") == "dismissed" or c.get("introducedBy") == "creator-script"
+
+
+def _fold_words(text: str) -> list[str]:
+    plain = re.sub("[ً-ٰٟـ]", "", strip(text)).lower()
+    return re.findall("[a-z0-9]+|[؀-ۿ]+", plain)
+
+
+def _word_forms(word: str):
+    yield word
+    for p in ("وال", "بال", "كال", "فال", "لل", "ال", "و", "ف", "ب", "ل", "ك"):
+        if len(word) > len(p) + 1 and word.startswith(p):
+            yield word[len(p):]
+
+
+def consequence_words(text: str, words) -> list[str]:
+    wanted = set(words or ())
+    found: list[str] = []
+    for w in _fold_words(text):
+        for form in _word_forms(w):
+            if form in wanted and w not in found:
+                found.append(w)
+    return found
+
+
+def _slide_of(where: str):
+    return where.split(".")[0] if re.match(r"^s\d+\.", where or "") else None
+
+
+def _src1_claims(ctx: Ctx, out: list, rows: list, by_id: dict, figures_ok) -> None:
+    """Gates for a post that carries a claims record. The record says who wrote each claim and who checked it."""
+    slides = {s.get("id"): s for s in ctx.slides}
+    for c in rows:
+        if _claim_settled(c):
+            continue
+        slide = slides.get(_slide_of(c.get("where")))
+        ids = list((slide or {}).get("sourceIds") or [])
+        if c.get("kind") == "number" and (any(by_id.get(i) for i in ids) or figures_ok(c.get("text", ""))):
+            continue  # a figure linked to a source in the source list, the way posts have always done it
+        rule = "SRC1.team-number" if c.get("kind") == "number" else "SRC1.team-claim"
+        if ctx.active(rule):
+            emit(ctx, out, rule, slide=_slide_of(c.get("where")), el=c.get("where"), vars={"text": c.get("text", "")})
+    if not ctx.active("SRC1.cover-consequence"):
+        return
+    cover = next((s for s in ctx.slides if s.get("type") in ("cover", "poster")), None)
+    if not cover:
+        return
+    own = ((ctx.spec.get("ext") or {}).get("scriptImport") or {}).get("cover") or ""
+    words = ctx.param("SRC1.cover-consequence").get("words") or []
+    said = [w for f in slide_fields(cover) if f["field"] in ("kicker", "headline", "sub") for w in consequence_words(f["text"], words)]
+    own_words = set(consequence_words(own, words))
+    backed = {w for c in rows if c.get("status") in _CHECKED_CLAIM for w in consequence_words(c.get("text", ""), words)}
+    missing = [w for w in dict.fromkeys(said) if w not in own_words and w not in backed]
+    if missing:
+        emit(ctx, out, "SRC1.cover-consequence", slide=cover.get("id"), el=cover.get("id") + ".headline", vars={"text": "، ".join(missing) if ctx.dialect != "en" else ", ".join(missing)})
+
+
 def gate_src1(ctx: Ctx, out: list) -> None:
     if not (ctx.active("SRC1.missing") or ctx.active("SRC1.mismatch") or ctx.active("SRC1.unverified")):
         return
+    records = ctx.spec.get("claims")
+    aware = isinstance(records, list)
+    rows = [c for c in records if is_obj(c)] if aware else []
+
+    def covered(el, value):
+        return any(c.get("where") == el and value in numbers_in(c.get("text", "")) for c in rows)
+
+    def unsourced(**kw):
+        """The figure has no source. A post with a claims record answers for it by who wrote it; an older post blocks as always."""
+        value = kw.pop("value")
+        if not aware:
+            if ctx.active("SRC1.missing"):
+                emit(ctx, out, "SRC1.missing", **kw)
+        elif not covered(kw["el"], value) and ctx.active("SRC1.team-number"):
+            emit(ctx, out, "SRC1.team-number", **kw)
     P = ctx.param("SRC1.missing")
     idx = _unit_index(P.get("units"))
     labels = _bind_labels(ctx)
@@ -1047,9 +1124,9 @@ def gate_src1(ctx: Ctx, out: list) -> None:
             if not linked:
                 if in_any(c["value"]):
                     sourced.add(c["value"])
-                elif "m" + c["value"] not in reported and ctx.active("SRC1.missing"):
+                elif "m" + c["value"] not in reported:
                     reported.add("m" + c["value"])
-                    emit(ctx, out, "SRC1.missing", **base)
+                    unsourced(**base, value=c["value"])
                 continue
             sourced.add(c["value"])
             for x in linked:
@@ -1064,8 +1141,10 @@ def gate_src1(ctx: Ctx, out: list) -> None:
         if f["field"] == "perSlide":
             continue
         for c in find_claims(strip(f["text"]), P, idx, labels):
-            if c["value"] not in sourced and not in_any(c["value"]) and ctx.active("SRC1.missing"):
-                emit(ctx, out, "SRC1.missing", el=f["key"], vars={"text": c["text"]})
+            if c["value"] not in sourced and not in_any(c["value"]):
+                unsourced(el=f["key"], vars={"text": c["text"]}, value=c["value"])
+    if aware:
+        _src1_claims(ctx, out, rows, by_id, lambda t: bool(numbers_in(t)) and all(v in sourced or in_any(v) for v in numbers_in(t)))
 
 
 # ---- SEN1 ---------------------------------------------------------------------------------------------------------------

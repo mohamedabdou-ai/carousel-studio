@@ -123,8 +123,9 @@ function sourceText(dir, name) {
 function buildChunk(chunk, modules) {
   const parts = [];
   if (chunk === "cs-core.js") {
+    // The fields an approval fingerprint covers; the Python writer reads the same file (src/lib/approval.js).
     const file = join(DEFAULT_OUT, "../data/approval-inputs.json");
-    parts.push("const approvalInputs = " + JSON.stringify(JSON.parse(readFileSync(file, "utf8"))) + ";");
+    if (existsSync(file)) parts.push("const approvalInputs = " + JSON.stringify(JSON.parse(readFileSync(file, "utf8"))) + ";");
   }
   for (const m of modules) {
     for (const f of m.files) parts.push(`  /* ---- file: ${f} ---- */\n${sourceText(m.dir, f)}`);

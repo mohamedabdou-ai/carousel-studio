@@ -1100,7 +1100,7 @@ Numbers in `[…]` are keys in `platform-instagram.json → plugin` (qa-rules us
 | **O1** orthography & dialect | text (+model) | every `ortho.json` rule by its own severity · `deny-marker` dialect deny list → BLOCK·ovr (allowlist `brand.voice.allow`) · `warn-marker` → FIX · model: proofreader veto |
 | **N1** digits | text | `mixed` more than one digit system → BLOCK·autofix · `persian` U+06F0–06F9 → BLOCK·autofix · `system` digits ≠ `locale.digits` → BLOCK·autofix · `percent` `%` beside Arabic-Indic or `٪` beside Western → BLOCK·autofix |
 | **B1** bidi | text + rendered | `stranded-lam` «لـ/بـ/الـ» then space then Latin/number → BLOCK·autofix · `unbound-pair` number + noun without U+00A0 → FIX·autofix · rendered: `isolation` every `.cs-ltr` renders as one contiguous run and bound pairs share a line → BLOCK·autofix(refit) · `raw-ltr` Latin letters outside `.cs-ltr` → BLOCK |
-| **SRC1** sources | text | `missing` a claimed number (not a count, date, ordinal or step label) without `sourceIds` → BLOCK («الرقم ده من عندي» adds a `user` source) · `mismatch` source text lacks the number after digit normalisation → FIX · `unverified` source has `verified:false` → BLOCK |
+| **SRC1** sources | text | `missing` a claimed number (not a count, date, ordinal or step label) without `sourceIds` → BLOCK («الرقم ده من عندي» adds a `user` source) · `mismatch` source text lacks the number after digit normalisation → FIX · `unverified` source has `verified:false` → BLOCK · on a post with a claims record (8.4): `team-number` a figure the team added with no source → BLOCK, `team-claim` any other claim the team added and nobody checked → FIX, `cover-consequence` a consequence word on the cover that no sourced claim and no word of the creator's script supports → FIX (the words named) |
 | **SEN1** sensitivities | text (+model) | occasion flags, religious imagery on promotions, disputed maps, the Gulf named with anything but «الخليج العربي» in a GCC-audience post, fear stacking, conspiracy phrases → BLOCK |
 | **D1** export format | export | exact size (1080×1440 PNG, 1080×1350 JPEG), one ratio, sRGB, no alpha, JPEG ≤ [export.jpeg4x5.maxBytes=8,000,000] → BLOCK |
 | **D2** layout | rendered | `overflow` → BLOCK·autofix(refit) · `outside-content` text outside the content box → BLOCK · `keep-out` text touching a keep-out → BLOCK · `chrome-drift` chrome position differs between slides by > 2 px → BLOCK · `accent-count` > 2 distinct accent usages (accent + 1) → FIX |
@@ -1194,6 +1194,18 @@ Built-in check semantics (both engines): `mixed-digits` (more than one digit sys
 | `ready` | approved for export | + `approvals.design`, `frozen` (verifies), `qa.status ≠ "block"` |
 | `exported` | kit produced | + `qa` from the export scope |
 In `fast` mode `approvals` are not required but every gate still runs.
+
+### 8.4 Claims and approvals that belong to what was seen
+
+**`spec.claims`** (optional; a post without it keeps the old `SRC1.missing` rule). One entry per sentence that could be wrong:
+`{id: "clm-<8 hex>", where: "s03.body" | "caption.body" | …, text, kind: number|date|price|availability|attribution|comparison|other,
+introducedBy: creator-script|team, review: proposed|confirmed|dismissed, status: official|third-party|creator-word|not-checked,
+source?: {type: official|third-party, url?, title?, quote?, pageDate?}, creatorWords?, caveat?, reason?, presented?}`.
+`id` is a hash of the place and the words, so a decision survives a rebuild while the words stand and a changed sentence is a new claim.
+The helper (`_cs/claims.py`) only proposes; `spec_edit.py claim list|add|source|attest|dismiss|present` records the decisions.
+The creator's own claims never block; the team's are gated by SRC1 (`team-number`, `team-claim`, `cover-consequence`). A source caveat is stored on the claim and listed to the creator by `claim present`. `ext.scriptImport` records the ready-script import (`at`, `fingerprint`, `cover`); it is not an approval.
+
+**Approvals.** `approvals.script` and `approvals.design` carry `{at, rev, via: chat|studio, fingerprint, brandFingerprint?, mediaDigests?}`. The fingerprint is `hash16` of the fields listed in `data/approval-inputs.json`, read by both engines (`_cs/approval.py`, `src/lib/approval.js`, one conformance test). Script: the slides' words, the cover, the caption pack and the literals of free designs. Design: style and tone choices, free designs, assets and their bytes (embedded pictures hashed in the page and the clip file next to the spec), picture placements, the cover variant and the motion inputs the cover artwork reads (the caption's first line, `ext.coverSymbol`), the frozen lines and sizes, and the brand's look. An approval is valid only while its fingerprint matches; every writer (`spec_edit.py`, `script_to_spec.py`, `merge-free.mjs`, `plates.mjs`, `plan.mjs --save-plan`, the Studio) clears the one that no longer matches and lists it in `ext.reviewPending`. Approvals made before fingerprints exist keep working until the words or the look change. A picture's «no text inside» check (`ext.assetChecks[id]`) may carry `bytesHash`; with it the check stands only for those bytes.
 
 ### 8.2 Who writes what
 | Step | Writer | File |

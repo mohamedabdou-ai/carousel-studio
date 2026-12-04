@@ -97,6 +97,22 @@ class ClaimTests(unittest.TestCase):
             with self.subTest(phrase=phrase):
                 self.assertTrue(any(c["where"] == "caption.body" and phrase in c["text"] and c["kind"] == kind for c in rows))
 
+    def test_a_post_without_the_record_keeps_the_old_source_rule(self):
+        sys.path.insert(0, str(SCRIPTS))
+        try:
+            from _cs import qa
+        finally:
+            sys.path.remove(str(SCRIPTS))
+        spec = self.spec()
+        self.assertTrue(spec["claims"])
+        blocks = lambda s: [r["rule"] for r in qa.run_text_gates(s) if r["gate"] == "SRC1" and r["sev"] == "BLOCK"]
+        self.assertEqual(blocks(spec), [], "the creator's own figure never blocks")
+        legacy = {k: v for k, v in spec.items() if k != "claims"}
+        self.assertEqual(blocks(legacy), ["SRC1.missing"], "a post made before the record blocks as it always did")
+        for c in spec["claims"]:
+            c["introducedBy"] = "team"
+        self.assertEqual(blocks(spec), ["SRC1.team-number"], "the same figure written by the team is a BLOCK")
+
 
 if __name__ == "__main__":
     unittest.main()

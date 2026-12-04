@@ -1163,6 +1163,36 @@
           "msg": {"ar": "الرقم «{text}» يستند إلى مصدر غير موثّق.", "en": "The number “{text}” rests on an unverified source."},
           "fix": {"ar": "تحقق من المصدر وعلّمه موثّقًا أو احذف الرقم.", "en": "Verify the source and mark it verified, or remove the number."},
           "vars": ["text"]
+        },
+        {
+          "id": "SRC1.team-number",
+          "sev": "BLOCK",
+          "autofix": null,
+          "when": "A post with a claims record (spec.claims): a figure the team added, a number with a unit, a percent or a currency sign, or a number word with its noun, has no source, is not recorded as the creator's own word and was not dismissed. The creator's own figures in a ready script never raise it.",
+          "msg": {"ar": "الفريق أضاف «{text}» وبلا مصدر.", "en": "The team added “{text}” and it has no source."},
+          "fix": {"ar": "اربطه بمصدر أو احذفه، أو اشطبه من قائمة الادعاءات لو مجرد مثال.", "en": "Source it or remove it; dismiss it in the claims list if it is only an example."},
+          "vars": ["text"]
+        },
+        {
+          "id": "SRC1.team-claim",
+          "sev": "FIX",
+          "autofix": null,
+          "when": "A post with a claims record: a date, a price or «free», an availability line, a line attributed to someone, or a comparison that the team added and nobody sourced, attested or dismissed.",
+          "msg": {"ar": "الفريق أضاف «{text}» ولم يراجعه أحد.", "en": "The team added “{text}” and nobody checked it."},
+          "fix": {"ar": "راجع الجملة على مصدرها وسجّل المصدر، أو احذفها، أو اشطبها لو ليست ادعاءً.", "en": "Check the sentence against its source and record it, or remove it, or dismiss it if it is not a claim."},
+          "vars": ["text"]
+        },
+        {
+          "id": "SRC1.cover-consequence",
+          "sev": "FIX",
+          "params": {
+            "words": ["banned", "ban", "bans", "suspended", "hacked", "hack", "sued", "lawsuit", "fined", "arrested", "scam", "stolen", "leaked", "lose", "lost", "locked", "blocked", "deleted", "محظور", "حظر", "يتحظر", "تتحظر", "اتحظر", "بيتحظر", "هيتحظر", "يتبند", "تتبند", "اتبند", "هاك", "اتهكر", "يتهكر", "تتهكر", "بيتهكر", "تخسر", "هتخسر", "بتخسر", "خسارة", "خسرت", "اتقفل", "يتقفل", "تتقفل", "بيتقفل", "هيتقفل", "اتسرق", "يتسرق", "سرقة", "نصب", "سجن", "غرامة", "قضية", "اتحذف", "يتحذف", "يتمسح", "اتمسح", "تتمسح"]
+          },
+          "autofix": null,
+          "when": "A post with a claims record: the cover names a consequence word (a ban, a hack, a loss, a fine, a deletion) and no claim that was sourced, attested or written by the creator in his script supports it. The unsupported words are named.",
+          "msg": {"ar": "الغلاف يوعد بنتيجة ({text}) ولا يسندها ادعاء مراجَع.", "en": "The cover promises a consequence ({text}) that no checked statement supports."},
+          "fix": {"ar": "سجّل ما يسند هذه النتيجة من مصدر، أو خفّف الوعد في الغلاف.", "en": "Record what supports this consequence from a source, or soften the promise on the cover."},
+          "vars": ["text"]
         }
       ]
     },

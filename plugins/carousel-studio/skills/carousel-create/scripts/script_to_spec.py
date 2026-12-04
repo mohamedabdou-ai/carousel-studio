@@ -49,7 +49,7 @@ from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 try:
-    from _cs import CSError, __version__, hook_history, paths, qa as csqa, report as csreport, rules as cs_rules, schema, text as cstext
+    from _cs import CSError, __version__, approval, claims as csclaims, hook_history, paths, qa as csqa, report as csreport, rules as cs_rules, schema, text as cstext
 except ImportError as exc:  # the shared package is synced next to the scripts
     sys.stderr.write("cs-error: E_DEP_LOAD: the shared _cs package is missing next to this script: %s\n" % exc)
     sys.exit(70)
@@ -749,9 +749,11 @@ def make_spec(args, raw: str, brand: dict) -> tuple[dict, list]:
             if sid not in slide["sourceIds"]:
                 slide["sourceIds"].append(sid)
     if not team_mode:
-        from _cs import approval
         bind_all(spec)
-        spec["ext"]["scriptImport"] = {"at": stamp, "fingerprint": approval.fingerprint(spec, "script")}
+        # The import is a record of what the creator handed over, never his approval. His own words are his claims.
+        spec["ext"]["scriptImport"] = {"at": stamp, "fingerprint": approval.fingerprint(spec, "script"),
+                                       "cover": " ".join(cstext.strip_markup(hook_history.cover_text(cover)).split())}
+    csclaims.refresh(spec, "team" if team_mode else "creator-script")
     return spec, notes
 
 
@@ -962,6 +964,7 @@ def attestation_edit(spec: dict) -> dict:
     # Run SRC1 with no sources to discover claims using the same exclusions as QA (dates, ordinals, counts).
     bare = copy.deepcopy(spec)
     bare["sources"] = []
+    bare.pop("claims", None)  # the figures that would block a post without the claims record
     claims = {r.get("slide") for r in csqa.run_text_gates(bare, gates=["SRC1"]) if r["rule"] == "SRC1.missing" and r.get("slide")}
     by_id = {s["id"]: s for s in spec.get("sources", [])}
     targets = {}
@@ -972,12 +975,15 @@ def attestation_edit(spec: dict) -> dict:
     return {"kind": "attest", "slides": targets, "at": now()}
 
 
-def apply_edit(spec: dict, edit: dict) -> list[str]:
+def apply_edit(spec: dict, edit: dict, managed=()) -> list[str]:
     kind, notes = edit.get("kind"), []
     if kind == "fields":
-        # Manifest-managed pictures are recreated by plates apply/restyle, never
-        # restored from an old JPEG captured by the legacy migration.
-        fields_edit = without_plates(edit)
+        # Pictures that plates/plates.json manages are refitted by plates apply/restyle, never
+        # restored from an old JPEG captured by the legacy migration. Every other picture is kept.
+        fields_edit = without_plates(edit, managed)
+        gone = set(fields_edit.get("dropAssets") or ())
+        if gone and isinstance(spec.get("assets"), list):
+            spec["assets"] = [a for a in spec["assets"] if a.get("id") not in gone]
         merge_fields(spec, fields_edit.get("post", {}))
         for sid, fields in fields_edit.get("slides", {}).items():
             merge_fields(find_slide(spec, sid), fields)
@@ -1035,7 +1041,7 @@ def apply_edit(spec: dict, edit: dict) -> list[str]:
     return notes
 
 
-def replay_edits(spec: dict, record: dict) -> list[str]:
+def replay_edits(spec: dict, record: dict, managed=()) -> list[str]:
     notes = []
     refs = {"creator-attested:" + e["at"] for e in record["edits"] if e.get("kind") == "attest"}
     expired = {s["id"] for s in spec.get("sources", []) if s.get("kind") == "user" and s.get("ref") in refs}
@@ -1047,10 +1053,10 @@ def replay_edits(spec: dict, record: dict) -> list[str]:
     try:
         for edit in record["edits"]:
             if edit.get("kind") != "attest":
-                notes.extend(apply_edit(spec, edit))
+                notes.extend(apply_edit(spec, edit, managed))
         for edit in record["edits"]:
             if edit.get("kind") == "attest":
-                notes.extend(apply_edit(spec, edit))
+                notes.extend(apply_edit(spec, edit, managed))
     except (KeyError, TypeError, AttributeError, ValueError) as exc:
         raise CSError("E_INPUT", "invalid saved edit: %s" % exc) from exc
     if any(s.get("cta") for s in spec["slides"]):
@@ -1059,56 +1065,103 @@ def replay_edits(spec: dict, record: dict) -> list[str]:
     return notes
 
 
-def without_plates(edit: dict) -> dict:
+def managed_plates(spec_path) -> set:
+    """Asset ids that plates/plates.json refits. A post without a manifest manages none of its pictures."""
+    try:
+        data = json.loads((Path(spec_path).parent / "plates" / "plates.json").read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError):
+        return set()
+    rows = data.get("plates") if isinstance(data, dict) else None
+    return {"plate-" + r["slideId"] for r in rows or [] if isinstance(r, dict) and isinstance(r.get("slideId"), str)}
+
+
+def without_plates(edit: dict, managed=()) -> dict:
     out = copy.deepcopy(edit)
+    if not managed:
+        return out
     post = out.get("post", {})
     if isinstance(post.get("assets"), list):
-        post["assets"] = [a for a in post["assets"] if not a.get("id", "").startswith("plate-")]
+        post["assets"] = [a for a in post["assets"] if a.get("id") not in managed]
     checks = (post.get("ext") or {}).get("assetChecks")
     if isinstance(checks, dict):
-        post["ext"]["assetChecks"] = {key: value for key, value in checks.items() if not key.startswith("plate-")}
+        post["ext"]["assetChecks"] = {key: value for key, value in checks.items() if key not in managed}
     for fields in out.get("slides", {}).values():
-        if (fields.get("media") or {}).get("assetId", "").startswith("plate-"):
-            fields.pop("media")
+        if (fields.get("media") or {}).get("assetId") in managed:
+            for key in ("media", "type", "variant"):
+                fields.pop(key, None)
     return out
 
 
-def legacy_edit(spec: dict) -> dict:
+LIVE_SLIDE_FIELDS = ("media", "sourceIds", "overrides", "free", "visual", "bridge")
+
+
+def legacy_edit(spec: dict, managed=()) -> dict:
     """Migrate existing hand repairs once, without freezing all the body copy from the original script."""
     post = {k: copy.deepcopy(spec[k]) for k in ("assets", "sources", "captionPack", "style", "cover", "hook", "compat", "ext") if k in spec}
     urls = {k: spec["meta"][k] for k in ("studioUrl", "brandHomeUrl") if (spec.get("meta") or {}).get(k)}
     if urls:
         post["meta"] = urls
-    slides = {s["id"]: {k: copy.deepcopy(v) for k, v in s.items() if k in ("media", "sourceIds", "overrides", "free", "visual") or
-                       (s["type"] in ("cover", "poster") and k in ("headline", "sub", "kicker"))} for s in spec["slides"]}
-    return without_plates({"kind": "fields", "post": post, "slides": {sid: fields for sid, fields in slides.items() if fields}})
+    slides = {s["id"]: {k: copy.deepcopy(v) for k, v in s.items() if k in LIVE_SLIDE_FIELDS or
+                       (s["type"] in ("cover", "poster") and k in ("headline", "sub", "kicker")) or
+                       (s.get("media") and k in ("type", "variant"))} for s in spec["slides"]}
+    return without_plates({"kind": "fields", "post": post, "slides": {sid: fields for sid, fields in slides.items() if fields}}, managed)
 
 
-def design_state(spec: dict) -> dict:
+def design_state(spec: dict, managed=()) -> dict:
     """Only replayable design fields; no copy, approvals, hashes or managed plate bytes."""
-    fields = legacy_edit(spec)
+    fields = legacy_edit(spec, managed)
     checks = (fields["post"].get("ext") or {}).get("assetChecks")
     fields["post"] = {k: v for k, v in fields["post"].items() if k in ("style", "cover", "assets", "compat")}
     if checks:
         fields["post"]["ext"] = {"assetChecks": checks}
     fields["post"].get("style", {}).pop("resolvedHash", None)
-    fields["slides"] = {sid: {k: v for k, v in values.items() if k in ("overrides", "media", "free", "visual")}
+    fields["slides"] = {sid: {k: v for k, v in values.items() if k in ("overrides", "media", "free", "visual", "type", "variant")}
                         for sid, values in fields["slides"].items()}
     return fields
 
 
-def capture_design(previous: dict, fresh: dict, record: dict, explicit_style: bool = False) -> None:
-    """Capture Studio choices that no recorded edit owns, even on posts born with a record."""
-    current = design_state(previous)
-    baseline = record.get("designState") or design_state(fresh)
+def authored_design(spec: dict, managed=()) -> dict:
+    """What a person or a tool (Studio, plates, free designs) put on the post. The script generator never writes these."""
+    state = design_state(spec, managed)
+    return {"slides": state["slides"],
+            "assets": {a["id"]: a for a in state["post"].get("assets", [])},
+            "checks": (state["post"].get("ext") or {}).get("assetChecks") or {}}
+
+
+def capture_design(previous: dict, fresh: dict, record: dict, explicit_style: bool = False, managed=()) -> None:
+    """A recorded edit must never undo a newer choice. Anything on the live post that the record would not
+    reproduce, a picture, a free design or a removal, is recorded again as the newest edit."""
+    if record.get("savedRev", 0) > previous.get("rev", 0):
+        return  # an interrupted save: the record already holds the newer intent
+    predicted = copy.deepcopy(fresh)
+    if record["fill"]:
+        apply_fill(predicted, copy.deepcopy(record["fill"]))
+    replay_edits(predicted, record, managed)
+    live, then = authored_design(previous, managed), authored_design(predicted, managed)
+    change = {"post": {}, "slides": {}}
+    for sid, row in live["slides"].items():
+        old, diff = then["slides"].get(sid, {}), {}
+        for key in sorted(row.keys() | old.keys()):
+            if row.get(key) != old.get(key):
+                diff[key] = copy.deepcopy(row[key]) if key in row else None
+        if diff:
+            change["slides"][sid] = diff
+    assets = [a for aid, a in live["assets"].items() if then["assets"].get(aid) != a]
+    if assets:
+        change["post"]["assets"] = copy.deepcopy(assets)
+    checks = {k: copy.deepcopy(live["checks"].get(k)) for k in live["checks"].keys() | then["checks"].keys()
+              if live["checks"].get(k) != then["checks"].get(k)}
+    if checks:
+        change["post"]["ext"] = {"assetChecks": checks}
+    # Style, cover motion and compat are generated too, so only what changed since the last save is a new choice.
+    current = design_state(previous, managed)["post"]
+    baseline = (record.get("designState") or design_state(fresh, managed))["post"]
     covered = {"post": {}, "slides": {}}
     for edit in record["edits"]:
         if edit.get("kind") == "fields":
             merge_fields(covered, {k: edit[k] for k in ("post", "slides") if k in edit})
-    fill = record["fill"]
-    if fill.get("motion"):
-        merge_fields(covered, {"post": {"cover": {"motion": fill["motion"]}}})
-    merge_fields(covered, {"slides": fill.get("edits") or {}})
+    if (record["fill"].get("motion")):
+        merge_fields(covered, {"post": {"cover": {"motion": record["fill"]["motion"]}}})
     if explicit_style:
         covered["post"].setdefault("style", {})["presetId"] = True
     def uncovered(now_fields, old_fields, owned):
@@ -1122,9 +1175,35 @@ def capture_design(previous: dict, fresh: dict, record: dict, explicit_style: bo
             elif key not in owned and value != old:
                 out[key] = copy.deepcopy(value)
         return out
-    change = uncovered(current, baseline, covered)
-    if change:
-        record["edits"].append({"kind": "fields", **change})
+    wanted = ("style", "cover", "compat")
+    moved = uncovered({k: current[k] for k in wanted if k in current}, {k: baseline[k] for k in wanted if k in baseline}, covered["post"])
+    change["post"].update(moved)
+    edit = {"kind": "fields", **{k: v for k, v in change.items() if v}}
+    dropped = sorted(then["assets"].keys() - live["assets"].keys())
+    if dropped:
+        edit["dropAssets"] = dropped
+    if len(edit) > 1:
+        record["edits"].append(edit)
+
+
+def carry_pictures(previous: dict | None, spec: dict, managed) -> None:
+    """Pictures that plates/plates.json refits are not kept in the record, so a rebuild brings them over from the live post."""
+    if not previous or not managed:
+        return
+    have = {a.get("id") for a in spec.get("assets", [])}
+    for asset in previous.get("assets", []):
+        if asset.get("id") in managed and asset.get("id") not in have:
+            spec.setdefault("assets", []).append(copy.deepcopy(asset))
+    for key, value in ((previous.get("ext") or {}).get("assetChecks") or {}).items():
+        if key in managed:
+            spec.setdefault("ext", {}).setdefault("assetChecks", {}).setdefault(key, copy.deepcopy(value))
+    by_id = {s["id"]: s for s in spec["slides"]}
+    for slide in previous.get("slides", []):
+        target = by_id.get(slide["id"])
+        if target is not None and (slide.get("media") or {}).get("assetId") in managed and not target.get("media"):
+            for key in ("media", "type", "variant"):
+                if key in slide:
+                    target[key] = copy.deepcopy(slide[key])
 
 
 def fill_state(spec: dict) -> dict:
@@ -1143,7 +1222,7 @@ def capture_hook_choice(previous: dict, record: dict) -> None:
         record["edits"].append({"kind": "cover", "fields": fields, "hook": copy.deepcopy(live)})
 
 
-def reconcile_fill(spec: dict, record: dict) -> None:
+def reconcile_fill(spec: dict, record: dict, managed=()) -> None:
     """A saved Studio caption/bridge wins over the old fill; this run's incoming fill still wins after it."""
     capture_hook_choice(spec, record)
     fill = record["fill"]
@@ -1153,7 +1232,7 @@ def reconcile_fill(spec: dict, record: dict) -> None:
     if baseline is None:  # upgrade older records by reproducing their last fill result
         predicted = copy.deepcopy(spec)
         apply_fill(predicted, copy.deepcopy(fill))
-        replay_edits(predicted, record)
+        replay_edits(predicted, record, managed)
         bind_all(predicted)
         baseline = fill_state(predicted)
     current = fill_state(spec)
@@ -1207,8 +1286,8 @@ def merge_fill(record: dict, incoming: dict, stored: dict) -> None:
     merge_fields(record["fill"], changed(incoming, stored, record["fill"]))
 
 
-def migrate_record(spec: dict, record: dict) -> None:
-    record["edits"].append(legacy_edit(spec))
+def migrate_record(spec: dict, record: dict, managed=()) -> None:
+    record["edits"].append(legacy_edit(spec, managed))
     for finding in (spec.get("qa") or {}).get("results", []):
         if finding.get("overridden") and csreport.is_overridable(finding.get("rule", "")):
             mark = finding["overridden"]
@@ -1216,13 +1295,19 @@ def migrate_record(spec: dict, record: dict) -> None:
                                     "reason": mark["reason"], "at": mark["at"]})
 
 
+def legacy_origin(spec: dict) -> str:
+    """Who wrote the words a post already had when it first got a claims record."""
+    return "creator-script" if (spec.get("ext") or {}).get("source") == "creator-script" else "team"
+
+
 def bump(spec: dict, previous: dict | None = None, brand=None, directory=None) -> None:
-    from _cs import approval
     previous = previous if previous is not None else copy.deepcopy(spec)
     spec["rev"] = int((previous if previous is not None else spec).get("rev") or 0) + 1
     spec.setdefault("meta", {}).update({"updatedAt": now(), "updatedBy": "tool"})
     spec["approvals"] = copy.deepcopy(previous.get("approvals", {}))
     spec["checkpoint"] = previous.get("checkpoint", "design")
+    if spec.get("mode") == "guided" and previous.get("checkpoint") in ("angle", "script"):
+        spec["checkpoint"] = "script"
     if "frozen" in previous:
         spec.setdefault("frozen", copy.deepcopy(previous["frozen"]))
     if previous.get("ext", {}).get("reviewPending"):
@@ -1316,7 +1401,8 @@ def save_post(spec_path: Path, spec: dict, record: dict, before: bytes | None, d
     if current != before:
         raise CSError("E_CONFLICT", "spec changed during this command; re-read it before retrying")
     record["fillState"] = fill_state(spec)
-    record["designState"] = design_state(spec)
+    record["designState"] = design_state(spec, managed_plates(spec_path))
+    record["savedRev"] = spec["rev"]
     if (spec.get("hook") or {}).get("source") in ("pack", "library", "free"):
         record["hookState"] = {"rev": spec["rev"], "id": spec["hook"]["id"]}
     if discard:
@@ -1606,13 +1692,14 @@ def main(argv=None) -> int:
                 spec = copy.deepcopy(previous)
             record = new_record(spec) if a.discard_edits else read_record(spec_path, spec)
             stored_fill = copy.deepcopy(record["fill"])
+            managed = managed_plates(spec_path)
             if previous and not a.discard_edits and not record_path(spec_path).exists():
-                migrate_record(previous, record)
+                migrate_record(previous, record, managed)
                 notes.append("existing sources, caption pack, cover and picture assets saved in spec.edits.json")
             elif previous and not a.discard_edits:
-                reconcile_fill(previous, record)
+                reconcile_fill(previous, record, managed)
                 if a.script:
-                    capture_design(previous, spec, record, bool(a.style))
+                    capture_design(previous, spec, record, bool(a.style), managed)
             if a.fill:
                 fill = read_json(Path(a.fill))
                 if not isinstance(fill, dict):
@@ -1624,7 +1711,8 @@ def main(argv=None) -> int:
                 spec["hook"] = copy.deepcopy(previous["hook"])
             if record["fill"]:
                 notes.extend(apply_fill(spec, record["fill"]))
-            notes.extend(replay_edits(spec, record))
+            notes.extend(replay_edits(spec, record, managed))
+            carry_pictures(previous, spec, managed)
             if a.script and a.team_mode:
                 if previous:
                     for field in ("brief", "angle", "intent", "awareness", "contentType", "architecture", "approvals"):
@@ -1639,6 +1727,11 @@ def main(argv=None) -> int:
             bind_all(spec)
             if previous:
                 bump(spec, previous, brand or None, spec_path.parent)
+            # Whatever the tools wrote after the creator's own words is the team's; a decision already taken on a claim stays.
+            if previous is not None and "claims" not in previous:
+                csclaims.refresh(previous, legacy_origin(previous))  # a post made before the claims record: its words were already there
+            csclaims.refresh(spec, "team")
+            csclaims.carry_review(spec, previous)
             keep = recorded_keeps(record, spec)
             try:
                 rep = check_spec(spec, brand, keep, legacy=bool(previous and len(previous["slides"]) > max_slides()))

@@ -219,7 +219,7 @@ function attachActions(ctx) {
     if (!assetId) return;
     var asset = (ctx.spec.assets || []).find(function (a) { return a.id === assetId; });
     var digest = CS.core.approval.imageHash(asset);
-    ctx.commit(function (spec) { return withAssetCheck(spec, assetId, on && digest ? { textChecked: true, at: isoNow(), bytesHash: digest } : null); },
+    ctx.commit(function (spec) { return withAssetCheck(spec, assetId, on ? Object.assign({ textChecked: true, at: isoNow() }, digest ? { bytesHash: digest } : {}) : null); },
       { slides: [], layout: false, path: "/ext/assetChecks" });
     ctx.runQa();
   };

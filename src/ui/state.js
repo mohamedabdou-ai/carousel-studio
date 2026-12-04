@@ -121,16 +121,6 @@ function createCtx(root, data, opts) {
 
   /* ---- mutation core ---------------------------------------------------------------------------------------- */
 
-  /** Drop the approved layout when something that affects pixels changed (CONTRACT 8.1: ready needs a verifying freeze). */
-  function invalidateLayout(spec) {
-    if (!spec.frozen && !(spec.approvals && spec.approvals.design) && ["ready", "exported"].indexOf(spec.checkpoint) < 0) return spec;
-    var next = Object.assign({}, spec);
-    delete next.frozen;
-    if (next.approvals && next.approvals.design) { next.approvals = Object.assign({}, next.approvals); delete next.approvals.design; }
-    if (next.checkpoint === "ready" || next.checkpoint === "exported") next.checkpoint = "design";
-    return next;
-  }
-
   /**
    * Apply a change. fn(spec) must return a NEW spec. opts: {origin, path, slides: [ids] | "all", layout: false, history: false, quiet: true}.
    * Returns true when the spec changed.
@@ -140,8 +130,7 @@ function createCtx(root, data, opts) {
     var prev = ctx.spec;
     var next = fn(prev);
     if (!next || next === prev || same(prev, next)) return false;
-    if (CS.core.approval) next = CS.core.approval.studioEdit(prev, next, ctx.brand, o.origin);
-    else if (o.layout !== false) next = invalidateLayout(next);
+    if (CS.core.approval) next = CS.core.approval.studioEdit(prev, next, ctx.brand, o.origin);  // an approval follows the words or the look it was given for
     if (o.history !== false) {
       ctx.past.push(prev);
       if (ctx.past.length > HISTORY_LIMIT) ctx.past.shift();

@@ -91,11 +91,13 @@ export function planSpec(spec, brand = null, { preset: presetId, runtime, replan
 }
 
 // Same-directory rename is atomic. Refuse to overwrite an edit made since the caller read the spec.
-export function savePlanSpec(file, spec, original) {
+export function savePlanSpec(file, spec, original, runtime) {
   const dir = path.dirname(path.resolve(file));
   let scratch;
   try {
     if (fs.readFileSync(file, "utf8") !== original) throw new LaneError("E_CONFLICT", "spec changed while planning", 75);
+    // Every tool that rewrites a spec moves the approvals with the words or the look it changed.
+    spec = (runtime || loadPlanner()).CS.core.approval.afterTool(JSON.parse(original.replace(/^﻿/, "")), spec);
     // Formatting and JSON escapes are not content changes; preserve the original bytes on replay.
     if (isDeepStrictEqual(JSON.parse(original.replace(/^\uFEFF/, "")), spec)) return false;
     const bytes = JSON.stringify(spec, null, 2) + "\n";
