@@ -887,7 +887,7 @@ function createCtx(root, data, opts) {
     var prev = ctx.spec;
     var next = fn(prev);
     if (!next || next === prev || same(prev, next)) return false;
-    if (CS.core.approval) next = CS.core.approval.studioEdit(prev, next, ctx.brand, o.origin);
+    next = CS.core.approval.studioEdit(prev, next, ctx.brand, o.origin);
     if (o.history !== false) {
       ctx.past.push(prev);
       if (ctx.past.length > HISTORY_LIMIT) ctx.past.shift();
