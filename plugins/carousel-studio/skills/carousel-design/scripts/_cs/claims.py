@@ -8,56 +8,30 @@ each one. The gates (SRC1) read the record; they never guess on their own.
 from __future__ import annotations
 
 import re
+from functools import lru_cache
 
-from . import canon, qa, text as cstext
+from . import canon, qa, rules
 
 KINDS = ("number", "count", "date", "price", "availability", "attribution", "comparison", "other")
-STATUSES = ("official", "third-party", "creator-word", "not-checked")
-CHECKED = ("official", "third-party", "creator-word")
+# The only reasons the team may give for setting a helper's false positive aside; anything else goes to the creator.
+REASONS = {"name": "a version or product name", "count": "a count of items on the slide", "step": "a step number",
+           "date-line": "a date that is today's date line"}
 
 _DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹", "01234567890123456789")
-
-_MONTHS = ("يناير فبراير مارس أبريل ابريل إبريل مايو يونيو يوليو أغسطس اغسطس سبتمبر أكتوبر اكتوبر نوفمبر ديسمبر "
-           "كانون شباط آذار اذار نيسان أيار ايار حزيران تموز آب أيلول ايلول تشرين "
-           "january february march april may june july august september october november december "
-           "jan feb mar apr jun jul aug sep sept oct nov dec")
-_NUMBER_WORDS = ("اتنين اثنين اثنان اثنتين تلات ثلاث ثلاثة تلاتة اربع أربع أربعة اربعة خمس خمسة خمسه ست ستة سته "
-                 "سبع سبعة سبعه تمان ثمان ثماني ثمانية تمانية تسع تسعة تسعه عشر عشرة عشره احداشر اتناشر عشرين ثلاثين تلاتين "
-                 "اربعين أربعين خمسين ستين سبعين ثمانين تمانين تسعين مية ميه مئة مائة مئتين ميتين ألف الف ألفين مليون مليار "
-                 "two three four five six seven eight nine ten eleven twelve twenty thirty forty fifty sixty seventy "
-                 "eighty ninety hundred thousand million billion dozen")
-_FREE = ("free ببلاش بلاش مجاني مجانية مجانا مجانًا مجاناً مجانى gratis complimentary no-cost")
-_PRICE = ("price prices pricing cost costs costing paid subscription fee fees per-month سعر اسعار أسعار بسعر تكلفة تكلف يكلف "
-          "بتكلف رسوم اشتراك مدفوع مقابل")
-_CURRENCY = ("دولار دولارات جنيه جنيهات ريال ريالات درهم دراهم دينار دنانير يورو dollar dollars usd egp sar aed eur euro euros "
-             "pound pounds riyal riyals dirham dirhams")
-_AVAILABLE = ("متوفر متوفرة متوفرين متاح متاحة متاحين available availability everyone everybody anyone للجميع "
-              "مفتوح مفتوحة مفتوحه")
-_SAID = ("said says say claims claimed announced announces according stated states told tells confirmed confirms "
-         "قال قالت يقول تقول قالوا أعلن اعلن أعلنت اعلنت حسب بحسب وفقا وفقًا ذكر ذكرت صرح صرّح أكد اكد أكدت اكدت "
-         "بيقول بتقول بيقولوا")
-_COMPARE = ("أرخص ارخص أغلى اغلى أفضل افضل أحسن احسن أسرع اسرع أبطأ ابطأ أوفر اوفر أقوى اقوى أسهل اسهل أصعب اصعب "
-            "أكتر اكتر أكثر اكثر أقل اقل cheaper faster slower better worse stronger easier harder bigger smaller "
-            "best worst instead versus vs")
 _RIGHTS = re.compile(r"\b(?:more|less|fewer|higher|lower|rather)\s+than\b|\b\w+er\s+than\b|(?:أكتر|اكتر|أكثر|اكثر|أقل|اقل|أفضل|افضل|أحسن|احسن)\s+من", re.I)
-
 _SPLIT = re.compile(r"(?<=[.!?؟۔…])\s+|\n+")
 
 
-def _set(words: str) -> frozenset:
-    return frozenset(w for w in words.split() if w)
-
-
-MARKERS = {
-    "months": _set(_MONTHS), "numbers": _set(_NUMBER_WORDS), "free": _set(_FREE), "price": _set(_PRICE),
-    "currency": _set(_CURRENCY), "available": _set(_AVAILABLE), "said": _set(_SAID), "compare": _set(_COMPARE),
-}
-_PREFIXES = ("وال", "بال", "كال", "فال", "لل", "ال", "و", "ف", "ب", "ل", "ك")
+@lru_cache(maxsize=1)
+def _data() -> dict:
+    """The marker lists and the clitic prefixes: data/qa-rules.json, SRC1.team-claim params, read by both engines' gates too."""
+    params = rules.index()["checks"]["SRC1.team-claim"]["def"]["params"]
+    return {"prefixes": tuple(params["prefixes"]), "markers": {k: frozenset(v) for k, v in params["markers"].items()}}
 
 
 def _forms(word: str):
     yield word
-    for p in _PREFIXES:
+    for p in _data()["prefixes"]:
         if len(word) > len(p) + 1 and word.startswith(p):
             yield word[len(p):]
 
@@ -69,7 +43,7 @@ def _tokens(sentence: str) -> list[str]:
 
 
 def _has(tokens: list[str], group: str) -> bool:
-    words = MARKERS[group]
+    words = _data()["markers"][group]
     return any(form in words for t in tokens for form in _forms(t))
 
 
@@ -86,7 +60,8 @@ def kind_of(sentence: str, env: tuple | None = None) -> str | None:
     plain = qa.strip(sentence).translate(_DIGITS)
     digits = re.search(r"\d", plain) is not None
     has_number = _has(tokens, "numbers")
-    if re.search(r"[$€£]\s*\d|\d\s*[$€£]", plain) or _has(tokens, "free") or _has(tokens, "price") or             ((digits or has_number) and _has(tokens, "currency")):
+    if re.search(r"[$€£]\s*\d|\d\s*[$€£]", plain) or _has(tokens, "free") or _has(tokens, "price") or \
+            ((digits or has_number) and _has(tokens, "currency")):
         return "price"
     if _has(tokens, "available"):
         return "availability"
@@ -210,18 +185,61 @@ def seed(spec: dict) -> None:
     if not ready:
         for c in spec["claims"]:
             if c["kind"] != "number":
-                c.update(review="dismissed", reason="already in the post before the claims record")
+                c.update(review="dismissed", reason="legacy", decidedBy="team")
+
+
+def sentences(spec: dict) -> list[dict]:
+    """Every sentence of the slides and the caption: [{where, text, key}], key = a short hash of the words alone."""
+    out = []
+    for f in _fields(spec):
+        for sentence in _SPLIT.split(qa.strip(f["text"]).strip()):
+            words = " ".join(sentence.split())
+            if words:
+                out.append({"where": f["key"], "text": words, "key": canon.hash16(words)[:8]})
+    return out
+
+
+def import_words(spec: dict) -> list[str]:
+    """What the creator handed over, kept so that everything else in a ready script can be called the team's."""
+    return sorted({s["key"] for s in sentences(spec)})
+
+
+def additions(spec: dict) -> list[dict]:
+    """In a ready script: every sentence that is not in the creator's imported words, a claim or not."""
+    ext = spec.get("ext") or {}
+    words = (ext.get("scriptImport") or {}).get("words")
+    if ext.get("source") != "creator-script" or words is None:
+        return []
+    return [s for s in sentences(spec) if s["key"] not in set(words)]
+
+
+def _caveat_key(c: dict) -> str:
+    return c["id"] + ":" + canon.hash16(c.get("caveat", ""))[:8]
+
+
+def unpresented(spec: dict) -> dict:
+    """What the creator has not been shown yet: team additions to his script and caveats that came with sources."""
+    shown = (spec.get("ext") or {}).get("claimsPresented") or {}
+    added = [s for s in additions(spec) if s["key"] not in set(shown.get("added") or ())]
+    caveats = [c for c in spec.get("claims") or [] if isinstance(c, dict) and c.get("caveat")
+               and c.get("review") != "dismissed" and _caveat_key(c) not in set(shown.get("caveats") or ())]
+    return {"added": added, "caveats": caveats}
 
 
 def present(spec: dict, label: dict) -> dict:
-    """What the creator is told, once: the words the team added and the caveats that came with the sources."""
+    """What the creator is told: the words the team added (once), every caveat that came with a source, and the figures
+    the team set aside as not claims (every time)."""
+    pending = unpresented(spec)
     claims = [c for c in spec.get("claims") or [] if isinstance(c, dict)]
-    ready = spec.get("ext", {}).get("source") == "creator-script"
-    added = [{"where": c["where"], "text": c["text"]} for c in claims
-             if ready and c.get("introducedBy") == "team" and not c.get("presented") and c.get("review") != "dismissed"]
-    caveats = [{"where": c["where"], "text": "%s «%s»: %s" % (label["caveat"], c["text"], c["caveat"])}
-               for c in claims if c.get("caveat") and c.get("review") != "dismissed"]
-    for c in claims:
-        if ready and c.get("introducedBy") == "team" and c.get("review") != "dismissed":
-            c["presented"] = True
-    return {"addedMaterial": added, "caveats": caveats}
+    result = {
+        "addedMaterial": [{"where": s["where"], "text": s["text"]} for s in pending["added"]],
+        "caveats": [{"where": c["where"], "text": "%s «%s»: %s" % (label["caveat"], c["text"], c["caveat"])}
+                    for c in claims if c.get("caveat") and c.get("review") != "dismissed"],
+        "teamDismissed": [{"where": c["where"], "text": c["text"], "reason": REASONS.get(c.get("reason"), c.get("reason", ""))}
+                          for c in claims if c.get("review") == "dismissed" and c.get("decidedBy") == "team"
+                          and c.get("kind") == "number"],
+    }
+    shown = spec.setdefault("ext", {}).setdefault("claimsPresented", {"added": [], "caveats": []})
+    shown["added"] = sorted({s["key"] for s in additions(spec)})
+    shown["caveats"] = sorted(_caveat_key(c) for c in claims if c.get("caveat") and c.get("review") != "dismissed")
+    return result

@@ -882,7 +882,7 @@ function createCtx(root, data, opts) {
     var prev = ctx.spec;
     var next = fn(prev);
     if (!next || next === prev || same(prev, next)) return false;
-    if (CS.core.approval) next = CS.core.approval.studioEdit(prev, next, ctx.brand, o.origin);  // an approval follows the words or the look it was given for
+    if (CS.core.approval) next = CS.core.approval.studioEdit(prev, next, ctx.brand, o.origin);
     if (o.history !== false) {
       ctx.past.push(prev);
       if (ctx.past.length > HISTORY_LIMIT) ctx.past.shift();
@@ -1538,7 +1538,7 @@ function attachQa(ctx) {
       try {
         frozen = await ctx.withDeck(ctx.spec, "export", function (deck) { return CS.core.freeze.capture(deck.slides, ctx.spec, deck.tokens); }, false);
       } catch (e) { reportError("freeze.capture", e); toast(t("approve.design.failed"), "error"); return; }
-      await CS.core.approval.hydrate(ctx.spec, function (id) { return fetch("/_blob/" + id).then(function (r) { return r.blob(); }); });
+      if (CS.core.approval) await CS.core.approval.hydrate(ctx.spec, function (id) { return fetch("/_blob/" + id).then(function (r) { return r.blob(); }); });
       ctx.commit(function (sp) {
         return Object.assign({}, sp, {
           frozen: frozen,
@@ -2029,7 +2029,7 @@ function attachActions(ctx) {
       if (store) {
         var res = await store.upload(file, { type: file.type });
         ref = "asset:" + res.id;
-        await CS.core.approval.registerMedia(ref, file);
+        if (CS.core.approval) await CS.core.approval.registerMedia(ref, file);
         bytes = res.sizeBytes || bytes;
       } else if (kind === "video") {
         toast(t("visual.video.needs-assets"), "warn");
@@ -2098,14 +2098,15 @@ function attachActions(ctx) {
   ctx.setTextChecked = function (assetId, on) {
     if (!assetId) return;
     var asset = (ctx.spec.assets || []).find(function (a) { return a.id === assetId; });
-    var digest = CS.core.approval.imageHash(asset);
+    var digest = CS.core.approval && CS.core.approval.imageHash(asset);
     ctx.commit(function (spec) { return withAssetCheck(spec, assetId, on ? Object.assign({ textChecked: true, at: isoNow() }, digest ? { bytesHash: digest } : {}) : null); },
       { slides: [], layout: false, path: "/ext/assetChecks" });
     ctx.runQa();
   };
   ctx.textChecked = function (assetId) {
     var checks = ctx.spec.ext && ctx.spec.ext.assetChecks;
-    return CS.core.approval.reviewed((ctx.spec.assets || []).find(function (a) { return a.id === assetId; }), checks && checks[assetId]);
+    var c = checks && checks[assetId];
+    return CS.core.approval ? CS.core.approval.reviewed((ctx.spec.assets || []).find(function (a) { return a.id === assetId; }), c) : !!(c && c.textChecked === true);
   };
 
   /** «الرقم ده من عندي» (gate SRC1.missing): the person states the number themselves. A source of kind "user" that holds the number is

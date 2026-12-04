@@ -195,7 +195,7 @@ function attachQa(ctx) {
       try {
         frozen = await ctx.withDeck(ctx.spec, "export", function (deck) { return CS.core.freeze.capture(deck.slides, ctx.spec, deck.tokens); }, false);
       } catch (e) { reportError("freeze.capture", e); toast(t("approve.design.failed"), "error"); return; }
-      await CS.core.approval.hydrate(ctx.spec, function (id) { return fetch("/_blob/" + id).then(function (r) { return r.blob(); }); });
+      if (CS.core.approval) await CS.core.approval.hydrate(ctx.spec, function (id) { return fetch("/_blob/" + id).then(function (r) { return r.blob(); }); });
       ctx.commit(function (sp) {
         return Object.assign({}, sp, {
           frozen: frozen,

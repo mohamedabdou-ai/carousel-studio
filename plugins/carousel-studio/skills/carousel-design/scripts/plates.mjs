@@ -66,7 +66,7 @@ export function parseArgs(argv) {
 function schemaRuntime() {
   const box = { TextEncoder, TextDecoder, console: { log() {}, warn() {}, error() {} } }; box.window = box;
   vm.createContext(box, { codeGeneration: { strings: false, wasm: false } });
-  vm.runInContext(fs.readFileSync(path.join(SK, "runtime/cs-core.js"), "utf8"), box, { timeout: 10000 });
+  for (const chunk of ["core", "approval"]) vm.runInContext(fs.readFileSync(path.join(SK, `runtime/cs-${chunk}.js`), "utf8"), box, { timeout: 10000 });
   const schema = readPlanSource(path.join(SK, "schemas/spec.schema.json")).value;
   box.CS.core.schema.register("spec", schema);
   return { schema, imageHash: asset => box.CS.core.approval.imageHash(asset), validate: spec => {

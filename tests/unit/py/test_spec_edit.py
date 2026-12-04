@@ -100,6 +100,7 @@ class EditorTests(unittest.TestCase):
     def cite(self):
         for slide in ("s02", "s03"):
             self.edit("source", "add", "--url", "https://workshop.example/report", "--slide", slide)
+        self.edit("claim", "present")  # the creator has been shown what the team added
 
     def test_an_approval_covers_only_what_was_seen(self):
         imported = self.read()
@@ -107,7 +108,7 @@ class EditorTests(unittest.TestCase):
         self.assertRegex(imported["ext"]["scriptImport"]["fingerprint"], r"^[0-9a-f]{16}$")
         self.cite()
         self.edit("approve", "script")
-        self.edit("approve", "design")
+        self.edit("approve", "design", "--brand", str(support.REPO / "tests/fixtures/brand.eg.creator.json"))
         approved = self.read()["approvals"]
         for kind in ("script", "design"):
             self.assertEqual(approved[kind]["via"], "chat")
@@ -118,6 +119,7 @@ class EditorTests(unittest.TestCase):
         after_words = self.read()["approvals"]
         self.assertNotIn("script", after_words, "new words clear the script approval")
         self.assertIn("design", after_words, "and leave the design approval alone")
+        self.edit("claim", "present")
         self.edit("approve", "script")
         self.edit("style", "notebook")
         after_look = self.read()["approvals"]
@@ -125,10 +127,24 @@ class EditorTests(unittest.TestCase):
         self.assertIn("script", after_look, "and leaves the script approval alone")
         self.assertEqual(self.read()["ext"].get("reviewPending"), ["design"])
 
+    def test_a_design_approval_needs_the_brand_and_a_brand_change_clears_it(self):
+        self.cite()
+        refused = self.edit("approve", "design", status=64)
+        self.assertIn("--brand", refused.stderr)
+        brand = json.loads((support.REPO / "tests/fixtures/brand.eg.creator.json").read_text(encoding="utf-8"))
+        path = self.root / "brand.json"
+        path.write_text(json.dumps(brand), encoding="utf-8")
+        self.edit("approve", "design", "--brand", str(path))
+        self.assertIn("brandFingerprint", self.read()["approvals"]["design"])
+        brand["visual"] = {**brand.get("visual", {}), "palette": {**brand.get("visual", {}).get("palette", {}), "accent": "#123456"}}
+        path.write_text(json.dumps(brand), encoding="utf-8")
+        self.edit("caption", "--field", "hashtags", "#تنظيم", "--brand", str(path))
+        self.assertNotIn("design", self.read()["approvals"], "a changed brand look clears the design approval")
+
     def test_a_tool_that_rewrites_a_design_moves_the_revision_and_the_approval(self):
         self.cite()
         self.edit("approve", "script")
-        self.edit("approve", "design")
+        self.edit("approve", "design", "--brand", str(support.REPO / "tests/fixtures/brand.eg.creator.json"))
         before = self.read()
         free = self.post / "free"
         free.mkdir()

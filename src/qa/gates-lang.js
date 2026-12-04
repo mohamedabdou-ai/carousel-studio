@@ -250,23 +250,22 @@ function sourceMaterial(x) {
 
 /* A post with a claims record (spec.claims): the gates read who wrote each claim and who checked it. */
 const CLAIM_CHECKED = ["official", "third-party", "creator-word"];
-const CLAIM_PREFIXES = ["وال", "بال", "كال", "فال", "لل", "ال", "و", "ف", "ب", "ل", "ك"];
 
 function claimSettled(c) {
   return CLAIM_CHECKED.indexOf(c.status) >= 0 || c.review === "dismissed" || c.introducedBy === "creator-script";
 }
 
-function wordForms(w) {
+function wordForms(w, prefixes) {
   const out = [w];
-  CLAIM_PREFIXES.forEach((p) => { if (w.length > p.length + 1 && w.indexOf(p) === 0) out.push(w.slice(p.length)); });
+  prefixes.forEach((p) => { if (w.length > p.length + 1 && w.indexOf(p) === 0) out.push(w.slice(p.length)); });
   return out;
 }
 
-function consequenceWords(text, words) {
+function consequenceWords(text, words, prefixes) {
   const wanted = new Set(words || []), found = [];
   const plain = strip(String(text || "")).replace(/[ً-ٰٟـ]/g, "").toLowerCase();
   (plain.match(/[a-z0-9]+|[؀-ۿ]+/g) || []).forEach((w) => {
-    if (wordForms(w).some((f) => wanted.has(f)) && found.indexOf(w) < 0) found.push(w);
+    if (wordForms(w, prefixes).some((f) => wanted.has(f)) && found.indexOf(w) < 0) found.push(w);
   });
   return found;
 }
@@ -301,12 +300,13 @@ function gateSRC1Claims(ctx, out, rows, byId, figuresOk) {
   if (!cover) return;
   const own = ((ctx.spec.ext || {}).scriptImport || {}).cover || "";
   const words = param(ctx, "SRC1.cover-consequence").words || [];
+  const prefixes = param(ctx, "SRC1.team-claim").prefixes || [];
   const said = [];
   slideFields(cover).filter((f) => ["kicker", "headline", "sub"].indexOf(f.field) >= 0)
-    .forEach((f) => consequenceWords(f.text, words).forEach((w) => { if (said.indexOf(w) < 0) said.push(w); }));
-  const ownWords = new Set(consequenceWords(own, words));
+    .forEach((f) => consequenceWords(f.text, words, prefixes).forEach((w) => { if (said.indexOf(w) < 0) said.push(w); }));
+  const ownWords = new Set(consequenceWords(own, words, prefixes));
   const backed = new Set();
-  rows.filter((c) => CLAIM_CHECKED.indexOf(c.status) >= 0).forEach((c) => consequenceWords(c.text, words).forEach((w) => backed.add(w)));
+  rows.filter((c) => CLAIM_CHECKED.indexOf(c.status) >= 0).forEach((c) => consequenceWords(c.text, words, prefixes).forEach((w) => backed.add(w)));
   const missing = said.filter((w) => !ownWords.has(w) && !backed.has(w));
   if (missing.length) {
     emit(ctx, out, "SRC1.cover-consequence", { slide: cover.id, el: cover.id + ".headline",
@@ -466,7 +466,9 @@ function gateA1(ctx,out) {
     const put=r=>active(ctx,"A1."+r,s)&&emit(ctx,out,"A1."+r,{slide:s.id,el,vars:{el,asset:m.assetId}});
     if (m.assetId&&!assets.has(m.assetId)) put("asset-missing");
     if (m.ai===true&&!flagged) put("flag");
-    if (ai&&m.assetId&&!(isObj(checks[m.assetId])&&(CS.core.approval?CS.core.approval.holds(a,checks[m.assetId]):checks[m.assetId].textChecked===true))) put("text-check");
+    const held=isObj(checks[m.assetId])&&(CS.core.approval?CS.core.approval.holds(a,checks[m.assetId],ctx.spec.approvals?.design?.mediaDigests):checks[m.assetId].textChecked===true);
+    if (ai&&m.assetId&&!held) put("text-check");
+    else if (ai&&held==="unbound") put("check-unbound");
     if ((m.slot==="plate"||ai)&&slideHasText(s)&&(!m.calmZone||m.calmZone==="none")) put("calm-zone");
   }));
 }

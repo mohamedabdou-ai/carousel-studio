@@ -1,3 +1,9 @@
+/*! Carousel Studio runtime chunk cs-approval.js · cs-1.2.0 · Apache-2.0 */
+(function () {
+  "use strict";
+  var CS = (window.CS = window.CS || {});
+const approvalInputs = {"angle":["brief.topic","angle","intent","awareness","contentType","architecture"],"script":["hook.cover","hook.text","captionPack"],"scriptSlide":["kicker","headline","sub","title","body","bridge","attribution","bullets","sides","number.value","number.unit","cta.text","items.title","items.text","items.value","demo.lines.text","demo.caption","visual.anchor.captions","visual.anchor.word","visual.anchor.unit","visual.anchor.chart.values.label","visual.anchor.mock.title","visual.anchor.mock.lines.text","visual.anchor.mock.items","visual.anchor.mock.caption","visual.anchor.mock.stamp"],"design":["id","brand.slug","format","canvas","locale","cover","architecture","brief.topic","angle.title","hook.family","hook.cover","hook.text","ext.coverSymbol","captionPack.firstLine","style.presetId","style.occasionId","style.overrides","style.metaLabel","style.footerAvatarAssetId","style.visualMode","style.planV","style.world","style.motif","style.rail","style.thread","style.panorama","frozen.engine","frozen.tokensHash","frozen.lines","frozen.sizes","frozen.visual"],"designSlide":["id","n","type","variant","ord","kashidaWord","overrides","visual","free","media","cta.kind","cta.assetId","items.icon","items.hi","items.mark","demo.lines.kind"],"coverSlide":["kicker","headline","sub"],"asset":["id","kind","ref","mime","width","height","mirror"],"brand":["handle","name","visual","ext.savedLook.palette.accent"]};
+  /* ---- file: approval.js ---- */
 /* The build embeds the same data/approval-inputs.json that the Python writer reads. */
 (function () {
   const C = CS.core.canon;
@@ -13,11 +19,53 @@
   function brandKey(brand) {
     return brand && Object.keys(brand).length ? C.hash(pick(brand, "brand")) : null;
   }
+  /* The literal text of a free design, in document order: the twin of text.free_text in _cs/text.py (one parser per engine, tested against
+   * each other on the same snippets). data-field subtrees, script and style are left out; comments are not text; whitespace collapses. */
+  const VOID = new Set(["area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"]);
+  const ENT = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", copy: "©", reg: "®", hellip: "…", mdash: "—", ndash: "–", laquo: "«", raquo: "»", middot: "·" };
+  function unescapeHtml(t) {
+    return t.replace(/&(?:#[xX]([0-9a-fA-F]+)|#([0-9]+)|([A-Za-z][A-Za-z0-9]*));/g, (m, hex, dec, name) => {
+      if (name) return name in ENT ? ENT[name] : m;
+      const code = hex ? parseInt(hex, 16) : parseInt(dec, 10);
+      return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : m;
+    });
+  }
+  function freeText(html) {
+    const nodes = [], stack = [];
+    let skip = null;
+    const re = /<!-{2}[^]*?-{2}>|<![^>]*>|<\/([A-Za-z][^\s>\/]*)[^>]*>|<([A-Za-z][^\s>\/]*)((?:"[^"]*"|'[^']*'|[^>"'])*)>|[^<]+|</g;
+    let m;
+    while ((m = re.exec(html)) !== null) {
+      if (m[1] !== undefined) {
+        const tag = m[1].toLowerCase(), at = stack.lastIndexOf(tag);
+        if (at < 0) continue;
+        stack.length = at;
+        if (skip !== null && stack.length < skip) skip = null;
+      } else if (m[2] !== undefined) {
+        const tag = m[2].toLowerCase();
+        if (VOID.has(tag) || /\/\s*$/.test(m[3])) continue;
+        stack.push(tag);
+        const named = Array.from(m[3].matchAll(/([^\s"'<>\/=]+)(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+))?/g), x => x[1].toLowerCase());
+        if (skip === null && (tag === "script" || tag === "style" || named.includes("data-field"))) skip = stack.length;
+        if (tag === "script" || tag === "style") {
+          const close = html.toLowerCase().indexOf("</" + tag, re.lastIndex);
+          re.lastIndex = close < 0 ? html.length : close;
+        }
+      } else if (m[0][0] !== "<" || m[0] === "<") {
+        if (skip === null) {
+          const node = unescapeHtml(m[0]).replace(/[\x20\t\n\r\f\v\u00a0\u202f]+/g, " ").replace(/^ +| +$/g, "");
+          if (node) nodes.push(node);
+        }
+      }
+    }
+    return nodes;
+  }
+
   function fingerprint(spec, kind, brand, brandHash, media) {
     const payload = { kind, post: pick(spec, kind) }, slides = spec.slides || [];
     if (kind === "script") {
       payload.slides = slides.map(s => Object.assign(pick(s, "scriptSlide"), {
-        literals: s.free?.html ? CS.visual.free.literals(s.free.html) : []
+        literals: s.free?.html ? freeText(s.free.html) : []
       }));
     }
     if (kind === "design") {
@@ -138,11 +186,14 @@
     const match = /^data:image\/[^,]+;base64,(.+)$/i.exec(asset.ref);
     return match ? C.hashBytes(unbase64(match[1])) : null;
   }
-  /* A reviewed «no text inside» check still stands: an old check without a hash is kept, a hashed one needs the same bytes. */
-  function holds(asset, check) {
+  /* A «no text inside» check stands for the bytes it was given for. A check without a hash is an older one and stands. When the bytes
+   * cannot be read here, the digest registered at upload (the design approval's mediaDigests) stands in; with neither, "unbound". */
+  function holds(asset, check, stored) {
     if (!check || check.textChecked !== true) return false;
-    const now = check.bytesHash ? imageHash(asset) : null;
-    return !check.bytesHash || now === null || now === check.bytesHash;
+    if (!check.bytesHash) return true;
+    const now = imageHash(asset) || (asset?.ref && stored && stored[asset.ref]) || null;
+    return now === null ? "unbound" : now === check.bytesHash;
   }
-  CS.core.approval = { fingerprint, matches, stamp, reconcile, afterTool, studioEdit, registerMedia, hydrate, mediaFor, imageHash, holds, reviewed: holds };
+  CS.core.approval = { freeText, fingerprint, matches, stamp, reconcile, afterTool, studioEdit, registerMedia, hydrate, mediaFor, imageHash, holds, reviewed: holds };
+})();
 })();

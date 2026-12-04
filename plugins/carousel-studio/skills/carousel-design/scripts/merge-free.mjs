@@ -60,7 +60,8 @@ export function mergeFree(specFile, freeDir, ids) {
       matches[0].free = free;
     }
     // The pen holder changes what the slide shows, so the revision and the approvals follow it.
-    spec = loadPlanner().CS.core.approval.afterTool(JSON.parse(new TextDecoder('utf-8').decode(original)), spec);
+    const approval = loadPlanner().CS.core.approval;
+    if (approval) spec = approval.afterTool(JSON.parse(new TextDecoder('utf-8').decode(original)), spec);
     temp = `${specFile}.${process.pid}.${Date.now()}.tmp`;
     const fd = fs.openSync(temp, 'wx');
     try {

@@ -1170,12 +1170,13 @@
           "autofix": null,
           "when": "A post with a claims record (spec.claims): a claim of kind number (a figure: digits or a number word with a unit, a percent or a currency sign) that the team added has no source, is not recorded as the creator's own word and was not dismissed. The creator's own figures in a ready script never raise it. A figure that no claim row covers, typed in the Studio for example, still raises SRC1.missing.",
           "msg": {"ar": "الفريق أضاف «{text}» وبلا مصدر.", "en": "The team added “{text}” and it has no source."},
-          "fix": {"ar": "اربطه بمصدر أو احذفه، أو اشطبه من قائمة الادعاءات لو مجرد مثال.", "en": "Source it or remove it; dismiss it in the claims list if it is only an example."},
+          "fix": {"ar": "سجّل مصدر الرقم، أو اسأل المبدع، أو احذفه.", "en": "Source the figure, or ask the creator, or remove it."},
           "vars": ["text"]
         },
         {
           "id": "SRC1.team-claim",
           "sev": "FIX",
+          "params": {"prefixes": ["وال", "بال", "كال", "فال", "لل", "ال", "و", "ف", "ب", "ل", "ك"], "markers": {"months": ["يناير", "فبراير", "مارس", "أبريل", "ابريل", "إبريل", "مايو", "يونيو", "يوليو", "أغسطس", "اغسطس", "سبتمبر", "أكتوبر", "اكتوبر", "نوفمبر", "ديسمبر", "كانون", "شباط", "آذار", "اذار", "نيسان", "أيار", "ايار", "حزيران", "تموز", "آب", "أيلول", "ايلول", "تشرين", "january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december", "jan", "feb", "mar", "apr", "jun", "jul", "aug", "sep", "sept", "oct", "nov", "dec"], "numbers": ["اتنين", "اثنين", "اثنان", "اثنتين", "تلات", "ثلاث", "ثلاثة", "تلاتة", "اربع", "أربع", "أربعة", "اربعة", "خمس", "خمسة", "خمسه", "ست", "ستة", "سته", "سبع", "سبعة", "سبعه", "تمان", "ثمان", "ثماني", "ثمانية", "تمانية", "تسع", "تسعة", "تسعه", "عشر", "عشرة", "عشره", "احداشر", "اتناشر", "عشرين", "ثلاثين", "تلاتين", "اربعين", "أربعين", "خمسين", "ستين", "سبعين", "ثمانين", "تمانين", "تسعين", "مية", "ميه", "مئة", "مائة", "مئتين", "ميتين", "ألف", "الف", "ألفين", "مليون", "مليار", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety", "hundred", "thousand", "million", "billion", "dozen"], "free": ["free", "ببلاش", "بلاش", "مجاني", "مجانية", "مجانا", "مجانًا", "مجاناً", "مجانى", "gratis", "complimentary", "no-cost"], "price": ["price", "prices", "pricing", "cost", "costs", "costing", "paid", "subscription", "fee", "fees", "per-month", "سعر", "اسعار", "أسعار", "بسعر", "تكلفة", "تكلف", "يكلف", "بتكلف", "رسوم", "اشتراك", "مدفوع", "مقابل"], "currency": ["دولار", "دولارات", "جنيه", "جنيهات", "ريال", "ريالات", "درهم", "دراهم", "دينار", "دنانير", "يورو", "dollar", "dollars", "usd", "egp", "sar", "aed", "eur", "euro", "euros", "pound", "pounds", "riyal", "riyals", "dirham", "dirhams"], "available": ["متوفر", "متوفرة", "متوفرين", "متاح", "متاحة", "متاحين", "available", "availability", "everyone", "everybody", "anyone", "للجميع", "مفتوح", "مفتوحة", "مفتوحه"], "said": ["said", "says", "say", "claims", "claimed", "announced", "announces", "according", "stated", "states", "told", "tells", "confirmed", "confirms", "قال", "قالت", "يقول", "تقول", "قالوا", "أعلن", "اعلن", "أعلنت", "اعلنت", "حسب", "بحسب", "وفقا", "وفقًا", "ذكر", "ذكرت", "صرح", "صرّح", "أكد", "اكد", "أكدت", "اكدت", "بيقول", "بتقول", "بيقولوا"], "compare": ["أرخص", "ارخص", "أغلى", "اغلى", "أفضل", "افضل", "أحسن", "احسن", "أسرع", "اسرع", "أبطأ", "ابطأ", "أوفر", "اوفر", "أقوى", "اقوى", "أسهل", "اسهل", "أصعب", "اصعب", "أكتر", "اكتر", "أكثر", "اكثر", "أقل", "اقل", "cheaper", "faster", "slower", "better", "worse", "stronger", "easier", "harder", "bigger", "smaller", "best", "worst", "instead", "versus", "vs"]}},
           "autofix": null,
           "when": "A post with a claims record: a date, a price or «free», an availability line, a line attributed to someone, or a comparison that the team added and nobody sourced, attested or dismissed.",
           "msg": {"ar": "الفريق أضاف «{text}» ولم يراجعه أحد.", "en": "The team added “{text}” and nobody checked it."},
@@ -2273,6 +2274,16 @@
           "when": "An AI asset used by a slide has no recorded check in spec.ext.assetChecks[assetId].textChecked.",
           "msg": {"ar": "لم تؤكد خلو الصورة المولّدة من الحروف والعلامات المائية.", "en": "You have not confirmed that the AI image has no letters or watermark."},
           "fix": {"ar": "افحص الصورة ثم أكّد خلوّها من الحروف والعلامة المائية بالمفتاح الظاهر في تبويب الصورة.", "en": "Inspect the image, then confirm it has no letters or watermark with the switch on the Image tab."},
+          "vars": ["el", "asset"]
+        },
+        {
+          "id": "A1.check-unbound",
+          "sev": "NOTE",
+          "engines": ["js"],
+          "autofix": null,
+          "when": "A no-text check carries bytesHash but the picture's bytes cannot be read here (a hosted picture) and no digest registered at upload exists in the design approval: the check cannot be tied to these bytes.",
+          "msg": {"ar": "تأكيد خلو الصورة من الحروف مسجّل، لكن تعذّر ربطه ببايتات الصورة الحالية.", "en": "The no-text confirmation is recorded, but it could not be tied to this picture's bytes."},
+          "fix": {"ar": "افتح الاستوديو وأكّد الصورة من جديد لو استبدلتها.", "en": "Open the Studio and confirm the picture again if it was replaced."},
           "vars": ["el", "asset"]
         },
         {

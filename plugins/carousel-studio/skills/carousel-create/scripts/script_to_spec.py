@@ -754,6 +754,8 @@ def make_spec(args, raw: str, brand: dict) -> tuple[dict, list]:
         spec["ext"]["scriptImport"] = {"at": stamp, "fingerprint": approval.fingerprint(spec, "script"),
                                        "cover": " ".join(cstext.strip_markup(hook_history.cover_text(cover)).split())}
     csclaims.refresh(spec, "team" if team_mode else "creator-script")
+    if not team_mode:
+        spec["ext"]["scriptImport"]["words"] = csclaims.import_words(spec)
     return spec, notes
 
 
@@ -1727,6 +1729,8 @@ def main(argv=None) -> int:
                 csclaims.seed(previous)  # a post made before the claims record: its words were already there
             csclaims.refresh(spec, "team")
             csclaims.carry_review(spec, previous)
+            if (previous or {}).get("ext", {}).get("claimsPresented") is not None:
+                spec.setdefault("ext", {})["claimsPresented"] = previous["ext"]["claimsPresented"]
             keep = recorded_keeps(record, spec)
             try:
                 rep = check_spec(spec, brand, keep, legacy=bool(previous and len(previous["slides"]) > max_slides()))

@@ -23,8 +23,9 @@ export function loadPlanner({ runtimeDir = process.env.CS_RUNTIME_DIR || path.jo
   const sandbox = { TextEncoder, TextDecoder, console: { log() {}, warn() {}, error() {} } };
   sandbox.window = sandbox;
   vm.createContext(sandbox, { codeGeneration: { strings: false, wasm: false } });
-  for (const chunk of ["core", "art", "visual"]) {
+  for (const chunk of ["core", "approval", "art", "visual"]) {
     const file = path.join(runtimeDir, `cs-${chunk}.js`);
+    if (chunk === "approval" && !fs.existsSync(file)) continue;  // a private build without it still plans; saving then skips the approval check
     if (!fs.existsSync(file)) throw new LaneError("E_NO_CAPABILITY", `missing runtime chunk cs-${chunk}.js`, EXIT.INTERNAL);
     vm.runInContext(fs.readFileSync(file, "utf8"), sandbox, { filename: file, timeout: 10000 });
   }
@@ -97,7 +98,8 @@ export function savePlanSpec(file, spec, original, runtime) {
   try {
     if (fs.readFileSync(file, "utf8") !== original) throw new LaneError("E_CONFLICT", "spec changed while planning", 75);
     // Every tool that rewrites a spec moves the approvals with the words or the look it changed.
-    spec = (runtime || loadPlanner()).CS.core.approval.afterTool(JSON.parse(original.replace(/^﻿/, "")), spec);
+    const approval = (runtime || loadPlanner()).CS.core.approval;
+    if (approval) spec = approval.afterTool(JSON.parse(original.replace(/^﻿/, "")), spec);
     // Formatting and JSON escapes are not content changes; preserve the original bytes on replay.
     if (isDeepStrictEqual(JSON.parse(original.replace(/^\uFEFF/, "")), spec)) return false;
     const bytes = JSON.stringify(spec, null, 2) + "\n";

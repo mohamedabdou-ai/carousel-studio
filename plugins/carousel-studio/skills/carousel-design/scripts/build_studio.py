@@ -44,7 +44,7 @@ ENGINE = "cs-1.2.0"
 # IS-1 load order. The four visual chunks follow qa and ui because they register into CS.qa._ and CS.ui._ at load. The nine of 1.0 must exist;
 # the four of 1.1 are embedded when their file exists, so a tree built before them still makes a page that behaves as 1.0 (the absence rule),
 # and the build says so on stderr instead of failing.
-BASE_CHUNKS = ["core", "qa", "paint", "motion", "hf", "mp4", "export", "ui", "brandbook"]
+BASE_CHUNKS = ["core", "approval", "qa", "paint", "motion", "hf", "mp4", "export", "ui", "brandbook"]
 VISUAL_CHUNKS = ["art", "visual", "qa-visual", "visual-ui"]
 CHUNKS = BASE_CHUNKS + VISUAL_CHUNKS
 # IS-4: optional data blocks as (block id, path under the skill root, cap in KiB). A block is embedded when its file exists, so partial trees

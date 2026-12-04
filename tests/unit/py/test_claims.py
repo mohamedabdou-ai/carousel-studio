@@ -74,7 +74,7 @@ class ClaimTests(unittest.TestCase):
                   "--url", "https://example.test/terms", "--title", "Terms", "--quote", "Basic membership is free.",
                   "--page-date", "2026-10-11", "--caveat", "Only the basic plan is free.")
         self.edit("claim", "add", "--where", "s03.body", "--text", "Keep the idea handy.", "--kind", "other")
-        self.edit("claim", "dismiss", by_text["Two people joined."]["id"], "--reason", "An example in this draft.")
+        self.edit("claim", "dismiss", by_text["Two people joined."]["id"], "--reason", "count")
         first = self.edit("claim", "present")
         self.assertIn("Keep the idea handy.", [a["text"] for a in first["addedMaterial"]])
         self.assertIn("Only the basic plan is free.", first["caveats"][0]["text"])
@@ -148,6 +148,61 @@ class ClaimTests(unittest.TestCase):
         self.edit("claim", "present")
         gated = [(r["rule"], r["el"]) for r in self.spec()["qa"]["results"] if r["rule"] in ("SRC1.team-claim", "SRC1.team-number")]
         self.assertEqual(gated, [("SRC1.team-number", "s02.body")], "only the figure, as the old rule did; the free and said lines it already had do not gate")
+
+    def raw(self, *args):
+        return subprocess.run([sys.executable, str(SCRIPTS / "spec_edit.py"), "--spec", str(self.path), *map(str, args), "--format", "json"],
+                              capture_output=True, text=True, encoding="utf-8", env=ENV)
+
+    def test_the_team_cannot_wave_its_own_figure_through(self):
+        self.edit("text", "s03", "--field", "body", "--text", "We got 40% more saves.")
+        figure = next(c for c in self.edit("claim", "list")["claims"] if "40%" in c["text"])
+        self.assertEqual(figure["introducedBy"], "team")
+        refused = self.raw("claim", "attest", figure["id"], "--words", "fine")
+        self.assertNotEqual(refused.returncode, 0)
+        self.assertIn("--creator", refused.stderr)
+        self.assertNotEqual(self.raw("claim", "dismiss", figure["id"], "--reason", "it is only an example").returncode, 0, "free text is not a reason")
+        self.assertNotEqual(self.raw("claim", "dismiss", figure["id"], "--creator", "--reason", "count").returncode, 0, "the creator path needs his words")
+        self.assertTrue([r for r in self.spec()["qa"]["results"] if r["rule"] == "SRC1.team-number"])
+        self.assertIn("Source the figure", next(r["fix"]["en"] for r in self.spec()["qa"]["results"] if r["rule"] == "SRC1.team-number"))
+        # the one team way to set a false positive aside: a fixed reason, recorded, and listed every time
+        self.edit("claim", "dismiss", figure["id"], "--reason", "name")
+        row = next(c for c in self.spec()["claims"] if c["id"] == figure["id"])
+        self.assertEqual((row["review"], row["reason"], row["decidedBy"]), ("dismissed", "name", "team"))
+        self.assertRegex(row["decidedAt"], r"^\d{4}-\d\d-\d\dT")
+        for _ in range(2):
+            self.assertEqual([d["text"] for d in self.edit("claim", "present")["teamDismissed"]], [figure["text"]])
+        # the creator may vouch for anything, a team claim included, only with his words
+        self.edit("text", "s03", "--field", "body", "--text", "We got 55% more saves.")
+        again = next(c for c in self.edit("claim", "list")["claims"] if "55%" in c["text"])
+        self.edit("claim", "attest", again["id"], "--creator", "--words", "I checked it myself")
+        row = next(c for c in self.spec()["claims"] if c["id"] == again["id"])
+        self.assertEqual((row["status"], row["decidedBy"], row["creatorWords"]), ("creator-word", "creator", "I checked it myself"))
+        self.assertFalse([r for r in self.spec()["qa"]["results"] if r["rule"] == "SRC1.team-number"])
+        self.edit("source", "add", "--url", "https://example.test/a", "--slide", "s03")
+
+    def test_the_script_cannot_be_approved_before_the_creator_saw_what_was_added(self):
+        self.edit("caption", "--field", "body", "A brand new caption line.")
+        self.edit("text", "s03", "--field", "body", "I like this workflow. A sentence the team wrote.")
+        refused = self.raw("approve", "script")
+        self.assertNotEqual(refused.returncode, 0)
+        self.assertIn("claim present", refused.stderr)
+        self.assertIn("اعرض للمبدع", refused.stderr)
+        shown = self.edit("claim", "present")
+        self.assertIn("A sentence the team wrote.", [a["text"] for a in shown["addedMaterial"]])
+        self.assertIn("A brand new caption line.", [a["text"] for a in shown["addedMaterial"]])
+        self.raw("approve", "script")
+        self.assertIn("script", self.spec()["approvals"])
+        self.assertEqual(self.edit("claim", "present")["addedMaterial"], [], "listed once")
+        self.edit("text", "s03", "--field", "body", "I like this workflow. Another team sentence.")
+        self.assertEqual(self.raw("approve", "script").returncode, 75, "a later addition reopens it")
+        self.edit("claim", "present")
+        self.edit("claim", "add", "--where", "s03.body", "--text", "Another team sentence.", "--kind", "other")
+        self.edit("claim", "source", next(c["id"] for c in self.spec()["claims"] if c["text"] == "Another team sentence."),
+                  "--type", "official", "--url", "https://example.test/x", "--quote", "q", "--caveat", "Only in some regions.")
+        self.assertNotEqual(self.raw("approve", "script").returncode, 0, "a new caveat reopens it")
+        self.assertIn("Only in some regions.", self.edit("claim", "present")["caveats"][0]["text"])
+        self.raw("approve", "script")
+        self.assertIn("script", self.spec()["approvals"])
 
 
 if __name__ == "__main__":

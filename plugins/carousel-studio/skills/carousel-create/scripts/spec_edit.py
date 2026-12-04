@@ -75,9 +75,10 @@ def parser():
     claim.add_argument("--quote", help="source: the sentence that says it")
     claim.add_argument("--page-date", help="source: the date on the page")
     claim.add_argument("--caveat", help="source: a warning that came with the source, in the creator's language")
-    claim.add_argument("--reason", help="dismiss: why this is not a claim")
-    claim.add_argument("--creator", action="store_true", help="dismiss: the creator waves it through in his own words")
-    claim.add_argument("--words", help="attest or dismiss --creator: what the creator said, as he said it")
+    claim.add_argument("--reason", choices=tuple(csclaims.REASONS), help="dismiss: why a helper false positive is not a claim ("
+                       + "; ".join("%s = %s" % kv for kv in csclaims.REASONS.items()) + "). Nothing else: ask the creator")
+    claim.add_argument("--creator", action="store_true", help="attest or dismiss: the creator vouches for it in his own words")
+    claim.add_argument("--words", help="with --creator: what the creator typed in this conversation, exactly as he wrote it")
     command("reset-record", "back up the saved edits and start a new record without changing the spec")
     style = command("style", "change the preset")
     style.add_argument("preset")
@@ -296,26 +297,30 @@ def claim_command(args, spec):
             for key, value in (("url", args.url), ("title", args.title), ("quote", args.quote), ("pageDate", args.page_date)):
                 if value:
                     source[key] = value
-            row.update(status=args.type, review="confirmed", source=source)
+            row.update(status=args.type, review="confirmed", source=source, decidedBy="team", decidedAt=lane.now())
             row.pop("creatorWords", None)
             if args.caveat:
                 row["caveat"] = args.caveat
             notes.append("sourced %s as %s" % (row["id"], args.type))
-        elif action in ("attest", "dismiss") and (action == "attest" or args.creator):
+        elif action in ("attest", "dismiss") and args.creator:
             if not args.words:
-                usage("the creator's own words are needed: --words \"what he said\"")
+                usage("the creator's own words are needed: --creator --words \"what he typed\"")
             rows = [csclaims.parse_ref(spec, args.ref)] if args.ref else [
                 c for c in spec["claims"] if c.get("introducedBy") == "creator-script" and c.get("status") == "not-checked"
                 and c.get("review") != "dismissed"]
             for row in rows:
-                row.update(status="creator-word", review="confirmed", creatorWords=args.words)
+                row.update(status="creator-word", review="confirmed", creatorWords=args.words, decidedBy="creator", decidedAt=lane.now())
+                row.pop("reason", None)
             notes.append("recorded %d claim(s) as the creator's own word" % len(rows))
+        elif action == "attest":
+            usage("only the creator vouches for a claim: pass --creator and the exact words he typed in this conversation")
         elif action == "dismiss":
             if not (args.ref and args.reason):
-                usage("claim dismiss needs a claim id and --reason, or --creator --words")
+                usage("claim dismiss needs a claim id and --reason (%s); to wave a figure through, ask the creator and use --creator --words"
+                      % ", ".join(csclaims.REASONS))
             row = csclaims.parse_ref(spec, args.ref)
-            row.update(review="dismissed", reason=args.reason)
-            notes.append("dismissed %s" % row["id"])
+            row.update(review="dismissed", reason=args.reason, decidedBy="team", decidedAt=lane.now())
+            notes.append("set %s aside as not a claim (%s); it stays listed in claim present" % (row["id"], csclaims.REASONS[args.reason]))
         elif action == "present":
             label = CLAIM_LABEL["en" if (spec.get("locale") or {}).get("dialect") == "en" else "ar"]
             args.presented = csclaims.present(spec, label)
@@ -500,6 +505,17 @@ def main(argv=None):
                     spec.setdefault("meta", {}).update({"updatedAt": lane.now(), "updatedBy": "tool"})
                     paths.write_json(spec_path, spec)
             elif args.command == "approve":
+                if args.stage == "design" and not brand:
+                    usage("approve design needs --brand <the post's brand.json>: the approval covers the brand's look, so a brand change must clear it")
+                if args.stage == "script":
+                    if "claims" not in spec:
+                        csclaims.seed(spec)
+                    csclaims.refresh(spec, "team")
+                    open_items = csclaims.unpresented(spec)
+                    if open_items["added"] or open_items["caveats"]:
+                        raise CSError("E_CONFLICT", "اعرض للمبدع الأول اللي الفريق ضافه على كلامه (%d) وتنبيهات المصادر (%d) بالأمر claim present، وبعدين وافق على السكريبت. "
+                                      "Show the creator what the team added to his words (%d) and the source caveats (%d) with claim present, then approve the script."
+                                      % (len(open_items["added"]), len(open_items["caveats"]), len(open_items["added"]), len(open_items["caveats"])))
                 # Approval is an observation of the current file, never replayable editing intent.
                 previous = copy.deepcopy(spec)
                 media = approval.media_digests(spec, spec_path.parent, required=args.stage == "design")

@@ -1029,18 +1029,18 @@ def _fold_words(text: str) -> list[str]:
     return re.findall("[a-z0-9]+|[؀-ۿ]+", plain)
 
 
-def _word_forms(word: str):
+def _word_forms(word: str, prefixes):
     yield word
-    for p in ("وال", "بال", "كال", "فال", "لل", "ال", "و", "ف", "ب", "ل", "ك"):
+    for p in prefixes:
         if len(word) > len(p) + 1 and word.startswith(p):
             yield word[len(p):]
 
 
-def consequence_words(text: str, words) -> list[str]:
+def consequence_words(text: str, words, prefixes) -> list[str]:
     wanted = set(words or ())
     found: list[str] = []
     for w in _fold_words(text):
-        for form in _word_forms(w):
+        for form in _word_forms(w, prefixes):
             if form in wanted and w not in found:
                 found.append(w)
     return found
@@ -1078,9 +1078,10 @@ def _src1_claims(ctx: Ctx, out: list, rows: list, by_id: dict, figures_ok) -> No
         return
     own = ((ctx.spec.get("ext") or {}).get("scriptImport") or {}).get("cover") or ""
     words = ctx.param("SRC1.cover-consequence").get("words") or []
-    said = [w for f in slide_fields(cover) if f["field"] in ("kicker", "headline", "sub") for w in consequence_words(f["text"], words)]
-    own_words = set(consequence_words(own, words))
-    backed = {w for c in rows if c.get("status") in _CHECKED_CLAIM for w in consequence_words(c.get("text", ""), words)}
+    prefixes = ctx.param("SRC1.team-claim").get("prefixes") or []
+    said = [w for f in slide_fields(cover) if f["field"] in ("kicker", "headline", "sub") for w in consequence_words(f["text"], words, prefixes)]
+    own_words = set(consequence_words(own, words, prefixes))
+    backed = {w for c in rows if c.get("status") in _CHECKED_CLAIM for w in consequence_words(c.get("text", ""), words, prefixes)}
     missing = [w for w in dict.fromkeys(said) if w not in own_words and w not in backed]
     if missing:
         emit(ctx, out, "SRC1.cover-consequence", slide=cover.get("id"), el=cover.get("id") + ".headline", vars={"text": "، ".join(missing) if ctx.dialect != "en" else ", ".join(missing)})
