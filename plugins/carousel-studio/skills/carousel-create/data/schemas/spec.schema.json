@@ -421,12 +421,17 @@
             },
             "treatment": {
               "type": "string",
-              "enum": ["cutout", "framed"],
+              "enum": [
+                "cutout",
+                "framed"
+              ],
               "default": "framed",
               "description": "Use cutout for a transparent image or framed for an ordinary photo."
             }
           },
-          "required": ["assetId"],
+          "required": [
+            "assetId"
+          ],
           "additionalProperties": false
         },
         "logo": {
@@ -1367,12 +1372,53 @@
           "type": "string",
           "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{2,63}$"
         },
-        "source": {"enum": ["pack", "library", "free", "creator"]},
-        "candidateId": {"type": "string", "minLength": 1, "maxLength": 64},
-        "templateId": {"type": "string", "maxLength": 64},
-        "pack": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{1,39}$"},
-        "freeReason": {"type": "string", "minLength": 1, "maxLength": 200},
-        "fitted": {"type": "object", "properties": {"headline": {"type": "string", "maxLength": 240}, "sub": {"type": "string", "maxLength": 240}, "kicker": {"type": "string", "maxLength": 120}}, "required": ["headline"], "additionalProperties": false},
+        "source": {
+          "enum": [
+            "pack",
+            "library",
+            "free",
+            "creator"
+          ]
+        },
+        "candidateId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "templateId": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "pack": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]{1,39}$"
+        },
+        "freeReason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "fitted": {
+          "type": "object",
+          "properties": {
+            "headline": {
+              "type": "string",
+              "maxLength": 240
+            },
+            "sub": {
+              "type": "string",
+              "maxLength": 240
+            },
+            "kicker": {
+              "type": "string",
+              "maxLength": 120
+            }
+          },
+          "required": [
+            "headline"
+          ],
+          "additionalProperties": false
+        },
         "family": {
           "$ref": "#/$defs/hookFamily"
         },
@@ -1445,12 +1491,53 @@
           "type": "string",
           "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{2,63}$"
         },
-        "source": {"enum": ["pack", "library", "free", "creator"]},
-        "candidateId": {"type": "string", "minLength": 1, "maxLength": 64},
-        "templateId": {"type": "string", "maxLength": 64},
-        "pack": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{1,39}$"},
-        "freeReason": {"type": "string", "minLength": 1, "maxLength": 200},
-        "fitted": {"type": "object", "properties": {"headline": {"type": "string", "maxLength": 240}, "sub": {"type": "string", "maxLength": 240}, "kicker": {"type": "string", "maxLength": 120}}, "required": ["headline"], "additionalProperties": false},
+        "source": {
+          "enum": [
+            "pack",
+            "library",
+            "free",
+            "creator"
+          ]
+        },
+        "candidateId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "templateId": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "pack": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]{1,39}$"
+        },
+        "freeReason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "fitted": {
+          "type": "object",
+          "properties": {
+            "headline": {
+              "type": "string",
+              "maxLength": 240
+            },
+            "sub": {
+              "type": "string",
+              "maxLength": 240
+            },
+            "kicker": {
+              "type": "string",
+              "maxLength": 120
+            }
+          },
+          "required": [
+            "headline"
+          ],
+          "additionalProperties": false
+        },
         "family": {
           "$ref": "#/$defs/hookFamily"
         },
