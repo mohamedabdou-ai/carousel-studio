@@ -595,7 +595,7 @@ class Route(unittest.TestCase):
         self.assertEqual(routes.check(brand["ext"]["publishRoute"]), [])
 
     def test_secrets_are_refused_wherever_they_could_hide(self):
-        for value in ("sk-abcdefghijklmnop1234", "Bearer abcdefghijkl", "abcdefghijklmnopqrstuvwxyz0123456789", "api_key: abc", "token=abc12345", "ghp_abcdefghijkl"):
+        for value in ("sk-abcdefghijklmnop1234", "Bearer abcdefghijkl", "abcdefghijklmnopqrstuvwxyz0123456789", "api_key: abc12345", "token=abc12345", "ghp_abcdefghijkl"):
             with self.assertRaises(Exception, msg=value):
                 routes.build("tool", value, "p")
             with self.assertRaises(Exception, msg=value):
@@ -634,6 +634,54 @@ class Route(unittest.TestCase):
                 done = subprocess.run([sys.executable, str(old), *args, "--dir", str(Path(tmp) / "ws")], capture_output=True, text=True, encoding="utf-8", env=env)
                 self.assertEqual(done.returncode, 0, (args, done.stdout, done.stderr))
             self.assertEqual(done.stdout.strip(), "tool")
+
+
+class SinglePostAndPlatforms(unittest.TestCase):
+    def test_a_single_post_goes_through_seal_alt_handoff_and_card(self):
+        post = Post(self, spec="spec.eg.single.json")
+        self.assertEqual(post.spec["format"], "single")
+        manifest = post.seal()
+        self.assertEqual(manifest["verdict"], "pending", manifest["checks"])
+        brief = publish.alt_brief(post.dir, post.spec, post.brand)
+        self.assertEqual(len(brief["slides"]), 1)
+        self.assertTrue(brief["slides"][0]["image"].endswith("post.png"))
+        post.alt()
+        handoff = publish.build_handoff(post.dir, post.spec, post.brand, now=NOW)
+        self.assertEqual(schema.validate_named("handoff", handoff), [])
+        self.assertEqual([f["path"] for f in handoff["files"]], ["3x4/post.png"])
+        self.assertEqual(handoff["platforms"], [{"name": "instagram", "kind": "single"}])
+        card = publish.card(post.dir, post.spec, post.brand, "eg", now=NOW)
+        self.assertTrue(card["ok"], card)
+        self.assertIn("بوست واحد", card["text"])
+
+    def test_the_card_names_every_platform_in_the_handoff(self):
+        post = Post(self)
+        routes.apply(post.brand, routes.build("tool", "fake-tool", "fake-profile", ["instagram", "facebook"], None, None, NOW))
+        post.green()
+        handoff = publish.build_handoff(post.dir, post.spec, post.brand, now=NOW)
+        self.assertEqual([p["name"] for p in handoff["platforms"]], ["instagram", "facebook"])
+        text = publish.card(post.dir, post.spec, post.brand, "eg", now=NOW)["text"]
+        self.assertIn("Instagram، Facebook", text)
+        self.assertIn("حساب البراند", text)
+
+    def test_staging_is_shown_only_when_the_creator_set_it(self):
+        post = Post(self)
+        routes.apply(post.brand, routes.build("tool", "fake-tool", "fake-profile"))
+        self.assertNotIn("staging", post.brand["ext"]["publishRoute"])
+        post.green()
+        publish.build_handoff(post.dir, post.spec, post.brand, now=NOW)
+        text = publish.card(post.dir, post.spec, post.brand, "eg", now=NOW)["text"]
+        self.assertNotIn("بيتجهّز", text)
+        self.assertNotIn("بينزل على طول", text)
+        routes.apply(post.brand, routes.build("tool", "fake-tool", "fake-profile", None, True))
+        publish.build_handoff(post.dir, post.spec, post.brand, now=NOW)
+        self.assertIn("بيتجهّز", publish.card(post.dir, post.spec, post.brand, "eg", now=NOW)["text"])
+
+    def test_a_sentence_the_creator_writes_may_mention_a_password_but_a_name_may_not(self):
+        route = routes.build("tool", "fake-tool", "fake-profile", None, None, ["never ask me for my password or a key"], NOW)
+        self.assertEqual(route["never"], ["never ask me for my password or a key"])
+        with self.assertRaises(Exception):
+            routes.build("tool", "my password tool", "p")
 
 
 class AfterPublishing(unittest.TestCase):

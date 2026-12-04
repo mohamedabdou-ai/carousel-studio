@@ -22,13 +22,15 @@ _NAME = re.compile(r"^[^\s/\\:@=<>?#&%][^/\\:@=<>?#&%\r\n\t]{0," + str(NAME_LEN 
 _SECRET_WORDS = re.compile(r"(?i)(api[ _-]?key|secret|passw(?:or)?d|bearer|authorization|access[ _-]?token|refresh[ _-]?token|private[ _-]?key|client[ _-]?secret|\btoken\s*[:=])")
 _SECRET_PREFIX = re.compile(r"(?i)\b(?:sk|pk|rk|ghp|gho|xox[abp]|eyJ|AKIA|AIza|ya29|shpat)[-_.A-Za-z0-9]{8,}")
 _LONG_RUN = re.compile(r"[A-Za-z0-9_\-+/=.]{28,}")
+_ASSIGNED = re.compile(r"(?i)\b(?:api[ _-]?key|secret|passw(?:or)?d|token|authorization)\s*[:=]\s*\S{4,}|\bbearer\s+[A-Za-z0-9._~+/=-]{8,}")
 
 
-def looks_secret(value) -> bool:
-    """True for a string shaped like a credential: a known prefix, a credential word, or a long unbroken run of key characters."""
+def looks_secret(value, words: bool = True) -> bool:
+    """True for a string shaped like a credential: a known prefix, a credential assigned a value («token=…», «Bearer …»), a long unbroken run of key characters and, for
+    names (``words``), a bare credential word. A sentence the creator writes («never ask for my password») is held only to the first three."""
     if not isinstance(value, str):
         return False
-    return bool(_SECRET_WORDS.search(value) or _SECRET_PREFIX.search(value) or _LONG_RUN.search(value))
+    return bool((words and _SECRET_WORDS.search(value)) or _ASSIGNED.search(value) or _SECRET_PREFIX.search(value) or _LONG_RUN.search(value))
 
 
 def _name(label: str, value, required: bool):
@@ -54,7 +56,8 @@ def build(kind, tool=None, profile=None, platforms=None, staging=None, never=Non
         route["profile"] = _name("profile name", profile, False) or ""
         if not route["profile"]:
             del route["profile"]
-        route["staging"] = bool(staging) if staging is not None else True
+        if staging is not None:                       # only what the creator said: nothing is assumed
+            route["staging"] = bool(staging)
     elif tool or profile:
         raise CSError("E_USAGE", "a manual route has no tool or profile; choose the tool route to name them")
     chosen = list(dict.fromkeys(str(p).strip().lower() for p in (platforms or ["instagram"]) if str(p).strip()))
@@ -65,7 +68,7 @@ def build(kind, tool=None, profile=None, platforms=None, staging=None, never=Non
     rules = [" ".join(str(r).split()) for r in (never or []) if str(r).strip()]
     if len(rules) > NEVER_MAX or any(len(r) > NEVER_LEN for r in rules):
         raise CSError("E_USAGE", "what the assistant must never do: at most %d lines of %d characters" % (NEVER_MAX, NEVER_LEN))
-    if any(looks_secret(r) for r in rules):
+    if any(looks_secret(r, words=False) for r in rules):
         raise CSError("E_USAGE", "a line looks like a key or a token. The plugin never stores a secret")
     if rules:
         route["never"] = rules
@@ -107,5 +110,5 @@ def read(brand) -> dict | None:
     if isinstance(saved, dict) and saved.get("kind") in KINDS and legacy in (None, saved["kind"]):
         return saved
     if legacy in KINDS:
-        return {"kind": legacy, "platforms": ["instagram"], **({"staging": True} if legacy == "tool" else {})}
+        return {"kind": legacy, "platforms": ["instagram"]}
     return None

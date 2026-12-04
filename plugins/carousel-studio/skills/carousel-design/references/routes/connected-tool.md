@@ -14,7 +14,7 @@ For a tool the creator connected in the app or in Claude Code (a scheduler, a po
 - Alt text: if the tool takes one, send `altText.whole`; if it takes one per file, send `altText.perFile` in order. Say plainly what stays to be done by hand.
 - Caption, hashtags, first comment, AI label and the time with its time zone: send exactly what the card showed, no more.
 - A tool that needs files at web addresses cannot read the post folder: it has its own upload step; follow its description for it.
-- `route.staging` true: prepare it the way the tool calls a draft or a scheduled item first, and ask the creator before making it live.
+- `route.staging` true (set only when the creator said so): after the yes, prepare it the way the tool calls a draft or a scheduled item first, and ask the creator before making it live. Not set: send it as the card says, once. Uploading files to a hosted tool's media store is part of sending, not staging, and happens only after the yes.
 
 ## Sending
 - Do each step the tool's description says, in order, once. Do not retry a send as is: read the error and tell the creator what it says (a limit, a reconnect, a missing plan).

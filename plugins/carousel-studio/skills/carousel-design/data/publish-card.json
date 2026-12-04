@@ -17,20 +17,6 @@
       "msa-white": "بطاقة النشر: راجعها قبل إرسال أي شيء",
       "en": "Publishing card: check it before anything goes out"
     },
-    "platformCarousel": {
-      "eg": "Instagram، كاروسيل",
-      "gulf": "Instagram، كاروسيل",
-      "levant": "Instagram، كاروسيل",
-      "msa-white": "Instagram، كاروسيل",
-      "en": "Instagram, carousel"
-    },
-    "platformSingle": {
-      "eg": "Instagram، بوست واحد",
-      "gulf": "Instagram، منشور واحد",
-      "levant": "Instagram، منشور واحد",
-      "msa-white": "Instagram، منشور واحد",
-      "en": "Instagram, single post"
-    },
     "accountNone": {
       "eg": "لسه ما اتحددش",
       "gulf": "ما انحدد لين الحين",
@@ -186,11 +172,11 @@
       "en": "The files are ready in order. Say «انشر» (publish) and I will walk you through it on your phone."
     },
     "platformAccount": {
-      "eg": "المنصة: {platform} · الحساب: {account}",
-      "gulf": "المنصة: {platform} · الحساب: {account}",
-      "levant": "المنصة: {platform} · الحساب: {account}",
-      "msa-white": "المنصة: {platform} · الحساب: {account}",
-      "en": "Platform: {platform} · account: {account}"
+      "eg": "المنصة: {platform} · حساب البراند: {account}",
+      "gulf": "المنصة: {platform} · حساب البراند: {account}",
+      "levant": "المنصة: {platform} · حساب البراند: {account}",
+      "msa-white": "المنصة: {platform} · حساب البراند: {account}",
+      "en": "Platform: {platform} · brand account: {account}"
     },
     "routeLine": {
       "eg": "طريقة النشر: {route}{staging}",
@@ -254,6 +240,20 @@
       "levant": "صورة المنشور",
       "msa-white": "صورة المنشور",
       "en": "the post image"
+    },
+    "kindCarousel": {
+      "eg": "كاروسيل",
+      "gulf": "كاروسيل",
+      "levant": "كاروسيل",
+      "msa-white": "كاروسيل",
+      "en": "carousel"
+    },
+    "kindSingle": {
+      "eg": "بوست واحد",
+      "gulf": "منشور واحد",
+      "levant": "منشور واحد",
+      "msa-white": "منشور واحد",
+      "en": "single post"
     }
   },
   "units": {

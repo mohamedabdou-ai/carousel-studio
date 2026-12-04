@@ -32,6 +32,8 @@ DEFAULT_FORMATS = ("png", "jpeg", "pdf", "zip", "qa")
 CARD_CAPTION_SHOWN = 900          # characters of the caption the card shows before it says it is cut
 CARD_ALT_SHOWN = 200
 DIALECTS = ("eg", "gulf", "levant", "msa-white", "en")
+PLATFORM_NAMES = {"instagram": "Instagram", "facebook": "Facebook", "threads": "Threads", "tiktok": "TikTok", "youtube": "YouTube", "linkedin": "LinkedIn",
+                  "x": "X", "pinterest": "Pinterest", "bluesky": "Bluesky"}
 
 
 # ------------------------------------------------------------------------------------------------ small helpers
@@ -790,8 +792,10 @@ def render_card(handoff: dict, dialect: str, spec=None, brand=None) -> dict:
     handle = ((brand or {}).get("handle") or "").strip()
     account = ("@" + handle.lstrip("@")) if handle else L("accountNone")
     staging = ""
-    if route and route["kind"] == "tool":
-        staging = L("stagingYes" if route.get("staging", True) else "stagingNo")
+    if route and route["kind"] == "tool" and route.get("staging") is not None:      # shown only when the creator set it
+        staging = L("stagingYes" if route["staging"] else "stagingNo")
+    names = ("، " if dialect != "en" else ", ").join(PLATFORM_NAMES.get(p["name"], p["name"]) for p in handoff.get("platforms") or [{"name": "instagram"}])
+    platform_line = "%s%s %s" % (names, "،" if dialect != "en" else ",", L("kindSingle") if single else L("kindCarousel"))
     caption = handoff["caption"]
     body, tags = caption["text"], handoff.get("hashtags") or []
     lines_of = body.split("\n")
@@ -801,7 +805,7 @@ def render_card(handoff: dict, dialect: str, spec=None, brand=None) -> dict:
     if cut:
         body = body[:CARD_CAPTION_SHOWN].rsplit(" ", 1)[0].rstrip() + "\n" + L("captionCut", shown=num(CARD_CAPTION_SHOWN), chars=num(caption["chars"]))
     total = sum(f["bytes"] for f in files)
-    lines = [L("title"), "", L("platformAccount", platform=L("platformSingle") if single else L("platformCarousel"), account=account),
+    lines = [L("title"), "", L("platformAccount", platform=platform_line, account=account),
              L("routeLine", route=_route_line(route, dialect), staging=staging)]
     if single:
         lines.append(L("filesLineSingle", w=num(files[0]["width"]), h=num(files[0]["height"]), mb=_mb(total, spec_like, dialect), unit=unit))
