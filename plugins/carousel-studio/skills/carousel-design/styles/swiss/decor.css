@@ -38,12 +38,9 @@
   content: "";
   position: absolute;
   inset-inline: 114px;
-  inset-block-start: 1152px;
+  inset-block-end: calc(var(--cs-pad-bottom) + var(--cs-footer-h) + 16px);
   height: 2px;
   background: var(--cs-ink);
-}
-.cs-slide[data-preset="swiss"][data-type="poster"] .cs-bg::after {
-  inset-block-start: 1302px;
 }
 
 /* ---------- Type colour ---------- */
@@ -76,6 +73,13 @@
   height: 6px;
   margin-block-start: -3px;
   background: var(--cs-accent);
+}
+/* an art-mode inner slide draws its kicker as a chip: no bar through it */
+.cs-slide[data-preset="swiss"][data-tone]:not([data-type="cover"]) .cs-kicker {
+  padding-inline-start: 20px;
+}
+.cs-slide[data-preset="swiss"][data-tone]:not([data-type="cover"]) .cs-kicker::before {
+  display: none;
 }
 .cs-slide[data-preset="swiss"] .cs-body .cs-ltr,
 .cs-slide[data-preset="swiss"] .cs-sub .cs-ltr,
@@ -120,7 +124,7 @@
 }
 /* the oversized ghost numeral is ornament behind the copy: a faint tone, so the copy laid over it keeps its own contrast */
 .cs-slide[data-preset="swiss"][data-variant="ghost-number"] .cs-ord {
-  color: color-mix(in srgb, var(--cs-ink) 14%, var(--cs-bg));
+  color: var(--cs-line);
 }
 .cs-slide[data-preset="swiss"][data-numbering="pill"] .cs-ord {
   background: var(--cs-ink);
@@ -144,7 +148,7 @@
   background: none;
   border: 0;
   border-radius: 0;
-  color: color-mix(in srgb, var(--cs-ink) 14%, var(--cs-bg));
+  color: var(--cs-line);
 }
 .cs-slide[data-preset="swiss"][data-variant="ghost-number"][data-type][data-numbering] .cs-ord::before,
 .cs-slide[data-preset="swiss"][data-variant="ghost-number"][data-type][data-numbering] .cs-ord::after {
@@ -371,6 +375,19 @@
   border-right: 5px solid var(--cs-on-accent);
   border-bottom: 5px solid var(--cs-on-accent);
   transform: rotate(-45deg);
+}
+
+/* art-mode slides (every slide that carries a tone): the button is the accent, its icon the ink, whatever the tone remaps */
+.cs-slide[data-preset="swiss"][data-tone] .cs-cta-text {
+  color: var(--cs-on-accent);
+}
+.cs-slide[data-preset="swiss"][data-tone] .cs-cta-icon {
+  background: var(--cs-ink);
+}
+.cs-slide[data-preset="swiss"][data-tone] .cs-cta-icon::before {
+  border-left-color: var(--cs-bg);
+  border-right-color: var(--cs-bg);
+  border-bottom-color: var(--cs-bg);
 }
 
 /* ---------- Textures: procedural SVG layers, no external images. decor.texture picks one; an occasion overlay may swap it. ---------- */

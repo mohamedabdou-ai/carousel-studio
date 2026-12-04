@@ -16,7 +16,7 @@
     "opinion",
     "marketing and design"
   ],
-  "ships": "1.2",
+  "ships": "2.0",
   "paintable": true,
   "roles": {
     "bg": "#F4F4F2",
@@ -89,7 +89,7 @@
   },
   "decor": {
     "highlight": "bar",
-    "numbering": "ghost",
+    "numbering": "pill",
     "texture": "none",
     "kashida": {
       "allowed": false
@@ -113,9 +113,7 @@
     },
     "savePill": {
       "slot": "footer-start",
-      "showOn": [
-        "cta"
-      ]
+      "showOn": []
     }
   },
   "variants": {
@@ -129,14 +127,14 @@
       "big-number"
     ],
     "item": [
-      "ghost-number",
+      "side-number",
       "base",
-      "side-number"
+      "ghost-number"
     ],
     "step": [
-      "ghost-number",
+      "pill",
       "base",
-      "pill"
+      "ghost-number"
     ],
     "stat": [
       "bar",
@@ -226,5 +224,113 @@
     "meta": 30,
     "contrastBody": 4.5,
     "contrastLarge": 3.0
+  },
+  "art": {
+    "stroke": 3,
+    "cap": "butt",
+    "join": "miter",
+    "container": "square",
+    "radius": {
+      "chip": 0,
+      "tile": 0,
+      "card": 0,
+      "panel": 0,
+      "window": 0
+    },
+    "shadow": {
+      "kind": "none"
+    },
+    "outline": 0,
+    "objectOutline": 0.035,
+    "outlineColor": "ink",
+    "fill": "flat",
+    "wobble": 0,
+    "tilt": 0,
+    "stampTilt": 0,
+    "texture": "none",
+    "doodle": "geometric",
+    "colors": {
+      "note": "#E8E8E2",
+      "support": [
+        "#2456C8",
+        "#4B5563"
+      ]
+    },
+    "mark": "fill",
+    "hand": null,
+    "chipOffset": 0,
+    "badge": "stamp",
+    "templates": [
+      "specimen",
+      "ground",
+      "hub"
+    ],
+    "affinity": {
+      "icon": 0.5,
+      "scene": 0.3,
+      "rows": 0.7,
+      "numeral": 0.9,
+      "chart": 0.8,
+      "mock": 0.4,
+      "photo": 0.4,
+      "field": 0.9,
+      "word": 0.8,
+      "pattern": 0.2
+    },
+    "marks": [
+      "arrow",
+      "underline",
+      "strike",
+      "kashida"
+    ],
+    "rail": {
+      "style": "ticks"
+    },
+    "thread": {
+      "style": "none"
+    },
+    "motif": "header-tab"
+  },
+  "tones": {
+    "invert": {
+      "roles": {
+        "bg": "ink",
+        "surface": {
+          "mix": [
+            "ink",
+            "bg",
+            0.01
+          ]
+        },
+        "ink": "bg",
+        "inkMuted": {
+          "muted": 4.7
+        },
+        "accent": "accent"
+      }
+    },
+    "field": {
+      "roles": {
+        "bg": "accent",
+        "surface": {
+          "mix": [
+            "accent",
+            "ink",
+            0.22
+          ]
+        },
+        "ink": "surface",
+        "inkMuted": "surface",
+        "accent": {
+          "pick": [
+            [
+              "ink",
+              "bg"
+            ],
+            3.0
+          ]
+        }
+      }
+    }
   }
 }
