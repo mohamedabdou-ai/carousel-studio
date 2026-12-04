@@ -17,7 +17,7 @@
     "heading": {"family": "alexandria", "wght": 800, "lh": 1.35},
     "body": {"family": "alexandria", "wght": 500, "lh": 1.6},
     "latin": {"family": "inter", "wght": 700},
-    "scale": {"hero": [96, 124], "heroTarget": 124, "h1": 98, "h2": 96, "title": [64, 98], "body": [42, 50], "small": 32, "micro": 30}
+    "scale": {"hero": [96, 150], "heroTarget": 124, "h1": 98, "h2": 96, "title": [64, 98], "body": [42, 50], "small": 32, "micro": 30}
   },
   "layout": {"align": "start", "coverAnchor": "top", "headlineWidth": [0.75, 1]},
   "background": {"kind": "solid", "params": {"role": "bg"}},
@@ -29,14 +29,27 @@
     "swipe": {"slot": "footer-center", "style": "label+chevron"}
   },
   "variants": {
-    "cover": ["presenter", "top"],
-    "rehook": ["base"], "item": ["base"], "step": ["base"], "stat": ["base"],
-    "compare": ["columns"], "myth-fact": ["stacked"], "quote": ["base"], "story-beat": ["base"],
-    "checklist": ["base"], "summary": ["list"], "setup": ["base"], "proof": ["screenshot"],
-    "share": ["base"], "cta": ["base"], "offer": ["base"], "testimonial": ["base"],
-    "poster": ["top"], "grid": ["bento"], "timeline": ["rail"]
+    "cover": ["presenter", "top", "photo", "split", "number", "center"],
+    "rehook": ["base", "split", "big-number", "statement"],
+    "item": ["base", "side-number", "ghost-number", "media", "numeral"],
+    "step": ["base", "pill", "ghost-number", "track", "media"],
+    "stat": ["base", "bar", "icon", "chart"],
+    "compare": ["columns", "versus", "stacked", "table", "before-after"],
+    "myth-fact": ["stacked", "stamp", "columns"],
+    "quote": ["base", "photo", "mark", "statement"],
+    "story-beat": ["base", "panel", "media"],
+    "checklist": ["base", "boxes", "ruled", "media"],
+    "summary": ["list", "grid", "media"], "setup": ["base", "cards"], "proof": ["screenshot", "base"],
+    "share": ["base", "big-word"], "cta": ["base", "keyword", "pill", "action", "media"],
+    "offer": ["base", "card", "media"], "testimonial": ["base", "photo", "card"],
+    "poster": ["top", "photo", "split", "center"], "grid": ["bento"], "timeline": ["rail"]
   },
-  "motion": {"default": "highlight-sweep", "allowed": ["highlight-sweep", "calm"]},
+  "capabilities": {"presenterCover": true},
+  "motion": {
+    "default": "highlight-sweep",
+    "allowed": ["highlight-sweep", "calm", "counter", "stamp", "reorder", "curtain", "notify", "split", "story", "map-dots", "drop-clock", "zoom"],
+    "presenterExcluded": ["story", "map-dots", "drop-clock", "zoom"]
+  },
   "floors": {"hero": 96, "body": 42, "meta": 30, "contrastBody": 4.5, "contrastLarge": 3},
   "art": {
     "container": "app-tile", "stroke": 2.2, "cap": "round", "join": "round",

@@ -22,9 +22,32 @@ function registerRecipe(recipe) {
 
 function metaOf(r) { return { id: r.id, label: r.label, feel: r.feel, ships: r.ships, topics: r.topics.slice(), requires: r.requires.slice() }; }
 
+/* A preset that declares capabilities.presenterCover names the recipes that cross a photographed face (motion.presenterExcluded); every other allowed recipe stays available. */
+function presetIdOf(spec, brand) { return ((spec && spec.style && spec.style.presetId) || (brand && brand.visual && brand.visual.presetId) || "").split("@")[0]; }
+function presenterRules(id) {
+  var p = CS.core.registry.getPreset(id), m = p.capabilities && p.capabilities.presenterCover ? p.motion : null;
+  return m ? { excluded: m.presenterExcluded || [], allowed: m.allowed } : { excluded: [], allowed: [] };
+}
+function presenterRecipes(preset) {
+  var rules = presenterRules(preset), ids = rules.allowed.filter(function (r) { return rules.excluded.indexOf(r) < 0; });
+  var first = ["highlight-sweep", "calm"].filter(function (r) { return ids.indexOf(r) >= 0; });
+  return first.concat(ids.filter(function (r) { return first.indexOf(r) < 0; }).sort(), "none");
+}
+function presenterExcluded(recipe, preset) { return presenterRules(preset).excluded.indexOf(ALIASES[recipe] || recipe) >= 0; }
+function checkPresenterMotion(recipe, preset) {
+  if (!recipe || !presenterExcluded(recipe, preset)) return;
+  var ids = presenterRecipes(preset);
+  throw new CS.CSError("E_USAGE", 'Motion "' + recipe + '" covers the face of the presenter. Choose ' + ids.slice(0, -1).join(", ") + " or " + ids[ids.length - 1] + ".");
+}
+
 function listRecipes(opts) {
-  var out = [], id;
-  for (id in RECIPE_REGISTRY) if (!(opts && opts.shippedOnly) || isShipped(RECIPE_REGISTRY[id])) out.push(metaOf(RECIPE_REGISTRY[id]));
+  var out = [], id, current = CS.ui?.current;
+  var spec = opts?.spec || current?.getSpec?.(), brand = opts?.brand || (spec === current?.getSpec?.() ? current?._ctx?.brand : null);
+  var allowed = CS.core?.compose?.presenterCover?.(spec, brand) ? presenterRecipes(presetIdOf(spec, brand)) : null;
+  for (id in RECIPE_REGISTRY) {
+    if (allowed && !allowed.includes(id)) continue;
+    if (!opts?.shippedOnly || isShipped(RECIPE_REGISTRY[id])) out.push(metaOf(RECIPE_REGISTRY[id]));
+  }
   return out;
 }
 
@@ -38,6 +61,7 @@ CS.motion.alias = ALIASES;
 CS.motion.recipes = publicRecipes;
 CS.motion.register = registerRecipe;
 CS.motion.list = listRecipes;
+CS.motion.presenter = { recipes: presenterRecipes, excluded: presenterExcluded, check: checkPresenterMotion, presetIdOf: presetIdOf };
 CS.motion.recommend = recommendMotion;
 CS.motion.detectTopics = detectTopics;
 CS.motion.build = buildTimeline;

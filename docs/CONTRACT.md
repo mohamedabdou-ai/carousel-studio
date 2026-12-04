@@ -810,7 +810,23 @@ Rules:
 - **Chrome content.** Header start: the brand logo (`"logo"` asset, 56 px high, never mirrored) when the brand has one and `preset.chrome.handle.logo` is `auto`, followed by the handle `brand.handle` as an LTR run; header end: `spec.style.metaLabel` (slot omitted when empty). Footer: save-pill text, step labels, myth/fact/versus labels and the swipe label come from `locale-defaults.json → slideStrings` / `swipeCue.labels` for `spec.locale.dialect` (engine strings follow the post's dialect, never the Studio UI dialect); the counter uses `counter.formats`.
 - Emphasis: `<mark class="cs-em" data-m="em">` around whole `.w` units. Kashida: the chosen word contains U+0640 characters and carries `class="w cs-kashida"`.
 
-The gated Presence preset (ships 2.0) uses the inner footer band on its covers as well as its inner slides. Its topic lockup uses the header meta slot. When a slide displays a presenter, the footer shows the handle alone. An optional local portrait identified by `style.footerAvatarAssetId` accompanies the handle on other slides. The engine owns the `presenter` cover variant. Presence exposes six scoped surface and picture classes for free designs, documented in `references/presets.md` under “Presence preview (2.0)”.
+Presence ships in 2.0. A 1.2 build loads it only with `CS_ALL_PRESETS=1`. Its topic lockup and footer occupy bands inside the 4:5 safe box and between the corner keep-outs. The optional proof window on a `presenter` cover contains the picture to its edges. The footer shows the brand handle and may add the avatar on slides without a presenter.
+
+A brand may store the versioned pose library under `visual.presenter`:
+
+```json
+{"version": 1,
+ "frequency": "every-fitting | cover-closing | cover-only",
+ "avatarAssetId": "p-<24 hex digits>",
+ "poses": {"arms-crossed | presenting | pointing | thinking | talking": {
+   "portraitAssetId": "p-<24 hex>",
+   "cutoutByFadeEdge": {"left": "p-<24 hex>", "right": "p-<24 hex>"},
+   "face": {"x": 0, "y": 0, "w": 1, "h": 1}}}}
+```
+
+`version` is the only required key; `frequency` defaults to `every-fitting`. A pose needs a `portraitAssetId` (a framed portrait), `cutoutByFadeEdge` (a transparent cut-out for each physical edge that fades into the text), or both; `face` is the optional protected rectangle as fractions of the prepared image. IDs match `^p-[0-9a-f]{24}(_[1-9][0-9]?)?$`. When a slide's exact pose is missing the nearest one is used (a cut-out preferred to a framed portrait); a pose never repeats on the next slide. Selection never depends on render order: for a given spec and brand `select()` answers the same for a slide whatever was rendered before. Whether the copy fits beside the person is decided on the text alone (about 10 title and 20 body characters a line, 3 lines for a closing call and 6 for other slides, 32 words, no word over 12 characters; 45 words for an authored layout). The measured fit may still remove a person as a last resort; that is the one case where a pose can stay unused although it would not repeat, and it does not change the neighbours' poses. A source line appears under a slide that carries a sourced figure only. The `presenter` cover variant is offered only by a preset that declares `capabilities.presenterCover: true` (the archetype names the need with `data-variant-needs="presenter=presenterCover"`; `preset_lint.py` checks both directions, the matrix does not ask other presets to style it, and `validate.py` refuses it in a preset without the capability, naming a cover that preset offers). A cover with a footage clip uses the preset's other cover layout. Motion: `preset.motion.presenterExcluded` lists the recipes a presenter cover does not offer (the Studio and `validate.py` read it). The asset references are relative to the brand’s `assets/` directory. Import embeds the prepared photos in the working post. A standalone Studio can replay those photos offline. Explicit `cover.presenter` and `style.footerAvatarAssetId` references continue to resolve against post assets. An authored `cs-presence-pose` picture slot may request the semantic name `presenter`. Its registered pose supplies the correct cutout for the physical side or a framed portrait. The person stays unmirrored.
+
+The renderer records the visible pose on its picture host with `data-presenter-pose`. `D2.presenter-face` blocks type or a painted card covering the source-relative face rectangle after image fitting. `D6.presenter-repeat` advises when two adjacent slides show the same pose. A slide containing only the footer avatar breaks the sequence. Presenter covers exclude `story`, `map-dots`, `drop-clock` and `zoom` from motion choices. An explicit conflicting recipe reports the allowed choices.
 
 ### 5.2 Partial format (`templates/archetypes.html`)
 One `<style id="cs-archetype-css">` (layout only) followed by one `<template>` per type:

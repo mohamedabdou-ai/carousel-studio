@@ -114,6 +114,7 @@ MANIFEST: dict[str, tuple[Entry, ...]] = {
     ),
     "brand-setup": (
         Entry("schemas", ("brand.schema.json", "hook.schema.json"), "data/schemas", managed=True),
+        Entry("scripts", ("chromium.mjs", "pose_image.mjs", "presenter_assets.py"), "scripts"),
         Entry("data", ("locale-defaults.json", "glossary.json", "approval-inputs.json"), "data"),
         _FREE_DESIGN,
         Entry("scripts", ("validate.py",), "scripts"),

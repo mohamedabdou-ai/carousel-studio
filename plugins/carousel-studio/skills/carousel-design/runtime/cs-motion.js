@@ -207,7 +207,7 @@ function firstSlide(spec) {
 }
 
 /** The topic -> motion decision (CS.motion.recommend). Order follows CONTRACT 5.7 and the "Motion default" decision. */
-function recommendMotion(spec) {
+function recommendMotion(spec, brand) {
   var symbol = spec && spec.ext && spec.ext.coverSymbol;
   if (symbol && !CS.motion.metaphors[symbol]) throw motionError("E_USAGE", "ext.coverSymbol must be one of: " + Object.keys(CS.motion.metaphors).join(", "));
   var cover = firstSlide(spec) || {}, hook = (spec && spec.hook) || {}, parts = [hook.cover, hook.text, spec && spec.brief && spec.brief.topic,
@@ -218,7 +218,12 @@ function recommendMotion(spec) {
   var western = coverText.replace(/[٠-٩]/g, function (c) { return "٠١٢٣٤٥٦٧٨٩".indexOf(c); });
   var numeral = /[0-9]/.test(western.replace(/\b(19|20)[0-9]{2}\b/g, "")) || (spec && spec.slides || []).some(function (s) { return s.type === "stat" || (s.number && s.number.value); });
   var has = function (t) { return tags.indexOf(t) >= 0; };
-  var pick = function (recipe, feel, why, metaphor) { return { recipe: recipe, feel: feel, why: why, metaphor: symbol || metaphor || null, tags: tags }; };
+  var onPresenter = !!CS.core?.compose?.presenterCover?.(spec, brand || CS.ui?.current?._ctx?.brand);
+  var pick = function (recipe, feel, why, metaphor) {
+    // A presenter cover keeps the face clear: the recipes that cover it give way to the calm default.
+    if (onPresenter && CS.motion.presenter.excluded(recipe, CS.motion.presenter.presetIdOf(spec, brand))) return pick("highlight-sweep", "calm", WHY.cascade);
+    return { recipe: recipe, feel: feel, why: why, metaphor: symbol || metaphor || null, tags: tags };
+  };
   if (has("urgency") && found.scores.urgency >= 2) return pick("drop-clock", "story", WHY.clock, "clock");
   if (has("spread") && found.scores.spread >= 2) return pick("map-dots", "story", WHY.dots, "dots");
   if (arch === "myth-fact" || family === "P4" || (has("decision") && found.scores.decision >= 2)) return pick("stamp", "story", WHY.stamp);
@@ -1213,6 +1218,9 @@ function keepHeroVisible(ctx, plan) {
 function buildTimeline(slideEl, opts) {
   opts = opts || {};
   var resolved = resolveRecipe(opts.recipe), recipe = resolved.recipe;
+  if (slideEl.dataset?.presenter === "1" && slideEl.dataset.type === "cover") {
+    CS.motion.presenter.check(opts.recipe, slideEl.dataset.preset);
+  }
   var seconds = clampNum(Number(opts.seconds) || DEFAULT_SECONDS, 5, 6);
   var times = { holdIn: DEFAULT_TIMES.holdIn, resetEnd: DEFAULT_TIMES.resetEnd, settleBy: round3(Math.min(DEFAULT_TIMES.settleBy, seconds - 0.4)) };
   var P = new Plan(times), tl;
@@ -1330,9 +1338,32 @@ function registerRecipe(recipe) {
 
 function metaOf(r) { return { id: r.id, label: r.label, feel: r.feel, ships: r.ships, topics: r.topics.slice(), requires: r.requires.slice() }; }
 
+/* A preset that declares capabilities.presenterCover names the recipes that cross a photographed face (motion.presenterExcluded); every other allowed recipe stays available. */
+function presetIdOf(spec, brand) { return ((spec && spec.style && spec.style.presetId) || (brand && brand.visual && brand.visual.presetId) || "").split("@")[0]; }
+function presenterRules(id) {
+  var p = CS.core.registry.getPreset(id), m = p.capabilities && p.capabilities.presenterCover ? p.motion : null;
+  return m ? { excluded: m.presenterExcluded || [], allowed: m.allowed } : { excluded: [], allowed: [] };
+}
+function presenterRecipes(preset) {
+  var rules = presenterRules(preset), ids = rules.allowed.filter(function (r) { return rules.excluded.indexOf(r) < 0; });
+  var first = ["highlight-sweep", "calm"].filter(function (r) { return ids.indexOf(r) >= 0; });
+  return first.concat(ids.filter(function (r) { return first.indexOf(r) < 0; }).sort(), "none");
+}
+function presenterExcluded(recipe, preset) { return presenterRules(preset).excluded.indexOf(ALIASES[recipe] || recipe) >= 0; }
+function checkPresenterMotion(recipe, preset) {
+  if (!recipe || !presenterExcluded(recipe, preset)) return;
+  var ids = presenterRecipes(preset);
+  throw new CS.CSError("E_USAGE", 'Motion "' + recipe + '" covers the face of the presenter. Choose ' + ids.slice(0, -1).join(", ") + " or " + ids[ids.length - 1] + ".");
+}
+
 function listRecipes(opts) {
-  var out = [], id;
-  for (id in RECIPE_REGISTRY) if (!(opts && opts.shippedOnly) || isShipped(RECIPE_REGISTRY[id])) out.push(metaOf(RECIPE_REGISTRY[id]));
+  var out = [], id, current = CS.ui?.current;
+  var spec = opts?.spec || current?.getSpec?.(), brand = opts?.brand || (spec === current?.getSpec?.() ? current?._ctx?.brand : null);
+  var allowed = CS.core?.compose?.presenterCover?.(spec, brand) ? presenterRecipes(presetIdOf(spec, brand)) : null;
+  for (id in RECIPE_REGISTRY) {
+    if (allowed && !allowed.includes(id)) continue;
+    if (!opts?.shippedOnly || isShipped(RECIPE_REGISTRY[id])) out.push(metaOf(RECIPE_REGISTRY[id]));
+  }
   return out;
 }
 
@@ -1346,6 +1377,7 @@ CS.motion.alias = ALIASES;
 CS.motion.recipes = publicRecipes;
 CS.motion.register = registerRecipe;
 CS.motion.list = listRecipes;
+CS.motion.presenter = { recipes: presenterRecipes, excluded: presenterExcluded, check: checkPresenterMotion, presetIdOf: presetIdOf };
 CS.motion.recommend = recommendMotion;
 CS.motion.detectTopics = detectTopics;
 CS.motion.build = buildTimeline;

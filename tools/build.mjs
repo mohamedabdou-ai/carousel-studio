@@ -38,9 +38,11 @@ const COMMENT_OPENER = "<" + "!--";
 // when a release needs the room (1.2.0: the cover fit search, picture variants and the Latin-run text model), never met by squeezing code.
 const DEFAULT_CEILING = 190 * KIB;
 const CHUNK_CEILINGS = {
-  "cs-core.js": 228500,
+  // 2.0: the presenter on the render path (+11,300 B) and frozen-line replay (+1,400 B) over the 1.2 ceiling of 225,000. Hard cap 245,760; new code goes to other chunks.
+  "cs-core.js": 240000,
   "cs-approval.js": 24000,
-  "cs-qa.js": 200000,
+  // 2.0: the claims gates (SRC1.team-*) and the presenter gates (D2.presenter-face, D6.presenter-repeat) over the 1.2 ceiling of 200,000.
+  "cs-qa.js": 212000,
   "cs-ui.js": 232 * KIB,
   "cs-visual.js": 190 * KIB,
   "cs-art.js": 190 * KIB,

@@ -60,6 +60,32 @@ class ValidateTests(unittest.TestCase):
     def spec(self) -> dict:
         return json.loads((FIXTURES / "spec.eg.8slides.json").read_text(encoding="utf-8"))
 
+    def test_presenter_cover_rejects_occluding_motion_at_design(self) -> None:
+        spec = self.spec()
+        spec["style"] = {"presetId": "presence@1.0"}
+        spec["cover"]["presenter"] = {"assetId": "photo"}
+        spec["slides"][0]["variant"] = "presenter"
+        for recipe in ("zoom", "map-dots", "story", "drop-clock"):
+            spec["cover"]["motion"]["recipe"] = recipe
+            issues = validate.structure_checks(spec, "design")
+            matching = [r["message"] for r in issues if r["path"] == "/cover/motion/recipe"]
+            self.assertTrue(any("highlight-sweep" in m and "calm" in m for m in matching), (recipe, issues))
+        spec["slides"][0]["variant"] = "top"
+        self.assertFalse(any(r["path"] == "/cover/motion/recipe" for r in validate.structure_checks(spec, "design")))
+
+    def test_presenter_cover_is_only_accepted_by_a_preset_that_declares_it(self) -> None:
+        spec = self.spec()
+        spec["slides"][0]["variant"] = "presenter"
+        for preset, accepted in (("creator@1.0", False), ("poster@1.0", False), ("presence@1.0", True)):
+            spec["style"] = {"presetId": preset}
+            issues = [r for r in validate.structure_checks(spec, "script") if r["path"] == "/slides/0/variant"]
+            self.assertEqual(not issues, accepted, (preset, issues))
+        spec["style"] = {"presetId": "creator@1.0"}
+        message = [r["message"] for r in validate.structure_checks(spec, "script") if r["path"] == "/slides/0/variant"][0]
+        self.assertIn("غلاف", message)
+        self.assertIn("not offered", message)
+        self.assertIn("top", message)
+
     # ---- schemas -------------------------------------------------------------------------------------------------------
 
     def test_every_brand_fixture_is_valid(self) -> None:

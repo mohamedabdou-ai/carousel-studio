@@ -267,3 +267,28 @@
   }
   V.free = { active: active, contract: contract, parse: parse, sanitize: sanitize, literals: literals, css: css, field: field, value: value, edit: edit, expected: expected, compose: compose, markExtra: markExtra, markColor: markColor };
 })();
+
+/* The source line under a Presence slide: only under a sourced figure, never text in the creator's name that he did not write. */
+(function () {
+  function credit(cx, main) {
+    var s = cx.slide, ids = [s.number?.sourceId, ...(s.sourceIds || [])].filter(Boolean), sources = cx.spec.sources || [];
+    if (!ids.length) return "";
+    var attribution = s.attribution?.trim(), existing = main.querySelector('[data-slot="attribution"]')?.textContent.trim();
+    if (attribution && !existing) return attribution;
+    for (var id of ids) {
+      var source = sources.find(x => x.id === id);
+      if (!source?.accessed) continue;
+      var name = source.location;
+      if (!name && /^https?:\/\//i.test(source.ref || "")) {
+        try { name = new URL(source.ref).hostname; } catch (_) { /* no readable source label */ }
+      }
+      if (name) {
+        if (existing?.includes(name) && existing.includes(source.accessed)) return "";
+        return name + " · " + source.accessed;
+      }
+    }
+    return "";
+  }
+
+  CS.visual.presenterCredit = credit;
+})();

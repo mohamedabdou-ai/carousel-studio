@@ -149,7 +149,7 @@
         "creator-led tutorials"
       ],
       "ships": "2.0",
-      "preview": null,
+      "preview": "presence/preview.png",
       "fonts": [
         "alexandria",
         "inter"

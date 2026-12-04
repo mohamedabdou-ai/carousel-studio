@@ -5,6 +5,61 @@ import path from 'node:path';
 import { withFreeStudio, PRIVATE } from './free-harness.mjs';
 import { paintBothScored } from '../parity/lib/painters.mjs';
 
+test('Presence presenter protects the active Studio motion picker and resolves a semantic free picture', {timeout: 120000}, async () => {
+  await withFreeStudio(async ({page}) => {
+    const r = await page.evaluate(async () => {
+      const spec = JSON.parse(document.getElementById('cs-spec').textContent);
+      const brand = JSON.parse(document.getElementById('cs-brand').textContent);
+      const asset = {id:'wave', kind:'image', aiGenerated:false, mime:'image/svg+xml', ref:'data:image/svg+xml;base64,'+btoa('<svg xmlns="http://www.w3.org/2000/svg" width="320" height="320"><rect width="320" height="320" fill="red"/></svg>')};
+      spec.assets = [asset]; spec.style = {presetId:'presence@1.0'};
+      spec.cover = { presenter:{assetId:'wave', treatment:'framed'}, motion:{recipe:'highlight-sweep',feel:'calm',seconds:6,fps:30,source:'internal'} };
+      delete spec.frozen;
+      spec.slides = [
+        {id:'s01',n:1,type:'cover',variant:'presenter',headline:'Urgent deadline today'},
+        {id:'s02',n:2,type:'step',title:'First step'},
+        {id:'s03',n:3,type:'checklist',title:'List',bullets:['Save'],free:{html:'<div class="f-row"><h2 data-field="title"></h2><div class="f-photo cs-presence-pose" data-picture="presenter"></div></div>',css:'.f-photo { width:360px; height:400px; }'}}
+      ];
+      brand.visual.presenter = {version:1,poses:{pointing:{portraitAssetId:'wave',face:{x:.3,y:.1,w:.4,h:.5}}}};
+      const deck = await CS.core.render.deck(spec,brand,{mode:'export',useFrozen:false});
+      try {
+        const photo = deck.slides[2].el.querySelector('.cs-presence-pose'), cover = deck.slides[0].el;
+        const options = CS.motion.list({spec,shippedOnly:true}).map(x=>x.id).sort();
+        const active = CS.ui.current;
+        const checked = CS.core.schema.validate('spec',spec);
+        if (!checked.ok) throw new Error(JSON.stringify(checked.errors));
+        await active.setSpec(spec);
+        const picker = CS.motion.list({shippedOnly:true}).map(x=>x.id).sort();
+        const blocked = {};
+        for (const recipe of ['story','map-dots','drop-clock','zoom','racing-clock']) {
+          try { CS.motion.build(cover,{recipe}); } catch(e) { blocked[recipe]=e.message; }
+        }
+        const rec = CS.motion.recommend(spec).recipe;
+        spec.cover.motion.recipe = 'story';
+        let stillMessage = '';
+        try { const out = await CS.core.render.slide(spec,brand,0,{mode:'export'}); out.el.remove(); } catch(e) { stillMessage=e.message; }
+        const native = {...spec, style:{presetId:'creator@1.0'}, slides:[{...spec.slides[0],variant:'top'}]};
+        const unrestricted = CS.motion.list({shippedOnly:true,spec:native}).some(x=>x.id==='story');
+        const old = structuredClone(spec);
+        old.slides[2].free.html = old.slides[2].free.html.replace('data-picture="presenter"','data-picture="wave"');
+        brand.visual.presenter.frequency = 'cover-only';
+        const hidden = await CS.core.render.slide(old,brand,2,{mode:'export'});
+        const obeys = !hidden.el.querySelector('.cs-presence-pose img'); hidden.el.remove();
+        delete brand.visual.presenter;
+        const historical = await CS.core.render.slide(old,brand,2,{mode:'export'});
+        const archived = historical.el.querySelector('.cs-presence-pose img')?.getAttribute('src') === asset.ref; historical.el.remove();
+        return {options,picker,rec,blocked,stillMessage,unrestricted,obeys,archived,picture:photo?.dataset.asset,pose:photo?.dataset.presenterPose,
+          treatment:photo?.dataset.treatment,face:photo?.dataset.presenterFace,image:photo?.querySelector('img')?.getAttribute('src')===asset.ref};
+      } finally { deck.dispose(); }
+    });
+    assert.deepEqual(r.options,['calm','counter','curtain','highlight-sweep','none','notify','reorder','split','stamp']); assert.deepEqual(r.picker,r.options);
+    assert.equal(r.rec,'highlight-sweep'); assert.equal(r.unrestricted,true);
+    for (const key of ['story','map-dots','drop-clock','zoom','racing-clock']) assert.match(r.blocked[key] || '',/highlight-sweep.*calm/,key);
+    assert.match(r.stillMessage,/highlight-sweep.*calm/);
+    assert.equal(r.obeys,true); assert.equal(r.archived,true);
+    assert.deepEqual([r.pose,r.picture,r.treatment,r.face,r.image],['pointing','wave','framed','0.3,0.1,0.4,0.5',true]);
+  });
+});
+
 test('free design: real compose, painters, safety QA, Studio editing and determinism', { timeout: 180000 }, async t => {
   await withFreeStudio(async ({ page, errors }) => {
     await t.test('creator and poster compose fields, literals, art, marks, tones and scoped CSS in RTL', async () => {
@@ -140,5 +195,27 @@ test('free design: real compose, painters, safety QA, Studio editing and determi
       assert.equal(await page.evaluate(() => CS.ui.current.getSpec().slides[1].headline), 'عنوان جديد للتجربة');
     });
     assert.deepEqual(errors, []);
+  });
+});
+
+test('Presence writes a source line only under a sourced figure and never in the creator name', {timeout: 120000}, async () => {
+  await withFreeStudio(async ({page}) => {
+    const r = await page.evaluate(async () => {
+      const brand = JSON.parse(document.getElementById('cs-brand').textContent);
+      const spec = JSON.parse(document.getElementById('cs-spec').textContent);
+      spec.style = {presetId:'presence@1.0'}; spec.cover = {}; delete spec.frozen; spec.locale.dialect = 'en';
+      spec.sources = [{id:'study',kind:'url',ref:'https://example.org/report',accessed:'2026-10-15'}];
+      spec.slides = [
+        {id:'s01',n:1,type:'stat',title:'Growth',number:{value:'8',sourceId:'study'}},
+        {id:'s02',n:2,type:'stat',title:'Growth',number:{value:'8'}},
+        {id:'s03',n:3,type:'checklist',title:'3 commands',bullets:['Open 1 file','Save 2 copies'],attribution:'By the creator'}
+      ];
+      const out = [];
+      for (let i = 0; i < 3; i++) { const s = await CS.core.render.slide(spec, brand, i, {mode:'export', useFrozen:false}); out.push(s.el.querySelector('.cs-source')?.textContent ?? null); s.el.remove(); }
+      spec.slides[0].attribution = 'Survey · 15 October 2026';
+      const s = await CS.core.render.slide(spec, brand, 0, {mode:'export', useFrozen:false}); out.push(s.el.querySelector('.cs-source')?.textContent ?? null); s.el.remove();
+      return out;
+    });
+    assert.deepEqual(r, ['example.org · 2026-10-15', null, null, 'Survey · 15 October 2026']);
   });
 });

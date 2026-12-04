@@ -167,7 +167,7 @@ class ShippedPresetTests(unittest.TestCase):
         self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
         data = json.loads(res.stdout)
         self.assertTrue(data["ok"])
-        self.assertEqual(sorted(data["results"]), ["creator", "heritage", "interface", "notebook", "poster", "swiss"])
+        self.assertEqual(sorted(data["results"]), ["creator", "heritage", "interface", "notebook", "poster", "presence", "swiss"])
         self.assertEqual((data["errors"], data["warnings"]), (0, 0))
 
     def test_text_output_summarises(self) -> None:

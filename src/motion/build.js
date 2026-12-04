@@ -163,6 +163,9 @@ function keepHeroVisible(ctx, plan) {
 function buildTimeline(slideEl, opts) {
   opts = opts || {};
   var resolved = resolveRecipe(opts.recipe), recipe = resolved.recipe;
+  if (slideEl.dataset?.presenter === "1" && slideEl.dataset.type === "cover") {
+    CS.motion.presenter.check(opts.recipe, slideEl.dataset.preset);
+  }
   var seconds = clampNum(Number(opts.seconds) || DEFAULT_SECONDS, 5, 6);
   var times = { holdIn: DEFAULT_TIMES.holdIn, resetEnd: DEFAULT_TIMES.resetEnd, settleBy: round3(Math.min(DEFAULT_TIMES.settleBy, seconds - 0.4)) };
   var P = new Plan(times), tl;
