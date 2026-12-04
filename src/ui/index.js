@@ -26,13 +26,13 @@ Object.assign(CS.ui, {
     // receive (ctx, slide); editors.<field>(ctx, slide, options) runs on both text surfaces.
     panels: {}, editors: {}, checkExtras: [], screens: {},
     textEditor: textEditor, selectBox: selectBox, sec: sec, field: field, runExtensions: runExtensions,
-    addableTypes: addableTypes
+    addableTypes: addableTypes, MEDIA_SLOTS: MEDIA_SLOTS
   },
   /** Pure helpers, exposed for the unit tests (tests/unit/js/ui). Not part of the contract. */
   _pure: {
     validateVariant: validateVariant, summarizeFindings: summarizeFindings, carryOverrides: carryOverrides, lengthSiblings: lengthSiblings, placeCover: placeCover, realignCaption: realignCaption,
     convertSpecDigits: convertSpecDigits, fallbackDiff: fallbackDiff, fillTemplate: fillTemplate, fieldLimit: fieldLimit, slideTotals: slideTotals,
     toggleEmphasis: toggleEmphasis, loadUiStrings: loadUiStrings, jsonBlock: jsonBlock, htmlComment: htmlComment, sortFindings: sortFindings,
-    withAssetCheck: withAssetCheck, pluralCategory: pluralCategory, fontPairings: fontPairings
+    withAssetCheck: withAssetCheck, pluralCategory: pluralCategory, fontPairings: fontPairings, saveIndicator: saveIndicator
   }
 });

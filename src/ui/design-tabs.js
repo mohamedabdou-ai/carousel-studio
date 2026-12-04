@@ -32,32 +32,6 @@ function radioCards(options, value, onPick, cls) {
 function StyleTab(ctx) {
   var el = h("div", { class: "ui-tabpanel" });
 
-  function presetGallery() {
-    var grid = h("div", { class: "ui-presets" });
-    var current = String(ctx.spec.style.presetId).split("@")[0];
-    var c = ctx.canvas();
-    var cover = ctx.slides()[0];
-    var sig = [cover && cover.headline, cover && cover.kicker, cover && cover.sub, ctx.spec.locale.dialect, ctx.spec.locale.digits, ctx.spec.style.occasionId || "", ctx.spec.style.metaLabel || "", ctx.spec.rev].join("|");
-    ctx.presets().forEach(function (p) {
-      var f = makeFrame(c.w, c.h, "ui-preset-frame is-loading");
-      var btn = h("button", {
-        type: "button", class: "ui-preset", dataset: { preset: p.id }, "aria-pressed": String(p.id === current),
-        title: msgOf(p.description),
-        onclick: function () { ctx.applyPreset(p.id); }
-      }, f.frame, h("span", { class: "ui-preset-name" }, msgOf(p.name), p.id === current ? icon("check") : null));
-      grid.appendChild(btn);
-      var variant = Object.assign({}, ctx.spec, { style: { presetId: p.id + "@" + p.version, occasionId: ctx.spec.style.occasionId, metaLabel: ctx.spec.style.metaLabel } });
-      if (!variant.style.occasionId) delete variant.style.occasionId;
-      if (!variant.style.metaLabel) delete variant.style.metaLabel;
-      ctx.renderVariant(p.id + "|" + sig, variant, 0).then(function (node) {
-        if (!f.frame.isConnected) return;
-        f.inner.appendChild(node.cloneNode(true));
-        f.frame.classList.remove("is-loading");
-      }, function (e) { reportError("preset thumb", e); f.frame.classList.remove("is-loading"); f.frame.classList.add("is-failed"); });
-    });
-    return sec(t("style.presets"), null, grid, "ui-preset-gallery");
-  }
-
   function accentSection() {
     var tokens = ctx.tokens;
     var current = tokens && tokens.roles ? tokens.roles.accent : null;
@@ -163,24 +137,16 @@ function StyleTab(ctx) {
     return sec(t("style.meta"), t("style.meta.hint"), input);
   }
 
-  function occasionSection() {
-    var occ = guard("occasions", function () { return CS.core.registry.listOccasions(); }, []);
-    if (!occ.length) return null;
-    var cur = ctx.spec.style.occasionId || "";
-    var sel = selectBox([{ value: "", label: t("style.occasion.none") }].concat(occ.map(function (o) { return { value: o.id, label: msgOf(o.names) }; })), cur, function (v) { ctx.applyOccasion(v); }, t("style.occasion"));
-    return sec(t("style.occasion"), t("style.occasion.hint"), sel);
-  }
-
   function build() {
     var open = !!el.querySelector(".ui-style-options[open]");
     releaseFrames(el);
     clear(el);
-    el.appendChild(presetGallery());
+    appendTo(el, CS.ui._.looksSection ? CS.ui._.looksSection(ctx) : null);
     var current = ctx.preset();
     var options = h("details", { class: "ui-details ui-style-options", open: open },
       h("summary", {}, t("style.options")),
       current && current.description ? h("p", { class: "ui-preset-desc", html: bidi(msgOf(current.description)) }) : null);
-    [occasionSection(), accentSection(), fontSection(), cueSection(), metaSection()].forEach(function (s) { if (s) options.appendChild(s); });
+    [accentSection(), fontSection(), cueSection(), metaSection()].forEach(function (s) { if (s) options.appendChild(s); });
     runExtensions(options, CS.ui._.panels.style, ctx, ctx.slide());
     el.appendChild(options);
   }
@@ -314,6 +280,27 @@ function SlideTab(ctx) {
   var el = h("div", { class: "ui-tabpanel" });
   var tray = h("div", { class: "ui-regen-tray", "aria-live": "polite" });
 
+  /** On the cover: the three covers to choose from (the hook step's choice and its two alternates). */
+  function coverSection(s) {
+    if (ctx.index(s.id) !== 0) return null;
+    var chooser = CS.ui._.coverChooser ? CS.ui._.coverChooser(ctx) : null;
+    return chooser ? sec(t("covers.title"), t("covers.lede"), chooser, "ui-cover-sec") : null;
+  }
+
+  /** The slide borders: on a phone they live here, with the slide in view above (the stage bar has no room for them). */
+  function guidesSection() {
+    var box = h("div", { class: "ui-toggles" }, ["safe", "crop", "content", "keepouts"].map(function (key) {
+      return switchBox(t("guides." + key), ctx.guides[key], function (on) { ctx.guides[key] = on; if (ctx.paintGuides) ctx.paintGuides(); });
+    }));
+    return sec(t("design.guides"), null, box, "ui-guides-phone");
+  }
+
+  function teamSection() {
+    var card = teamLogCard(ctx.spec);
+    if (card) card.classList.add("ui-team--sheet");
+    return card;
+  }
+
   function variantsSection(s) {
     var preset = ctx.preset();
     var list = (preset && preset.variants && preset.variants[s.type]) || [];
@@ -399,7 +386,7 @@ function SlideTab(ctx) {
     clear(el);
     var s = ctx.slide();
     if (!s) return;
-    [variantsSection(s), structureSection(s), ctx.owner && ctx.caps.sample !== false ? regenSection(s) : chatLine(s), notesSection(s)].forEach(function (x) { if (x) el.appendChild(x); });
+    [coverSection(s), variantsSection(s), structureSection(s), ctx.owner && ctx.caps.sample !== false ? regenSection(s) : chatLine(s), notesSection(s), guidesSection(), teamSection()].forEach(function (x) { if (x) el.appendChild(x); });
     runExtensions(el, CS.ui._.panels.slide, ctx, s);
   }
   build();

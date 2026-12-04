@@ -64,12 +64,89 @@
     "other": "This check found {n} advisory notes and no blockers."
    }
   },
+  "covers.alt": {
+   "eg": "بديل",
+   "gulf": "بديل",
+   "levant": "بديل",
+   "msa-white": "بديل",
+   "en": "Alternate"
+  },
+  "covers.chosen": {
+   "eg": "المختار",
+   "gulf": "المختار",
+   "levant": "المختار",
+   "msa-white": "المختار",
+   "en": "Chosen"
+  },
+  "covers.lede": {
+   "eg": "اختار الغلاف الأنسب. الباقي بيفضل محفوظ كبديل.",
+   "gulf": "اختر الغلاف الأنسب. الباقي يبقى محفوظ كبديل.",
+   "levant": "اختار الغلاف الأنسب. الباقي بيضل محفوظ كبديل.",
+   "msa-white": "اختر الغلاف الأنسب. يبقى الباقي محفوظًا كبديل.",
+   "en": "Pick the cover that fits. The others stay saved as alternates."
+  },
+  "covers.n": {
+   "eg": "الغلاف {n}",
+   "gulf": "الغلاف {n}",
+   "levant": "الغلاف {n}",
+   "msa-white": "الغلاف {n}",
+   "en": "Cover {n}"
+  },
+  "covers.src.creator": {
+   "eg": "كتبتها انت",
+   "gulf": "كتبتها أنت",
+   "levant": "كتبتها إنت",
+   "msa-white": "كتبتَها أنت",
+   "en": "Written by you"
+  },
+  "covers.src.free": {
+   "eg": "صياغة حرة",
+   "gulf": "صياغة حرة",
+   "levant": "صياغة حرة",
+   "msa-white": "صياغة حرة",
+   "en": "Written fresh"
+  },
+  "covers.src.library": {
+   "eg": "من مكتبة الهوكات",
+   "gulf": "من مكتبة الهوكات",
+   "levant": "من مكتبة الهوكات",
+   "msa-white": "من مكتبة الهوكات",
+   "en": "From the hook library"
+  },
+  "covers.src.pack": {
+   "eg": "من حزمة هوكاتك",
+   "gulf": "من حزمة هوكاتك",
+   "levant": "من حزمة هوكاتك",
+   "msa-white": "من حزمة هوكاتك",
+   "en": "From your hook pack"
+  },
+  "covers.title": {
+   "eg": "أغلفة للاختيار",
+   "gulf": "أغلفة للاختيار",
+   "levant": "أغلفة للاختيار",
+   "msa-white": "أغلفة للاختيار",
+   "en": "Cover options"
+  },
+  "covers.use": {
+   "eg": "استخدم الغلاف ده",
+   "gulf": "استخدم هذا الغلاف",
+   "levant": "استخدم هالغلاف",
+   "msa-white": "استخدم هذا الغلاف",
+   "en": "Use this cover"
+  },
   "design.approve-motion": {
    "eg": "اعتمد التصميم وحركة الغلاف",
    "gulf": "اعتمد التصميم وحركة الغلاف",
    "levant": "اعتمد التصميم وحركة الغلاف",
    "msa-white": "اعتمد التصميم وحركة الغلاف",
    "en": "Approve design and cover motion"
+  },
+  "design.approve.short": {
+   "eg": "اعتمد",
+   "gulf": "اعتمد",
+   "levant": "اعتمد",
+   "msa-white": "اعتمد",
+   "en": "Approve"
   },
   "design.review-cover": {
    "eg": "راجع الغلاف قبل الاعتماد",
@@ -568,6 +645,69 @@
    "msa-white": "ثلاث خطوات وينتهي الأمر",
    "en": "Three steps and you're done"
   },
+  "look.best.creator": {
+   "eg": "للحسابات الشخصية والقوايم بالأرقام",
+   "gulf": "للحسابات الشخصية والقوائم المرقّمة",
+   "levant": "للحسابات الشخصية والقوائم المرقّمة",
+   "msa-white": "للحسابات الشخصية والقوائم المرقّمة",
+   "en": "Personal brands, number-led lists"
+  },
+  "look.best.heritage": {
+   "eg": "للثقافة والمناسبات والحكايات",
+   "gulf": "للثقافة والمناسبات والحكايات",
+   "levant": "للثقافة والمناسبات والحكايات",
+   "msa-white": "للثقافة والمناسبات والحكايات",
+   "en": "Culture, occasions, storytelling"
+  },
+  "look.best.interface": {
+   "eg": "لشرح الأدوات والتطبيقات خطوة بخطوة",
+   "gulf": "لشرح الأدوات والتطبيقات خطوة بخطوة",
+   "levant": "لشرح الأدوات والتطبيقات خطوة بخطوة",
+   "msa-white": "لشرح الأدوات والتطبيقات خطوة بخطوة",
+   "en": "Walkthroughs of tools and apps"
+  },
+  "look.best.notebook": {
+   "eg": "للخطوات والقوايم وملخصات المذاكرة",
+   "gulf": "للخطوات والقوائم وملخصات الدراسة",
+   "levant": "للخطوات والقوائم وملخصات الدراسة",
+   "msa-white": "للخطوات والقوائم وملخصات الدراسة",
+   "en": "Steps, checklists, study notes"
+  },
+  "look.best.poster": {
+   "eg": "للمقارنات والأرقام والإنفوجرافيك",
+   "gulf": "للمقارنات والأرقام والإنفوجرافيك",
+   "levant": "للمقارنات والأرقام والإنفوجرافيك",
+   "msa-white": "للمقارنات والأرقام والإنفوجرافيك",
+   "en": "Comparisons, numbers, infographics"
+  },
+  "look.best.presence": {
+   "eg": "لما صورتك تبقى بطل البوست",
+   "gulf": "لما تكون صورتك بطل البوست",
+   "levant": "لما تكون صورتك بطل البوست",
+   "msa-white": "حين تكون صورتك بطلة المنشور",
+   "en": "When you are the face of the post"
+  },
+  "look.best.swiss": {
+   "eg": "للآراء الجريئة والقوايم",
+   "gulf": "للآراء الجريئة والقوائم",
+   "levant": "للآراء الجريئة والقوائم",
+   "msa-white": "للآراء الجريئة والقوائم",
+   "en": "Bold opinions and lists"
+  },
+  "look.needs.photo": {
+   "eg": "محتاج صورتك في البراند. ضيفها من إعداد البراند في Claude.",
+   "gulf": "يحتاج صورتك في البراند. أضفها من إعداد البراند في Claude.",
+   "levant": "بدّو صورتك بالبراند. ضيفها من إعداد البراند بـClaude.",
+   "msa-white": "يحتاج إلى صورتك في البراند. أضفها من إعداد البراند في Claude.",
+   "en": "Needs your photo in the brand. Add it from brand setup in Claude."
+  },
+  "look.personal.sub": {
+   "eg": "ستايلك الخاص",
+   "gulf": "ستايلك الخاص",
+   "levant": "ستايلك الخاص",
+   "msa-white": "نمطك الخاص",
+   "en": "Your own look"
+  },
   "motion.applied": {
    "eg": "اخترت «{name}» للغلاف.",
    "gulf": "اخترت «{name}» للغلاف.",
@@ -631,12 +771,26 @@
    "msa-white": "انتقل إلى {screen}",
    "en": "Continue to {screen}"
   },
+  "quick.text.edit": {
+   "eg": "عدّل على السلايد",
+   "gulf": "عدّل على السلايد",
+   "levant": "عدّل على السلايد",
+   "msa-white": "عدّل على السلايد",
+   "en": "Edit on the slide"
+  },
   "save.device-time": {
    "eg": "اتحفظ على جهازك ✓ {time}",
    "gulf": "انحفظ على جهازك ✓ {time}",
    "levant": "انحفظ ع جهازك ✓ {time}",
    "msa-white": "محفوظ على جهازك ✓ {time}",
    "en": "Saved on device ✓ {time}"
+  },
+  "save.explain": {
+   "eg": "إزاي الحفظ بيشتغل؟",
+   "gulf": "كيف يعمل الحفظ؟",
+   "levant": "كيف بيشتغل الحفظ؟",
+   "msa-white": "كيف يعمل الحفظ؟",
+   "en": "How saving works"
   },
   "save.file-help": {
    "eg": "التعديلات هنا بتتحفظ على جهازك بس. دوس «حفظ»، وبعدها الصق التعديلات في محادثة Claude عشان يحدّث البوست.",
@@ -700,6 +854,34 @@
    "levant": "معاينة الشريحة {n}",
    "msa-white": "معاينة الشريحة {n}",
    "en": "Preview of slide {n}"
+  },
+  "sheet.close": {
+   "eg": "صغّر الأدوات",
+   "gulf": "صغّر الأدوات",
+   "levant": "صغّر الأدوات",
+   "msa-white": "صغّر الأدوات",
+   "en": "Collapse tools"
+  },
+  "sheet.more": {
+   "eg": "كل الخيارات",
+   "gulf": "كل الخيارات",
+   "levant": "كل الخيارات",
+   "msa-white": "كل الخيارات",
+   "en": "All options"
+  },
+  "sheet.open": {
+   "eg": "افتح الأدوات",
+   "gulf": "افتح الأدوات",
+   "levant": "افتح الأدوات",
+   "msa-white": "افتح الأدوات",
+   "en": "Open tools"
+  },
+  "sheet.quick": {
+   "eg": "اختيارات سريعة",
+   "gulf": "اختيارات سريعة",
+   "levant": "اختيارات سريعة",
+   "msa-white": "اختيارات سريعة",
+   "en": "Quick choices"
   },
   "style.options": {
    "eg": "ألوان وخطوط وخيارات الستايل",
