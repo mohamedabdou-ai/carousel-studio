@@ -2055,6 +2055,7 @@ CS.ui._pure = CS.ui._pure || {};
 CS.ui._pure.motionLabel = motionLabel;
 Object.assign(CS.ui._.screens, { preview: PreviewScreen, motion: MotionScreen, copy: CopyScreen, export: ExportScreen, about: AboutScreen });
 
+  /* ---- file: hooks.js ---- */
 // The Script screen can choose an alternate again after a save. Carry its scored record
 // and measured fields through the same commit that changes the visible cover.
 const mountHookStudio = CS.ui.mountStudio;

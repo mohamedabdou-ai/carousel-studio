@@ -4501,6 +4501,7 @@ CS.qa = {
   metrics: { ssim: ssimOf, psnr: psnrOf }
 };
 
+  /* ---- file: hooks.js ---- */
 // Run these post-dependent policies inside the normal text gates, before reporting or export.
 const coverGate = TEXT_GATES.find(([id]) => id === "C1");
 const measureCover = coverGate[1];

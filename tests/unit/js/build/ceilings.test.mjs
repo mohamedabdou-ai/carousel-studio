@@ -10,10 +10,10 @@ import { spawnSync } from "node:child_process";
 
 const KIB = 1024;
 const ENGINE = "cs-" + JSON.parse(readFileSync(join(REAL_ROOT, "package.json"), "utf8")).version;
-/* IS-1, written out again on purpose: the test is the second copy that catches a typo in the tool. cs-ui.js is the one chunk over its
- * ceiling today, so the tool holds it at its current size (INTERIM_CEILINGS) until the entry is deleted; this file follows that entry. */
-const INTERIM = JSON.parse(readFileSync(join(REAL_ROOT, "tools", "build.mjs"), "utf8").match(/const INTERIM_CEILINGS = (\{[^}]*\});/)[1]);
-const UI_TARGET = 201000;
+/* IS-1, written out again on purpose: the test is the second copy that catches a typo in the tool. cs-ui.js was held at its 1.2.0 size by an
+ * interim entry until the Studio upgrade (commit ad0d48b) set its ceiling at 232 KiB and deleted the entry; this file follows that. */
+const INTERIM = {};
+const UI_TARGET = 232 * KIB;
 const CEILINGS = {
   "cs-core.js": 225000, "cs-qa.js": 200000, "cs-ui.js": INTERIM["cs-ui.js"] ?? UI_TARGET,
   "cs-visual.js": 190 * KIB, "cs-art.js": 190 * KIB, "cs-visual-ui.js": 190 * KIB, "cs-qa-visual.js": 190 * KIB,

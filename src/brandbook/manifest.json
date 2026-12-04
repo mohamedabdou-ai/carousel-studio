@@ -15,6 +15,7 @@
     "exportflow.js",
     "screens/export.js",
     "screens/about.js",
-    "index.js"
+    "index.js",
+    "hooks.js"
   ]
 }

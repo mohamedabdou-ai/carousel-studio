@@ -1058,6 +1058,7 @@ CS.export = X;
 
 if (automationActive()) CS.automation = createAutomation();
 
+  /* ---- file: hooks.js ---- */
 // Slide captions travel in loose and zipped kits. Keep repost copy in its own labelled section.
 const slideCaptions = X.text.slideCaptions;
 X.text.slideCaptions = function (spec) {

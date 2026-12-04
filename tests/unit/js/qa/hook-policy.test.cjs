@@ -66,7 +66,7 @@ test("two Studio swaps retain the measured fields, template ID and source of all
   let spec = { hook: { ...first, alternates: [second, third] }, slides: [{ id: "s01", ...first.fitted }] };
   const editor = { commit(fn) { spec = fn(spec); return true; } };
   const CS = { ui: { mountStudio() { return { _ctx: editor }; } } };
-  vm.runInNewContext(fs.readFileSync(path.join(root, "tools/hook-engine/studio.js"), "utf8"), { CS });
+  vm.runInNewContext(fs.readFileSync(path.join(root, "src/brandbook/hooks.js"), "utf8"), { CS });
   CS.ui.mountStudio();
   for (const expected of [second, first]) {
     editor.commit(previous => ({ ...previous, hook: { id: expected.id } }), { path: "/hook" });
