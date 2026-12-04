@@ -218,10 +218,12 @@ function recommendMotion(spec, brand) {
   var western = coverText.replace(/[٠-٩]/g, function (c) { return "٠١٢٣٤٥٦٧٨٩".indexOf(c); });
   var numeral = /[0-9]/.test(western.replace(/\b(19|20)[0-9]{2}\b/g, "")) || (spec && spec.slides || []).some(function (s) { return s.type === "stat" || (s.number && s.number.value); });
   var has = function (t) { return tags.indexOf(t) >= 0; };
-  var pick = function (recipe, feel, why, metaphor) { return { recipe: recipe, feel: feel, why: why, metaphor: symbol || metaphor || null, tags: tags }; };
-  if (CS.core?.compose?.presenterCover?.(spec, brand || CS.ui?.current?._ctx?.brand)) return pick("highlight-sweep", "calm", {
-    ar: "تضيء الكلمات المهمة وتبقى صورة صاحب الحساب واضحة.", en: "The key words light up while the presenter stays in view."
-  });
+  var onPresenter = !!CS.core?.compose?.presenterCover?.(spec, brand || CS.ui?.current?._ctx?.brand);
+  var pick = function (recipe, feel, why, metaphor) {
+    // A presenter cover keeps the face clear: the recipes that cover it give way to the calm default.
+    if (onPresenter && CS.core.presenter.excluded.indexOf(recipe) >= 0) return pick("highlight-sweep", "calm", WHY.cascade);
+    return { recipe: recipe, feel: feel, why: why, metaphor: symbol || metaphor || null, tags: tags };
+  };
   if (has("urgency") && found.scores.urgency >= 2) return pick("drop-clock", "story", WHY.clock, "clock");
   if (has("spread") && found.scores.spread >= 2) return pick("map-dots", "story", WHY.dots, "dots");
   if (arch === "myth-fact" || family === "P4" || (has("decision") && found.scores.decision >= 2)) return pick("stamp", "story", WHY.stamp);

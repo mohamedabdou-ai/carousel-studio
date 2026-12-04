@@ -111,6 +111,11 @@ export async function presenterInputs(page, spec, brand, { prebuilt, brandFile }
     return { brand: b, assets: s.assets || [] };
   }, { brandId: brand?.id, slug: spec.brand?.slug, hash: spec.brand?.snapshotHash, postId: spec.id });
   if (!prebuilt) return archived ? { spec: { ...spec, assets: archived.assets }, brand: archived.brand } : { spec, brand };
+  if (!archived) await page.evaluate(() => {
+    // setSpec falls back to the page's own brand. A post that does not match it must not inherit that creator's photos.
+    const node = document.getElementById("cs-brand");
+    try { if (JSON.parse(node?.textContent || "null")?.visual?.presenter) node.textContent = "null"; } catch (_) { /* unreadable brand block: leave it */ }
+  });
   brand ||= archived?.brand;
   if (!brand?.visual?.presenter) return { spec, brand };
   const py = findPython();

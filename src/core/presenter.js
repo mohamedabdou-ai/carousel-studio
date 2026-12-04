@@ -28,8 +28,9 @@
     if (closing && ["cta", "share", "offer", "summary"].includes(slide.type)) return ["talking"];
     if (["compare", "myth-fact"].includes(slide.type) || /[؟?]/.test([slide.headline, slide.title, slide.cta?.text].join(" "))) return ["thinking"];
     if (slide.type === "stat" || slide.number || slide.type === "quote") return ["arms-crossed"];
-    if (["item", "checklist", "summary"].includes(slide.type) || slide.bullets?.length) return ["pointing"];
-    if (["opinion", "hot-take"].includes(spec.contentType) || spec.architecture === "opinion") return ["arms-crossed"];
+    var listed = slide.bullets?.length || slide.items?.length, opinion = ["opinion", "hot-take"].includes(spec.contentType) || spec.architecture === "opinion";
+    if (opinion && !listed) return ["arms-crossed"];   // an unnumbered opinion does not point at an imaginary list
+    if (["item", "checklist", "summary"].includes(slide.type) || listed) return ["pointing"];
     return [];
   }
 
@@ -50,8 +51,8 @@
       if (cover && explicitCover?.assetId) return image(explicitCover.assetId, explicitCover.assetId, explicitCover.treatment === "cutout" ? "cutout" : "framed");
       if (!lib || lib.version !== 1) return null;
       var authored = cover ? null : freePicture(slide);
-      if (authored && authored !== "presenter") return image(authored, authored, null);
       if (!cover && (lib.frequency === "cover-only" || (lib.frequency === "cover-closing" && !last))) return null;
+      if (authored && authored !== "presenter") return image(authored, authored, null);
       for (var key of candidates(slide, last, cx.spec, authored)) {
         var pose = fromLibrary(key);
         if (pose && (!previous || previous.key !== key && previous.assetId !== pose.assetId && previous.url !== pose.url)) return pose;
@@ -78,9 +79,21 @@
     if (core.resolve.variantFor(tokens, slide).variant !== "presenter") return false;
     return !!select(core.compose.context(spec, slide, tokens, brand), lookup);
   }
-  function recipes() { return core.registry.getPreset("presence").motion.allowed.concat("none"); }
+  // These recipes move text or overlays across the photographed face. Every other recipe stays available.
+  var EXCLUDED = ["story", "map-dots", "drop-clock", "zoom"];
+  function recipes() {
+    var ids = Object.keys(CS.motion?.recipes || {});
+    if (!ids.length) ids = core.registry.getPreset("presence").motion.allowed;
+    if (ids.indexOf("none") < 0) ids = ids.concat("none");
+    var first = ["highlight-sweep", "calm"], rest = ids.filter(id => EXCLUDED.indexOf(id) < 0 && first.indexOf(id) < 0).sort();
+    return first.concat(rest);
+  }
   function checkMotion(id) {
-    if (id && !recipes().includes(id)) throw new CS.CSError("E_USAGE", 'Motion "' + id + '" is unavailable for a presenter cover. Choose ' + recipes().join(", ") + ".");
+    id = (CS.motion?.alias || {})[id] || id;
+    if (id && EXCLUDED.indexOf(id) >= 0) {
+      var ids = recipes();
+      throw new CS.CSError("E_USAGE", 'Motion "' + id + '" covers the face of the presenter. Choose ' + ids.slice(0, -1).join(", ") + " or " + ids[ids.length - 1] + ".");
+    }
   }
 
   function credit(cx, main) {
@@ -105,5 +118,5 @@
     return "";
   }
 
-  core.presenter = { select, mark, coverSpec, recipes, checkMotion, credit };
+  core.presenter = { select, mark, coverSpec, recipes, checkMotion, credit, excluded: EXCLUDED };
 })();

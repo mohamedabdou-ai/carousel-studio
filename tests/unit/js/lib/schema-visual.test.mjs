@@ -115,7 +115,7 @@ function uncovered(kind, docs, prefixes) {
 
 /* ---- the documents ----------------------------------------------------------------------------------------------- */
 
-test("the documents validate: the full visual example, the approved variant, the old examples, the old fixtures and the six shipped presets", () => {
+test("the documents validate: the full visual example, the approved variant, the old examples, the old fixtures and the shipped presets", () => {
   valid("spec", VISUAL, "spec.visual.example.json");
   valid("spec", withFrozen(VISUAL), "the approved deck (frozen.visual, a 640 px size)");
   valid("spec", SPEC, "spec.example.json");
@@ -129,7 +129,7 @@ test("the documents validate: the full visual example, the approved variant, the
   fixtures.forEach((f) => valid(f.startsWith("spec.") ? "spec" : "brand", readJson(`tests/fixtures/${f}`), f));
   valid("spec", readJson("tools/examples/showcase.spec.json"), "the showcase deck");
   const styles = readdirSync(join(ROOT, "plugins/carousel-studio/skills/carousel-design/styles"), { withFileTypes: true }).filter((e) => e.isDirectory());
-  assert.equal(styles.length, 6);
+  assert.equal(styles.length, 7);
   styles.forEach((e) => valid("preset", readJson(`plugins/carousel-studio/skills/carousel-design/styles/${e.name}/preset.json`), e.name));
 });
 

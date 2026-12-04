@@ -395,7 +395,8 @@
           if (!freePose) { node.remove(); return false; }
           media = Object.assign({}, media, { assetId: freePose.assetId });
           if (freePose.treatment === "framed") node.classList.add("cs-presence-portrait");
-        } else freePose = { key: picture, treatment: node.classList.contains("cs-presence-portrait") ? "framed" : "cutout" };
+        } else if (cx.brand?.visual?.presenter?.version === 1 && !cx.presenter) { node.remove(); return false; }   // the brand's frequency decides, also for a named photo
+        else freePose = { key: picture, treatment: node.classList.contains("cs-presence-portrait") ? "framed" : "cutout" };
       }
       var kind = media.slot, asset = findAsset(cx, media.assetId);
       if (media.imageOnly && asset && (asset.kind === "video" || !(asset.mime ? /^image\//.test(asset.mime) : /^(image|svg)$/.test(asset.kind)))) asset = null;

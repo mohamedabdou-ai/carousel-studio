@@ -270,9 +270,8 @@ def structure_checks(spec, checkpoint, brand=None):
     if portrait and preset_id.split("@")[0] == "presence" and cover.get("type") == "cover" and (cover.get("variant") or anchor or "presenter") == "presenter":
         motion = (spec.get("cover") or {}).get("motion") or {}
         if isinstance(motion, dict) and motion.get("recipe"):
-            allowed = ("highlight-sweep", "calm", "none")
-            need("/cover/motion/recipe", motion["recipe"] in allowed,
-                 'Motion "%s" is unavailable for a presenter cover. Choose %s.' % (motion["recipe"], ", ".join(allowed)))
+            need("/cover/motion/recipe", motion["recipe"] not in ("story", "map-dots", "drop-clock", "racing-clock", "zoom"),
+                 'Motion "%s" covers the face of the presenter. Choose highlight-sweep, calm, counter, curtain, notify, reorder, split, stamp or none.' % motion["recipe"])
     if guided:
         need("/approvals/script", isinstance((spec.get("approvals") or {}).get("script"), dict), "the script has not been approved")
     if level < 3:
