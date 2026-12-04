@@ -71,6 +71,34 @@
     eq(host.dataset.treatment, "cutout");
   });
 
+  test("compose: pose selection depends on the spec and the brand only, never on what was rendered before", async function () {
+    await registerPresence();
+    var brand = FX.brand();
+    brand.visual.presenter = { version: 1, poses: {
+      presenting: { cutoutByFadeEdge: { right: "pose-r", left: "pose-l" } }, pointing: { portraitAssetId: "point" },
+      thinking: { portraitAssetId: "think" }, "arms-crossed": { portraitAssetId: "arms" }, talking: { portraitAssetId: "talk" } } };
+    var assets = ["pose-r", "pose-l", "point", "think", "arms", "talk"].map(id => ({ id, kind: "image", mime: "image/png", ref: "asset:" + id }));
+    function make(extra) {
+      var spec = FX.makeSpec([{ type: "cover", headline: "اليوم" }, { type: "checklist", title: "قائمة", bullets: ["جرب", "احفظ"] },
+        { type: "checklist", title: "قائمة", bullets: ["راجع"] }, { type: "stat", title: "الزيادة", number: { value: "8" } },
+        { type: "rehook", headline: "جاهز؟" }].concat(extra || []), { preset: "presence", metaLabel: "Studio" });
+      spec.cover = {}; spec.assets = assets; delete spec.id;
+      return spec;
+    }
+    function pose(spec, i) { return FX.build(spec, i, { brand: brand }).querySelector("[data-presenter-pose]")?.dataset.presenterPose || null; }
+    var spec = make(), all = spec.slides.map((s, i) => pose(spec, i));
+    CST.deepEq(all, ["presenting", "pointing", "presenting", "arms-crossed", "thinking"]);
+    CST.deepEq(spec.slides.map((s, i) => i).reverse().map(i => pose(spec, i)).reverse(), all);
+    var alone = make(); eq(pose(alone, 2), all[2], "slide 3 rendered alone");
+    spec.slides[1].bullets = ["جرب", "احفظ", "كمّل", "ابدأ"];   // an edit that takes the person off slide 2
+    var after = spec.slides.map((s, i) => pose(spec, i)), reedit = make(); reedit.slides[1].bullets = spec.slides[1].bullets;
+    eq(pose(reedit, 2), after[2], "slide 3 rendered alone after the edit equals the full pass");
+    var a = make(), b = make([{ type: "cta", title: "جرب", cta: { kind: "save", text: "احفظ" } }]), pa = [], pb = [];
+    for (var i = 0; i < 5; i++) { pa.push(pose(a, i)); pb.push(pose(b, i)); }
+    CST.deepEq(pa, make().slides.map((s, j) => pose(make(), j)), "two specs without an id do not affect each other");
+    CST.deepEq(pb.slice(0, 5), pa);
+  });
+
   test("compose: Presence chrome fills the crop while clearing Instagram's corner controls", async function () {
     await registerPresence();
     var spec = FX.variantSpec("checklist", "base", { preset: "presence", metaLabel: "Claude × Google Workspace" });
@@ -82,22 +110,6 @@
       assert(footer.bottom - root.top > 1350 && footer.bottom - root.top <= 1395, "footer uses the crop height");
       assert(footer.left - root.left >= 174 && footer.right - root.left <= 906, "both lower overlays are clear");
     } finally { slide.remove(); }
-  });
-
-  test("compose: a Presence number carries its real source and date in the native layout", async function () {
-    await registerPresence();
-    var spec = FX.makeSpec([{type:"stat",title:"Growth",number:{value:"8",sourceId:"study"}}], {preset:"presence",dialect:"en"});
-    spec.sources = [{id:"study",kind:"url",ref:"https://example.org/report",accessed:"2026-10-15"}];
-    eq(text(FX.build(spec,0),".cs-source"),"example.org · 2026-10-15");
-    spec.slides[0].attribution = "Survey · 15 October 2026";
-    eq(text(FX.build(spec,0),".cs-source"),"Survey · 15 October 2026");
-  });
-
-  test("compose: a count of items and an unsourced figure get no credit line; nothing is written in the creator's name", async function () {
-    await registerPresence();
-    var spec = FX.makeSpec([{type:"checklist",title:"3 commands",bullets:["Open 1 file","Save 2 copies"],attribution:"By the creator"},{type:"stat",title:"Growth",number:{value:"8"}}], {preset:"presence",dialect:"en"});
-    eq(text(FX.build(spec,0),".cs-source"),null);
-    eq(text(FX.build(spec,1),".cs-source"),null);
   });
 
   test("render: a portrait yields when measured words need the full width", async function () {

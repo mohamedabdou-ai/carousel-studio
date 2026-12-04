@@ -149,28 +149,53 @@ def save_brand(args, brand):
     return p
 
 
+def _try_lock(handle):
+    if os.name == "nt":
+        import msvcrt
+        handle.seek(0)
+        msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+    else:
+        import fcntl
+        fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+
 @contextmanager
 def brand_lock(profile):
-    """Serialize brand writers across atomic profile replacements. The OS releases the lock on process exit.
+    """Serialize brand writers across atomic profile replacements.
 
-    The lock file lives in the temp folder, keyed by the brand's folder, so nothing is left in the creator's brand folder."""
-    import hashlib
-    import tempfile
-    key = hashlib.sha256(str(profile.parent.resolve()).encode("utf-8")).hexdigest()[:20]
-    file = Path(tempfile.gettempdir()) / ("carousel-studio-brand-%s.lock" % key)
-    with file.open("a+b") as lock:
+    One lock file per brand in <workspace>/.locks/, never inside the brand folder; it is removed when the lock is released."""
+    folder = profile.parent.parent.parent / ".locks"
+    folder.mkdir(parents=True, exist_ok=True)
+    file = folder / (profile.parent.name + ".lock")
+    handle = None
+    for _ in range(3):  # a holder that releases deletes the file: lock the file that is still there
+        candidate = file.open("a+b")
         try:
-            if os.name == "nt":
-                import msvcrt
-                lock.seek(0)
-                msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
-            else:
-                import fcntl
-                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            _try_lock(candidate)
         except OSError:
+            candidate.close()
             fail("E_CONFLICT", "this brand is being saved by another session; try again in a moment | "
                  "البراند ده بيتحفظ دلوقتي من جلسة تانية، جرّب تاني بعد لحظات", EXIT_CONFLICT)
+        try:
+            same = os.path.samestat(os.fstat(candidate.fileno()), os.stat(file))
+        except OSError:
+            same = False
+        if same:
+            handle = candidate
+            break
+        candidate.close()
+    if handle is None:
+        fail("E_CONFLICT", "this brand is being saved by another session; try again in a moment | "
+             "البراند ده بيتحفظ دلوقتي من جلسة تانية، جرّب تاني بعد لحظات", EXIT_CONFLICT)
+    try:
         yield
+    finally:
+        handle.close()  # releases the lock
+        try:
+            file.unlink()
+            folder.rmdir()
+        except OSError:
+            pass
 
 
 def locale_defaults():

@@ -240,6 +240,31 @@ For a short question slide with `title` and `body`, the reserved picture name re
 .f-person { flex:0 0 35%; height:440px; }
 ```
 
+For a person slide with cards, use one card per command: a small label chip on its own line, then the card text. The chip is a literal that claims nothing (an app name) at the `small` role; the card text is the bound field, so the label is not repeated inside it.
+
+```html
+<div class="f-root f-person-cards">
+  <h2 data-field="title"></h2>
+  <div class="f-cards">
+    <div class="f-card cs-presence-glass">
+      <span class="f-label cs-presence-chip" data-role="small">Docs</span>
+      <p class="f-prompt" data-field="bullets.0"></p>
+    </div>
+    <!-- one card for each of bullets.1 and bullets.2 -->
+    <p class="f-bridge" data-field="bridge" data-role="small"></p>
+  </div>
+  <div class="f-person cs-presence-pose" data-picture="presenter" data-fit="contain"></div>
+</div>
+```
+
+```css
+.f-cards { display:flex; flex-direction:column; gap:14px; width:548px; }
+.f-card { display:flex; flex-direction:column; align-items:flex-start; gap:4px; padding:14px 24px 16px; }
+.f-label { padding:0 20px 2px; font-size:32px; font-weight:700; }
+.f-prompt { margin:0; font-size:42px; line-height:1.25; }
+.f-person { position:absolute; inset-inline-end:-80px; inset-block-start:380px; width:569px; height:687px; }
+```
+
 Bind any other approved fields once. Keep the face clear in both reading directions. Rendered QA reports a face overlap as a BLOCK and a repeated pose on adjacent slides as a NOTE.
 
 ### Other picture slots

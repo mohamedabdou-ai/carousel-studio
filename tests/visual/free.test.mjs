@@ -197,3 +197,25 @@ test('free design: real compose, painters, safety QA, Studio editing and determi
     assert.deepEqual(errors, []);
   });
 });
+
+test('Presence writes a source line only under a sourced figure and never in the creator name', {timeout: 120000}, async () => {
+  await withFreeStudio(async ({page}) => {
+    const r = await page.evaluate(async () => {
+      const brand = JSON.parse(document.getElementById('cs-brand').textContent);
+      const spec = JSON.parse(document.getElementById('cs-spec').textContent);
+      spec.style = {presetId:'presence@1.0'}; spec.cover = {}; delete spec.frozen; spec.locale.dialect = 'en';
+      spec.sources = [{id:'study',kind:'url',ref:'https://example.org/report',accessed:'2026-10-15'}];
+      spec.slides = [
+        {id:'s01',n:1,type:'stat',title:'Growth',number:{value:'8',sourceId:'study'}},
+        {id:'s02',n:2,type:'stat',title:'Growth',number:{value:'8'}},
+        {id:'s03',n:3,type:'checklist',title:'3 commands',bullets:['Open 1 file','Save 2 copies'],attribution:'By the creator'}
+      ];
+      const out = [];
+      for (let i = 0; i < 3; i++) { const s = await CS.core.render.slide(spec, brand, i, {mode:'export', useFrozen:false}); out.push(s.el.querySelector('.cs-source')?.textContent ?? null); s.el.remove(); }
+      spec.slides[0].attribution = 'Survey · 15 October 2026';
+      const s = await CS.core.render.slide(spec, brand, 0, {mode:'export', useFrozen:false}); out.push(s.el.querySelector('.cs-source')?.textContent ?? null); s.el.remove();
+      return out;
+    });
+    assert.deepEqual(r, ['example.org · 2026-10-15', null, null, 'Survey · 15 October 2026']);
+  });
+});

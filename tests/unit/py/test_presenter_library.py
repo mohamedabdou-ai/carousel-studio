@@ -80,17 +80,16 @@ class PresenterLibraryTests(unittest.TestCase):
 
     def test_busy_brand_exposes_a_retryable_conflict_without_losing_either_update(self):
         before = self.brand.read_bytes()
-        import hashlib
-        import tempfile
-        key = hashlib.sha256(str(self.brand.parent.resolve()).encode("utf-8")).hexdigest()[:20]
-        with (Path(tempfile.gettempdir()) / ("carousel-studio-brand-%s.lock" % key)).open("a+b") as lock:
+        lock = self.root / ".locks" / (self.brand.parent.name + ".lock")
+        lock.parent.mkdir(exist_ok=True)
+        with lock.open("a+b") as lock_handle:
             if os.name == "nt":
                 import msvcrt
-                lock.seek(0)
-                msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+                lock_handle.seek(0)
+                msvcrt.locking(lock_handle.fileno(), msvcrt.LK_NBLCK, 1)
             else:
                 import fcntl
-                fcntl.flock(lock, fcntl.LOCK_EX)
+                fcntl.flock(lock_handle, fcntl.LOCK_EX)
             blocked = self.cli("pose-frequency", "--frequency", "cover-only")
             self.assertEqual(blocked.returncode, 75, blocked.stderr)
             self.assertIn("another session", blocked.stderr)
@@ -102,6 +101,7 @@ class PresenterLibraryTests(unittest.TestCase):
         self.assertEqual(brand["name"], "Camera Studio")
         self.assertEqual(brand["visual"]["presenter"]["frequency"], "cover-only")
         self.assertFalse(self.brand.with_name(".brand.lock").exists(), "no lock file is left in the brand folder")
+        self.assertFalse((self.root / ".locks").exists(), "the lock is removed when it is released")
 
     @unittest.skipUnless(os.environ.get("CS_CHROME"), "skipped: CS_CHROME is not set; set it to the Chrome executable to run the pose image pipeline")
     def test_single_upload_encodes_two_fades_or_one_frame_and_removes_only_unused_files(self):

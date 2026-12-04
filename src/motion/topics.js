@@ -118,7 +118,7 @@ function recommendMotion(spec, brand) {
   var onPresenter = !!CS.core?.compose?.presenterCover?.(spec, brand || CS.ui?.current?._ctx?.brand);
   var pick = function (recipe, feel, why, metaphor) {
     // A presenter cover keeps the face clear: the recipes that cover it give way to the calm default.
-    if (onPresenter && CS.motion.presenter.excluded(recipe)) return pick("highlight-sweep", "calm", WHY.cascade);
+    if (onPresenter && CS.motion.presenter.excluded(recipe, CS.motion.presenter.presetIdOf(spec, brand))) return pick("highlight-sweep", "calm", WHY.cascade);
     return { recipe: recipe, feel: feel, why: why, metaphor: symbol || metaphor || null, tags: tags };
   };
   if (has("urgency") && found.scores.urgency >= 2) return pick("drop-clock", "story", WHY.clock, "clock");

@@ -2701,7 +2701,7 @@ CS.core.format = function format(template, params) {
     media: function (node, media, cx) {
       if (!media || !media.slot || media.slot === "none") return false;
       var freePose;
-      if (cx.tokens.presetId === "presence" && node.classList.contains("cs-presence-pose") && node.hasAttribute("data-picture")) {
+      if (core.presenter.capable(cx.tokens.presetId) && node.classList.contains("cs-presence-pose") && node.hasAttribute("data-picture")) {
         var picture = node.dataset.picture;
         if (picture === "presenter") {
           freePose = cx.presenter;
@@ -2927,9 +2927,9 @@ CS.core.format = function format(template, params) {
     }
     var cx = makeContext(spec, slideSpec, tokens, brand, opts);
     if (clipCover && cx.variant === "presenter") cx.variant = (tokens.variants.cover || []).find(function (v) { return v !== "presenter"; }) || "top";   // footage leads; the photograph steps aside
-    if (tokens.presetId === "presence") {
+    if (core.presenter.capable(tokens.presetId)) {
       cx.presenter = core.presenter.select(cx, findAsset);
-      if (cx.presenter && cx.type === "cover") CS.motion?.presenter.check(spec.cover?.motion?.recipe);
+      if (cx.presenter && cx.type === "cover") CS.motion?.presenter.check(spec.cover?.motion?.recipe, tokens.presetId);
     }
     var root = el("section", "cs-slide");
     var canvas = spec.canvas || {};
@@ -2964,8 +2964,8 @@ CS.core.format = function format(template, params) {
       if (!filled && node.hasAttribute("data-optional")) node.remove();
     });
     var media = main.querySelector('.cs-media-slot[data-slot="media"]');
-    if (tokens.presetId === "presence" && !main.classList.contains("cs-free")) {
-      var credit = core.presenter.credit(cx, main);
+    if (core.presenter.capable(tokens.presetId) && !main.classList.contains("cs-free")) {
+      var credit = CS.visual?.presenterCredit?.(cx, main);
       if (credit) {
         var source = set(el("p", "cs-source"), { "data-slot": "source-credit", "data-role": "micro" });
         source.innerHTML = html(credit, cx, { markup: false, words: false });
@@ -2991,7 +2991,7 @@ CS.core.format = function format(template, params) {
       } else portrait = null;
     }
     var shown = portrait || main.querySelector(".cs-presence-pose[data-presenter-pose]");
-    if (tokens.presetId === "presence" && shown?.querySelector("img")) {
+    if (core.presenter.capable(tokens.presetId) && shown?.querySelector("img")) {
       root.setAttribute("data-presenter", "1");
       shown._footerAvatar = bar.footer.querySelector(".cs-handle img");
       shown._footerAvatar?.remove();
@@ -3084,7 +3084,7 @@ CS.core.format = function format(template, params) {
     if (["step", "grid", "timeline"].includes(slide.type) || slide.variant === "table" || slide.demo?.lines?.length) return [];
     if (slide.type !== "cover" && (slide.media?.assetId || (slide.visual?.anchor?.kind && slide.visual.anchor.kind !== "none"))) return [];
     // A fourth row already needs the person's column. Free layouts with three rows can use their authored widths.
-    if ((slide.bullets || slide.items || []).length > 3 || core.spec.wordCounts(slide).total > (freeId ? 45 : 32)) return [];
+    if ((slide.bullets || slide.items || []).length > 3 || !beside(slide, freeId)) return [];
     var groups = [slide.kicker, slide.headline || slide.title, slide.sub || slide.body, slide.bullets?.length || slide.items?.length || slide.sides?.length,
       slide.number, slide.cta?.text, slide.bridge, slide.media?.assetId];
     if (groups.filter(Boolean).length > 3) return [];
@@ -3099,10 +3099,16 @@ CS.core.format = function format(template, params) {
     return [];
   }
 
-  // A person dropped at fit time is remembered, so the next slide is not refused a pose that never showed.
-  var dropped = {};
-  function dropKey(spec, slide) { return (spec.id || "") + ":" + slide.id; }
-  function noteDrop(spec, slide, isDropped) { if (isDropped) dropped[dropKey(spec, slide)] = true; else delete dropped[dropKey(spec, slide)]; }
+  // Whether the copy fits beside the person, decided on the text alone (so selection never depends on what was rendered).
+  // The column holds about 10 title characters or 20 body characters a line; a closing call allows 3 lines (D6.lines), other slides 6.
+  function beside(s, free) {
+    if (core.spec.wordCounts(s).total > (free ? 45 : 32)) return false;
+    if (free || s.type === "cover") return true;
+    var lines = Math.ceil(((s.headline || s.title || "").length) / 10) + Math.ceil(((s.sub || s.body || "").length) / 20);
+    return lines <= (s.type === "cta" ? 3 : 6) &&
+      ![s.headline, s.title, s.sub, s.body, ...(s.bullets || [])].join(" ").split(/\s+/).some(w => w.length > 12);
+  }
+  function capable(id) { try { return !!core.registry.getPreset(id).capabilities?.presenterCover; } catch (e) { return false; } }
 
   function select(cx, lookup) {
     var lib = cx.brand?.visual?.presenter, edge = cx.dir === "rtl" ? "right" : "left";
@@ -3135,10 +3141,7 @@ CS.core.format = function format(template, params) {
     }
     if (!lib && cx.type !== "cover") return null;
     var previous = null;
-    for (var i = 0; i <= cx.index; i++) {
-      var slide = i === cx.index ? cx.slide : cx.spec.slides[i];
-      previous = i < cx.index && dropped[dropKey(cx.spec, slide)] ? null : choose(slide, i, previous);
-    }
+    for (var i = 0; i <= cx.index; i++) previous = choose(i === cx.index ? cx.slide : cx.spec.slides[i], i, previous);
     return previous;
   }
 
@@ -3150,34 +3153,12 @@ CS.core.format = function format(template, params) {
 
   function coverSpec(spec, brand, lookup) {
     var slide = spec?.slides?.[0];
-    if (slide?.type !== "cover" || (spec.style?.presetId || brand?.visual?.presetId || "").split("@")[0] !== "presence") return false;
-    if (!core.registry.hasPreset("presence")) return false;
+    if (slide?.type !== "cover" || !capable((spec.style?.presetId || brand?.visual?.presetId || "").split("@")[0])) return false;
     var tokens = core.resolve.slide(core.resolve.post(spec, brand), slide);
     if (core.resolve.variantFor(tokens, slide).variant !== "presenter") return false;
     return !!select(core.compose.context(spec, slide, tokens, brand), lookup);
   }
-  // A source line only under a sourced figure; never text in the creator's name that he did not write.
-  function credit(cx, main) {
-    var s = cx.slide, ids = [s.number?.sourceId, ...(s.sourceIds || [])].filter(Boolean), sources = cx.spec.sources || [];
-    if (!ids.length) return "";
-    var attribution = s.attribution?.trim(), existing = main.querySelector('[data-slot="attribution"]')?.textContent.trim();
-    if (attribution && !existing) return attribution;
-    for (var id of ids) {
-      var source = sources.find(x => x.id === id);
-      if (!source?.accessed) continue;
-      var name = source.location;
-      if (!name && /^https?:\/\//i.test(source.ref || "")) {
-        try { name = new URL(source.ref).hostname; } catch (_) { /* no readable source label */ }
-      }
-      if (name) {
-        if (existing?.includes(name) && existing.includes(source.accessed)) return "";
-        return name + " · " + source.accessed;
-      }
-    }
-    return "";
-  }
-
-  core.presenter = { select, mark, coverSpec, credit, noteDrop };
+  core.presenter = { select, mark, coverSpec, capable };
 })();
 
   /* ---- file: fit.js ---- */
@@ -3945,10 +3926,8 @@ CS.core.format = function format(template, params) {
         if (portrait._footerAvatar) el.querySelector(".cs-handle")?.prepend(portrait._footerAvatar);
         portrait.remove();
         delete el.dataset.presenter;
-        core.presenter.noteDrop(spec, { id: el.dataset.csSlide }, true);
         report = wide;
       } else {
-        core.presenter.noteDrop(spec, { id: el.dataset.csSlide }, false);
         el.dataset.presenterLayout = "side";
         report = core.fit.fitSlide(el, tokens, sizes);
       }

@@ -118,6 +118,7 @@
     var res = await QA.runRendered({ spec: sp, tokens: t, deck: deck }, opts || {});
     out[name] = res.map(function (r) { return r.rule + (r.el ? "@" + r.el : ""); });
     out[name + ":sev"] = res.map(function (r) { return r.rule + "=" + r.sev; });
+    out[name + ":msg"] = res.map(function (r) { return r.rule + "=" + (r.msg.ar || "") + " | " + (r.msg.en || ""); });
     return res;
   }
 

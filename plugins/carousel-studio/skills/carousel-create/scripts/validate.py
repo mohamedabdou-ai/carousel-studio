@@ -210,10 +210,12 @@ def preset_doc(preset_id):
         return None
 
 
-def presenter_motion():
-    """The recipes a presenter cover does not offer, from the Presence preset: (excluded, offered) or None."""
-    doc = preset_doc("presence")
+def presenter_motion(preset_id):
+    """The recipes a presenter cover does not offer, from a preset that declares capabilities.presenterCover: (excluded, offered) or None."""
+    doc = preset_doc(preset_id)
     try:
+        if not doc["capabilities"]["presenterCover"]:
+            return None
         motion = doc["motion"]
     except (TypeError, KeyError):
         return None
@@ -300,9 +302,9 @@ def structure_checks(spec, checkpoint, brand=None):
     anchor = (cover.get("overrides") or {}).get("layout.coverAnchor") or (style.get("overrides") or {}).get("layout.coverAnchor")
     poses = (visual.get("presenter") or {}).get("poses") or {}
     portrait = ((spec.get("cover") or {}).get("presenter") or {}).get("assetId") or any(poses.get(key) for key in ("presenting", "arms-crossed"))
-    if portrait and preset_id.split("@")[0] == "presence" and cover.get("type") == "cover" and (cover.get("variant") or anchor or "presenter") == "presenter":
+    if portrait and cover.get("type") == "cover" and (cover.get("variant") or anchor or "presenter") == "presenter":
         motion = (spec.get("cover") or {}).get("motion") or {}
-        rules = presenter_motion()
+        rules = presenter_motion(preset_id.split("@")[0])
         if rules and isinstance(motion, dict) and motion.get("recipe"):
             excluded, offered = rules
             need("/cover/motion/recipe", motion["recipe"] not in excluded,

@@ -388,7 +388,7 @@
     media: function (node, media, cx) {
       if (!media || !media.slot || media.slot === "none") return false;
       var freePose;
-      if (cx.tokens.presetId === "presence" && node.classList.contains("cs-presence-pose") && node.hasAttribute("data-picture")) {
+      if (core.presenter.capable(cx.tokens.presetId) && node.classList.contains("cs-presence-pose") && node.hasAttribute("data-picture")) {
         var picture = node.dataset.picture;
         if (picture === "presenter") {
           freePose = cx.presenter;
@@ -614,9 +614,9 @@
     }
     var cx = makeContext(spec, slideSpec, tokens, brand, opts);
     if (clipCover && cx.variant === "presenter") cx.variant = (tokens.variants.cover || []).find(function (v) { return v !== "presenter"; }) || "top";   // footage leads; the photograph steps aside
-    if (tokens.presetId === "presence") {
+    if (core.presenter.capable(tokens.presetId)) {
       cx.presenter = core.presenter.select(cx, findAsset);
-      if (cx.presenter && cx.type === "cover") CS.motion?.presenter.check(spec.cover?.motion?.recipe);
+      if (cx.presenter && cx.type === "cover") CS.motion?.presenter.check(spec.cover?.motion?.recipe, tokens.presetId);
     }
     var root = el("section", "cs-slide");
     var canvas = spec.canvas || {};
@@ -651,8 +651,8 @@
       if (!filled && node.hasAttribute("data-optional")) node.remove();
     });
     var media = main.querySelector('.cs-media-slot[data-slot="media"]');
-    if (tokens.presetId === "presence" && !main.classList.contains("cs-free")) {
-      var credit = core.presenter.credit(cx, main);
+    if (core.presenter.capable(tokens.presetId) && !main.classList.contains("cs-free")) {
+      var credit = CS.visual?.presenterCredit?.(cx, main);
       if (credit) {
         var source = set(el("p", "cs-source"), { "data-slot": "source-credit", "data-role": "micro" });
         source.innerHTML = html(credit, cx, { markup: false, words: false });
@@ -678,7 +678,7 @@
       } else portrait = null;
     }
     var shown = portrait || main.querySelector(".cs-presence-pose[data-presenter-pose]");
-    if (tokens.presetId === "presence" && shown?.querySelector("img")) {
+    if (core.presenter.capable(tokens.presetId) && shown?.querySelector("img")) {
       root.setAttribute("data-presenter", "1");
       shown._footerAvatar = bar.footer.querySelector(".cs-handle img");
       shown._footerAvatar?.remove();

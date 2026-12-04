@@ -98,7 +98,7 @@ export async function runPresenceMatrix(page, showcase, { variants, surfaces, sh
         for (const [i, { el }] of deck.slides.entries()) {
           const c = group[i], d = el.dataset;
           const read = { key: c.key, id: c.id, type: d.type, variant: d.variant, direction: el.dir, tone: d.tone || null,
-            texture: d.texture || "none", highlight: d.hl, counter: el.querySelector(".cs-counter")?.textContent || "" };
+            person: !!el.querySelector("[data-presenter-pose] img"), texture: d.texture || "none", highlight: d.hl, counter: el.querySelector(".cs-counter")?.textContent || "" };
           if (read.type !== c.type || read.variant !== c.variant || read.direction !== (spec.locale.dialect === "en" ? "ltr" : "rtl"))
             throw new Error("Wrong rendered layout: " + JSON.stringify({ expected: c, actual: read }));
           if (read.texture !== c.texture || read.highlight !== c.highlight || (surfaces && d.tone && read.tone !== c.tone))
@@ -119,10 +119,24 @@ export async function runPresenceMatrix(page, showcase, { variants, surfaces, sh
   results.sort((a, b) => indices.get(a.key) - indices.get(b.key));
   if (results.length !== cases.length || new Set(results.map(c => c.key)).size !== cases.length)
     throw new Error("Incomplete catalogue " + results.length + "/" + cases.length);
+  // With the fixture library, and the plain surfaces, the rules decide who has a person: the layouts the rules give one to show it, steps,
+  // grids, timelines and tables never do. (Surface runs add visual anchors, which take the place of the person.)
+  const wrong = [];
+  if (library && !surfaces) {
+    // English bullets are wider, so the summary list falls back to full width at fit time there.
+    const must = new Set(["cover:presenter", "item:base", "setup:base", ...(spec.locale.dialect === "en" ? [] : ["summary:list"])]);
+    for (const r of results) {
+      const none = ["step", "grid", "timeline"].includes(r.type) || r.key === "compare:table" || /media/.test(r.variant);
+      if (must.has(r.key) && !r.person) wrong.push(r.key + " should show the person");
+      if (none && r.person) wrong.push(r.key + " must not show the person");
+    }
+    for (const w of wrong) console.log("FAIL person " + w);
+    if (!wrong.length) console.log("ok   person present on " + [...must].join(", ") + ", absent on steps, grids, timelines, tables");
+  }
   const count = Object.fromEntries(["BLOCK", "FIX", "NOTE"].map(sev => [sev, findings.filter(f => f.sev === sev).length]));
   if (sheet) await writeContactSheet(page, sheet, results, modes.dialect === "en");
   const entries = results.map(({ thumbnail, ...r }) => r);
   if (report) writeOutput(report, JSON.stringify({ ...modes, types: Object.keys(catalog).length, variants: cases.length, count, entries, findings }, null, 2) + "\n");
   console.log("presence " + modes.dialect + "/" + modes.digits + (library ? " +poses " : " ") + results.length + " layouts, " + count.BLOCK + " BLOCK, " + count.FIX + " FIX, " + count.NOTE + " NOTE");
-  return count.BLOCK + count.FIX;
+  return count.BLOCK + count.FIX + wrong.length;
 }

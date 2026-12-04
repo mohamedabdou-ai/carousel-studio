@@ -78,10 +78,8 @@
         if (portrait._footerAvatar) el.querySelector(".cs-handle")?.prepend(portrait._footerAvatar);
         portrait.remove();
         delete el.dataset.presenter;
-        core.presenter.noteDrop(spec, { id: el.dataset.csSlide }, true);
         report = wide;
       } else {
-        core.presenter.noteDrop(spec, { id: el.dataset.csSlide }, false);
         el.dataset.presenterLayout = "side";
         report = core.fit.fitSlide(el, tokens, sizes);
       }
