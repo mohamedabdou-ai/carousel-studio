@@ -56,6 +56,12 @@ def brand_display(brand):
     palette = visual.get("palette", {}) if isinstance(visual, dict) else {}
     locale = brand.get("locale", {})
     palette = palette if isinstance(palette, dict) else {}
+    if not palette:
+        saved = brand.get("ext", {}) if isinstance(brand.get("ext", {}), dict) else {}
+        saved = saved.get("savedLook", {}) if isinstance(saved.get("savedLook", {}), dict) else {}
+        # The page keeps its own calm ground; only the brand's accent travels from a saved Studio look.
+        accent = saved.get("palette", {}).get("accent") if isinstance(saved.get("palette", {}), dict) else None
+        palette = {"accent": accent} if isinstance(accent, str) else {}
     supplied = {
         key: color for key, color in palette.items()
         if key in DEFAULT_COLORS and isinstance(color, str) and re.fullmatch(r"#[0-9a-fA-F]{6}", color)
@@ -68,17 +74,24 @@ def brand_display(brand):
     colors["pageInk"] = readable_ink(colors["ink"], colors["bg"])
     colors["ink"] = readable_ink(colors["ink"], colors["surface"])
     colors["inkMuted"] = readable_ink(colors["inkMuted"], colors["surface"])
+    colors["onAccent"] = readable_ink("#ffffff", colors["accent"])
     name = brand.get("name", "")
     digits = isinstance(locale, dict) and locale.get("digits") == "arabic-indic"
     return name if isinstance(name, str) else "", colors, digits
 
 
+MONTHS = ("يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر")
+
+
 def date_html(iso, arabic_indic):
-    visible = iso.translate(str.maketrans("0123456789", "٠١٢٣٤٥٦٧٨٩")) if arabic_indic else iso
-    return f'<time datetime="{iso}"><bdi dir="ltr">{visible}</bdi></time>'
+    year, month, day = (int(part) for part in iso.split("-"))
+    visible = f"{day} {MONTHS[month - 1]} {year}"
+    if arabic_indic:
+        visible = visible.translate(str.maketrans("0123456789", "٠١٢٣٤٥٦٧٨٩"))
+    return f'<time datetime="{iso}">{visible}</time>'
 
 
-def card_html(item, arabic_indic):
+def card_html(item, arabic_indic, rank=0):
     source = item["source"]
     hook = item["hook"]
     url = source["url"]
@@ -90,13 +103,17 @@ def card_html(item, arabic_indic):
         request += f"\nالخبر غير مؤكد. {note} تحقّق من المصدر قبل كتابة أي ادعاء."
     kind = "مصدر رسمي" if source["kind"] == "official" else "مصدر خارجي"
     why = "".join(f"<p>{text_html(line)}</p>" for line in item["why"])
+    badge = ""
+    if rank:
+        shown = str(rank).translate(str.maketrans("0123456789", "٠١٢٣٤٥٦٧٨٩")) if arabic_indic else str(rank)
+        badge = f'<span class="rank" aria-hidden="true">{shown}</span>'
     return f"""<article>
-  <div class="meta">{kind}<span aria-hidden="true">·</span>{date_html(source["date"], arabic_indic)}</div>
+  {badge}<div class="meta">{kind}<span aria-hidden="true">·</span>{date_html(source["date"], arabic_indic)}</div>
   {warning}<h3>{text_html(item["headline"])}</h3>
   <div class="why">{why}</div>
   <p class="source">اقرأ المصدر · <a href="{escape(url)}" target="_blank" rel="noopener noreferrer">{text_html(source["title"])}</a></p>
   <div class="hook">
-    <p class="hook-label">هوك مقترح · {text_html(hook["familyLabel"])} (<bdi dir="ltr">{escape(hook["family"])}</bdi>)</p>
+    <p class="hook-label">هوك مقترح · {text_html(hook["familyLabel"])}</p>
     <p>{text_html(hook["text"])}</p>
   </div>
   <div class="actions">
@@ -115,12 +132,12 @@ def build_html(items_doc, brand, today):
     unverified = [item for item in items if item["verification"] == "unverified"]
     sections = []
     for key, title, group in (
-        ("top", "اختيارات اليوم", verified[:3]),
+        ("top", "أقوى اختيارات اليوم", verified[:3]),
         ("more", "باقي الأخبار", verified[3:]),
         ("unverified", "أخبار قيد التحقق", unverified),
     ):
         if group:
-            cards = "\n".join(card_html(item, arabic_indic) for item in group)
+            cards = "\n".join(card_html(item, arabic_indic, n if key == "top" else 0) for n, item in enumerate(group, 1))
             sections.append(f'<section id="{key}"><h2>{title}</h2><div class="cards">{cards}</div></section>')
     shortfall = items_doc.get("shortfall", "")
     return Template(TEMPLATE.read_text(encoding="utf-8")).substitute(

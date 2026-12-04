@@ -126,8 +126,11 @@ class NewsPageTests(unittest.TestCase):
         self.assertIn(last["href"], last["textarea"])
         self.assertIn("غير مؤكد", last["textarea"])
         self.assertIn(self.doc["items"][0]["verificationNote"], html)
-        for label in ("مصدر رسمي", "مصدر خارجي", "سؤال محدد", "P6", *official["why"]):
+        for label in ("مصدر رسمي", "مصدر خارجي", "سؤال محدد", *official["why"]):
             self.assertIn(label, html)
+        # The family code is internal: the card shows its label only.
+        self.assertNotIn("(<bdi dir=\"ltr\">P6</bdi>)", html)
+        self.assertIn("1 ديسمبر 2026", html)
 
     def test_rtl_mobile_page_uses_only_public_brand_display_values_and_no_remote_assets(self):
         html, page = self.page()
@@ -163,7 +166,7 @@ class NewsPageTests(unittest.TestCase):
         html, page = self.page()
         self.assertIn("--surface: #101020", html)
         self.assertIn("--inkMuted: #fefefe", html)
-        self.assertIn("٢٠٢٦-١٢-٠١", html)
+        self.assertIn("١ ديسمبر ٢٠٢٦", html)
         self.assertEqual(page.cards[0]["date"], "2026-12-01")
 
     def test_short_issue_surfaces_reason_and_never_features_an_unconfirmed_story(self):
