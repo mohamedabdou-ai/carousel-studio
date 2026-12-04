@@ -17,6 +17,7 @@ import sys
 import hook_features as hooks
 import script_to_spec as lane
 from _cs import CSError, paths, schema, text as cstext
+from _cs import approval
 
 PRESETS = ("creator", "notebook", "poster", "swiss", "interface", "heritage")
 FONT_IDS = ("ibm-plex-sans-arabic", "readex-pro", "alexandria", "playpen-sans-arabic", "noto-kufi-arabic", "reem-kufi",
@@ -60,6 +61,8 @@ def parser():
     def command(name, help_text):
         return commands.add_parser(name, help=help_text, parents=[shared(False)])
     command("show", "outline, word counts, style, sources and current QA")
+    sign = command("approve", "record the creator's chat approval of this script or design")
+    sign.add_argument("stage", choices=("script", "design"))
     command("reset-record", "back up the saved edits and start a new record without changing the spec")
     style = command("style", "change the preset")
     style.add_argument("preset")
@@ -414,6 +417,26 @@ def main(argv=None):
                 paths.write_json(lane.record_path(spec_path), lane.new_record(spec))
                 notes.append("saved edits backed up as spec.edits.json.bak; the spec is unchanged")
                 rep = lane.check_spec(copy.deepcopy(spec), brand, legacy=True)
+            elif args.command == "approve":
+                # Approval is an observation of the current file, never replayable editing intent.
+                previous = copy.deepcopy(spec)
+                media = approval.media_digests(spec, spec_path.parent, required=args.stage == "design")
+                lane.bump(spec, previous, brand, spec_path.parent)
+                spec["approvals"][args.stage] = approval.stamp(spec, args.stage, lane.now(), "chat", brand, media)
+                approval.clear_pending(spec, args.stage)
+                if args.stage == "design":
+                    spec["checkpoint"] = "ready"
+                elif spec.get("checkpoint") in ("angle", "script"):
+                    spec["checkpoint"] = "design"
+                rep = lane.check_spec(spec, brand, legacy=True)
+                if args.stage == "design" and (rep["structure"] or rep["qa"]["counts"]["block"]):
+                    raise CSError("E_SCHEMA", "resolve the design's open BLOCKs before approval: " +
+                                  "; ".join([e["message"] for e in rep["structure"]] +
+                                            [r["rule"] for r in rep["qa"]["results"] if r["sev"] == "BLOCK" and not r.get("overridden")]))
+                if spec_path.read_bytes() != before:
+                    raise CSError("E_CONFLICT", "spec changed before approval; review it again")
+                paths.write_json(spec_path, spec)
+                notes.append("approved %s at %s" % (args.stage, spec["approvals"][args.stage]["at"]))
             elif args.command != "show":
                 previous = copy.deepcopy(spec)
                 record = lane.read_record(spec_path, spec)
@@ -428,7 +451,7 @@ def main(argv=None):
                 record["edits"].append(edit)
                 notes = lane.replay_edits(spec, record)
                 lane.bind_all(spec)
-                lane.bump(spec, previous)
+                lane.bump(spec, previous, brand, spec_path.parent)
                 keep = lane.recorded_keeps(record, spec)
                 rep = lane.check_spec(spec, brand, keep, legacy=True)
                 lane.saved_keep_marks(spec, rep, record)
@@ -436,6 +459,8 @@ def main(argv=None):
             else:
                 rep = lane.check_spec(spec, brand, legacy=True)
         result = outline(spec, rep)
+        if args.command == "approve":
+            result["approval"] = spec["approvals"][args.stage]
         result["notes"] = notes
         if args.command == "choose-hook":
             result["hookCheck"] = args.hook_check_line

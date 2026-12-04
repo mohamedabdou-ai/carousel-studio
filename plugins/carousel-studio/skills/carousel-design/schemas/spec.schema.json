@@ -946,6 +946,10 @@
     "approval": {
       "type": "object",
       "properties": {
+        "via": { "enum": ["chat", "studio"] },
+        "fingerprint": { "$ref": "#/$defs/hash16" },
+        "brandFingerprint": { "$ref": "#/$defs/hash16" },
+        "mediaDigests": { "type": "object", "additionalProperties": { "type": "string", "pattern": "^[a-f0-9]{64}$" } },
         "at": {
           "$ref": "#/$defs/isoDateTime"
         },

@@ -720,7 +720,7 @@ def make_spec(args, raw: str, brand: dict) -> tuple[dict, list]:
                  "text": cover_line[:400], "cover": hook_history.cover_text(cover)},
         "style": {"presetId": preset_id},
         "slides": slides,
-        "approvals": {"angle": {"at": stamp}, "script": {"at": stamp, "rev": 1}},
+        "approvals": {},
         "meta": {"createdAt": stamp, "updatedAt": stamp, "updatedBy": "claude", "generator": {"skill": "carousel-create", "version": __version__}},
         "ext": {"source": "creator-script"},
     }
@@ -748,6 +748,10 @@ def make_spec(args, raw: str, brand: dict) -> tuple[dict, list]:
             slide.setdefault("sourceIds", [])
             if sid not in slide["sourceIds"]:
                 slide["sourceIds"].append(sid)
+    if not team_mode:
+        from _cs import approval
+        bind_all(spec)
+        spec["ext"]["scriptImport"] = {"at": stamp, "fingerprint": approval.fingerprint(spec, "script")}
     return spec, notes
 
 
@@ -1212,19 +1216,19 @@ def migrate_record(spec: dict, record: dict) -> None:
                                     "reason": mark["reason"], "at": mark["at"]})
 
 
-def bump(spec: dict, previous: dict | None = None) -> None:
+def bump(spec: dict, previous: dict | None = None, brand=None, directory=None) -> None:
+    from _cs import approval
+    previous = previous if previous is not None else copy.deepcopy(spec)
     spec["rev"] = int((previous if previous is not None else spec).get("rev") or 0) + 1
     spec.setdefault("meta", {}).update({"updatedAt": now(), "updatedBy": "tool"})
-    spec.pop("frozen", None)
-    spec.setdefault("style", {}).pop("resolvedHash", None)
-    spec.setdefault("approvals", {}).pop("design", None)
-    if spec["approvals"].get("script"):
-        spec["approvals"]["script"]["rev"] = spec["rev"]
-    if spec.get("mode") == "guided" and (previous or spec).get("checkpoint") in ("angle", "script"):
-        spec["checkpoint"] = "script"
-        spec["approvals"].pop("script", None)
-    else:
-        spec["checkpoint"] = "design"
+    spec["approvals"] = copy.deepcopy(previous.get("approvals", {}))
+    spec["checkpoint"] = previous.get("checkpoint", "design")
+    if "frozen" in previous:
+        spec.setdefault("frozen", copy.deepcopy(previous["frozen"]))
+    if previous.get("ext", {}).get("reviewPending"):
+        spec.setdefault("ext", {})["reviewPending"] = list(previous["ext"]["reviewPending"])
+    media = approval.media_digests(spec, directory) if directory is not None else None
+    approval.reconcile(previous, spec, brand, media)
 
 
 def reconcile_sources(spec: dict) -> None:
@@ -1388,12 +1392,6 @@ def apply_fill(spec: dict, fill: dict) -> list:
         spec.setdefault("cover", {})["motion"] = {**(spec.get("cover", {}).get("motion") or {}), **fill["motion"]}
     if isinstance(fill.get("teamLog"), list):
         spec.setdefault("ext", {})["teamLog"] = fill["teamLog"][:6]
-    spec["rev"] = int(spec.get("rev") or 1) + 1
-    approvals = spec.setdefault("approvals", {})
-    if spec.get("mode") != "guided" or "script" in approvals:
-        approvals.setdefault("script", {"at": now()})["rev"] = spec["rev"]
-    spec.setdefault("meta", {})["updatedAt"] = now()
-    spec["meta"]["updatedBy"] = "claude"
     return notes
 
 
@@ -1640,7 +1638,7 @@ def main(argv=None) -> int:
                     notes.extend(apply_edit(spec, edit))
             bind_all(spec)
             if previous:
-                bump(spec, previous)
+                bump(spec, previous, brand or None, spec_path.parent)
             keep = recorded_keeps(record, spec)
             try:
                 rep = check_spec(spec, brand, keep, legacy=bool(previous and len(previous["slides"]) > max_slides()))

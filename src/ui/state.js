@@ -140,7 +140,8 @@ function createCtx(root, data, opts) {
     var prev = ctx.spec;
     var next = fn(prev);
     if (!next || next === prev || same(prev, next)) return false;
-    if (o.layout !== false) next = invalidateLayout(next);
+    if (CS.core.approval) next = CS.core.approval.studioEdit(prev, next, ctx.brand, o.origin);
+    else if (o.layout !== false) next = invalidateLayout(next);
     if (o.history !== false) {
       ctx.past.push(prev);
       if (ctx.past.length > HISTORY_LIMIT) ctx.past.shift();

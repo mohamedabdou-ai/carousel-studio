@@ -475,8 +475,29 @@
 
   function chainOf(w, root) {
     var chain = [], n = w.parentNode;
-    while (n && n !== root) { chain.unshift(n); n = n.parentNode; }
+    while (n && n !== root) {
+      if (!(n.parentNode === root && n.classList.contains("cs-ln"))) chain.unshift(n);
+      n = n.parentNode;
+    }
     return chain;
+  }
+
+  /** Recover the span count of each approved line. A clitic, punctuation or markup can split one printed word across several .w spans. */
+  function wrapFrozenLines(slotEl, lines) {
+    var words = slotEl.querySelectorAll(".w");
+    function countsFor(normalize) {
+      var counts = [], at = 0;
+      for (var i = 0; i < lines.length; i++) {
+        var wanted = normalize(lines[i]), text = "", start = at;
+        while (at < words.length && text.length < wanted.length) text += normalize(words[at++].textContent);
+        if (!wanted || text !== wanted) return null;
+        counts.push(at - start);
+      }
+      return at === words.length ? counts : null;
+    }
+    // Capture stores rendered glyphs. Verify also accepts punctuation and diacritic edits with the same text skeleton.
+    var counts = countsFor(function (s) { return s.normalize("NFC").replace(/\s/g, ""); }) || countsFor(core.text.skeleton);
+    return counts && wrapLinesBy(slotEl, counts);
   }
 
   /** Regroups the .w units of a slot into <span class="cs-ln"> blocks of the given sizes (counts of words per line). Wrappers (emphasis, LTR runs) are cloned per line. */
@@ -560,6 +581,6 @@
 
   core.fit = {
     fitSlide: fitSlide, fitSlot: fitSlot, measureLines: measureLines, wrapLines: wrapLines, floorPx: floorPx,
-    rangeFor: rangeFor, wrapLinesBy: wrapLinesBy, settleLines: settleLines
+    rangeFor: rangeFor, wrapLinesBy: wrapLinesBy, wrapFrozenLines: wrapFrozenLines, settleLines: settleLines
   };
 })();

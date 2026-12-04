@@ -149,6 +149,7 @@ function attachActions(ctx) {
       if (store) {
         var res = await store.upload(file, { type: file.type });
         ref = "asset:" + res.id;
+        await CS.core.approval.registerMedia(ref, file);
         bytes = res.sizeBytes || bytes;
       } else if (kind === "video") {
         toast(t("visual.video.needs-assets"), "warn");
@@ -216,13 +217,15 @@ function attachActions(ctx) {
    *  It is stored as spec.ext.assetChecks[assetId] = { textChecked, at } and is gone as soon as the asset is replaced or removed. */
   ctx.setTextChecked = function (assetId, on) {
     if (!assetId) return;
-    ctx.commit(function (spec) { return withAssetCheck(spec, assetId, on ? { textChecked: true, at: isoNow() } : null); },
+    var asset = (ctx.spec.assets || []).find(function (a) { return a.id === assetId; });
+    var digest = CS.core.approval.imageHash(asset);
+    ctx.commit(function (spec) { return withAssetCheck(spec, assetId, on && digest ? { textChecked: true, at: isoNow(), bytesHash: digest } : null); },
       { slides: [], layout: false, path: "/ext/assetChecks" });
     ctx.runQa();
   };
   ctx.textChecked = function (assetId) {
     var checks = ctx.spec.ext && ctx.spec.ext.assetChecks;
-    return !!(checks && assetId && checks[assetId] && checks[assetId].textChecked === true);
+    return CS.core.approval.reviewed((ctx.spec.assets || []).find(function (a) { return a.id === assetId; }), checks && checks[assetId]);
   };
 
   /** «الرقم ده من عندي» (gate SRC1.missing): the person states the number themselves. A source of kind "user" that holds the number is

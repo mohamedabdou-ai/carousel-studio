@@ -86,7 +86,10 @@
   function hex8(n) { return ("00000000" + (n >>> 0).toString(16)).slice(-8); }
 
   function fnv1a64(s) {
-    const bytes = utf8Bytes(String(s));
+    return hashBytes(utf8Bytes(String(s)));
+  }
+
+  function hashBytes(bytes) {
     let hi = 0xcbf29ce4, lo = 0x84222325;
     for (let i = 0; i < bytes.length; i++) {
       lo = (lo ^ bytes[i]) >>> 0;
@@ -120,5 +123,5 @@
     return t;
   }
 
-  core.canon = { canonicalJSON: canonicalJSON, fnv1a64: fnv1a64, hash: hash, brandSnapshot: brandSnapshot, hashable: hashable };
+  core.canon = { canonicalJSON: canonicalJSON, fnv1a64: fnv1a64, hashBytes: hashBytes, hash: hash, brandSnapshot: brandSnapshot, hashable: hashable };
 })();

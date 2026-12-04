@@ -488,13 +488,70 @@ class EditorTests(unittest.TestCase):
         self.edit("reset-record", status=75)
         self.assertEqual(saved, (self.spec.read_bytes(), self.record.read_bytes(), self.record.with_name("spec.edits.json.bak").read_bytes()))
 
+    def test_picture_replay_keeps_the_live_layout_with_or_without_design_snapshots(self):
+        image = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
+        old_free = {"html": '<p data-field="body"></p>', "css": "p{font-size:32px}"}
+        live_free = {"html": '<section><p data-field="body"></p></section>', "css": "p{font-size:46px}"}
+        initial = self.read()
+        original_record = json.loads(self.record.read_text(encoding="utf-8"))
+        for storage in ("snapshots", "edits-only", "fill-only", "no-record"):
+            with self.subTest(storage=storage):
+                spec, record = copy.deepcopy(initial), copy.deepcopy(original_record)
+                spec["slides"][1].update(type="proof", variant="screenshot", media={
+                    "slot": "screenshot", "assetId": "plate-s02", "frame": "tape", "calmZone": "bottom"})
+                spec["slides"][2]["free"] = live_free
+                spec["assets"] = [{"id": "plate-s02", "kind": "image", "ref": image, "aiGenerated": False}]
+                spec["ext"]["assetChecks"] = {"plate-s02": {"textChecked": True, "at": "2026-11-17T14:00:00Z"}}
+                if storage == "no-record":
+                    self.record.unlink(missing_ok=True)
+                else:
+                    fields = {"s02": {"free": old_free}, "s03": {"free": old_free}}
+                    if storage == "fill-only":
+                        record["fill"]["edits"] = fields
+                    else:
+                        record["edits"].append({"kind": "fields", "slides": fields})
+                    if storage == "snapshots":
+                        record["designState"]["slides"].update(fields)
+                    else:
+                        record.pop("designState", None)
+                        record.pop("fillState", None)
+                    self.record.write_text(json.dumps(record), encoding="utf-8")
+                self.spec.write_text(json.dumps(spec), encoding="utf-8")
+                self.edit("caption", "--field", "body", "A new caption")
+                for run in (lambda: None, self.parse, lambda: self.parse("--spec", str(self.spec), "--fill", str(self.fill))):
+                    run()
+                    result = self.read()
+                    self.assertEqual(result["captionPack"]["body"], "A new caption")
+                    self.assertEqual(result["slides"], spec["slides"])
+                    self.assertEqual(result["assets"], spec["assets"])
+                    self.assertEqual(result["ext"]["assetChecks"], spec["ext"]["assetChecks"])
+
+    def test_removing_one_recorded_source_keeps_new_sources_from_the_script(self):
+        old_url, new_url = "https://workshop.example/obsolete", "https://workshop.example/new"
+        self.edit("source", "add", "--url", old_url, "--slide", "s02")
+        live = self.read()
+        old_id = next(s["id"] for s in live["sources"] if s["ref"] == old_url)
+        live["sources"] = [s for s in live["sources"] if s["id"] != old_id]
+        live["slides"][1]["sourceIds"].remove(old_id)
+        self.spec.write_text(json.dumps(live), encoding="utf-8")
+        self.edit("caption", "--field", "body", "A new caption")
+        self.script.write_text(PASTE.replace("32.1%.", "32.1%. [new](" + new_url + ")"), encoding="utf-8")
+        for _ in range(2):
+            self.parse()
+            current = self.read()
+            links = {s["ref"]: s["id"] for s in current["sources"]}
+            self.assertNotIn(old_url, links)
+            self.assertIn(links[new_url], current["slides"][1]["sourceIds"])
+            self.assertNotIn(old_id, current["slides"][1]["sourceIds"])
+
     def test_legacy_capture_does_not_freeze_manifest_managed_plate_bytes(self):
         spec = self.read()
         spec["assets"] = [{"id": "plate-s02", "kind": "image", "ref": "data:image/jpeg;base64,OLD", "aiGenerated": False},
                           {"id": "supplied-art", "kind": "image", "ref": "asset:supplied", "aiGenerated": False}]
         spec["ext"]["assetChecks"] = {"plate-s02": {"textChecked": True}, "supplied-art": {"textChecked": True}}
         spec["slides"][1]["media"] = {"slot": "photo", "assetId": "plate-s02"}
-        edit = lane.legacy_edit(spec)
+        managed = {"plate-s02"}
+        edit = lane.legacy_edit(spec, managed)
         self.assertEqual([a["id"] for a in edit["post"]["assets"]], ["supplied-art"])
         self.assertNotIn("plate-s02", edit["post"]["ext"]["assetChecks"])
         self.assertNotIn("media", edit["slides"].get("s02", {}))
@@ -502,7 +559,7 @@ class EditorTests(unittest.TestCase):
         old = {"kind": "fields", "post": {"assets": spec["assets"], "ext": {"assetChecks": spec["ext"]["assetChecks"]}},
                "slides": {"s02": {"media": spec["slides"][1]["media"]}}}
         spec["assets"][0] = {**spec["assets"][0], "ref": "data:image/jpeg;base64,NEW"}
-        lane.replay_edits(spec, {"edits": [old]})
+        lane.replay_edits(spec, {"edits": [old]}, managed)
         self.assertTrue(spec["assets"][0]["ref"].endswith("NEW"))
 
     def test_stdout_that_cannot_encode_arabic_does_not_crash(self):
