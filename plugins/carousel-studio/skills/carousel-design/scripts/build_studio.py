@@ -44,7 +44,7 @@ ENGINE = "cs-1.2.0"
 # IS-1 load order. The four visual chunks follow qa and ui because they register into CS.qa._ and CS.ui._ at load. The nine of 1.0 must exist;
 # the four of 1.1 are embedded when their file exists, so a tree built before them still makes a page that behaves as 1.0 (the absence rule),
 # and the build says so on stderr instead of failing.
-BASE_CHUNKS = ["core", "qa", "paint", "motion", "hf", "mp4", "export", "ui", "brandbook"]
+BASE_CHUNKS = ["core", "approval", "qa", "paint", "motion", "hf", "mp4", "export", "ui", "brandbook"]
 VISUAL_CHUNKS = ["art", "visual", "qa-visual", "visual-ui"]
 CHUNKS = BASE_CHUNKS + VISUAL_CHUNKS
 # IS-4: optional data blocks as (block id, path under the skill root, cap in KiB). A block is embedded when its file exists, so partial trees
@@ -428,6 +428,14 @@ def build_page(args) -> tuple[str, dict]:
             pairs.append(("plan", plan))
         validate_docs(pairs)
 
+    warnings: list[str] = []
+    if not home and ((brand or {}).get("visual") or {}).get("presenter"):
+        from presenter_assets import materialize
+        try:
+            warnings.extend(materialize(spec, brand, args.brand))
+        except (OSError, ValueError) as exc:
+            raise BuildError("E_SCHEMA", str(exc), EX_INVALID) from exc
+
     rules = load_rules(root)
     strings_doc = load_ui_strings(root, args.credit_free)
     dialect = pick_ui_dialect(args, spec, brand, rules["locale"])
@@ -440,7 +448,6 @@ def build_page(args) -> tuple[str, dict]:
                          "(references/presets.md lists the stand-ins)", EX_INVALID)
     font_ids = wanted_fonts(args.fonts, spec, brand, presets, order)
     fonts_css, fonts_meta, used_fonts = build_fonts(root, font_ids, check_hash=not args.no_validate)
-    warnings: list[str] = []
     chunks = read_chunks(root, warnings)
     data_blocks = read_data_blocks(root, warnings)
     primitives = load_primitives(root)

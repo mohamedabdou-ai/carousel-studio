@@ -142,6 +142,10 @@ jobs:
           node tests/mobile-e2e/preset-matrix.mjs --dialect msa-white
           node tests/mobile-e2e/preset-matrix.mjs --dialect levant
           node tests/mobile-e2e/preset-matrix.mjs --dialect en
+      - name: Presence with the creator's pose library (the person appears where the rules give one)
+        run: |
+          node tests/mobile-e2e/preset-matrix.mjs --presets presence --poses --variants
+          node tests/mobile-e2e/preset-matrix.mjs --presets presence --poses --variants --dialect en
       - name: Chrome and text against the geometry of the design, in both crops
         run: node tests/geometry/run.mjs
       - name: Golden hashes of the engine's tokens and slide markup

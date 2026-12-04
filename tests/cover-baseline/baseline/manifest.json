@@ -246,6 +246,70 @@
      "recipe": "calm"
     }
    }
+  },
+  "presence": {
+   "preset": "presence@1.0",
+   "coverVariants": [
+    "presenter",
+    "top",
+    "photo",
+    "split",
+    "number",
+    "center"
+   ],
+   "h264EncoderHere": true,
+   "entries": {
+    "cover": {
+     "file": "presence/cover.png",
+     "bytes": 198069,
+     "sha256": "e9ed20e1529f9d1e"
+    },
+    "cover@presenter": {
+     "sameAs": "cover",
+     "variant": "presenter",
+     "sha256": "e9ed20e1529f9d1e"
+    },
+    "cover@top": {
+     "file": "presence/cover-top.png",
+     "bytes": 159985,
+     "sha256": "e0f2148d515435a9",
+     "variant": "top"
+    },
+    "cover@photo": {
+     "file": "presence/cover-photo.png",
+     "bytes": 163253,
+     "sha256": "ed0286251e229fd7",
+     "variant": "photo"
+    },
+    "cover@split": {
+     "sameAs": "cover@top",
+     "variant": "split",
+     "sha256": "e0f2148d515435a9"
+    },
+    "cover@number": {
+     "file": "presence/cover-number.png",
+     "bytes": 170064,
+     "sha256": "829cddebb7b04e0f",
+     "variant": "number"
+    },
+    "cover@center": {
+     "file": "presence/cover-center.png",
+     "bytes": 166258,
+     "sha256": "f5a4851c18c4c10b",
+     "variant": "center"
+    },
+    "frame0": {
+     "file": "presence/frame0.png",
+     "bytes": 198069,
+     "sha256": "e9ed20e1529f9d1e",
+     "frame0VsPoster": 1,
+     "recipe": "calm"
+    }
+   },
+   "capturedFrom": {
+    "engine": "cs-1.2.0",
+    "fixture": "frozen input plus the synthetic Presence presenter"
+   }
   }
  },
  "capturedFrom": {

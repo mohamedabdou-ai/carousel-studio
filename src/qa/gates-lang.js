@@ -248,6 +248,72 @@ function sourceMaterial(x) {
   return parts.filter(nonEmpty).join(" ");
 }
 
+/* A post with a claims record (spec.claims): the gates read who wrote each claim and who checked it. */
+const CLAIM_CHECKED = ["official", "third-party", "creator-word"];
+
+function claimSettled(c) {
+  return CLAIM_CHECKED.indexOf(c.status) >= 0 || c.review === "dismissed" || c.introducedBy === "creator-script";
+}
+
+function wordForms(w, prefixes) {
+  const out = [w];
+  prefixes.forEach((p) => { if (w.length > p.length + 1 && w.indexOf(p) === 0) out.push(w.slice(p.length)); });
+  return out;
+}
+
+function consequenceWords(text, words, prefixes) {
+  const wanted = new Set(words || []), found = [];
+  const plain = strip(String(text || "")).replace(/[ً-ٰٟـ]/g, "").toLowerCase();
+  (plain.match(/[a-z0-9]+|[؀-ۿ]+/g) || []).forEach((w) => {
+    if (wordForms(w, prefixes).some((f) => wanted.has(f)) && found.indexOf(w) < 0) found.push(w);
+  });
+  return found;
+}
+
+function claimSlide(where) {
+  return /^s\d+\./.test(where || "") ? where.split(".")[0] : null;
+}
+
+function gateSRC1Claims(ctx, out, rows, byId, figuresOk) {
+  const slides = {};
+  ctx.slides.forEach((s) => { slides[s.id] = s; });
+  const here = {};
+  const norm = (t) => strip(String(t || "")).split(/\s+/).filter(Boolean).join(" ");
+  ctx.slides.forEach((s) => {
+    slideFields(s).forEach((f) => { here[f.key] = norm(f.text); });
+    if (isObj(s.number) && nonEmpty(s.number.value)) here[s.id + ".number"] = norm(numberText(s));
+  });
+  captionFields(ctx.spec, false).forEach((f) => { here[f.key] = norm(f.text); });
+  rows.forEach((c) => {
+    if (claimSettled(c)) return;
+    if ((here[c.where] || "").indexOf(String(c.text || "").split(/\s+/).filter(Boolean).join(" ")) < 0) return; /* edited after the record was written */
+    const slide = slides[claimSlide(c.where)];
+    const ids = (slide && slide.sourceIds) || [];
+    if (c.kind === "number" && (ids.some((i) => byId[i]) || figuresOk(c.text || ""))) return;
+    const rule = c.kind === "number" ? "SRC1.team-number" : "SRC1.team-claim";
+    if (!active(ctx, rule)) return;
+    const slideId = claimSlide(c.where);
+    emit(ctx, out, rule, Object.assign({ el: c.where, vars: { text: c.text || "" } }, slideId ? { slide: slideId } : {}));
+  });
+  if (!active(ctx, "SRC1.cover-consequence")) return;
+  const cover = ctx.slides.find((s) => s.type === "cover" || s.type === "poster");
+  if (!cover) return;
+  const own = ((ctx.spec.ext || {}).scriptImport || {}).cover || "";
+  const words = param(ctx, "SRC1.cover-consequence").words || [];
+  const prefixes = param(ctx, "SRC1.team-claim").prefixes || [];
+  const said = [];
+  slideFields(cover).filter((f) => ["kicker", "headline", "sub"].indexOf(f.field) >= 0)
+    .forEach((f) => consequenceWords(f.text, words, prefixes).forEach((w) => { if (said.indexOf(w) < 0) said.push(w); }));
+  const ownWords = new Set(consequenceWords(own, words, prefixes));
+  const backed = new Set();
+  rows.filter((c) => CLAIM_CHECKED.indexOf(c.status) >= 0).forEach((c) => consequenceWords(c.text, words, prefixes).forEach((w) => backed.add(w)));
+  const missing = said.filter((w) => !ownWords.has(w) && !backed.has(w));
+  if (missing.length) {
+    emit(ctx, out, "SRC1.cover-consequence", { slide: cover.id, el: cover.id + ".headline",
+      vars: { text: missing.join(ctx.dialect !== "en" ? "، " : ", ") } });
+  }
+}
+
 function gateSRC1(ctx, out) {
   if (!active(ctx, "SRC1.missing") && !active(ctx, "SRC1.mismatch") && !active(ctx, "SRC1.unverified")) return;
   const P = param(ctx, "SRC1.missing");
@@ -261,6 +327,14 @@ function gateSRC1(ctx, out) {
   const anyMaterial = sources.map((x) => numbersIn(sourceMaterial(x)));
   const inAnySource = (v) => anyMaterial.some((set) => set.has(v));
   const sourcedValues = new Set();
+  const records = ctx.spec.claims;
+  const aware = Array.isArray(records);
+  const rows = aware ? records.filter(isObj) : [];
+  const covered = (el, value) => rows.some((c) => c.where === el && numbersIn(c.text || "").has(value));
+  /* The figure has no source. A claim row that covers it answers for it (by who wrote it); a figure no row knows, typed in the Studio for example, keeps the old finding and its «من عندي» button. */
+  const unsourced = (base, value) => {
+    if (!(aware && covered(base.el, value)) && active(ctx, "SRC1.missing")) emit(ctx, out, "SRC1.missing", base);
+  };
 
   ctx.slides.forEach((s) => {
     const claims = [];
@@ -280,9 +354,9 @@ function gateSRC1(ctx, out) {
       if (!linked.length) {
         if (inAnySource(c.value)) {
           sourcedValues.add(c.value);
-        } else if (!reported.has("m" + c.value) && active(ctx, "SRC1.missing")) {
+        } else if (!reported.has("m" + c.value)) {
           reported.add("m" + c.value);
-          emit(ctx, out, "SRC1.missing", base);
+          unsourced(base, c.value);
         }
         return;
       }
@@ -307,11 +381,15 @@ function gateSRC1(ctx, out) {
   captionFields(ctx.spec, false).forEach((f) => {
     if (f.field === "perSlide") return;
     findClaims(strip(f.text), P, idx, labels).forEach((c) => {
-      if (!sourcedValues.has(c.value) && !inAnySource(c.value) && active(ctx, "SRC1.missing")) {
-        emit(ctx, out, "SRC1.missing", { el: f.key, vars: { text: c.text } });
-      }
+      if (!sourcedValues.has(c.value) && !inAnySource(c.value)) unsourced({ el: f.key, vars: { text: c.text } }, c.value);
     });
   });
+  if (aware) {
+    gateSRC1Claims(ctx, out, rows, byId, (t) => {
+      const vals = Array.from(numbersIn(t));
+      return vals.length > 0 && vals.every((v) => sourcedValues.has(v) || inAnySource(v));
+    });
+  }
 }
 
 /* ----------------------------------------------------------------- SEN1 */
@@ -369,13 +447,18 @@ function gateSEN1(ctx, out) {
 
 const slideHasText = (s) => slideFields(s).some((f) => f.field !== "number");
 
-function a1Media(s,spec) {
+function a1Media(s,spec,rendered,presence) {
   const refs=isObj(s.media)&&s.media.slot!=="none"?[[s.media,s.id+".media"]]:[];
   const add=(id,key)=>{if (id&&!refs.some(r=>r[0].assetId===id)) refs.push([{slot:"photo",assetId:id,calmZone:"bottom"},s.id+"."+key]);};
-  if (s.type==="cover") add(spec.cover?.logo?.assetId,"logo");
-  else if (typeof s.free?.html==="string") for (const m of s.free.html.matchAll(/<div\b[^>]*?\sdata-picture\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi)) {
+  if (s.type==="cover") {
+    add(spec.cover?.logo?.assetId,"logo");
+    if (presence && rendered?.querySelector('[data-slot="presenter"] img')) add(rendered.querySelector('[data-slot="presenter"]').dataset.asset,"presenter");
+  }
+  else if (typeof s.free?.html==="string") for (const m of s.free.html.matchAll(/<div\b[^>]*?\sdata-picture\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))[^>]*>/gi)) {
     const id=(m[1] ?? m[2] ?? m[3]).replace(/&#(x[0-9a-f]+|[0-9]+);/gi,(_,n)=>String.fromCodePoint(Math.min(1114111,+("0"+n))));
-    add(id,"picture."+id);
+    if (presence && id === "presenter" && /\bcs-presence-pose\b/.test(m[0])) {
+      add(rendered?.querySelector(".cs-presence-pose[data-asset]")?.dataset.asset,"presenter");
+    } else add(id,"picture."+id);
   }
   return refs;
 }
@@ -383,12 +466,15 @@ function a1Media(s,spec) {
 function gateA1(ctx,out) {
   const assets=new Map((ctx.spec.assets||[]).filter(isObj).map(a=>[a.id,a]));
   const checks=ctx.spec.ext?.[QA.ASSET_CHECKS_KEY]||{};
-  ctx.slides.forEach(s=>a1Media(s,ctx.spec).forEach(([m,el])=>{
+  const presence = (ctx.tokens?.presetId || (ctx.spec.style?.presetId || "").split("@")[0]) === "presence";
+  ctx.slides.forEach(s=>a1Media(s,ctx.spec,ctx.S?.find(r=>r.id===s.id)?.el,presence).forEach(([m,el])=>{
     const a=assets.get(m.assetId),flagged=a?.aiGenerated===true,ai=m.ai===true||flagged;
     const put=r=>active(ctx,"A1."+r,s)&&emit(ctx,out,"A1."+r,{slide:s.id,el,vars:{el,asset:m.assetId}});
     if (m.assetId&&!assets.has(m.assetId)) put("asset-missing");
     if (m.ai===true&&!flagged) put("flag");
-    if (ai&&m.assetId&&!(isObj(checks[m.assetId])&&checks[m.assetId].textChecked===true)) put("text-check");
+    const held=isObj(checks[m.assetId])&&(CS.core.approval?CS.core.approval.holds(a,checks[m.assetId],ctx.spec.approvals?.design?.mediaDigests):"unbound");
+    if (ai&&m.assetId&&!held) put("text-check");
+    else if (ai&&held==="unbound") put("check-unbound");
     if ((m.slot==="plate"||ai)&&slideHasText(s)&&(!m.calmZone||m.calmZone==="none")) put("calm-zone");
   }));
 }

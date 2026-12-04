@@ -878,27 +878,6 @@ function createCtx(root, data, opts) {
 
   /* ---- mutation core ---------------------------------------------------------------------------------------- */
 
-  /** Drop the approved layout when something that affects pixels changed (CONTRACT 8.1: ready needs a verifying freeze). */
-  function invalidateLayout(spec) {
-    if (!spec.frozen && !(spec.approvals && spec.approvals.design) && ["ready", "exported"].indexOf(spec.checkpoint) < 0) return spec;
-    var next = Object.assign({}, spec);
-    delete next.frozen;
-    if (next.approvals && next.approvals.design) { next.approvals = Object.assign({}, next.approvals); delete next.approvals.design; }
-    if (next.checkpoint === "ready" || next.checkpoint === "exported") next.checkpoint = "design";
-    return next;
-  }
-
-  function scriptChanged(prev, next) {
-    if (next.slides === prev.slides) return false;
-    return next.slides.length !== prev.slides.length || next.slides.some(function (slide, i) {
-      var old = prev.slides[i];
-      if (slide === old) return false;
-      if (!old || old.id !== slide.id || old.type !== slide.type) return true;
-      var fields = (FIELDS_BY_TYPE[slide.type] || []).concat(["items"]);
-      return fields.some(function (key) { return !same(old[key], slide[key]); });
-    });
-  }
-
   /**
    * Apply a change. fn(spec) must return a NEW spec. opts: {origin, path, slides: [ids] | "all", layout: false, history: false, quiet: true}.
    * Returns true when the spec changed.
@@ -908,13 +887,7 @@ function createCtx(root, data, opts) {
     var prev = ctx.spec;
     var next = fn(prev);
     if (!next || next === prev || same(prev, next)) return false;
-    if (o.layout !== false) {
-      next = invalidateLayout(next);
-      if (next.approvals && next.approvals.script && scriptChanged(prev, next)) {
-        next = Object.assign({}, next, { approvals: Object.assign({}, next.approvals), checkpoint: "script" });
-        delete next.approvals.script;
-      }
-    }
+    next = CS.core.approval.studioEdit(prev, next, ctx.brand, o.origin);
     if (o.history !== false) {
       ctx.past.push(prev);
       if (ctx.past.length > HISTORY_LIMIT) ctx.past.shift();
@@ -1565,7 +1538,10 @@ function attachQa(ctx) {
   /** Approvals only apply to the content the user actually reviewed. */
   ctx.approve = async function (cp, opts) {
     var spec = ctx.spec, generation = ctx.qa.generation;
+    if (!CS.core.approval) return toast(t("approve.design.failed"), "error");
     if (cp === "script") {
+      var o = CS.core.approval.unpresented(spec);
+      if (o.added.concat(o.caveats, o.decided).length) { toast(t("approve.script.unpresented"), "warn"); return; }
       var blocks = ctx.runTextQa().filter(function (r) { return r.sev === "BLOCK" && !r.overridden; });
       if (blocks.length) {
         var go = await dialog({
@@ -1603,6 +1579,7 @@ function attachQa(ctx) {
       try {
         frozen = await ctx.withDeck(spec, "export", function (deck) { return CS.core.freeze.capture(deck.slides, spec, deck.tokens); }, false);
       } catch (e) { reportError("freeze.capture", e); toast(t("approve.design.failed"), "error"); return; }
+      await CS.core.approval.hydrate(ctx.spec);
       if (!frozen || generation !== ctx.qa.generation) { toast(t("approve.design.failed"), "warn"); return; }
       ctx.commit(function (sp) {
         return Object.assign({}, sp, {
@@ -2130,6 +2107,7 @@ function attachActions(ctx) {
       if (store) {
         var res = await store.upload(file, { type: file.type });
         ref = "asset:" + res.id;
+        await CS.core.approval.registerMedia(ref, file);
         bytes = res.sizeBytes || bytes;
       } else if (kind === "video") {
         toast(t("visual.video.needs-assets"), "warn");
@@ -2197,13 +2175,15 @@ function attachActions(ctx) {
    *  It is stored as spec.ext.assetChecks[assetId] = { textChecked, at } and is gone as soon as the asset is replaced or removed. */
   ctx.setTextChecked = function (assetId, on) {
     if (!assetId) return;
-    ctx.commit(function (spec) { return withAssetCheck(spec, assetId, on ? { textChecked: true, at: isoNow() } : null); },
+    var asset = (ctx.spec.assets || []).find(function (a) { return a.id === assetId; });
+    var digest = CS.core.approval.imageHash(asset);
+    ctx.commit(function (spec) { return withAssetCheck(spec, assetId, on ? Object.assign({ textChecked: true, at: isoNow() }, digest ? { bytesHash: digest } : {}) : null); },
       { slides: [], layout: false, path: "/ext/assetChecks" });
     ctx.runQa();
   };
   ctx.textChecked = function (assetId) {
     var checks = ctx.spec.ext && ctx.spec.ext.assetChecks;
-    return !!(checks && assetId && checks[assetId] && checks[assetId].textChecked === true);
+    return !!CS.core.approval && CS.core.approval.reviewed((ctx.spec.assets || []).find(function (a) { return a.id === assetId; }), checks && checks[assetId]);
   };
 
   /** «الرقم ده من عندي» (gate SRC1.missing): the person states the number themselves. A source of kind "user" that holds the number is

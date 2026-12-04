@@ -183,7 +183,7 @@
       "tashkeel": "ok",
       "defaultLook": false,
       "pairsWith": ["readex-pro", "noto-kufi-arabic"],
-      "presets": ["creator", "poster"]
+      "presets": ["creator", "poster", "presence"]
     },
     {
       "id": "playpen-sans-arabic",
@@ -459,7 +459,7 @@
       "tashkeel": "none",
       "defaultLook": false,
       "pairsWith": ["readex-pro", "noto-sans-arabic"],
-      "presets": ["interface"]
+      "presets": ["interface", "presence"]
     }
   ]
 }

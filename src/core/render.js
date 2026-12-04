@@ -68,6 +68,22 @@
     } else {
       report = core.fit.fitSlide(el, tokens);
     }
+    // Compare the same words at full width. A portrait never buys its column by making type smaller.
+    if (el.dataset.presenterLayout === "side" && (!report.ok || Object.values(report.slots).some(s => s.fontPx < s.maxPx))) {
+      var sizes = frozenOk && mode !== "edit" ? { frozenSizes: spec.frozen.sizes } : {};
+      delete el.dataset.presenterLayout;
+      var wide = core.fit.fitSlide(el, tokens, sizes);
+      if (!report.ok || Object.keys(wide.slots).some(k => wide.slots[k].fontPx > report.slots[k].fontPx)) {
+        var portrait = el.querySelector(":scope > [data-presenter-pose]");
+        if (portrait._footerAvatar) el.querySelector(".cs-handle")?.prepend(portrait._footerAvatar);
+        portrait.remove();
+        delete el.dataset.presenter;
+        report = wide;
+      } else {
+        el.dataset.presenterLayout = "side";
+        report = core.fit.fitSlide(el, tokens, sizes);
+      }
+    }
     var v=(tokens.art||el.dataset.free)&&el.dataset.type!=="cover"&&CS.visual;
     if(v?.anchorSync?.(el,{frozen:frozenOk&&spec.frozen}))report=core.fit.fitSlide(el,tokens);
     if(v?.anchorFit?.(el,report,{frozen:frozenOk&&spec.frozen}))report=core.fit.fitSlide(el,tokens);

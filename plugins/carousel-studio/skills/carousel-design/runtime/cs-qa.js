@@ -1820,6 +1820,72 @@ function sourceMaterial(x) {
   return parts.filter(nonEmpty).join(" ");
 }
 
+/* A post with a claims record (spec.claims): the gates read who wrote each claim and who checked it. */
+const CLAIM_CHECKED = ["official", "third-party", "creator-word"];
+
+function claimSettled(c) {
+  return CLAIM_CHECKED.indexOf(c.status) >= 0 || c.review === "dismissed" || c.introducedBy === "creator-script";
+}
+
+function wordForms(w, prefixes) {
+  const out = [w];
+  prefixes.forEach((p) => { if (w.length > p.length + 1 && w.indexOf(p) === 0) out.push(w.slice(p.length)); });
+  return out;
+}
+
+function consequenceWords(text, words, prefixes) {
+  const wanted = new Set(words || []), found = [];
+  const plain = strip(String(text || "")).replace(/[ً-ٰٟـ]/g, "").toLowerCase();
+  (plain.match(/[a-z0-9]+|[؀-ۿ]+/g) || []).forEach((w) => {
+    if (wordForms(w, prefixes).some((f) => wanted.has(f)) && found.indexOf(w) < 0) found.push(w);
+  });
+  return found;
+}
+
+function claimSlide(where) {
+  return /^s\d+\./.test(where || "") ? where.split(".")[0] : null;
+}
+
+function gateSRC1Claims(ctx, out, rows, byId, figuresOk) {
+  const slides = {};
+  ctx.slides.forEach((s) => { slides[s.id] = s; });
+  const here = {};
+  const norm = (t) => strip(String(t || "")).split(/\s+/).filter(Boolean).join(" ");
+  ctx.slides.forEach((s) => {
+    slideFields(s).forEach((f) => { here[f.key] = norm(f.text); });
+    if (isObj(s.number) && nonEmpty(s.number.value)) here[s.id + ".number"] = norm(numberText(s));
+  });
+  captionFields(ctx.spec, false).forEach((f) => { here[f.key] = norm(f.text); });
+  rows.forEach((c) => {
+    if (claimSettled(c)) return;
+    if ((here[c.where] || "").indexOf(String(c.text || "").split(/\s+/).filter(Boolean).join(" ")) < 0) return; /* edited after the record was written */
+    const slide = slides[claimSlide(c.where)];
+    const ids = (slide && slide.sourceIds) || [];
+    if (c.kind === "number" && (ids.some((i) => byId[i]) || figuresOk(c.text || ""))) return;
+    const rule = c.kind === "number" ? "SRC1.team-number" : "SRC1.team-claim";
+    if (!active(ctx, rule)) return;
+    const slideId = claimSlide(c.where);
+    emit(ctx, out, rule, Object.assign({ el: c.where, vars: { text: c.text || "" } }, slideId ? { slide: slideId } : {}));
+  });
+  if (!active(ctx, "SRC1.cover-consequence")) return;
+  const cover = ctx.slides.find((s) => s.type === "cover" || s.type === "poster");
+  if (!cover) return;
+  const own = ((ctx.spec.ext || {}).scriptImport || {}).cover || "";
+  const words = param(ctx, "SRC1.cover-consequence").words || [];
+  const prefixes = param(ctx, "SRC1.team-claim").prefixes || [];
+  const said = [];
+  slideFields(cover).filter((f) => ["kicker", "headline", "sub"].indexOf(f.field) >= 0)
+    .forEach((f) => consequenceWords(f.text, words, prefixes).forEach((w) => { if (said.indexOf(w) < 0) said.push(w); }));
+  const ownWords = new Set(consequenceWords(own, words, prefixes));
+  const backed = new Set();
+  rows.filter((c) => CLAIM_CHECKED.indexOf(c.status) >= 0).forEach((c) => consequenceWords(c.text, words, prefixes).forEach((w) => backed.add(w)));
+  const missing = said.filter((w) => !ownWords.has(w) && !backed.has(w));
+  if (missing.length) {
+    emit(ctx, out, "SRC1.cover-consequence", { slide: cover.id, el: cover.id + ".headline",
+      vars: { text: missing.join(ctx.dialect !== "en" ? "، " : ", ") } });
+  }
+}
+
 function gateSRC1(ctx, out) {
   if (!active(ctx, "SRC1.missing") && !active(ctx, "SRC1.mismatch") && !active(ctx, "SRC1.unverified")) return;
   const P = param(ctx, "SRC1.missing");
@@ -1833,6 +1899,14 @@ function gateSRC1(ctx, out) {
   const anyMaterial = sources.map((x) => numbersIn(sourceMaterial(x)));
   const inAnySource = (v) => anyMaterial.some((set) => set.has(v));
   const sourcedValues = new Set();
+  const records = ctx.spec.claims;
+  const aware = Array.isArray(records);
+  const rows = aware ? records.filter(isObj) : [];
+  const covered = (el, value) => rows.some((c) => c.where === el && numbersIn(c.text || "").has(value));
+  /* The figure has no source. A claim row that covers it answers for it (by who wrote it); a figure no row knows, typed in the Studio for example, keeps the old finding and its «من عندي» button. */
+  const unsourced = (base, value) => {
+    if (!(aware && covered(base.el, value)) && active(ctx, "SRC1.missing")) emit(ctx, out, "SRC1.missing", base);
+  };
 
   ctx.slides.forEach((s) => {
     const claims = [];
@@ -1852,9 +1926,9 @@ function gateSRC1(ctx, out) {
       if (!linked.length) {
         if (inAnySource(c.value)) {
           sourcedValues.add(c.value);
-        } else if (!reported.has("m" + c.value) && active(ctx, "SRC1.missing")) {
+        } else if (!reported.has("m" + c.value)) {
           reported.add("m" + c.value);
-          emit(ctx, out, "SRC1.missing", base);
+          unsourced(base, c.value);
         }
         return;
       }
@@ -1879,11 +1953,15 @@ function gateSRC1(ctx, out) {
   captionFields(ctx.spec, false).forEach((f) => {
     if (f.field === "perSlide") return;
     findClaims(strip(f.text), P, idx, labels).forEach((c) => {
-      if (!sourcedValues.has(c.value) && !inAnySource(c.value) && active(ctx, "SRC1.missing")) {
-        emit(ctx, out, "SRC1.missing", { el: f.key, vars: { text: c.text } });
-      }
+      if (!sourcedValues.has(c.value) && !inAnySource(c.value)) unsourced({ el: f.key, vars: { text: c.text } }, c.value);
     });
   });
+  if (aware) {
+    gateSRC1Claims(ctx, out, rows, byId, (t) => {
+      const vals = Array.from(numbersIn(t));
+      return vals.length > 0 && vals.every((v) => sourcedValues.has(v) || inAnySource(v));
+    });
+  }
 }
 
 /* ----------------------------------------------------------------- SEN1 */
@@ -1941,13 +2019,18 @@ function gateSEN1(ctx, out) {
 
 const slideHasText = (s) => slideFields(s).some((f) => f.field !== "number");
 
-function a1Media(s,spec) {
+function a1Media(s,spec,rendered,presence) {
   const refs=isObj(s.media)&&s.media.slot!=="none"?[[s.media,s.id+".media"]]:[];
   const add=(id,key)=>{if (id&&!refs.some(r=>r[0].assetId===id)) refs.push([{slot:"photo",assetId:id,calmZone:"bottom"},s.id+"."+key]);};
-  if (s.type==="cover") add(spec.cover?.logo?.assetId,"logo");
-  else if (typeof s.free?.html==="string") for (const m of s.free.html.matchAll(/<div\b[^>]*?\sdata-picture\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi)) {
+  if (s.type==="cover") {
+    add(spec.cover?.logo?.assetId,"logo");
+    if (presence && rendered?.querySelector('[data-slot="presenter"] img')) add(rendered.querySelector('[data-slot="presenter"]').dataset.asset,"presenter");
+  }
+  else if (typeof s.free?.html==="string") for (const m of s.free.html.matchAll(/<div\b[^>]*?\sdata-picture\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))[^>]*>/gi)) {
     const id=(m[1] ?? m[2] ?? m[3]).replace(/&#(x[0-9a-f]+|[0-9]+);/gi,(_,n)=>String.fromCodePoint(Math.min(1114111,+("0"+n))));
-    add(id,"picture."+id);
+    if (presence && id === "presenter" && /\bcs-presence-pose\b/.test(m[0])) {
+      add(rendered?.querySelector(".cs-presence-pose[data-asset]")?.dataset.asset,"presenter");
+    } else add(id,"picture."+id);
   }
   return refs;
 }
@@ -1955,12 +2038,15 @@ function a1Media(s,spec) {
 function gateA1(ctx,out) {
   const assets=new Map((ctx.spec.assets||[]).filter(isObj).map(a=>[a.id,a]));
   const checks=ctx.spec.ext?.[QA.ASSET_CHECKS_KEY]||{};
-  ctx.slides.forEach(s=>a1Media(s,ctx.spec).forEach(([m,el])=>{
+  const presence = (ctx.tokens?.presetId || (ctx.spec.style?.presetId || "").split("@")[0]) === "presence";
+  ctx.slides.forEach(s=>a1Media(s,ctx.spec,ctx.S?.find(r=>r.id===s.id)?.el,presence).forEach(([m,el])=>{
     const a=assets.get(m.assetId),flagged=a?.aiGenerated===true,ai=m.ai===true||flagged;
     const put=r=>active(ctx,"A1."+r,s)&&emit(ctx,out,"A1."+r,{slide:s.id,el,vars:{el,asset:m.assetId}});
     if (m.assetId&&!assets.has(m.assetId)) put("asset-missing");
     if (m.ai===true&&!flagged) put("flag");
-    if (ai&&m.assetId&&!(isObj(checks[m.assetId])&&checks[m.assetId].textChecked===true)) put("text-check");
+    const held=isObj(checks[m.assetId])&&(CS.core.approval?CS.core.approval.holds(a,checks[m.assetId],ctx.spec.approvals?.design?.mediaDigests):"unbound");
+    if (ai&&m.assetId&&!held) put("text-check");
+    else if (ai&&held==="unbound") put("check-unbound");
     if ((m.slot==="plate"||ai)&&slideHasText(s)&&(!m.calmZone||m.calmZone==="none")) put("calm-zone");
   }));
 }
@@ -1986,9 +2072,15 @@ const CHROME_SLOTS = ["handle", "meta", "counter", "swipe", "savepill", "rail"];
 const chromeNode = (S, name) => S.el.querySelector(name === "rail" ? ".cs-rail" : '[data-slot="' + name + '"]');
 const chromeHidden = (el, S, name) => hiddenWithin(name === "rail" ? el.parentElement : el, S.el) ||
   getComputedStyle(el).display === "none" || getComputedStyle(el).visibility === "hidden";
-const chromeBand = (S, el, p) => el.closest(".cs-header") ? p.header :
-  p.innerFooter && S.tokens && (S.tokens.presetId === "presence" ||
-    (S.tokens.art && (p.coverTypes || ["cover", "poster"]).indexOf(S.type) < 0)) ? p.innerFooter : p.footer;
+function chromeBand(S, el, p) {
+  const header = !!el.closest(".cs-header");
+  if (S.tokens?.presetId === "presence" && CS.core.registry.geometry) {
+    const g = CS.core.registry.geometry(S.H, { presetId: "presence" });
+    return header ? g.header : Object.assign({ itemMaxHeightPx: g.itemMax }, g.footer);
+  }
+  return header ? p.header : p.innerFooter && S.tokens?.art &&
+    (p.coverTypes || ["cover", "poster"]).indexOf(S.type) < 0 ? p.innerFooter : p.footer;
+}
 const INVISIBLE_CODES = new Set([0x00a0, 0x200b, 0x200c, 0x200d, 0x200e, 0x200f, 0x2060, 0xfe0f, 0x0a, 0x09, 0x20, 0x202f]);
 
 
@@ -2225,6 +2317,7 @@ function gateD2(rc) {
   const out = rc.out;
   const tolOver = param(rc, "D2.overflow").tolerancePx;
   rc.S.forEach((S) => {
+    if (active(rc, "D2.presenter-face", S.slide)) checkPresenterFace(rc, S);
     gatePaintedLayout(rc, S);
     const texts = collectTexts(S);
     const reported = new Set();
@@ -2364,6 +2457,109 @@ function paintedBox(el) {
   const c = getComputedStyle(el), bg = parseCssColor(c.backgroundColor);
   return bg && bg.a > 0 || c.backgroundImage && c.backgroundImage !== "none" ||
   ["Top", "Right", "Bottom", "Left"].some(s => parseFloat(c["border" + s + "Width"]) > 0 && parseCssColor(c["border" + s + "Color"])?.a > 0);
+}
+
+/** The footer avatar is chrome. Only a visible picture in a presenter slot reserves a face. */
+function visiblePresenter(S) {
+  if (S._presenter !== undefined) return S._presenter;
+  const img = S.el.querySelector('[data-presenter-pose] img, [data-slot="presenter"] img, .cs-presence-pose img');
+  if (!img || (img.complete && !img.naturalWidth) || !img.getBoundingClientRect().width || !paintVisible(img, S.el)) return (S._presenter = null);
+  const host = img.closest('[data-presenter-pose], [data-slot="presenter"], .cs-presence-pose');
+  return (S._presenter = { img, host, pose: host.dataset.presenterPose || host.dataset.picture || host.dataset.asset });
+}
+
+// Face coordinates refer to the original photograph. Project them through the actual crop in either direction.
+function presenterFaceBox(S, person, defaultFace) {
+  const { img, host } = person, box = S.rel(img.getBoundingClientRect()), css = getComputedStyle(img);
+  let face = host.dataset.presenterFace?.split(",").map(Number);
+  if (!face || face.length !== 4 || !face.every(Number.isFinite) || face[2] <= 0 || face[3] <= 0) face = defaultFace;
+  let w = box.w, h = box.h;
+  if (img.naturalWidth && img.naturalHeight && ["cover", "contain"].includes(css.objectFit)) {
+    const scale = (css.objectFit === "cover" ? Math.max : Math.min)(w / img.naturalWidth, h / img.naturalHeight);
+    w = img.naturalWidth * scale; h = img.naturalHeight * scale;
+  }
+  const pos = css.objectPosition.split(/\s+/);
+  const offset = (value, space) => value?.endsWith("px") ? parseFloat(value) : space * (parseFloat(value) / 100 || 0);
+  const x = box.x + offset(pos[0], box.w - w) + face[0] * w;
+  const y = box.y + offset(pos[1], box.h - h) + face[1] * h;
+  const left = Math.max(x, box.x), top = Math.max(y, box.y);
+  return { x: left, y: top, w: Math.min(x + face[2] * w, box.x + box.w) - left,
+    h: Math.min(y + face[3] * h, box.y + box.h) - top };
+}
+
+// The export deck normally sits outside the viewport. Resolve paint order without viewport hit testing.
+function presenterPaintPath(el, root) {
+  const path = [];
+  for (let node = el; node && node !== root; node = node.parentElement) {
+    const c = getComputedStyle(node);
+    const positioned = c.position !== "static";
+    if (node === el || c.zIndex !== "auto" || c.transform !== "none" || +c.opacity < 1 ||
+        c.filter !== "none" || c.isolation === "isolate" || ["fixed", "sticky"].includes(c.position)) {
+      path.unshift({ node, z: parseInt(c.zIndex, 10) || 0, layer: positioned || c.transform !== "none" || c.zIndex !== "auto" ? 1 : 0 });
+    }
+  }
+  return path;
+}
+
+function paintsOverPresenter(el, photoPath, root) {
+  const path = presenterPaintPath(el, root);
+  let i = 0;
+  while (path[i] && photoPath[i] && path[i].node === photoPath[i].node) i++;
+  const a = path[i], b = photoPath[i];
+  if (!a || !b) return false;
+  return a.z !== b.z ? a.z > b.z : a.layer !== b.layer ? a.layer > b.layer :
+    !!(b.node.compareDocumentPosition(a.node) & Node.DOCUMENT_POSITION_FOLLOWING);
+}
+
+function checkPresenterFace(rc, S) {
+  const person = visiblePresenter(S);
+  if (!person) return;
+  const rule = "D2.presenter-face", p = param(rc, rule), face = presenterFaceBox(S, person, p.face);
+  const photoPath = presenterPaintPath(person.img, S.el), seen = new Set();
+  const check = (el, rects) => {
+    if (!rects.some(r => intersects(face, r, p.tolerancePx)) || !paintsOverPresenter(el, photoPath, S.el)) return;
+    // A word or card may extend past an overflow clip. Only the part painted inside it can cover a face.
+    let visible = face;
+    for (let a = el.parentElement; a && a !== S.el; a = a.parentElement) {
+      const style = getComputedStyle(a), clipX = style.overflowX !== "visible", clipY = style.overflowY !== "visible";
+      if (!clipX && !clipY) continue;
+      const b = S.rel(a.getBoundingClientRect());
+      const x = clipX ? Math.max(visible.x, b.x) : visible.x, y = clipY ? Math.max(visible.y, b.y) : visible.y;
+      const right = clipX ? Math.min(visible.x + visible.w, b.x + b.w) : visible.x + visible.w;
+      const bottom = clipY ? Math.min(visible.y + visible.h, b.y + b.h) : visible.y + visible.h;
+      visible = { x, y, w: right - x, h: bottom - y };
+    }
+    if (!rects.some(r => intersects(visible, r, p.tolerancePx))) return;
+    const key = domKey(S, el);
+    if (seen.has(key)) return;
+    seen.add(key);
+    emit(rc, rc.out, rule, { slide: S.id, el: key, vars: { el: key } });
+  };
+  collectTexts(S).forEach(it => {
+    if (it.el.checkVisibility({checkOpacity: true, checkVisibilityCSS: true}) &&
+        parseCssColor(it.cs.color)?.a !== 0) check(it.el, it.inkRects.length ? it.inkRects : it.rects);
+  });
+  S.el.querySelectorAll('.cs-content div, .cs-content [class], .cs-content li, .cs-content figure, .cs-content [data-slot], .cs-content mark').forEach(el => {
+    if (el.contains(person.img) || person.host.contains(el)) return;
+    const box = S.rel(el.getBoundingClientRect());
+    if (!intersects(face, box, p.tolerancePx) || !paintVisible(el, S.el) || !paintedBox(el)) return;
+    const css = getComputedStyle(el);
+    if (parseCssColor(css.backgroundColor)?.a > 0 || css.backgroundImage !== "none") {
+      check(el, [box]);
+    } else {
+      const edges = [];
+      for (const side of ["Top", "Bottom", "Left", "Right"]) {
+        const width = parseFloat(css["border" + side + "Width"]);
+        if (!width || !parseCssColor(css["border" + side + "Color"])?.a) continue;
+        const edge = Object.assign({}, box);
+        if (side === "Top" || side === "Bottom") edge.h = width; else edge.w = width;
+        if (side === "Bottom") edge.y += box.h - width;
+        if (side === "Right") edge.x += box.w - width;
+        edges.push(edge);
+      }
+      check(el, edges);
+    }
+  });
 }
 
 function gatePaintedLayout(rc, S) {
@@ -2843,10 +3039,24 @@ function slotWordRects(S, slotName, skipAnchor) {
   return rects;
 }
 
+// The creator reads these, never the pose ids.
+const POSE_LABELS = {
+  "arms-crossed": { ar: "تكتيف الإيدين", en: "arms-crossed" }, presenting: { ar: "الكف المفتوح", en: "open-palm" },
+  pointing: { ar: "التشاوير", en: "pointing" }, thinking: { ar: "التفكير", en: "thinking" }, talking: { ar: "الكلام", en: "talking" }
+};
 function gateD6(rc) {
   const out = rc.out;
   const families = new Set();
+  let lastPerson, lastIndex;
   rc.S.forEach((S) => {
+    if (active(rc, "D6.presenter-repeat", S.slide)) {
+      const person = visiblePresenter(S), pose = person?.pose, index = rc.pos[S.id];
+      if (pose && lastPerson && index === lastIndex + 1 && (pose === lastPerson.pose ||
+          person.img.currentSrc && person.img.currentSrc === lastPerson.img.currentSrc)) {
+        emit(rc, out, "D6.presenter-repeat", { slide: S.id, el: S.id + ".presenter", vars: { pose_ar: POSE_LABELS[pose]?.ar || "الصورة", pose_en: POSE_LABELS[pose]?.en || "same picture" } });
+      }
+      lastPerson = person; lastIndex = index;
+    }
     const texts = collectTexts(S);
     const cover = S.type === "cover" || S.type === "poster";
     if (active(rc, "D6.orphan-connector", S.slide)) {

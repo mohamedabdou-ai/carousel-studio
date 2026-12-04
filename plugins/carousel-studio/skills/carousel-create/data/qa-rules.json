@@ -1163,6 +1163,37 @@
           "msg": {"ar": "الرقم «{text}» يستند إلى مصدر غير موثّق.", "en": "The number “{text}” rests on an unverified source."},
           "fix": {"ar": "تحقق من المصدر وعلّمه موثّقًا أو احذف الرقم.", "en": "Verify the source and mark it verified, or remove the number."},
           "vars": ["text"]
+        },
+        {
+          "id": "SRC1.team-number",
+          "sev": "BLOCK",
+          "autofix": null,
+          "when": "A post with a claims record (spec.claims): a claim of kind number (a figure: digits or a number word with a unit, a percent or a currency sign) that the team added has no source, is not recorded as the creator's own word and was not dismissed. The creator's own figures in a ready script never raise it. A figure that no claim row covers, typed in the Studio for example, still raises SRC1.missing.",
+          "msg": {"ar": "الفريق أضاف «{text}» وبلا مصدر.", "en": "The team added “{text}” and it has no source."},
+          "fix": {"ar": "سجّل مصدر الرقم، أو اسأل المبدع، أو احذفه.", "en": "Source the figure, or ask the creator, or remove it."},
+          "vars": ["text"]
+        },
+        {
+          "id": "SRC1.team-claim",
+          "sev": "FIX",
+          "params": {"prefixes": ["وال", "بال", "كال", "فال", "لل", "ال", "و", "ف", "ب", "ل", "ك"], "markers": {"months": ["يناير", "فبراير", "مارس", "أبريل", "ابريل", "إبريل", "مايو", "يونيو", "يوليو", "أغسطس", "اغسطس", "سبتمبر", "أكتوبر", "اكتوبر", "نوفمبر", "ديسمبر", "كانون", "شباط", "آذار", "اذار", "نيسان", "أيار", "ايار", "حزيران", "تموز", "آب", "أيلول", "ايلول", "تشرين", "january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december", "jan", "feb", "mar", "apr", "jun", "jul", "aug", "sep", "sept", "oct", "nov", "dec"], "numbers": ["اتنين", "اثنين", "اثنان", "اثنتين", "تلات", "ثلاث", "ثلاثة", "تلاتة", "اربع", "أربع", "أربعة", "اربعة", "خمس", "خمسة", "خمسه", "ست", "ستة", "سته", "سبع", "سبعة", "سبعه", "تمان", "ثمان", "ثماني", "ثمانية", "تمانية", "تسع", "تسعة", "تسعه", "عشر", "عشرة", "عشره", "احداشر", "اتناشر", "عشرين", "ثلاثين", "تلاتين", "اربعين", "أربعين", "خمسين", "ستين", "سبعين", "ثمانين", "تمانين", "تسعين", "مية", "ميه", "مئة", "مائة", "مئتين", "ميتين", "ألف", "الف", "ألفين", "مليون", "مليار", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety", "hundred", "thousand", "million", "billion", "dozen"], "free": ["free", "ببلاش", "بلاش", "مجاني", "مجانية", "مجانا", "مجانًا", "مجاناً", "مجانى", "gratis", "complimentary", "no-cost"], "price": ["price", "prices", "pricing", "cost", "costs", "costing", "paid", "subscription", "fee", "fees", "per-month", "سعر", "اسعار", "أسعار", "بسعر", "تكلفة", "تكلف", "يكلف", "بتكلف", "رسوم", "اشتراك", "مدفوع", "مقابل"], "currency": ["دولار", "دولارات", "جنيه", "جنيهات", "ريال", "ريالات", "درهم", "دراهم", "دينار", "دنانير", "يورو", "dollar", "dollars", "usd", "egp", "sar", "aed", "eur", "euro", "euros", "pound", "pounds", "riyal", "riyals", "dirham", "dirhams"], "available": ["متوفر", "متوفرة", "متوفرين", "متاح", "متاحة", "متاحين", "available", "availability", "everyone", "everybody", "anyone", "للجميع", "مفتوح", "مفتوحة", "مفتوحه"], "said": ["said", "says", "say", "claims", "claimed", "announced", "announces", "according", "stated", "states", "told", "tells", "confirmed", "confirms", "قال", "قالت", "يقول", "تقول", "قالوا", "أعلن", "اعلن", "أعلنت", "اعلنت", "حسب", "بحسب", "وفقا", "وفقًا", "ذكر", "ذكرت", "صرح", "صرّح", "أكد", "اكد", "أكدت", "اكدت", "بيقول", "بتقول", "بيقولوا"], "compare": ["أرخص", "ارخص", "أغلى", "اغلى", "أفضل", "افضل", "أحسن", "احسن", "أسرع", "اسرع", "أبطأ", "ابطأ", "أوفر", "اوفر", "أقوى", "اقوى", "أسهل", "اسهل", "أصعب", "اصعب", "أكتر", "اكتر", "أكثر", "اكثر", "أقل", "اقل", "cheaper", "faster", "slower", "better", "worse", "stronger", "easier", "harder", "bigger", "smaller", "best", "worst", "instead", "versus", "vs"]}},
+          "autofix": null,
+          "when": "A post with a claims record: a date, a price or «free», an availability line, a line attributed to someone, or a comparison that the team added and nobody sourced, attested or dismissed.",
+          "msg": {"ar": "الفريق أضاف «{text}» ولم يراجعه أحد.", "en": "The team added “{text}” and nobody checked it."},
+          "fix": {"ar": "راجع الجملة على مصدرها وسجّل المصدر، أو احذفها، أو اشطبها لو ليست ادعاءً.", "en": "Check the sentence against its source and record it, or remove it, or dismiss it if it is not a claim."},
+          "vars": ["text"]
+        },
+        {
+          "id": "SRC1.cover-consequence",
+          "sev": "FIX",
+          "params": {
+            "words": ["banned", "ban", "bans", "suspended", "hacked", "hack", "sued", "lawsuit", "fined", "arrested", "scam", "stolen", "leaked", "lose", "lost", "locked", "blocked", "deleted", "محظور", "حظر", "يتحظر", "تتحظر", "اتحظر", "بيتحظر", "هيتحظر", "يتبند", "تتبند", "اتبند", "هاك", "اتهكر", "يتهكر", "تتهكر", "بيتهكر", "تخسر", "هتخسر", "بتخسر", "خسارة", "خسرت", "اتقفل", "يتقفل", "تتقفل", "بيتقفل", "هيتقفل", "اتسرق", "يتسرق", "سرقة", "نصب", "سجن", "غرامة", "قضية", "اتحذف", "يتحذف", "يتمسح", "اتمسح", "تتمسح"]
+          },
+          "autofix": null,
+          "when": "A post with a claims record: the cover names a consequence word (a ban, a hack, a loss, a fine, a deletion) and no claim that was sourced, attested or written by the creator in his script supports it. The unsupported words are named.",
+          "msg": {"ar": "الغلاف يوعد بنتيجة ({text}) ولا يسندها ادعاء مراجَع.", "en": "The cover promises a consequence ({text}) that no checked statement supports."},
+          "fix": {"ar": "سجّل ما يسند هذه النتيجة من مصدر، أو خفّف الوعد في الغلاف.", "en": "Record what supports this consequence from a source, or soften the promise on the cover."},
+          "vars": ["text"]
         }
       ]
     },
@@ -1345,6 +1376,7 @@
         {"id":"D2.accent-count","sev":"FIX","params":{"max":2,"minChroma":0.05},"autofix":null,"when":"Rendered: a slide uses more than params.max distinct chromatic colours for text, highlight fills or underlines outside the palette roles (ink, inkMuted, bg, surface, line, onAccent).","msg":{"ar":"عدد ألوان التمييز على السلايد {count} والحد الأقصى {max}.","en":"The slide uses {count} accent colours; the limit is {max}."},"fix":{"ar":"اكتفِ بلون تمييز واحد وثانٍ عند الحاجة.","en":"Stay with one accent, plus one more only when needed."},"vars":["count","max"]},
         {"id":"D2.text-padding","sev":"FIX","engines":["js"],"params":{"minUnits":2,"unit":{"$platform":"geometry.grid.baselinePx"},"toleranceUnits":0.25,"compactRoles":["small","micro","chip","tool"]},"autofix":null,"when":"Free designs only. Painted glyphs in a body panel are less than minUnits baseline-grid units from the nearest painted container edge, allowing toleranceUnits for rounding and transforms. Compact text badges and emphasis marks are not body panels.","msg":{"ar":"النص قريب من حافة الحاوية في {el}.","en":"Text is too close to its container edge at {el}."},"fix":{"ar":"زد المسافة بين النص وحافة الحاوية.","en":"Add space between the text and the container edge."},"vars":["el"]},
         {"id":"D2.block-gap","sev":"FIX","engines":["js"],"params":{"minUnits":2,"unit":{"$platform":"geometry.grid.baselinePx"},"toleranceUnits":0.25},"autofix":null,"when":"Free designs only. The edge gap between painted sibling panels is less than minUnits baseline-grid units, allowing toleranceUnits for rounding and transforms. Cells inside one shared painted border belong to that frame; their text padding is checked separately.","msg":{"ar":"الكتل المتجاورة قريبة من بعضها في {el}.","en":"Sibling blocks are too close at {el}."},"fix":{"ar":"زد المسافة بين الكتل.","en":"Add space between the blocks."},"vars":["el"]},
+        {"id":"D2.presenter-face","sev":"BLOCK","engines":["js"],"params":{"face":[0.25,0.1,0.5,0.45],"tolerancePx":1},"autofix":null,"when":"Visible text or a painted panel in front of a presenter intersects the protected face in the rendered image. The default rectangle is normalized to the source and a pose can supply its own.","msg":{"ar":"العنصر {el} يغطي وجه صاحب الحساب.","en":"The element at {el} covers the presenter’s face."},"fix":{"ar":"حرّك النص أو البطاقة بعيدًا عن الوجه، أو احذف الصورة.","en":"Move the text or card clear of the face, or omit the pose."},"vars":["el"]},
         {"id":"D2.clipped-paint","sev":"BLOCK","sevs":["FIX","BLOCK"],"engines":["js"],"params":{"tolerancePx":{"$platform":"geometry.grid.baselinePx"},"toleranceShare":0.125},"autofix":null,"when":"A painted content element, including SVG stroke, extends outside an ancestor overflow clip. Text, icons, objects and pictures are a BLOCK on every slide; a drawn shape in a free design, which may be a deliberate bleed, is a FIX to review.","msg":{"ar":"عنصر مرسوم مقصوص داخل حاويته في {el}.","en":"A painted element is clipped by its container at {el}."},"fix":{"ar":"وسّع الحاوية أو أعد العنصر داخل حدودها.","en":"Enlarge the container or move the element inside it."},"vars":["el"]}
       ]
     },
@@ -1573,6 +1605,7 @@
         {"id":"D6.rows","sev":"FIX","params":{"max":{"$platform":"plugin.cover.maxRows"}},"autofix":null,"when":"Rendered: the cover has more than params.max text rows.","msg":{"ar":"الغلاف فيه {count} أسطر نصية والحد {max}.","en":"The cover has {count} text rows; the limit is {max}."},"fix":{"ar":"اختصر نص الغلاف.","en":"Cut the cover text."},"vars":["count","max"]},
         {"id":"D6.families","sev":"FIX","params":{"max":{"$platform":"plugin.type.maxFamilies"}},"autofix":null,"when":"Rendered: Arabic text uses more than params.max font families across the deck.","msg":{"ar":"عدد عائلات الخطوط العربية {count} والحد {max}.","en":"The deck uses {count} Arabic font families; the limit is {max}."},"fix":{"ar":"اكتفِ بعائلتين على الأكثر.","en":"Use two families at most."},"vars":["count","max"]},
         {"id":"D6.latin-match","sev":"FIX","params":{"weightTolerance":100},"autofix":null,"when":"Rendered: a Latin run differs from the nearest Arabic word in the same slot by more than params.weightTolerance in weight or in colour (when both are inside or both outside an emphasis mark).","msg":{"ar":"الكلمة اللاتينية «{text}» تختلف عن جاراتها العربية في الوزن أو اللون.","en":"The Latin word “{text}” differs from its Arabic neighbours in weight or colour."},"fix":{"ar":"اجعلها بنفس الوزن واللون.","en":"Match its weight and colour."},"vars":["text","el"]},
+        {"id":"D6.presenter-repeat","sev":"NOTE","engines":["js"],"params":{},"autofix":null,"when":"Two consecutive slides actually show the same named presenter pose. A slide with only a footer avatar breaks the sequence.","msg":{"ar":"وضعية {pose_ar} متكررة في شريحتين متتاليتين.","en":"The presenter uses the {pose_en} pose on consecutive slides."},"fix":{"ar":"اختر وضعية مناسبة أخرى أو اترك الشريحة بلا صورة.","en":"Use another fitting pose or leave this slide full width."},"vars":["pose_ar","pose_en"]},
         {"id":"D6.orphan-connector","sev":"NOTE","engines":["js"],"params":{"maxLetters":2,"connectors":["ولا"]},"autofix":null,"when":"An Arabic word of at most maxLetters letters (or a listed connector) is the last word of a non-final rendered line, or sits alone on the final line. Explicit author breaks are checked too.","msg":{"ar":"كلمة ربط منفردة عند نهاية سطر في {el}.","en":"A short connector is stranded at a line end at {el}."},"fix":{"ar":"اربط الكلمة بجارتها أو راجع فاصل السطر.","en":"Keep the word with its neighbour or review the line break."},"vars":["el"]}
       ]
     },
@@ -2243,6 +2276,16 @@
           "when": "An AI asset used by a slide has no recorded check in spec.ext.assetChecks[assetId].textChecked.",
           "msg": {"ar": "لم تؤكد خلو الصورة المولّدة من الحروف والعلامات المائية.", "en": "You have not confirmed that the AI image has no letters or watermark."},
           "fix": {"ar": "افحص الصورة ثم أكّد خلوّها من الحروف والعلامة المائية بالمفتاح الظاهر في تبويب الصورة.", "en": "Inspect the image, then confirm it has no letters or watermark with the switch on the Image tab."},
+          "vars": ["el", "asset"]
+        },
+        {
+          "id": "A1.check-unbound",
+          "sev": "NOTE",
+          "engines": ["js"],
+          "autofix": null,
+          "when": "A no-text check carries bytesHash but the picture's bytes cannot be read here (a hosted picture) and no digest registered at upload exists in the design approval: the check cannot be tied to these bytes.",
+          "msg": {"ar": "تأكيد خلو الصورة من الحروف مسجّل، لكن تعذّر ربطه ببايتات الصورة الحالية.", "en": "The no-text confirmation is recorded, but it could not be tied to this picture's bytes."},
+          "fix": {"ar": "افتح الاستوديو وأكّد الصورة من جديد لو استبدلتها.", "en": "Open the Studio and confirm the picture again if it was replaced."},
           "vars": ["el", "asset"]
         },
         {

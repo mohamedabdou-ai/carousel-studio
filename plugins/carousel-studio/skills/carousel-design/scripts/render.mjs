@@ -31,7 +31,7 @@ import os from "node:os";
 import path from "node:path";
 import vm from "node:vm";
 import { pathToFileURL, fileURLToPath } from "node:url";
-import { EXIT, LaneError, buildStudioPage, haveTool, launchChromium, openStudio, renderCoverVideo, attachCoverClip, attachExportProgress, HYPERFRAMES_VERSION } from "./cover_video.mjs";
+import { EXIT, LaneError, buildStudioPage, haveTool, launchChromium, openStudio, presenterInputs, renderCoverVideo, attachCoverClip, attachExportProgress, HYPERFRAMES_VERSION } from "./cover_video.mjs";
 import { planSpec, savePlanSpec, readPlanSource, loadPlanner } from "./plan.mjs";
 import { drawContact } from "./render_contact.mjs";
 
@@ -328,7 +328,7 @@ async function main(argv) {
     ? readJson(path.join(path.dirname(fileURLToPath(import.meta.url)), "../styles/index.json"), "presets").presets.filter(p => p.ships === "1.0").length
     : Math.max(1, new Set(o.presetList).size);
   const candidates = o.coversFile ? coverCandidates(readJson(o.coversFile, "covers"), presetCount) : null;
-  const brand = o.brandFile ? readJson(o.brandFile, "brand") : null;
+  let brand = o.brandFile ? readJson(o.brandFile, "brand") : null;
   const log = (m) => process.stderr.write(m + "\n");
   const countReport = slideCountReport(spec, brand);
   if (countReport) {
@@ -365,6 +365,7 @@ async function main(argv) {
     browser = await launchChromium({ chromium: o.chromium || process.env.CS_CHROME, headed: o.headed, channelFirst: o.video === "internal" });
     studio = await openStudio({ browser, studioFile, timeout: o.timeoutMs });
     const { page } = studio;
+    ({ spec, brand } = await presenterInputs(page, spec, brand, { prebuilt: Boolean(o.studioFile), brandFile: o.brandFile }));
     await page.evaluate(([s, b]) => window.CS.automation.setSpec(s, b), [spec, brand]);
     if (!o.preflight && !o.coversFile && !o.styleSheet) await attachCoverClip(page, path.resolve(o.specFile), spec);
 

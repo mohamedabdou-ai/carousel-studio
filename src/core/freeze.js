@@ -58,8 +58,7 @@
     slots.forEach(function (s) {
       var lines = frozen.lines && frozen.lines[s.key];
       if (!lines || !lines.length) return;
-      var counts = lines.map(function (l) { return l.split(/[ \u00A0]+/).filter(Boolean).length; });
-      core.fit.wrapLinesBy(s.el, counts);
+      core.fit.wrapFrozenLines(s.el, lines);
     });
   }
 

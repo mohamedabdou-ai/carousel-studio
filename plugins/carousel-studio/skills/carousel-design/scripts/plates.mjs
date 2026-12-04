@@ -16,7 +16,7 @@ import vm from "node:vm";
 import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { EXIT, LaneError, launchChromium, buildStudioPage, serveDirectory } from "./cover_video.mjs";
+import { EXIT, LaneError, launchChromium, buildStudioPage, serveDirectory, presenterInputs } from "./cover_video.mjs";
 import { readPlanSource, savePlanSpec } from "./plan.mjs";
 import { validateManifest, refCap, makeAsset, attachPlate, plateFindings } from "./plates-lib.mjs";
 import { measureSlots, fitImage, preparePose } from "./plates-browser.mjs";
@@ -66,10 +66,10 @@ export function parseArgs(argv) {
 function schemaRuntime() {
   const box = { TextEncoder, TextDecoder, console: { log() {}, warn() {}, error() {} } }; box.window = box;
   vm.createContext(box, { codeGeneration: { strings: false, wasm: false } });
-  vm.runInContext(fs.readFileSync(path.join(SK, "runtime/cs-core.js"), "utf8"), box, { timeout: 10000 });
+  for (const chunk of ["core", "approval"]) vm.runInContext(fs.readFileSync(path.join(SK, `runtime/cs-${chunk}.js`), "utf8"), box, { timeout: 10000 });
   const schema = readPlanSource(path.join(SK, "schemas/spec.schema.json")).value;
   box.CS.core.schema.register("spec", schema);
-  return { schema, validate: spec => {
+  return { schema, imageHash: asset => box.CS.core.approval.imageHash(asset), validate: spec => {
     const checked = box.CS.core.schema.validateAgainst(schema, spec);
     return checked.ok ? box.CS.core.spec.validate(spec) : { ...checked, structure: [] };
   } };
@@ -288,9 +288,10 @@ export async function runPlates(argv, { log = m => process.stderr.write(m + "\n"
   try {
     const previewFile = path.join(work, "spec.json"); fs.writeFileSync(previewFile, JSON.stringify(planned) + "\n", "utf8");
     session = await openPage(o, previewFile, brandFile, work, log);
-    const slides = await measureSlots(session.page, planned, brand);
+    const preview = await presenterInputs(session.page, planned, brand);
+    const slides = await measureSlots(session.page, preview.spec, preview.brand);
     if (o.command === "slots") {
-      await pictureSlots(session.page, planned, brand, slides);
+      await pictureSlots(session.page, preview.spec, preview.brand, slides);
       return { code: 0, result: { ok: true, command: o.command, presetId: spec.style.presetId, slides } };
     }
     if (o.command === "check") {
@@ -315,7 +316,10 @@ export async function runPlates(argv, { log = m => process.stderr.write(m + "\n"
         atomicFile(dest, Buffer.from(image.ref.split(",")[1], "base64"), fs.existsSync(dest) ? fs.readFileSync(dest) : null);
         fitted.push({ slideId: r.slideId, out: dest, width: image.width, height: image.height, mode: image.geometry.mode, ratio: frame.ratio, variant: frame.variant, requestedVariant: frame.requestedVariant });
       } else {
-        spec = attachPlate(spec, r, makeAsset(r, image, cap));
+        const asset = makeAsset(r, image, cap);
+        spec = attachPlate(spec, r, asset);
+        // The no-text check belongs to these exact picture bytes: another picture needs it again.
+        spec.ext.assetChecks[asset.id].bytesHash = runtime.imageHash(asset);
         fitted.push({ slideId: r.slideId, assetId: "plate-" + r.slideId, width: image.width, height: image.height, bytes: image.bytes, mode: image.geometry.mode, ratio: frame.ratio, variant: frame.variant, requestedVariant: frame.requestedVariant });
       }
     }
@@ -324,15 +328,7 @@ export async function runPlates(argv, { log = m => process.stderr.write(m + "\n"
     if (findings.length) fail("prepared pictures failed checks: " + JSON.stringify(findings));
     const changed = !isDeepStrictEqual(spec, input.value);
     if (changed) {
-      delete spec.frozen;
-      if (["ready", "exported"].includes(spec.checkpoint)) spec.checkpoint = "design";
       spec.rev++;
-      if (spec.approvals) {
-        delete spec.approvals.design;
-        if (spec.approvals.script) spec.approvals.script.rev = spec.rev;
-        if (!Object.keys(spec.approvals).length) delete spec.approvals;
-      }
-      if (spec.style) delete spec.style.resolvedHash;
       spec.meta = { ...spec.meta, updatedAt: new Date().toISOString().replace(/\.\d{3}Z$/, "Z"), updatedBy: "tool" };
     }
     const outputValid = runtime.validate(spec);
