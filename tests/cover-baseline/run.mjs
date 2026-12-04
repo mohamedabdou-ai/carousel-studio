@@ -28,6 +28,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { cliOptions, openRoot, PRESETS, tempDir } from "../parity/lib/studio.mjs";
 import { decodePng, ssim } from "../parity/lib/ssim.mjs";
+import { presenceCatalog } from "../mobile-e2e/presence-fixture.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2);
@@ -58,15 +59,25 @@ async function paintPreset(page, spec0, presetId, want) {
     const make = () => { const s = JSON.parse(JSON.stringify(spec0)); s.style.presetId = presetId + "@" + preset.version; return s; };
     const out = { version: CS.version, preset: preset.id + "@" + preset.version, variants: covers.slice(), entries: {}, motionParity: [], h264: null };
     try { const sup = await CS.export.mp4.support(1080, 1440, 30); out.h264 = !!sup.supported; } catch (e) { out.h264 = false; }
+    const presence = presetId === "presence";
+    const fullPoster = async (el, options = {}) => {
+      const canvas = await CS.paint.toCanvas(el, { scale: presence ? 2 : 1, ...options });
+      return presence ? CS.paint.downscale(canvas, 1080, 1440) : canvas;
+    };
     const paint = async (spec) => {
       const deck = await CS.core.render.deck(spec, brand, { mode: "export", useFrozen: false, slideIds: [spec.slides[0].id] });
-      try { const canvas = await CS.paint.toCanvas(deck.slides[0].el, { scale: W / 1080, painter: "svg" }); return b64(await CS.paint.encode(canvas, "png")); }
+      try {
+        const el = deck.slides[0].el;
+        const canvas = presence ? CS.paint.downscale(await fullPoster(el), W, H) : await CS.paint.toCanvas(el, { scale: W / 1080, painter: "svg" });
+        return b64(await CS.paint.encode(canvas, "png"));
+      }
       finally { deck.dispose(); }
     };
     if (want.cover) out.entries.cover = { png: await paint(make()) };
     for (const v of covers) {
       if (!want.variants) break;
       const s = make(); s.slides[0].variant = v;
+      if (presence && v === "photo") s.slides[0].media = { slot: "photo", assetId: "demo-presenter" };
       out.entries["cover@" + v] = { png: await paint(s), variant: v };
     }
     if (want.frame0) {
@@ -76,11 +87,10 @@ async function paintPreset(page, spec0, presetId, want) {
       try {
         const el = deck.slides[0].el, rec = CS.motion.recommend(spec);
         const timeline = CS.motion.build(el, { recipe: motion.recipe, seconds: motion.seconds || 6, feel: motion.feel, metaphor: motion.recipe === "story" ? rec.metaphor : undefined, topics: rec.tags });
-        const poster = await CS.paint.toCanvas(el, { scale: 1 });
+        const poster = await fullPoster(el);
         const ctrl = CS.motion.hf.install(el, timeline, "cs-cover", { driver: "style" });
         await ctrl.ready; ctrl.seek(0);
-        const canvas = document.createElement("canvas");
-        await CS.paint.toCanvas(el, { scale: 1, canvas, settle: true });
+        const canvas = await fullPoster(el, { settle: true });
         const f0 = CS.paint.downscale(canvas, W, H), ps = CS.paint.downscale(poster, W, H);
         out.entries.frame0 = { png: b64(await CS.paint.encode(f0, "png")), vsPoster: CS.paint.metrics.ssim(f0, ps), recipe: timeline.recipe };
         ctrl.destroy();
@@ -111,10 +121,13 @@ const read = (file) => JSON.parse(fs.readFileSync(file, "utf8"));
 const inputDir = path.join(baselineDir, "input");
 
 async function main() {
-  const presets = (opts.presets || PRESETS).filter((p) => PRESETS.includes(p));
-  if (!presets.length) usage(64, "--preset names none of: " + PRESETS.join(", "));
+  const known = [...PRESETS, "presence"];
+  const presets = opts.presets || (capture ? PRESETS : known);
+  if (!presets.length || presets.some(id => !known.includes(id))) usage(64, "--preset must name one of: " + known.join(", "));
   let spec0, brandFile;
-  if (capture) {
+  const manifestPath = path.join(baselineDir, "manifest.json");
+  const scoped = capture && opts.presets && fs.existsSync(manifestPath);
+  if (capture && !scoped) {
     spec0 = read(path.join(opts.root, "tools/examples/showcase.spec.json"));
     fs.mkdirSync(inputDir, { recursive: true });
     fs.copyFileSync(path.join(opts.root, "tests/fixtures/brand.eg.creator.json"), path.join(inputDir, "brand.json"));
@@ -129,7 +142,7 @@ async function main() {
   const results = {};
   try {
     for (const id of presets) {
-      const r = await paintPreset(studio.page, spec0, id, { cover: true, variants: true, frame0: true });
+      const r = await paintPreset(studio.page, id === "presence" ? presenceCatalog(spec0) : spec0, id, { cover: true, variants: true, frame0: true });
       if (r.missing) { process.stderr.write(`the preset ${id} is not shipped by ${opts.root}\n`); return 70; }
       results[id] = r;
     }
@@ -138,10 +151,9 @@ async function main() {
 
   if (capture) {
     const manifest = fs.existsSync(path.join(baselineDir, "manifest.json")) ? read(path.join(baselineDir, "manifest.json")) : { schemaVersion: 1, thresholds: { cover: COVER_MIN, frame0: FRAME0_MIN, frame0VsPoster: FRAME0_MIN }, size: [W, H], presets: {} };
-    manifest.capturedFrom = { engine: Object.values(results)[0].version, tree: "pristine 1.0 (backups/carousel-studio-before-round3.tar)", painter: "svg", note: "covers: svg painter at 540x720; frame0: the Studio MP4 export's first canvas, reduced 2x; the MP4 writer is not run (it needs the network)" };
+    if (!scoped) manifest.capturedFrom = { engine: Object.values(results)[0].version, tree: "pristine 1.0 (backups/carousel-studio-before-round3.tar)", painter: "svg", note: "covers: svg painter at 540x720; frame0: the Studio MP4 export's first canvas, reduced 2x; the MP4 writer is not run (it needs the network)" };
     for (const [id, r] of Object.entries(results)) {
       const entries = {}, seen = {};
-      fs.rmSync(path.join(baselineDir, id), { recursive: true, force: true });
       fs.mkdirSync(path.join(baselineDir, id), { recursive: true });
       for (const [name, e] of Object.entries(r.entries)) {
         if (!e.png) { entries[name] = { skipped: e.skipped }; continue; }
@@ -152,6 +164,7 @@ async function main() {
         entries[name] = { file: file.replace(/\\/g, "/"), bytes: bytes.length, sha256: sha(bytes), ...(e.vsPoster !== undefined ? { frame0VsPoster: Math.round(e.vsPoster * 1e5) / 1e5, recipe: e.recipe } : {}), ...(e.variant ? { variant: e.variant } : {}) };
       }
       manifest.presets[id] = { preset: r.preset, coverVariants: r.variants, h264EncoderHere: r.h264, entries };
+      if (id === "presence") manifest.presets[id].capturedFrom = { engine: r.version, fixture: "frozen input plus the synthetic Presence presenter" };
       console.log(`captured ${id.padEnd(10)} ${Object.keys(entries).join(", ")}`);
     }
     fs.writeFileSync(path.join(baselineDir, "manifest.json"), JSON.stringify(manifest, null, 1) + "\n", "utf8");

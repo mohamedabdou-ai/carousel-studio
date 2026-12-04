@@ -1,0 +1,141 @@
+{
+  "specVersion": 1,
+  "id": "post-20260103-0001",
+  "rev": 12,
+  "mode": "guided",
+  "checkpoint": "ready",
+  "brand": {
+    "slug": "demo"
+  },
+  "format": "carousel",
+  "canvas": {
+    "preset": "ig-3x4",
+    "w": 1080,
+    "h": 1440
+  },
+  "locale": {
+    "dialect": "eg",
+    "digits": "western"
+  },
+  "intent": "save",
+  "architecture": "steps",
+  "brief": {
+    "topic": "ترتيب الشغل",
+    "input": "notes"
+  },
+  "angle": {
+    "id": "a1",
+    "title": "خطوات ترتيب الشغل"
+  },
+  "hook": {
+    "id": "h1",
+    "family": "P1",
+    "text": "٣ خطوات",
+    "cover": "3 خطوات لشغل مرتب"
+  },
+  "style": {
+    "presetId": "creator@1.0",
+    "overrides": {
+      "accent": "#334455"
+    }
+  },
+  "slides": [
+    {
+      "id": "s01",
+      "n": 1,
+      "type": "cover",
+      "headline": "3 خطوات لشغل ==مرتب==",
+      "sub": "من غير تعقيد"
+    },
+    {
+      "id": "s02",
+      "n": 2,
+      "type": "item",
+      "variant": "base",
+      "ord": 1,
+      "title": "اكتب المهام",
+      "body": "ابدأ بقائمة قصيرة."
+    },
+    {
+      "id": "s03",
+      "n": 3,
+      "type": "item",
+      "variant": "ghost-number",
+      "ord": 2,
+      "title": "رتّبها",
+      "body": "الأهم الأول.",
+      "visual": {
+        "tone": "accent"
+      }
+    },
+    {
+      "id": "s04",
+      "n": 4,
+      "type": "cta",
+      "title": "احفظ البوست",
+      "cta": {
+        "kind": "save",
+        "text": "احفظه"
+      }
+    }
+  ],
+  "captionPack": {
+    "firstLine": "ترتيب الشغل",
+    "keywordLine": "تنظيم",
+    "body": "ثلاث خطوات بسيطة.",
+    "cta": "احفظ",
+    "hashtags": [
+      "#تنظيم"
+    ],
+    "perSlide": [
+      "غلاف",
+      "أولا",
+      "ثانيا",
+      "احفظ"
+    ],
+    "alt": [
+      "أ",
+      "ب",
+      "ج",
+      "د"
+    ]
+  },
+  "cover": {
+    "motion": {
+      "recipe": "story",
+      "seconds": 6
+    }
+  },
+  "sources": [],
+  "assets": [],
+  "approvals": {
+    "script": {
+      "at": "2026-01-03T10:00:00Z",
+      "rev": 12
+    },
+    "design": {
+      "at": "2026-01-03T10:05:00Z",
+      "rev": 12
+    }
+  },
+  "ext": {},
+  "frozen": {
+    "engine": "cs-test",
+    "tokensHash": "abcd1234abcd1234",
+    "lines": {
+      "s01.headline": [
+        "3 خطوات",
+        "لشغل مرتب"
+      ],
+      "s02.body": [
+        "ابدأ بقائمة",
+        "قصيرة."
+      ]
+    },
+    "sizes": {
+      "s01.headline": 96.5,
+      "s02.body": -0.0
+    },
+    "approvedAt": "2026-01-03T10:00:00Z"
+  }
+}

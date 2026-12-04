@@ -17,6 +17,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildStudioPage, launchChromium, openStudio } from "../../plugins/carousel-studio/skills/carousel-design/scripts/cover_video.mjs";
+import { runPresenceMatrix } from "./presence-matrix.mjs";
 process.env.CS_ALL_PRESETS = "1";   // the test also covers the presets held back for a later release (ships 1.2)
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
@@ -42,6 +43,13 @@ let bad = 0;
 try {
   const presets = flag("presets") ? flag("presets").split(",") : await studio.page.evaluate(() => CS.core.registry.listPresets().map((p) => p.id));
   for (const id of presets) {
+    if (id === "presence" && !flag("spec")) {
+      bad += await runPresenceMatrix(studio.page, showcase, {
+        variants: args.includes("--variants"), surfaces: args.includes("--surfaces"), library: args.includes("--poses"),
+        sheet: flag("sheet"), report: flag("report"), verbose,
+      });
+      continue;
+    }
     const rounds = args.includes("--variants") ? await studio.page.evaluate((id) => Math.max.apply(null, Object.values(CS.core.registry.getPreset(id).variants || {}).map((v) => v.length)), id) : 1;
     for (let round = 0; round < rounds; round++) {
       const out = await studio.page.evaluate(async ({ showcase, id, round }) => {
@@ -74,7 +82,7 @@ try {
     for (const id of presets) {
       const extra = await studio.page.evaluate((id) => {
         const reg = CS.core.registry, p = reg.getPreset(id), out = {};
-        for (const t of CS.core.constants.SLIDE_TYPES) { const missing = reg.getArchetype(t).variants.filter((v) => (p.variants[t] || []).indexOf(v) < 0); if (missing.length) out[t] = missing; }
+        for (const t of CS.core.constants.SLIDE_TYPES) { const missing = reg.getArchetype(t).variants.filter((v) => (p.variants[t] || []).indexOf(v) < 0 && reg.offersVariant(p, t, v)); if (missing.length) out[t] = missing; }
         return out;
       }, id);
       const rounds = Math.max(0, ...Object.values(extra).map((v) => v.length));

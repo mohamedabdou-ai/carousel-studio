@@ -15,7 +15,7 @@ const root = path.resolve(here, "../../../..");
 const skill = path.join(root, "plugins", "carousel-studio", "skills", "carousel-design");
 const built = fs.mkdtempSync(path.join(process.env.CS_TMP || os.tmpdir(), "cs-u2a-panel-"));
 after(() => fs.rmSync(built, { recursive: true, force: true }));
-const run = spawnSync(process.execPath, ["tools/build.mjs", "--module", "ui", "--module", "visual-ui", "--module", "core", "--module", "art", "--module", "visual", "--out", built], { cwd: root, encoding: "utf8" });
+const run = spawnSync(process.execPath, ["tools/build.mjs", "--module", "ui", "--module", "visual-ui", "--module", "core", "--module", "approval", "--module", "art", "--module", "visual", "--out", built], { cwd: root, encoding: "utf8" });
 assert.equal(run.status, 0, run.stderr || run.stdout);
 const chunk = (name) => fs.readFileSync(path.join(built, name), "utf8");
 const readJson = (...p) => JSON.parse(fs.readFileSync(path.join(skill, ...p), "utf8"));

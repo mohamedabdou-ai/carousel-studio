@@ -16,6 +16,22 @@ const has = (name, rule, el) => (out[name] || []).some((x) => (el ? x === rule +
 const sev = (name, rule) => ((out[name + ":sev"] || []).find((x) => x.startsWith(rule + "=")) || "").split("=")[1];
 const opts = { skip: chrome ? false : "no Chrome or Edge found (set CHROME)" };
 
+test("presenter checks use visible face geometry, stacking and actual deck adjacency", opts, () => {
+  if (!out) out = runScenario();
+  assert.equal(sev("presenter-card", "D2.presenter-face"), "BLOCK");
+  assert.ok(has("presenter-text", "D2.presenter-face", "s01.note"));
+  assert.equal(sev("presenter-custom-face", "D2.presenter-face"), "BLOCK");
+  assert.equal(has("presenter-hidden", "D2.presenter-face"), false);
+  assert.equal(has("presenter-hidden", "D6.presenter-repeat"), false);
+  for (const name of ["presenter-behind", "presenter-clear", "clean"]) assert.equal(has(name, "D2.presenter-face"), false, name);
+  assert.deepEqual(out["presenter-rhythm"].filter(x => x.startsWith("D6.presenter-repeat")), ["D6.presenter-repeat@s02.presenter"]);
+  assert.equal(sev("presenter-rhythm", "D6.presenter-repeat"), "NOTE");
+  const wording = out["presenter-rhythm:msg"].find(x => x.startsWith("D6.presenter-repeat=")).split("=").slice(1).join("=");
+  assert.match(wording, /التفكير/, "the Arabic message names the pose in Arabic");
+  assert.match(wording, /thinking pose/, "the English message names the pose in English");
+  assert.doesNotMatch(wording, /\{pose|arms-crossed|undefined/, "no raw id or empty slot");
+});
+
 test("D9 treats sparse score bars and icon cells as advice while empty panels need fixing", opts, () => {
   if (!out) out = runScenario();
   assert.ok(has('deliberate-panels', 'D9.container-fill'));

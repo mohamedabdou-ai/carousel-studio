@@ -115,6 +115,10 @@ file, and what the confirmation says. Always finish with the progress line of th
 The `fingerprint` object is exactly the output of `fingerprint.py --format json`.
 
 ### 4.4 Visual identity (section 4)
+
+When the active catalog includes `presence` (2.0, currently `CS_ALL_PRESETS=1`), offer the creator photos once, in one message made of `VI-12`, `VI-13` and `VI-14` of the question bank in the creator's dialect. Skip this offer in the standard 1.2 catalog. The creator can skip the whole offer or send what they already have. The two ways to a clean cut-out are a transparent picture they already own or a connected tool that can remove a background (with their permission); without either, the photo appears in a frame. Never require a tool.
+
+Map each supplied gesture to `arms-crossed`, `presenting`, `pointing`, `thinking` or `talking`. Use `avatar` for the small footer portrait. Save each local file with `brand_io.py pose-add` and the choice with `pose-frequency`. Check `pose-list` before asking again. Use the framed original if a cutout tool is absent or the creator prefers the original.
 - **Goal:** colours, fonts, logo, photos, and the references the look is learned from.
 - **Messages:** `VI-01` + `VI-02` · by branch: with a brand kit `VI-03` + `VI-04`, without one `VI-09` and then the choice board (`identity-starter.md`) · `VI-05` · `VI-06` + `VI-07` (`reference-analysis.md`) · `VI-08` + `VI-11` · and last `VI-10`, the preset pick on the board once the references are analysed.
 - **Logo:** the user adds it in Brand Home; the page stores the asset and builds the data URI of at most 60 KB. In plain chat ask the user to attach it and record `visual.logo.mirror: "never"`.

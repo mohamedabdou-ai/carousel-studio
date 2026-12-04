@@ -468,6 +468,13 @@
       },
       "maxItems": 60
     },
+    "claims": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/claim"
+      },
+      "maxItems": 200
+    },
     "assets": {
       "type": "array",
       "items": {
@@ -951,6 +958,10 @@
     "approval": {
       "type": "object",
       "properties": {
+        "via": { "enum": ["chat", "studio"] },
+        "fingerprint": { "$ref": "#/$defs/hash16" },
+        "brandFingerprint": { "$ref": "#/$defs/hash16" },
+        "mediaDigests": { "type": "object", "additionalProperties": { "type": "string", "pattern": "^[a-f0-9]{64}$" } },
         "at": {
           "$ref": "#/$defs/isoDateTime"
         },
@@ -2199,6 +2210,38 @@
     "slug": {
       "type": "string",
       "pattern": "^[a-z0-9][a-z0-9-]{1,39}$"
+    },
+    "claim": {
+      "description": "One sentence that could be wrong. kind number is a figure (digits or a number word with a unit, a percent or a currency sign); kind count is a number word with no unit, a FIX at most. decidedBy and decidedAt record who set the status or the dismissal and when.",
+      "type": "object",
+      "properties": {
+        "id": {"type": "string", "pattern": "^clm-[a-f0-9]{8}$"},
+        "where": {"type": "string", "maxLength": 80},
+        "text": {"type": "string", "maxLength": 600},
+        "kind": {"enum": ["number", "count", "date", "price", "availability", "attribution", "comparison", "other"]},
+        "introducedBy": {"enum": ["creator-script", "team"]},
+        "review": {"enum": ["proposed", "confirmed", "dismissed"]},
+        "status": {"enum": ["official", "third-party", "creator-word", "not-checked"]},
+        "source": {
+          "type": "object",
+          "properties": {
+            "type": {"enum": ["official", "third-party"]},
+            "url": {"type": "string", "maxLength": 1000},
+            "title": {"type": "string", "maxLength": 200},
+            "quote": {"type": "string", "maxLength": 600},
+            "pageDate": {"type": "string", "maxLength": 40}
+          },
+          "additionalProperties": false
+        },
+        "creatorWords": {"type": "string", "maxLength": 400},
+        "caveat": {"type": "string", "maxLength": 600},
+        "reason": {"type": "string", "maxLength": 300},
+        "decidedBy": {"enum": ["creator", "team"]},
+        "decidedAt": {"type": "string", "maxLength": 40},
+        "presented": {"type": "boolean"}
+      },
+      "required": ["id", "where", "text", "kind", "introducedBy", "review", "status"],
+      "additionalProperties": false
     },
     "source": {
       "type": "object",

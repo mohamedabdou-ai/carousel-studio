@@ -286,6 +286,28 @@
     "visual": {
       "type": "object",
       "properties": {
+        "presenter": {
+          "type": "object",
+          "description": "Version 1 creator image library. Files live beside brand.json in assets/presenter/v1/<asset ID>.webp.",
+          "properties": {
+            "version": { "const": 1 },
+            "frequency": { "enum": ["every-fitting", "cover-closing", "cover-only"] },
+            "avatarAssetId": { "$ref": "#/$defs/presenterAssetId" },
+            "poses": {
+              "type": "object",
+              "properties": {
+                "arms-crossed": { "$ref": "#/$defs/presenterPose" },
+                "presenting": { "$ref": "#/$defs/presenterPose" },
+                "pointing": { "$ref": "#/$defs/presenterPose" },
+                "thinking": { "$ref": "#/$defs/presenterPose" },
+                "talking": { "$ref": "#/$defs/presenterPose" }
+              },
+              "additionalProperties": false
+            }
+          },
+          "required": ["version"],
+          "additionalProperties": false
+        },
         "logo": {
           "type": "object",
           "properties": {
@@ -1388,6 +1410,39 @@
         "skipped",
         "todo"
       ]
+    },
+    "presenterAssetId": {
+      "type": "string",
+      "pattern": "^p-[0-9a-f]{24}(_[1-9][0-9]?)?$"
+    },
+    "presenterPose": {
+      "type": "object",
+      "properties": {
+        "portraitAssetId": { "$ref": "#/$defs/presenterAssetId" },
+        "cutoutByFadeEdge": {
+          "type": "object",
+          "properties": {
+            "left": { "$ref": "#/$defs/presenterAssetId" },
+            "right": { "$ref": "#/$defs/presenterAssetId" }
+          },
+          "required": ["left", "right"],
+          "additionalProperties": false
+        },
+        "face": {
+          "type": "object",
+          "description": "Optional protected face in normalized coordinates of the prepared image, measured before placing it on a slide.",
+          "properties": {
+            "x": { "type": "number", "minimum": 0, "maximum": 1 },
+            "y": { "type": "number", "minimum": 0, "maximum": 1 },
+            "w": { "type": "number", "minimum": 0, "maximum": 1 },
+            "h": { "type": "number", "minimum": 0, "maximum": 1 }
+          },
+          "required": ["x", "y", "w", "h"],
+          "additionalProperties": false
+        }
+      },
+      "anyOf": [{ "required": ["portraitAssetId"] }, { "required": ["cutoutByFadeEdge"] }],
+      "additionalProperties": false
     },
     "shortId": {
       "type": "string",

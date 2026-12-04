@@ -59,6 +59,16 @@
     "paintable": {
       "const": true
     },
+    "capabilities": {
+      "type": "object",
+      "description": "Optional layout capabilities the preset declares. presenterCover: the preset styles the presenter cover variant (the creator's photograph beside the headline).",
+      "properties": {
+        "presenterCover": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
     "roles": {
       "type": "object",
       "properties": {
@@ -419,6 +429,14 @@
         },
         "allowed": {
           "type": "array",
+          "items": {
+            "$ref": "#/$defs/recipe"
+          },
+          "maxItems": 13
+        },
+        "presenterExcluded": {
+          "type": "array",
+          "description": "Recipes a cover that shows the presenter's photograph does not offer, because they move text or overlays across the face.",
           "items": {
             "$ref": "#/$defs/recipe"
           },

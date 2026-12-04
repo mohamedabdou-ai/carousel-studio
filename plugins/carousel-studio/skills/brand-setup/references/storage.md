@@ -29,6 +29,7 @@ Workspace layout:
 ```
 brands/<slug>/brand.json          the profile
 brands/<slug>/assets/             logo, photos, uploaded fonts (user-supplied fonts stay here)
+brands/<slug>/assets/presenter/v1/p-<digest>.webp   prepared creator images
 brands/<slug>/hooks/<pack>.ar.json   brand-private hook pack(s), plus <pack>.en.json
 brands/<slug>/plans/ ideas.json   written by content-plan
 brands/<slug>/posts/<spec-id>/    written by carousel-create and carousel-design
@@ -60,6 +61,22 @@ The optional `voice.dialectStrength` is stored in this same profile, not in `ext
 - `brand_io.py import --file brand.json [--overwrite]` brings in a profile exported from Brand Home or from another machine; without `--overwrite` an existing slug is a conflict (exit 75).
 - Every write is atomic (temp file then rename) and is validated first; an invalid change is refused, so a `brand.json` never ends half-written.
 - To back up, copy the `brands/<slug>/` folder or export the Brand Home page; to move a brand to a new workspace, copy the folder and run `validate`.
+
+### Reusing presenter photos
+
+The optional `visual.presenter` block has `version: 1`, an optional `avatarAssetId`, a frequency and up to five named poses. Its normal frequency is `every-fitting`. Choose `cover-closing` for the cover and final slide or `cover-only` for the opening.
+
+```sh
+python brand_io.py pose-add --dir ROOT --slug S --pose avatar --file avatar.jpg
+python brand_io.py pose-add --dir ROOT --slug S --pose presenting --file open-palm.png
+python brand_io.py pose-list --dir ROOT --slug S --format json
+python brand_io.py pose-frequency --dir ROOT --slug S --frequency cover-closing
+python brand_io.py pose-remove --dir ROOT --slug S --pose presenting
+```
+
+`pose-add` accepts one local PNG, JPEG or WebP. The local Chromium image helper (the same preparation used by the design skill) fits a pose within 960 px or an avatar within 192 px and strips source metadata. A photo with transparency yields two files under `cutoutByFadeEdge.left` and `.right`, named for the physical edge that fades into the text. A photo with a background yields a `portraitAssetId` for framed layouts. `--framed` explicitly chooses the portrait version. For an off-centre face, the optional `--face x,y,w,h` records its source rectangle as fractions of the image. Set `CS_CHROME` to the installed browser executable when needed.
+
+File IDs contain a digest of the prepared pixels' WebP file. The profile stores IDs, and the source stays with its creator. Re-adding a role replaces that role. Removing a role retires its unshared derivatives after the profile is saved. To move this reusable library, copy `brand.json` **and** `assets/presenter/v1/` together. A new Presence Post Studio embeds the available images in `spec.assets` and carries the brand snapshot. A saved Studio or source kit therefore retains its images when the creator later changes the brand folder. The original post inputs remain authoring files.
 
 ## 7. The creative team's memory
 `creativeMemory[]` in `brand.json` is what the Creative Director reads at the start of every post and writes at the end of it. It keeps the last 30 approved posts, newest last, and it is outside the brand snapshot hash, so remembering a post never makes the earlier posts look stale.

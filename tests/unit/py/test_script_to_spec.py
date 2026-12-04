@@ -105,7 +105,12 @@ class PastedFormatsTests(unittest.TestCase):
         self.assertEqual(spec["slides"][2]["sourceIds"], [source["id"]])
         self.assertNotIn("http", json.dumps(spec["slides"]))
         findings = _picker.csqa.run_text_gates(spec, gates=["SRC1"])
-        self.assertEqual({r.get("slide") for r in findings if r["rule"] == "SRC1.missing"}, {"s04"})
+        # The unsourced figure is the creator's own: it never blocks, and it stays listed as his claim.
+        self.assertEqual([r["rule"] for r in findings if r["sev"] == "BLOCK"], [])
+        self.assertEqual([c["text"] for c in spec["claims"] if c["where"] == "s04.body"], ["الزيادة 43%."])
+        legacy = {k: v for k, v in spec.items() if k != "claims"}
+        self.assertEqual({r.get("slide") for r in _picker.csqa.run_text_gates(legacy, gates=["SRC1"]) if r["rule"] == "SRC1.missing"}, {"s04"},
+                         "a post made before the claims record blocks as it always did")
 
     def test_source_mentions_are_not_copy_and_digits_follow_brand(self):
         spec, notes = self.parse('''١ — الغلاف

@@ -2,6 +2,15 @@
 
 All notable changes to Carousel Studio (كاروسيل ستوديو) are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project follows [Semantic Versioning](https://semver.org/). The plugin version in `plugins/carousel-studio/.claude-plugin/plugin.json` and `.claude-plugin/marketplace.json` always matches the newest entry.
 
+## [Unreleased] - 2.0.0
+
+### Trust, part 1
+
+- Every post can carry a claims record (`spec.claims`): each number, date, price or «free», availability line, attributed line and comparison, with where it stands (from the official source, from a third party, the creator's own word, not checked). A helper proposes candidates in the plugin's dialects and English; `spec_edit.py claim list|add|source|attest|dismiss|present` records the decisions. A figure the team added with no source stays a BLOCK, another unchecked claim the team added is a FIX, a consequence word on the cover that nothing supports is a FIX naming the words, and the creator's own figures never block: one plain answer records them as his word. A source caveat is stored and shown to him. Older posts keep the old source rule.
+- Approval belongs to what was seen: `spec_edit.py approve script|design` stamps the time itself and a fingerprint of the words or of the look. A change to the words clears only the script approval, a change to the look only the design approval, for every tool (`spec_edit.py`, `script_to_spec.py`, `merge-free.mjs`, `plates.mjs`, `plan.mjs`) and the Studio, which signs the same fingerprint. Importing a ready script is recorded as an import.
+- A frozen design replays its approved line breaks even when one written word is drawn as several pieces, so a frozen export no longer raises false text-dropped blocks.
+- Editing a caption or rebuilding from the script keeps the pictures and never brings back an older free design over a newer picture; a picture's «no text inside» check is bound to its bytes.
+
 ## [1.2.0] - 2026-11-12
 
 ### Script and picture repairs

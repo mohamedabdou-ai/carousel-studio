@@ -602,7 +602,11 @@ class TestFreeBlockMerge(unittest.TestCase):
         free = merged["slides"][1].pop("free")
         self.assertIn(".f-title", free["css"])
         self.assertTrue(free["css"].endswith(".f-root{gap:40px}"))
-        self.assertEqual(merged, self.doc)
+        # A new look moves the revision (a stale writer is refused), and nothing else of the current copy and cover changes.
+        self.assertEqual(merged.pop("rev"), self.doc["rev"] + 1)
+        self.assertEqual(merged.pop("meta")["updatedBy"], "tool")
+        expected = {k: v for k, v in self.doc.items() if k not in ("rev", "meta")}
+        self.assertEqual(merged, expected)
         self.assertNotIn(b"\r", self.spec.read_bytes())
         self.assertFalse(self.spec.read_bytes().startswith(b"\xef\xbb\xbf"))
         self.assertEqual(sorted(p.name for p in self.post.iterdir()), ["free", "spec.json"])

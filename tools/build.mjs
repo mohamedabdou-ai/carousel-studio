@@ -38,8 +38,12 @@ const COMMENT_OPENER = "<" + "!--";
 // when a release needs the room (1.2.0: the cover fit search, picture variants and the Latin-run text model), never met by squeezing code.
 const DEFAULT_CEILING = 190 * KIB;
 const CHUNK_CEILINGS = {
-  "cs-core.js": 225000,
-  "cs-qa.js": 200000,
+  // 2.0: the presenter on the render path (+11,300 B) and frozen-line replay (+1,400 B) over the 1.2 ceiling of 225,000. Hard cap 245,760; new code goes to other chunks.
+  "cs-core.js": 240000,
+  "cs-approval.js": 24000,
+  // 2.0: the claims gates (SRC1.team-*) and the presenter gates (D2.presenter-face, D6.presenter-repeat) over the 1.2 ceiling of 200,000.
+  "cs-qa.js": 212000,
+  // 2.0: the Studio was rebuilt (one design system, the phone editor, clear saving). This is more than the usual +12,000 B over the 1.2 ceiling (201,000) by decision: the Studio is the product's front door.
   "cs-ui.js": 232 * KIB,
   "cs-visual.js": 190 * KIB,
   "cs-art.js": 190 * KIB,
@@ -119,6 +123,11 @@ function sourceText(dir, name) {
 
 function buildChunk(chunk, modules) {
   const parts = [];
+  if (chunk === "cs-approval.js") {
+    // The fields an approval fingerprint covers; the Python writer reads the same file (src/approval/approval.js).
+    const file = join(DEFAULT_OUT, "../data/approval-inputs.json");
+    if (existsSync(file)) parts.push("const approvalInputs = " + JSON.stringify(JSON.parse(readFileSync(file, "utf8"))) + ";");
+  }
   for (const m of modules) {
     for (const f of m.files) parts.push(`  /* ---- file: ${f} ---- */\n${sourceText(m.dir, f)}`);
   }

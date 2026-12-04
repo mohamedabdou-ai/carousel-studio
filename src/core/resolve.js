@@ -477,6 +477,7 @@
     if (g.footer.x !== g.content.x) css["--cs-footer-pad-x"] = (g.footer.x - g.content.x) + "px";
     css["--cs-gap"] = "16px"; css["--cs-unit"] = (grid.baselinePx || 8) + "px"; css["--cs-col"] = (grid.columnWidthPx || 59) + "px"; css["--cs-gutter"] = (grid.gutterPx || 16) + "px";
     if (t.presetId === "presence") {
+      css["--cs-header-pad-x"] = g.header.x + "px";
       // Computed sRGB stops also work in the replay painter, including alpha in shadows.
       var mix = core.color.mix, rim = mix(r.accent, r.ink, 0.13);
       var plate = core.color.ensureContrast(r.accent, r.ink, 3.2).hex;
