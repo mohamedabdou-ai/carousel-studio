@@ -149,9 +149,14 @@ class ImportHooksTests(unittest.TestCase):
         self.assertEqual(by_id["H008"]["disposition"], "unclassified")
         self.assertEqual(sum(res["stats"]["dispositions"].values()), len(res["mapping"]))
 
-    def test_unclassified_rows_make_the_exit_code_1_and_family_map_resolves_them(self):
-        code, _, _ = self.importing()
-        self.assertEqual(code, 1)
+    def test_unclassified_rows_are_listed_with_exit_code_0_and_family_map_resolves_them(self):
+        # installed with notes is a success (exit 0): the unclassified rows are listed, in the JSON mapping and in the text output
+        code, res, err = self.importing()
+        self.assertEqual(code, 0, err)
+        self.assertEqual(res["stats"]["dispositions"]["unclassified"], 1)
+        code, out, _ = run("--in", str(self.dir / "bank.md"))
+        self.assertEqual(code, 0)
+        self.assertIn("H008", out)
         fam = self.dir / "map.json"
         fam.write_text(json.dumps({"H008": "P11"}), encoding="utf-8")
         code, res, err = self.importing("--family-map", str(fam))
@@ -231,8 +236,8 @@ class ImportHooksTests(unittest.TestCase):
         plain = self.dir / "plain.md"
         plain.write_text("| النص |\n|---|\n| احفظ هذا المنشور لوقت الحاجة |\n", encoding="utf-8")
         code, res, err = self.importing("--brand", str(brand), "--family-map", str(self._family_map()), files=[plain])
-        # the single row is unclassified (exit 1) but the pack hint comes from the brand
-        self.assertEqual(code, 1, err)
+        # the single row is unclassified (still exit 0: installed with notes) and the pack hint comes from the brand
+        self.assertEqual(code, 0, err)
         self.assertEqual(res["pack"]["slug"], "demo-brand-hooks")
 
     def test_errors(self):
