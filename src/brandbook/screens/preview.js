@@ -1,6 +1,6 @@
 /* ui/screen-preview.js · how the post will look: the phone feed, the profile grid, the 130 px tile test and the guide overlays. */
 
-var PREVIEW_VIEWS = ["feed", "grid", "tile", "guides"];
+var PREVIEW_VIEWS = ["sketch", "feed", "grid", "tile", "guides"];
 
 function monogram(ctx) {
   var name = (ctx.brand && ctx.brand.name) || (ctx.brand && ctx.brand.handle) || "?";
@@ -20,9 +20,10 @@ function handleOf(ctx) {
 
 function PreviewScreen(ctx) {
   var el = h("section", { class: "ui-screen ui-screen--preview", dataset: { csScreen: "preview" }, "aria-labelledby": "ui-h-preview" });
-  var view = "feed";
+  var chosen = false;                       // until he picks a mode, the sketch leads while the design is still to be built
+  var view = needsSketch(ctx.spec) ? "sketch" : "feed";
   var body = h("div", { class: "ui-preview-body" });
-  var switcher = segmented(PREVIEW_VIEWS.map(function (v) { return { value: v, label: t("preview." + v) }; }), view, function (v) { view = v; paint(); }, "ui-seg--wide");
+  var switcher = segmented(PREVIEW_VIEWS.map(function (v) { return { value: v, label: t("preview." + v) }; }), view, function (v) { chosen = true; view = v; paint(); }, "ui-seg--wide ui-seg--five");
   var stale = true;
   var guideSel = null;
   var active = false, coverFrame = null, coverVisible = true, tileTimer = 0;
@@ -36,6 +37,24 @@ function PreviewScreen(ctx) {
   el.appendChild(h("header", { class: "ui-screen-head" }, h("h1", { class: "ui-h1", id: "ui-h-preview" }, t("preview.title")), h("p", { class: "ui-lede" }, t("preview.lede"))));
   el.appendChild(switcher);
   el.appendChild(body);
+
+  /* ---- sketch ----------------------------------------------------------------------------------------------- */
+  function sketchView() {
+    var model = sketchModel(ctx.spec);
+    var cells = model.slides.map(function (sl) {
+      var label = t("slide.n", { n: sl.n }) + " · " + t("type." + sl.type) + " · " + t(sl.does);
+      return h("li", { class: "ui-sk-item" }, h("button", { type: "button", class: "ui-sk-cell", dataset: { sketch: sl.id, sketchType: sl.type }, "aria-label": label, title: t("sketch.open"),
+        onclick: function () { ctx.select(sl.id); ctx.go("script"); } },
+        h("span", { class: "ui-sk-art", html: sketchSvg(sl, model) }),
+        h("span", { class: "ui-sk-cap" }, h("span", { class: "ui-sk-head" }, h("b", { class: "ui-sk-n" }, String(sl.n)), h("span", { class: "ui-sk-type" }, t("type." + sl.type))),
+          h("span", { class: "ui-sk-does" }, t(sl.does)))));
+    });
+    var next = needsSketch(ctx.spec);
+    return h("div", { class: "ui-sketch" },
+      h("div", { class: "ui-sketch-intro" }, h("p", { class: "ui-sketch-lede" }, t(next ? "sketch.lede.pre" : "sketch.lede")),
+        next ? h("button", { type: "button", class: "ui-btn ui-btn--primary", dataset: { csAction: "sketch-go" }, onclick: function () { ctx.go("design"); } }, t("sketch.go"), icon("arrow-right", "ui-i-dir")) : null),
+      h("ol", { class: "ui-sk-grid", "aria-label": t("preview.sketch") }, cells));
+  }
 
   /* ---- feed ------------------------------------------------------------------------------------------------- */
   function captionPreview() {
@@ -170,7 +189,7 @@ function PreviewScreen(ctx) {
     clear(body);
     switcher.setValue(view);
     if (!ctx.slides().length) { body.appendChild(h("p", { class: "ui-empty" }, t("preview.empty"))); return; }
-    body.appendChild(view === "feed" ? feed() : view === "grid" ? grid() : view === "tile" ? tile() : guideView());
+    body.appendChild(view === "sketch" ? sketchView() : view === "feed" ? feed() : view === "grid" ? grid() : view === "tile" ? tile() : guideView());
     refreshCover();
     stale = false;
   }
@@ -182,7 +201,11 @@ function PreviewScreen(ctx) {
 
   return {
     el: el,
-    show: function () { active = true; if (stale || !body.firstChild) paint(); },
+    show: function () {
+      active = true;
+      if (!chosen) { var lead = needsSketch(ctx.spec) ? "sketch" : "feed"; if (lead !== view) { view = lead; stale = true; } }
+      if (stale || !body.firstChild) paint();
+    },
     hide: function () { active = false; clearTimeout(tileTimer); playback.clear(); coverFrame = null; releaseFrames(body); stale = true; }
   };
 }

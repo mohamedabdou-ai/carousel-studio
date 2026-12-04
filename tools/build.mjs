@@ -44,6 +44,8 @@ const CHUNK_CEILINGS = {
   // 2.0: the claims gates (SRC1.team-*) and the presenter gates (D2.presenter-face, D6.presenter-repeat) over the 1.2 ceiling of 200,000.
   "cs-qa.js": 212000,
   "cs-ui.js": 232 * KIB,
+  // 2.0 Studio part 2b-2: the facts panel, the sheet of what the team added and the sketch (+12,000 B over the 190 KiB default).
+  "cs-brandbook.js": 190 * KIB + 12000,
   "cs-visual.js": 190 * KIB,
   "cs-art.js": 190 * KIB,
   "cs-visual-ui.js": 190 * KIB,

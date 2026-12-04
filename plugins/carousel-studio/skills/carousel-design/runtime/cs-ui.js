@@ -391,7 +391,8 @@ function toast(message, kind, opts) {
 var FOCUSABLE = 'a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
 
 /**
- * Modal dialog. opts: {title, body: Node|string, actions: [{label, value, kind: "primary"|"danger"|"ghost"}], dismissible}.
+ * Modal dialog. opts: {title, body: Node|string, actions: [{label, value, kind: "primary"|"danger"|"ghost"}], dismissible, className}.
+ * className "ui-dialog--sheet" makes it a bottom sheet on a phone, with its actions kept in view while the body scrolls.
  * Resolves with the chosen action's value, or null when dismissed.
  */
 function dialog(opts) {
@@ -406,7 +407,7 @@ function dialog(opts) {
         onclick: function () { close(a.value); }
       }, a.label);
     });
-    var box = h("div", { class: "ui-dialog", role: "dialog", "aria-modal": "true", "aria-labelledby": id },
+    var box = h("div", { class: "ui-dialog" + (opts.className ? " " + opts.className : ""), role: "dialog", "aria-modal": "true", "aria-labelledby": id },
       h("h2", { class: "ui-dialog-title", id: id }, opts.title || ""),
       body,
       h("div", { class: "ui-dialog-actions" }, actions));
@@ -1540,8 +1541,15 @@ function attachQa(ctx) {
     var spec = ctx.spec, generation = ctx.qa.generation;
     if (!CS.core.approval) return toast(t("approve.design.failed"), "error");
     if (cp === "script") {
-      var o = CS.core.approval.unpresented(spec);
-      if (o.added.concat(o.caveats, o.decided).length) { toast(t("approve.script.unpresented"), "warn"); return; }
+      var o = CS.core.approval.unpresented(spec), shown = false;
+      if (o.added.concat(o.caveats, o.decided).length) {
+        // What the team added to his script is shown here, inside the approval, and marked as presented in the same commit that approves.
+        var seen = CS.ui._.presentTeamAdds ? await CS.ui._.presentTeamAdds(ctx, o) : null;
+        if (seen === "review") { CS.ui._.revealTeamAdds(ctx, o); return; }
+        if (seen !== "go") { if (!CS.ui._.presentTeamAdds) toast(t("approve.design.failed"), "error"); return; }
+        if (ctx.spec !== spec) return;
+        shown = true;
+      }
       var blocks = ctx.runTextQa().filter(function (r) { return r.sev === "BLOCK" && !r.overridden; });
       if (blocks.length) {
         var go = await dialog({
@@ -1553,6 +1561,7 @@ function attachQa(ctx) {
       if (generation !== ctx.qa.generation) return;
       ctx.commit(function (sp) {
         var next = Object.assign({}, sp, { approvals: Object.assign({}, sp.approvals, { script: { at: isoNow(), rev: sp.rev } }) });
+        if (shown) next = CS.core.approval.present(next);
         if (ctx.checkpointRank() < 2) next.checkpoint = "design";
         return next;
       }, { layout: false, slides: [], origin: "approve" });
@@ -3886,10 +3895,14 @@ function CheckScreen(ctx) {
   var filterHost = h("div", { class: "ui-chips ui-chips--pick", role: "group", "aria-label": t("check.filters") });
   var list = h("div", { class: "ui-findings" });
   var extras = h("div", {});
+  var facts = CS.ui._.factsPanel ? guard("facts panel", function () { return CS.ui._.factsPanel(ctx); }, null) : null;
   var filter = "all";
+  /* a figure no claim covers is answered in the facts panel, in the same list as the claims; the findings list keeps the rest */
+  function listed(r) { return !facts || (r.rule || r.gate) !== "SRC1.missing" || !!r.overridden; }
 
   el.appendChild(h("header", { class: "ui-screen-head" }, h("h1", { class: "ui-h1", id: "ui-h-check" }, t("check.title")), h("p", { class: "ui-lede" }, t("check.lede"))));
   el.appendChild(banner);
+  if (facts) el.appendChild(facts.el);
   el.appendChild(filterHost);
   el.appendChild(list);
   el.appendChild(cueCard);
@@ -3926,7 +3939,7 @@ function CheckScreen(ctx) {
 
   function paintFilters() {
     clear(filterHost);
-    var all = ctx.results().filter(function (r) { return !r.overridden; });
+    var all = ctx.results().filter(function (r) { return !r.overridden && listed(r); });
     ["all", "BLOCK", "FIX", "NOTE"].forEach(function (sev) {
       var n = sev === "all" ? all.length : all.filter(function (r) { return r.sev === sev; }).length;
       filterHost.appendChild(h("button", {
@@ -3972,7 +3985,7 @@ function CheckScreen(ctx) {
 
   function paintList() {
     clear(list);
-    var all = ctx.results();
+    var all = ctx.results().filter(listed);
     var active = all.filter(function (r) { return !r.overridden && (filter === "all" || filter === r.sev); });
     var over = filter === "all" ? all.filter(function (r) { return r.overridden; }) : [];
     if (!all.length && !ctx.qa.running) {
@@ -3988,7 +4001,7 @@ function CheckScreen(ctx) {
   }
 
   function paint() {
-    paintBanner(); paintCue(); paintFilters(); paintList();
+    paintBanner(); if (facts) facts.paint(); paintCue(); paintFilters(); paintList();
     clear(extras);
     runExtensions(extras, CS.ui._.checkExtras, ctx, ctx.slide());
   }

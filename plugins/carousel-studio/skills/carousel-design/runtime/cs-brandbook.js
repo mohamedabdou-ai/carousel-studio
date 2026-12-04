@@ -340,6 +340,626 @@ function CoverChooser(ctx) {
   return wrap;
 }
 
+  /* ---- file: facts.js ---- */
+/* brandbook/facts.js · «فحص الحقايق»: every sentence of the post that could be wrong, where it is, and where it stands, in the creator's words.
+ *
+ * The model (factsModel) is a pure read of spec.claims and the findings of the figure gate; the panel on the Check screen draws it.
+ * The creator's tap is the creator's own decision and is written by CS.core.approval.attest, the twin of `spec_edit.py claim attest --creator`;
+ * nothing here writes a decision of the team. No id, kind, status or reason code is ever drawn: each has a sentence in the string files. */
+
+var FACT_REASONS = { name: 1, count: 1, step: 1, "date-line": 1 };
+var FACT_STATE_ICON = { official: "shield-check", other: "link", own: "badge-check", open: "circle" };
+
+/** The words of a field as a reader sees them: highlight markers gone, whitespace collapsed. */
+function factsPlain(text) {
+  return String(text == null ? "" : text).replace(/==/g, "").split(/\s+/).filter(Boolean).join(" ");
+}
+
+/** The plain words of every place a claim can sit: {slideId: text, caption: text}. */
+function factsTexts(spec) {
+  var out = { caption: "" };
+  function join(parts) { return parts.filter(function (x) { return typeof x === "string" && x; }).map(factsPlain).join(" \n "); }
+  (spec.slides || []).forEach(function (s) {
+    if (!s || typeof s !== "object") return;
+    var parts = [s.kicker, s.headline, s.title, s.sub, s.body, s.attribution, s.cta && s.cta.text].concat(s.bullets || [], (s.sides || []).map(function (x) { return x && x.text; }),
+      (s.items || []).reduce(function (a, i) { return a.concat([i && i.title, i && i.text]); }, []), ((s.demo && s.demo.lines) || []).map(function (l) { return l && l.text; }));
+    if (s.number && s.number.value != null && s.number.value !== "") parts.push(s.number.value + (s.number.unit ? " " + s.number.unit : ""));
+    out[s.id] = join(parts);
+  });
+  var pack = spec.captionPack;
+  if (pack && typeof pack === "object") out.caption = join([pack.firstLine, pack.keywordLine, pack.body, pack.cta]);
+  return out;
+}
+
+/** The place of a claim: {slide: id | null, caption: bool, n: slide number | 0}, or null when the place no longer exists. */
+function factPlace(spec, where) {
+  var m = /^(s\d+)\./.exec(String(where || ""));
+  if (m) {
+    var at = (spec.slides || []).findIndex(function (s) { return s && s.id === m[1]; });
+    return at < 0 ? null : { slide: m[1], caption: false, n: at + 1 };
+  }
+  return /^caption\./.test(String(where || "")) ? { slide: null, caption: true, n: 0 } : null;
+}
+
+function factSafeUrl(url) { return /^https?:\/\/[^\s]+$/i.test(String(url || "")) ? String(url) : ""; }
+
+/**
+ * What the panel shows. figures: the open findings of the figure gate, [{slide, text, finding}] (figures no claim covers).
+ * rows: every claim whose words are still on the post, in reading order; state is official | other | own | open.
+ * quiet: the claims the team set aside as not claims. A decision made for an older post (reason "legacy") was never a decision and is not listed.
+ */
+function factsModel(spec, figures) {
+  var texts = factsTexts(spec), rows = [], quiet = [];
+  (spec.claims || []).forEach(function (c, index) {
+    if (!c || typeof c !== "object" || !c.id) return;
+    var place = factPlace(spec, c.where);
+    var plain = factsPlain(c.text);
+    if (!place || !plain || (place.caption ? texts.caption : texts[place.slide] || "").indexOf(plain) < 0) return;
+    if (c.review === "dismissed") {
+      if (c.decidedBy === "team" && c.reason !== "legacy") quiet.push({ id: c.id, text: plain, place: place, reason: FACT_REASONS[c.reason] ? c.reason : "other", order: index });
+      return;
+    }
+    var src = c.source && typeof c.source === "object" ? c.source : {};
+    var state = c.status === "official" ? "official" : c.status === "third-party" ? "other" : c.status === "creator-word" ? "own" : "open";
+    rows.push({ id: c.id, key: c.id, text: plain, place: place, state: state, title: src.title ? String(src.title) : "", date: src.pageDate ? String(src.pageDate) : "",
+      url: factSafeUrl(src.url), caveat: c.caveat ? String(c.caveat) : "", order: index });
+  });
+  var byPlace = function (a, b) { return (a.place.caption ? 1e4 : a.place.n) - (b.place.caption ? 1e4 : b.place.n) || a.order - b.order; };
+  rows.sort(byPlace);
+  quiet.sort(byPlace);
+  var open = (figures || []).map(function (f, i) {
+    var at = (spec.slides || []).findIndex(function (s) { return s && s.id === f.slide; });
+    return { key: "figure:" + (f.slide || "") + ":" + i, figure: true, finding: f.finding, text: factsPlain(f.text), place: { slide: f.slide || null, caption: false, n: at + 1 }, state: "open", title: "", date: "", url: "", caveat: "" };
+  });
+  var all = rows.concat(open);
+  return { rows: rows, figures: open, quiet: quiet, open: all.filter(function (r) { return r.state === "open"; }).length, done: all.filter(function (r) { return r.state !== "open"; }).length };
+}
+
+/** The sentence a figure finding quotes, the way «الرقم ده من عندي» records it. */
+function figureText(ctx, finding) {
+  var quoted = /«([^»]+)»|“([^”]+)”/.exec(msgOf(finding.msg) || "");
+  return quoted ? quoted[1] || quoted[2] : ctx.findingText ? ctx.findingText(finding) : "";
+}
+
+function openFactTarget(ctx, place) {
+  if (place.caption) { ctx.go("copy"); return; }
+  if (place.slide && ctx.slide(place.slide)) { ctx.select(place.slide); ctx.go("design"); }
+}
+
+/** One creator's tap on «ده كلامي»: his own decision, written once for the Studio and the command line. */
+function attestAsCreator(ctx, id) {
+  var words = "[Studio] " + t("facts.act.mine");
+  var done = ctx.commit(function (spec) { return CS.core.approval.attest(spec, id, words, isoNow()); }, { layout: false, slides: [], path: "/claims" });
+  if (!done) return false;
+  ctx.runTextQa();
+  U.toast(t("facts.done"), "ok", { action: { label: t("common.undo"), fn: function () { ctx.undo(); ctx.runTextQa(); } } });
+  return true;
+}
+
+/** The panel. Draws itself again on paint(); it keeps what the creator opened and the item that had focus. */
+function FactsPanel(ctx) {
+  var headId = uid("facts");
+  var el = h("section", { class: "ui-fchk", dataset: { csFacts: "" }, "aria-labelledby": headId });
+  var quietOpen = false;
+
+  function sourceLine(r) {
+    var parts = [];
+    if (r.title) parts.push(h("span", { class: "ui-fact-src-title", dir: "auto" }, r.title));
+    if (r.date) parts.push(h("span", { class: "ui-fact-src-date", dir: "ltr" }, r.date));
+    if (!parts.length && !r.url) return null;
+    var line = h("p", { class: "ui-fact-src" }, parts.reduce(function (a, p, i) { return i ? a.concat([h("span", { class: "ui-fact-dot", "aria-hidden": "true" }, "·"), p]) : [p]; }, []));
+    if (r.url) line.appendChild(h("a", { class: "ui-fact-link", href: r.url, target: "_blank", rel: "noopener noreferrer", dataset: { factKey: r.key + ":link" } }, icon("external-link"), t("facts.act.open-source")));
+    return line;
+  }
+
+  function placeButton(r) {
+    var label = r.place.caption ? t("facts.where.caption") : t("slide.n", { n: r.place.n });
+    var b = h("button", { type: "button", class: "ui-fact-where", dataset: { factKey: r.key + ":where" }, "aria-label": label + " · " + t("facts.act.go") }, label, icon("arrow-right", "ui-i-dir"));
+    b.addEventListener("click", function () { openFactTarget(ctx, r.place); });
+    return b;
+  }
+
+  function factRow(r) {
+    var actions = null;
+    if (r.state === "open") {
+      actions = h("div", { class: "ui-fact-actions" });
+      var mine = h("button", { type: "button", class: "ui-btn ui-btn--secondary ui-btn--sm", dataset: { csAction: r.figure ? "attest-number" : "attest-claim", factKey: r.key + ":mine" } }, icon("badge-check"), t(r.figure ? "check.attest" : "facts.act.mine"));
+      mine.addEventListener("click", function () {
+        if (r.figure) ctx.attestNumber(r.finding);
+        else attestAsCreator(ctx, r.id);
+      });
+      var edit = h("button", { type: "button", class: "ui-btn ui-btn--ghost ui-btn--sm", dataset: { factKey: r.key + ":edit" } }, icon("pencil"), t("facts.act.edit"));
+      edit.addEventListener("click", function () { openFactTarget(ctx, r.place); });
+      actions.appendChild(mine);
+      actions.appendChild(edit);
+    }
+    return h("li", { class: "ui-fact ui-fact--" + r.state, tabindex: "-1", dataset: { fact: r.id || "", factKey: r.key, factState: r.state } },
+      h("p", { class: "ui-fact-text", dir: "auto" }, "«" + r.text + "»"),
+      h("div", { class: "ui-fact-meta" },
+        h("span", { class: "ui-fact-state" }, icon(FACT_STATE_ICON[r.state]), t("facts.state." + r.state)),
+        placeButton(r)),
+      r.figure ? h("p", { class: "ui-hint ui-fact-hint" }, t("facts.figure.hint")) : null,
+      sourceLine(r),
+      r.caveat ? h("p", { class: "ui-fact-caveat" }, icon("info"), h("span", {}, h("strong", {}, t("facts.caveat") + ": "), h("span", { dir: "auto" }, r.caveat))) : null,
+      actions);
+  }
+
+  function quietBlock(list) {
+    if (!list.length) return null;
+    var box = h("details", { class: "ui-fact-quiet", dataset: { factQuiet: "" } },
+      h("summary", {}, icon("chevron-down"), h("span", {}, t("facts.quiet")), h("span", { class: "ui-chip-count" }, String(list.length))),
+      h("ul", { class: "ui-fact-quiet-list" }, list.map(function (q) {
+        return h("li", { class: "ui-fact-q" },
+          h("span", { class: "ui-fact-q-text", dir: "auto" }, "«" + q.text + "»"),
+          h("span", { class: "ui-hint" }, t("facts.reason." + q.reason) + " · " + (q.place.caption ? t("facts.where.caption") : t("slide.n", { n: q.place.n }))));
+      })));
+    box.open = quietOpen;
+    box.addEventListener("toggle", function () { quietOpen = box.open; });
+    return box;
+  }
+
+  function paint() {
+    var focus = document.activeElement && el.contains(document.activeElement) ? document.activeElement.dataset.factKey : null;
+    var figures = ctx.results().filter(function (r) { return (r.rule || r.gate) === "SRC1.missing" && !r.overridden; })
+      .map(function (r) { return { slide: r.slide || null, text: figureText(ctx, r), finding: r }; });
+    var model = factsModel(ctx.spec, figures);
+    clear(el);
+    el.appendChild(h("header", { class: "ui-fchk-head" },
+      h("h2", { class: "ui-h2", id: headId }, t("facts.title")),
+      h("p", { class: "ui-hint" }, t("facts.lede"))));
+    var total = model.rows.length + model.figures.length;
+    if (!total && !model.quiet.length) {
+      el.appendChild(h("p", { class: "ui-fchk-empty" }, icon("shield-check"), t("facts.empty")));
+      return;
+    }
+    if (total) {
+      el.appendChild(h("div", { class: "ui-fchk-count", role: "status" },
+        model.open ? h("span", { class: "ui-pill ui-pill--warn" }, icon("circle"), h("span", {}, t("facts.count.open")), h("b", { class: "ui-fchk-n" }, String(model.open))) : null,
+        model.done ? h("span", { class: "ui-pill ui-pill--ok" }, icon("circle-check"), h("span", {}, t("facts.count.done")), h("b", { class: "ui-fchk-n" }, String(model.done))) : null));
+      el.appendChild(h("ul", { class: "ui-fact-list" }, model.rows.concat(model.figures).map(factRow)));
+    }
+    var quiet = quietBlock(model.quiet);
+    if (quiet) el.appendChild(quiet);
+    if (focus) {
+      var again = el.querySelector('[data-fact-key="' + focus.replace(/"/g, "") + '"]') || el.querySelector('li[data-fact-key="' + focus.split(":").slice(0, -1).join(":").replace(/"/g, "") + '"]');
+      if (again) again.focus({ preventScroll: true });
+    }
+  }
+  return { el: el, paint: paint };
+}
+
+  /* ---- file: teamadds.js ---- */
+/* brandbook/teamadds.js · what the team added to the creator's script, shown inside the script approval.
+ *
+ * When he presses approve and CS.core.approval.unpresented(spec) is not empty, he is shown the sentences the team added to his words, the
+ * caveats that came with sources and the team's decisions on figures, each with its slide: a bottom sheet on a phone, a dialog on a desktop.
+ * «شفتهم، اعتمد النص» resolves "go" (the approval then marks them presented in the same commit); «أراجع الأول» resolves "review". */
+
+/** Where a sentence sits, in the creator's terms. */
+function placeOfWhere(spec, where) {
+  var place = factPlace(spec, where);
+  return place || { slide: null, caption: false, n: 0 };
+}
+
+function placeLabel(place) {
+  return place.caption ? t("facts.where.caption") : place.n ? t("slide.n", { n: place.n }) : "";
+}
+
+/** The three lists of the sheet, from what unpresented returned. Pure. */
+function teamAddsModel(spec, pending) {
+  var added = (pending.added || []).map(function (a) { return { text: a.text, place: placeOfWhere(spec, a.where) }; });
+  var caveats = (pending.caveats || []).map(function (c) { return { id: c.id, text: factsPlain(c.text), note: String(c.caveat), place: placeOfWhere(spec, c.where) }; });
+  var decided = (pending.decided || []).map(function (c) {
+    var how = c.review === "dismissed" ? "set-aside" : c.status === "official" ? "official" : "other";
+    return { id: c.id, text: factsPlain(c.text), how: how, reason: FACT_REASONS[c.reason] ? c.reason : "other", place: placeOfWhere(spec, c.where) };
+  });
+  return { added: added, caveats: caveats, decided: decided, count: added.length + caveats.length + decided.length };
+}
+
+function teamAddsBody(model) {
+  function section(key, rows, build) {
+    if (!rows.length) return null;
+    return h("section", { class: "ui-adds-sec", dataset: { addsSection: key } },
+      h("h3", { class: "ui-adds-h" }, t("team.adds." + key), h("span", { class: "ui-chip-count" }, String(rows.length))),
+      h("ul", { class: "ui-adds-list" }, rows.map(build)));
+  }
+  function item(place, sentence, extra) {
+    return h("li", { class: "ui-add" },
+      h("p", { class: "ui-add-text", dir: "auto" }, "«" + sentence + "»"),
+      extra || null,
+      placeLabel(place) ? h("span", { class: "ui-add-where" }, placeLabel(place)) : null);
+  }
+  var body = h("div", { class: "ui-dialog-scroll ui-adds" }, h("p", { class: "ui-dialog-text" }, t("team.adds.lede")));
+  [
+    section("added", model.added, function (r) { return item(r.place, r.text); }),
+    section("caveats", model.caveats, function (r) { return item(r.place, r.text, h("p", { class: "ui-fact-caveat" }, icon("info"), h("span", { dir: "auto" }, r.note))); }),
+    section("decided", model.decided, function (r) {
+      return item(r.place, r.text, h("p", { class: "ui-add-how" }, icon(r.how === "set-aside" ? "minus" : "shield-check"),
+        t("team.decided." + r.how, { reason: t("facts.reason." + r.reason) })));
+    })
+  ].forEach(function (node) { if (node) body.appendChild(node); });
+  return body;
+}
+
+/** The sheet. Resolves "go", "review", or null when it was dismissed. */
+function presentTeamAdds(ctx, pending) {
+  var model = teamAddsModel(ctx.spec, pending);
+  return dialog({
+    title: t("team.adds.title"), body: teamAddsBody(model), className: "ui-dialog--sheet",
+    actions: [{ label: t("team.adds.review"), value: "review", kind: "ghost" }, { label: t("team.adds.go"), value: "go", kind: "primary" }]
+  });
+}
+
+/** «أراجع الأول»: take him to the first thing he has not seen: a sentence on its slide, or a caveat or decision on the facts panel. */
+function revealTeamAdds(ctx, pending) {
+  var model = teamAddsModel(ctx.spec, pending);
+  var first = model.added[0];
+  if (first) {
+    if (first.place.caption) { ctx.go("copy"); return; }
+    if (first.place.slide && ctx.slide(first.place.slide)) {
+      ctx.select(first.place.slide);
+      ctx.go("script");
+      raf().then(function () {
+        var card = ctx.root.querySelector('[data-cs-screen="script"] [data-sid="' + first.place.slide + '"]');
+        if (!card) return;
+        card.scrollIntoView({ block: "center" });
+        var field = card.querySelector("textarea, [contenteditable=true], input");
+        if (field) field.focus({ preventScroll: true });
+      });
+      return;
+    }
+  }
+  var claim = model.caveats[0] || model.decided[0];
+  ctx.go("check");
+  raf().then(function () {
+    var row = claim && ctx.root.querySelector('[data-cs-screen="check"] [data-fact="' + claim.id + '"]');
+    if (row) { row.scrollIntoView({ block: "center" }); row.focus({ preventScroll: true }); }
+  });
+}
+
+  /* ---- file: sketch.js ---- */
+/* brandbook/sketch.js · the sketch before design (feature 10): every slide as a small wireframe, from the spec alone.
+ *
+ * Pure: arguments in, shapes out. No DOM, no fonts, no pictures, no slide render, no CS.ui._, so the Studio (Preview, mode «اسكتش») and the
+ * chat image (render_contact.mjs --sketch) draw the same thing from the same code. The model says what is on each slide in plain shapes
+ * (a headline block, list rows, a picture box, a person on the side, a number); sketchSvg draws those shapes. Colours are CSS variables
+ * (--sk-*) with light fallbacks, so each surface sets its own. In a right-to-left post the whole slide is mirrored.
+ *
+ * A shape: {t:"r", x, y, w, h, rx, f, s} a rectangle, {t:"c", x, y, r, f, s} a circle (centre), {t:"l", x1, y1, x2, y2, w} a line.
+ * f (fill) and s (stroke) are tones: strong, mid, faint, panel, accent, pic, none, line. */
+
+var SK_W = 100;
+var SK_PAD = 8;
+var SK_TONES = { strong: "var(--sk-strong,#2b3a33)", mid: "var(--sk-mid,#6f8178)", faint: "var(--sk-faint,#c5d0ca)", panel: "var(--sk-panel,#eef3f0)", accent: "var(--sk-accent,#0a6b50)",
+  pic: "var(--sk-pic,#dde7e2)", line: "var(--sk-line,#aebdb5)", none: "none" };
+var SK_PICTURE_SLOTS = { photo: 1, plate: 1, screenshot: 1, ui: 1 };
+
+function skLen(text) { return String(text == null ? "" : text).replace(/==/g, "").trim().length; }
+function skClamp(n, lo, hi) { return Math.max(lo, Math.min(hi, n)); }
+function skList(s) {
+  var n = (s.items && s.items.length) || (s.bullets && s.bullets.length) || 0;
+  return skClamp(n || 4, 2, 6);
+}
+
+/** The drawing board of one slide: logical x runs from the start edge (the right edge in a right-to-left post). */
+function skBoard(H, rtl) {
+  var shapes = [];
+  function fx(x, w) { return rtl ? SK_W - x - (w || 0) : x; }
+  var d = {
+    H: H, W: SK_W, shapes: shapes,
+    rect: function (x, y, w, h, f, o) { var r = Object.assign({ t: "r", x: fx(x, w), y: y, w: w, h: h, rx: Math.min(1.6, h / 2), f: f || "faint", s: "none" }, o || {}); shapes.push(r); return r; },
+    circle: function (x, y, r, f, o) { shapes.push(Object.assign({ t: "c", x: rtl ? SK_W - x : x, y: y, r: r, f: f || "faint", s: "none" }, o || {})); },
+    line: function (x1, y1, x2, y2, w, tone) { shapes.push({ t: "l", x1: rtl ? SK_W - x1 : x1, y1: y1, x2: rtl ? SK_W - x2 : x2, y2: y2, w: w || 0.9, s: tone || "mid" }); },
+    /** n text bars from a text's length: all full width but the last, which is as long as the text left over. */
+    text: function (x, y, w, text, h, gap, cpl, max, tone, o) {
+      var len = skLen(text) || cpl * 0.8, n = skClamp(Math.ceil(len / cpl), 1, max), at = y;
+      for (var i = 0; i < n; i++) {
+        var last = i === n - 1, rest = len - i * cpl, bw = last && n > 1 ? Math.max(w * 0.35, w * Math.min(1, rest / cpl)) : last ? Math.max(w * 0.4, w * Math.min(1, len / cpl)) : w;
+        var bx = o && o.center ? x + (w - bw) / 2 : x;
+        d.rect(bx, at, bw, h, tone);
+        at += h + gap;
+      }
+      return at - gap;
+    },
+    /** A picture box: a pale panel with the two diagonals, the way a placeholder frame reads. */
+    pic: function (x, y, w, h, kind) {
+      d.rect(x, y, w, h, "pic", { s: "line", rx: 1.6 });
+      d.line(x, y, x + w, y + h, 0.5, "line");
+      d.line(x, y + h, x + w, y, 0.5, "line");
+      if (kind === "screenshot" || kind === "ui") d.rect(x, y, w, Math.min(5, h / 4), "faint", { rx: 1.6 });
+    },
+    /** A person: head and shoulders, standing on the bottom edge of the slide. */
+    person: function (x, y, w) {
+      var r = w * 0.2;
+      d.rect(x, y + r * 2.6, w, w * 0.78, "mid", { rx: w * 0.3 });
+      d.circle(x + w / 2, y + r * 1.4, r, "strong");
+    },
+    tick: function (x, y, s, tone) { d.line(x, y + s * 0.55, x + s * 0.4, y + s * 0.95, 1.1, tone || "accent"); d.line(x + s * 0.4, y + s * 0.95, x + s, y + s * 0.1, 1.1, tone || "accent"); },
+    cross: function (x, y, s, tone) { d.line(x, y, x + s, y + s, 1.1, tone || "mid"); d.line(x, y + s, x + s, y, 1.1, tone || "mid"); },
+    button: function (x, y, w, h) { d.rect(x, y, w, h, "accent", { rx: h / 2 }); d.rect(x + w * 0.28, y + h * 0.36, w * 0.44, h * 0.28, "pic", { rx: 0.6 }); }
+  };
+  return d;
+}
+
+/** The rows of a list-like slide: a marker on the start side and a bar (or two) next to it. */
+function skRows(d, s, y, marker, count, rowH) {
+  var items = s.items || [];
+  for (var i = 0; i < count; i++) {
+    var at = y + i * rowH;
+    if (marker === "box") { d.rect(SK_PAD, at, 6, 6, "none", { s: "accent", rx: 1.2 }); if (i % 2 === 0) d.tick(SK_PAD + 0.8, at + 0.4, 4.6); }
+    else if (marker === "dot") d.circle(SK_PAD + 3.5, at + 3, 3.5, "accent");
+    else if (marker === "card") d.rect(SK_PAD, at - 1.5, 84, rowH - 2.2, "panel", { s: "line", rx: 1.6 });
+    var indent = marker === "card" ? 4 : 11;
+    if (marker === "card") d.rect(SK_PAD + indent, at + 1.2, 6, 6, "accent", { rx: 1.4 });
+    var bx = SK_PAD + (marker === "card" ? indent + 9 : indent), bw = 100 - SK_PAD - bx;
+    d.rect(bx, at + 0.2, bw * (items[i] && skLen(items[i].title) ? skClamp(skLen(items[i].title) / 22, 0.45, 1) : 0.62 + (i % 3) * 0.12), 3.8, "strong");
+    if (marker === "card" || items[i] && items[i].text) d.rect(bx, at + 5.3, bw * 0.7, 2.6, "faint");
+  }
+}
+
+function skPictureBelow(d, s, y) {
+  var slot = s.media && s.media.slot;
+  if (!slot || !SK_PICTURE_SLOTS[slot] || d.H - 18 - y < 22) return;
+  d.pic(SK_PAD, y, 84, d.H - 18 - y, slot);
+}
+
+function skHeadlines(s) { return s.headline || s.title || s.kicker || ""; }
+
+/** The shapes of one slide. Every slide type has its own composition; one with a picture, a number or a chat shows them. */
+function skSlide(s, d) {
+  var H = d.H, W = SK_W, P = SK_PAD, v = s.variant || "", type = s.type, hasNumber = !!(s.number && s.number.value != null && s.number.value !== "");
+  var slot = s.media && s.media.slot, picture = slot && SK_PICTURE_SLOTS[slot], cutout = slot === "cutout";
+  var y;
+  function demo(at) {
+    var lines = (s.demo && s.demo.lines) || [], row = at;
+    lines.slice(0, 3).forEach(function (l) {
+      var w = skClamp(skLen(l.text) * 1.2 + 18, 28, 66), mine = l.who === "me", mid = l.who === "sys";
+      var x = mid ? (W - w) / 2 : mine ? P : W - P - w;
+      d.rect(x, row, w, 9, mine ? "accent" : "panel", { s: mine ? "none" : "line", rx: 3 });
+      d.rect(x + 3, row + 2.2, w - 9, 2.2, mine ? "pic" : "mid");
+      d.rect(x + 3, row + 5.4, (w - 9) * 0.6, 2.2, mine ? "pic" : "faint");
+      row += 12;
+    });
+    return row;
+  }
+  if (type === "cover") {
+    if (v === "presenter" || cutout) {
+      d.person(54, H - 52, 44);
+      d.rect(P, 20, 28, 3, "accent");
+      y = d.text(P, 32, 50, skHeadlines(s), 7.2, 3.4, 11, 4, "strong");
+      if (s.sub) d.text(P, y + 6, 44, s.sub, 3, 2.4, 20, 2, "mid");
+    } else if (v === "photo" || (picture && v !== "split")) {
+      d.pic(0, 0, W, H * 0.52, slot);
+      d.rect(P, H * 0.52 + 9, 28, 3, "accent");
+      y = d.text(P, H * 0.52 + 17, 84, skHeadlines(s), 7.2, 3.4, 15, 3, "strong");
+      if (s.sub) d.text(P, y + 5, 70, s.sub, 3, 2.4, 28, 2, "mid");
+    } else if (v === "split") {
+      d.pic(54, 0, 46, H, slot || "photo");
+      d.rect(P, 22, 24, 3, "accent");
+      y = d.text(P, 32, 42, skHeadlines(s), 7.2, 3.4, 9, 5, "strong");
+      if (s.sub) d.text(P, y + 6, 38, s.sub, 3, 2.4, 16, 2, "mid");
+    } else if (v === "number" || hasNumber) {
+      d.rect(P, 18, 50, 28, "accent", { rx: 3 });
+      d.rect(P + 56, 36, 20, 4, "mid");
+      y = d.text(P, 56, 84, skHeadlines(s), 7.2, 3.4, 15, 3, "strong");
+      if (s.sub) d.text(P, y + 5, 70, s.sub, 3, 2.4, 28, 2, "mid");
+    } else {
+      var center = v === "center";
+      d.rect(center ? 36 : P, 22, 28, 3, "accent");
+      y = d.text(P, 40, 84, skHeadlines(s), 8, 3.6, 14, 4, "strong", { center: center });
+      if (s.sub) d.text(P, y + 6, 70, s.sub, 3.2, 2.4, 26, 2, "mid", { center: center });
+    }
+    return;
+  }
+  if (type === "poster") {
+    if (picture) d.pic(P, P, 84, H * 0.42, slot);
+    var top = picture ? H * 0.42 + 16 : 28;
+    d.rect(P, top, 84, 22, "strong", { rx: 2.6 });
+    y = d.text(P, top + 32, 70, s.headline || s.title || s.sub, 3.6, 2.6, 24, 3, "mid");
+    d.rect(P, H - 16, 26, 3, "accent");
+    return;
+  }
+  if (type === "rehook") {
+    d.rect(P, 22, 22, 3, "accent");
+    y = d.text(P, 34, 84, skHeadlines(s), 6.6, 3.2, 16, 3, "strong");
+    y = d.text(P, y + 9, 74, s.sub || s.body, 3.2, 2.6, 28, 3, "mid");
+    if (picture) skPictureBelow(d, s, y + 10);
+    return;
+  }
+  if (type === "stat" || (hasNumber && type !== "proof" && type !== "offer")) {
+    d.rect(P, 14, 40, 3, "faint");
+    d.rect(P, 26, 60, 32, "accent", { rx: 3 });
+    d.rect(P + 66, 48, 18, 4, "mid");
+    y = d.text(P, 68, 84, s.title || s.headline, 5.4, 3, 18, 2, "strong");
+    d.text(P, y + 7, 74, s.body || s.sub, 3.2, 2.4, 28, 3, "mid");
+    return;
+  }
+  if (type === "compare" || type === "myth-fact") {
+    var mf = type === "myth-fact", stacked = mf ? v !== "columns" : v === "stacked";
+    d.rect(P, 14, 40, 5, "strong");
+    var a = (s.sides || [])[0] || {}, b = (s.sides || [])[1] || {};
+    if (stacked) {
+      var ph = (H - 14 - 26 - P) / 2;
+      [a, b].forEach(function (side, i) {
+        var top2 = 26 + i * (ph + 6);
+        d.rect(P, top2, 84, ph, "panel", { s: i && mf ? "accent" : "line", rx: 2 });
+        if (mf) { if (i) d.tick(P + 5, top2 + 6, 8); else d.cross(P + 5, top2 + 6, 8); }
+        d.rect(P + (mf ? 18 : 5), top2 + 6, 28, 3.6, i ? "accent" : "strong");
+        d.text(P + (mf ? 18 : 5), top2 + 14, 60, side.text, 3, 2.4, 22, 3, "mid");
+      });
+      if (!mf) d.circle(W / 2, 26 + ph + 3, 5, "accent");
+    } else {
+      [a, b].forEach(function (side, i) {
+        var x = P + i * 44;
+        d.rect(x, 28, 40, H - 28 - 22, "panel", { s: i && mf ? "accent" : "line", rx: 2 });
+        if (mf) { if (i) d.tick(x + 4, 33, 7); else d.cross(x + 4, 33, 7); }
+        d.rect(x + 4, 44, 22, 3.6, i ? "accent" : "strong");
+        d.text(x + 4, 52, 32, side.text, 3, 2.4, 11, 6, "mid");
+      });
+      if (!mf) d.circle(W / 2, 28 + (H - 50) / 2, 5, "accent");
+    }
+    return;
+  }
+  if (type === "quote" || type === "testimonial") {
+    d.rect(P, 22, 3, 46, "accent", { rx: 1.5 });
+    y = d.text(P + 9, 22, 75, s.body || s.headline || s.title, 5.2, 3, 16, 5, "strong");
+    var avatar = type === "testimonial" || v === "photo" || cutout;
+    if (avatar) d.circle(P + 6, y + 14, 6, "pic", { s: "line" });
+    d.rect(P + (avatar ? 15 : 9), y + 11, 28, 3.4, "mid");
+    d.rect(P + (avatar ? 15 : 9), y + 17, 18, 2.6, "faint");
+    return;
+  }
+  if (type === "story-beat") {
+    if ((s.demo && s.demo.lines && s.demo.lines.length)) {
+      d.rect(P, 14, 40, 5, "strong");
+      y = demo(28);
+      d.text(P, y + 6, 70, s.body || (s.demo && s.demo.caption), 3.2, 2.4, 28, 3, "mid");
+    } else {
+      d.pic(P, P + 4, 84, H * 0.46, picture ? slot : "photo");
+      y = d.text(P, H * 0.46 + 24, 80, s.title || s.headline, 5.2, 3, 18, 2, "strong");
+      d.text(P, y + 6, 74, s.body, 3.2, 2.4, 28, 3, "mid");
+    }
+    return;
+  }
+  if (type === "checklist" || type === "summary" || type === "setup") {
+    d.rect(P, 14, 46, 6, "strong");
+    d.rect(P, 24, 22, 2.8, "faint");
+    var rowH = type === "setup" ? 15 : 13, n = skClamp(skList(s), 2, Math.floor((H - 38 - P) / rowH));
+    if (type === "summary" && v === "grid") {
+      var cells = Math.min(n, 6), cw = 40;
+      for (var g = 0; g < cells; g++) {
+        d.rect(P + (g % 2) * 44, 34 + Math.floor(g / 2) * 28, cw, 24, "panel", { s: "line", rx: 2 });
+        d.circle(P + (g % 2) * 44 + 7, 34 + Math.floor(g / 2) * 28 + 7, 3.4, "accent");
+        d.rect(P + (g % 2) * 44 + 4, 34 + Math.floor(g / 2) * 28 + 15, 26, 3.4, "strong");
+      }
+    } else skRows(d, s, 36, type === "checklist" ? "box" : type === "setup" ? "card" : "dot", n, rowH);
+    return;
+  }
+  if (type === "grid") {
+    d.rect(P, 14, 46, 6, "strong");
+    var count = skClamp((s.items && s.items.length) || 4, 2, 6), rows = Math.ceil(count / 2), ch = Math.min(30, (H - 38 - P) / rows - 4);
+    for (var k = 0; k < count; k++) {
+      var cx = P + (k % 2) * 44, cy = 30 + Math.floor(k / 2) * (ch + 4);
+      d.rect(cx, cy, 40, ch, "panel", { s: "line", rx: 2 });
+      d.circle(cx + 7, cy + 7, 3.4, "accent");
+      d.rect(cx + 4, cy + ch - 9, 28, 3.4, "strong");
+    }
+    return;
+  }
+  if (type === "timeline") {
+    d.rect(P, 14, 46, 6, "strong");
+    var steps = skClamp(skList(s), 3, 5), gap = (H - 34 - P - 8) / steps;
+    d.line(P + 3.5, 32, P + 3.5, 32 + gap * (steps - 1) + 3, 0.8, "line");
+    for (var j = 0; j < steps; j++) {
+      var ty = 32 + j * gap;
+      d.circle(P + 3.5, ty + 2, 3.2, j === 0 ? "accent" : "strong");
+      d.rect(P + 12, ty - 1.4, 22 + (j % 3) * 8, 3.6, "strong");
+      d.rect(P + 12, ty + 4.4, 52, 2.6, "faint");
+    }
+    return;
+  }
+  if (type === "proof") {
+    d.pic(P, 16, 84, H * 0.5, slot || "screenshot");
+    if (hasNumber) d.rect(P, H * 0.5 + 24, 26, 12, "accent", { rx: 2 });
+    y = d.text(hasNumber ? P + 32 : P, H * 0.5 + 24, hasNumber ? 52 : 70, s.title || s.body, 4.4, 2.6, 20, 2, "strong");
+    d.text(hasNumber ? P + 32 : P, y + 5, hasNumber ? 46 : 60, s.body, 3, 2.2, 24, 2, "mid");
+    return;
+  }
+  if (type === "share") {
+    y = d.text(P, 34, 84, s.headline || s.title, 7, 3.4, 15, 3, "strong");
+    for (var q = 0; q < 3; q++) d.circle(P + 6 + q * 17, y + 18, 6, q === 0 ? "accent" : "panel", { s: "line" });
+    d.button(P, y + 32, 50, 9);
+    return;
+  }
+  if (type === "cta") {
+    d.rect(P, 22, 24, 3, "accent");
+    y = d.text(P, 34, 84, s.headline || s.title || (s.cta && s.cta.text), 7, 3.4, 15, 3, "strong");
+    d.text(P, y + 7, 66, s.body || s.sub, 3.2, 2.4, 28, 2, "mid");
+    d.button(P, y + 32, 56, 10);
+    return;
+  }
+  if (type === "offer") {
+    d.rect(P, 18, 26, 3, "accent");
+    y = d.text(P, 28, 84, s.title || s.headline, 6, 3.2, 17, 2, "strong");
+    d.rect(P, y + 9, hasNumber ? 46 : 36, 20, "accent", { rx: 2.6 });
+    d.rect(P + 52, y + 21, 16, 3.6, "mid");
+    d.text(P, y + 38, 70, s.body || s.sub, 3.2, 2.4, 28, 2, "mid");
+    d.button(P, H - 28, 52, 10);
+    return;
+  }
+  /* item and step, and anything else: a title, its explanation, and the picture it came with */
+  var numbered = type === "step" || v === "side-number" || v === "ghost-number" || v === "numeral" || v === "pill" || v === "track" || s.ord != null;
+  if (numbered) d.circle(P + 6, 20, 6, "accent");
+  y = d.text(P + (numbered ? 16 : 0), numbered ? 17 : 18, numbered ? 68 : 80, s.title || s.headline, 5.6, 3.2, numbered ? 14 : 17, 2, "strong");
+  var after = (s.demo && s.demo.lines && s.demo.lines.length) ? demo(y + 9) : d.text(P, y + 9, 76, s.body || s.sub, 3.2, 2.6, 26, picture ? 3 : 5, "mid");
+  if ((s.bullets || []).length && !picture) {
+    var bl = skClamp(s.bullets.length, 1, 3);
+    for (var m = 0; m < bl; m++) { d.circle(P + 2, after + 9 + m * 8, 1.6, "accent"); d.rect(P + 7, after + 7.6 + m * 8, 52 + (m % 2) * 14, 2.8, "mid"); }
+  }
+  if (picture || (type === "item" && v === "media")) skPictureBelow(d, Object.assign({}, s, { media: { slot: picture ? slot : "photo" } }), after + 10);
+}
+
+var SK_CENTERED = { rehook: 1, item: 1, step: 1, quote: 1, testimonial: 1, cta: 1, share: 1, offer: 1, stat: 1, checklist: 1, summary: 1, setup: 1, timeline: 1, "story-beat": 1 };
+
+/** A text-only slide sits in the middle of its frame, the way the real one is laid out, not stuck to the top. */
+function skCenter(shapes, H) {
+  var top = Infinity, bottom = -Infinity;
+  shapes.forEach(function (p) {
+    var y0 = p.t === "c" ? p.y - p.r : p.t === "l" ? Math.min(p.y1, p.y2) : p.y, y1 = p.t === "c" ? p.y + p.r : p.t === "l" ? Math.max(p.y1, p.y2) : p.y + p.h;
+    top = Math.min(top, y0); bottom = Math.max(bottom, y1);
+  });
+  if (!(bottom > top) || bottom - top > H * 0.68) return;
+  var dy = H * 0.47 - (top + bottom) / 2;
+  shapes.forEach(function (p) { if (p.t === "l") { p.y1 += dy; p.y2 += dy; } else p.y += dy; });
+}
+
+/** The chrome every real slide carries: the handle line at the foot and, on all but the last, the swipe arrow. */
+function skFooter(d, last) {
+  d.rect(SK_PAD, d.H - 11, 22, 2.4, "faint");
+  if (!last) { d.line(SK_W - SK_PAD - 9, d.H - 9.8, SK_W - SK_PAD, d.H - 9.8, 1, "faint"); d.line(SK_W - SK_PAD - 2.6, d.H - 12, SK_W - SK_PAD, d.H - 9.8, 1, "faint"); d.line(SK_W - SK_PAD - 2.6, d.H - 7.6, SK_W - SK_PAD, d.H - 9.8, 1, "faint"); }
+}
+
+/** The model of the whole sketch: {w, h, rtl, slides: [{id, n, type, does, shapes}]}. does is a string key (sketch.does.<type>). */
+function sketchModel(spec) {
+  var canvas = spec.canvas || {}, H = Math.round(SK_W * (canvas.h || 1440) / (canvas.w || 1080));
+  var rtl = !spec.locale || spec.locale.dialect !== "en";
+  return {
+    w: SK_W, h: H, rtl: rtl,
+    slides: (spec.slides || []).filter(function (s) { return s && typeof s === "object"; }).map(function (s, i, all) {
+      var d = skBoard(H, rtl);
+      skSlide(s, d);
+      if (SK_CENTERED[s.type]) skCenter(d.shapes, H);
+      skFooter(d, i === all.length - 1);
+      return { id: s.id, n: i + 1, type: s.type, does: "sketch.does." + s.type, shapes: d.shapes };
+    })
+  };
+}
+
+function skNum(n) { return String(Math.round(n * 100) / 100); }
+function skFill(tone) { return SK_TONES[tone] || SK_TONES.none; }
+
+/** One slide as an SVG string. */
+function sketchSvg(slide, model) {
+  var out = ['<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + model.w + " " + model.h + '" class="sk-svg" aria-hidden="true" focusable="false">',
+    '<rect x="0.3" y="0.3" width="' + (model.w - 0.6) + '" height="' + (model.h - 0.6) + '" rx="2.4" fill="var(--sk-bg,#fff)" stroke="' + SK_TONES.line + '" stroke-width="0.6"/>',
+    '<clipPath id="sk-c-' + slide.id + '"><rect x="0.3" y="0.3" width="' + (model.w - 0.6) + '" height="' + (model.h - 0.6) + '" rx="2.4"/></clipPath><g clip-path="url(#sk-c-' + slide.id + ')">'];
+  slide.shapes.forEach(function (p) {
+    if (p.t === "r") out.push('<rect x="' + skNum(p.x) + '" y="' + skNum(p.y) + '" width="' + skNum(p.w) + '" height="' + skNum(p.h) + '" rx="' + skNum(p.rx || 0) + '" fill="' + skFill(p.f) + '"' + (p.s && p.s !== "none" ? ' stroke="' + skFill(p.s) + '" stroke-width="0.6"' : "") + "/>");
+    else if (p.t === "c") out.push('<circle cx="' + skNum(p.x) + '" cy="' + skNum(p.y) + '" r="' + skNum(p.r) + '" fill="' + skFill(p.f) + '"' + (p.s && p.s !== "none" ? ' stroke="' + skFill(p.s) + '" stroke-width="0.6"' : "") + "/>");
+    else if (p.t === "l") out.push('<line x1="' + skNum(p.x1) + '" y1="' + skNum(p.y1) + '" x2="' + skNum(p.x2) + '" y2="' + skNum(p.y2) + '" stroke="' + skFill(p.s) + '" stroke-width="' + skNum(p.w) + '" stroke-linecap="round"/>');
+  });
+  out.push("</g></svg>");
+  return out.join("");
+}
+
+/** True while the post has an approved script and no design yet: the creator is shown the sketch first. The design counts as built once a
+ *  slide has its visual plan or a free design, the layout is frozen, or the design is approved. */
+function needsSketch(spec) {
+  if (!spec || !spec.approvals || !spec.approvals.script || spec.approvals.design || spec.frozen) return false;
+  if (spec.style && spec.style.planV) return false;
+  return !(spec.slides || []).some(function (s) { return s && (s.visual || s.free); });
+}
+
   /* ---- file: editor.js ---- */
 /* brandbook/editor.js · the phone editor: the tools sheet under the slide (its state, its quick row, the keyboard) and the choices each tool offers.
  *
@@ -1429,7 +2049,7 @@ function deepMerge(base, patch) {
   /* ---- file: screens/preview.js ---- */
 /* ui/screen-preview.js · how the post will look: the phone feed, the profile grid, the 130 px tile test and the guide overlays. */
 
-var PREVIEW_VIEWS = ["feed", "grid", "tile", "guides"];
+var PREVIEW_VIEWS = ["sketch", "feed", "grid", "tile", "guides"];
 
 function monogram(ctx) {
   var name = (ctx.brand && ctx.brand.name) || (ctx.brand && ctx.brand.handle) || "?";
@@ -1449,9 +2069,10 @@ function handleOf(ctx) {
 
 function PreviewScreen(ctx) {
   var el = h("section", { class: "ui-screen ui-screen--preview", dataset: { csScreen: "preview" }, "aria-labelledby": "ui-h-preview" });
-  var view = "feed";
+  var chosen = false;                       // until he picks a mode, the sketch leads while the design is still to be built
+  var view = needsSketch(ctx.spec) ? "sketch" : "feed";
   var body = h("div", { class: "ui-preview-body" });
-  var switcher = segmented(PREVIEW_VIEWS.map(function (v) { return { value: v, label: t("preview." + v) }; }), view, function (v) { view = v; paint(); }, "ui-seg--wide");
+  var switcher = segmented(PREVIEW_VIEWS.map(function (v) { return { value: v, label: t("preview." + v) }; }), view, function (v) { chosen = true; view = v; paint(); }, "ui-seg--wide ui-seg--five");
   var stale = true;
   var guideSel = null;
   var active = false, coverFrame = null, coverVisible = true, tileTimer = 0;
@@ -1465,6 +2086,24 @@ function PreviewScreen(ctx) {
   el.appendChild(h("header", { class: "ui-screen-head" }, h("h1", { class: "ui-h1", id: "ui-h-preview" }, t("preview.title")), h("p", { class: "ui-lede" }, t("preview.lede"))));
   el.appendChild(switcher);
   el.appendChild(body);
+
+  /* ---- sketch ----------------------------------------------------------------------------------------------- */
+  function sketchView() {
+    var model = sketchModel(ctx.spec);
+    var cells = model.slides.map(function (sl) {
+      var label = t("slide.n", { n: sl.n }) + " · " + t("type." + sl.type) + " · " + t(sl.does);
+      return h("li", { class: "ui-sk-item" }, h("button", { type: "button", class: "ui-sk-cell", dataset: { sketch: sl.id, sketchType: sl.type }, "aria-label": label, title: t("sketch.open"),
+        onclick: function () { ctx.select(sl.id); ctx.go("script"); } },
+        h("span", { class: "ui-sk-art", html: sketchSvg(sl, model) }),
+        h("span", { class: "ui-sk-cap" }, h("span", { class: "ui-sk-head" }, h("b", { class: "ui-sk-n" }, String(sl.n)), h("span", { class: "ui-sk-type" }, t("type." + sl.type))),
+          h("span", { class: "ui-sk-does" }, t(sl.does)))));
+    });
+    var next = needsSketch(ctx.spec);
+    return h("div", { class: "ui-sketch" },
+      h("div", { class: "ui-sketch-intro" }, h("p", { class: "ui-sketch-lede" }, t(next ? "sketch.lede.pre" : "sketch.lede")),
+        next ? h("button", { type: "button", class: "ui-btn ui-btn--primary", dataset: { csAction: "sketch-go" }, onclick: function () { ctx.go("design"); } }, t("sketch.go"), icon("arrow-right", "ui-i-dir")) : null),
+      h("ol", { class: "ui-sk-grid", "aria-label": t("preview.sketch") }, cells));
+  }
 
   /* ---- feed ------------------------------------------------------------------------------------------------- */
   function captionPreview() {
@@ -1599,7 +2238,7 @@ function PreviewScreen(ctx) {
     clear(body);
     switcher.setValue(view);
     if (!ctx.slides().length) { body.appendChild(h("p", { class: "ui-empty" }, t("preview.empty"))); return; }
-    body.appendChild(view === "feed" ? feed() : view === "grid" ? grid() : view === "tile" ? tile() : guideView());
+    body.appendChild(view === "sketch" ? sketchView() : view === "feed" ? feed() : view === "grid" ? grid() : view === "tile" ? tile() : guideView());
     refreshCover();
     stale = false;
   }
@@ -1611,7 +2250,11 @@ function PreviewScreen(ctx) {
 
   return {
     el: el,
-    show: function () { active = true; if (stale || !body.firstChild) paint(); },
+    show: function () {
+      active = true;
+      if (!chosen) { var lead = needsSketch(ctx.spec) ? "sketch" : "feed"; if (lead !== view) { view = lead; stale = true; } }
+      if (stale || !body.firstChild) paint();
+    },
     hide: function () { active = false; clearTimeout(tileTimer); playback.clear(); coverFrame = null; releaseFrames(body); stale = true; }
   };
 }
@@ -2588,6 +3231,9 @@ Object.assign(CS.ui._pure, {
   lookPreviewSpec: lookPreviewSpec, coverCandidates: coverCandidates, coverOrder: coverOrder, coverPreviewSpec: coverPreviewSpec
 });
 Object.assign(CS.ui._.screens, { preview: PreviewScreen, motion: MotionScreen, copy: CopyScreen, export: ExportScreen, about: AboutScreen });
+
+Object.assign(CS.ui._, { factsPanel: FactsPanel, presentTeamAdds: presentTeamAdds, revealTeamAdds: revealTeamAdds });
+Object.assign(CS.ui._pure, { factsModel: factsModel, factsTexts: factsTexts, teamAddsModel: teamAddsModel, sketchModel: sketchModel, sketchSvg: sketchSvg, needsSketch: needsSketch });
 
 // The Script screen can choose an alternate again after a save. Carry its scored record
 // and measured fields through the same commit that changes the visible cover.

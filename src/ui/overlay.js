@@ -38,7 +38,8 @@ function toast(message, kind, opts) {
 var FOCUSABLE = 'a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
 
 /**
- * Modal dialog. opts: {title, body: Node|string, actions: [{label, value, kind: "primary"|"danger"|"ghost"}], dismissible}.
+ * Modal dialog. opts: {title, body: Node|string, actions: [{label, value, kind: "primary"|"danger"|"ghost"}], dismissible, className}.
+ * className "ui-dialog--sheet" makes it a bottom sheet on a phone, with its actions kept in view while the body scrolls.
  * Resolves with the chosen action's value, or null when dismissed.
  */
 function dialog(opts) {
@@ -53,7 +54,7 @@ function dialog(opts) {
         onclick: function () { close(a.value); }
       }, a.label);
     });
-    var box = h("div", { class: "ui-dialog", role: "dialog", "aria-modal": "true", "aria-labelledby": id },
+    var box = h("div", { class: "ui-dialog" + (opts.className ? " " + opts.className : ""), role: "dialog", "aria-modal": "true", "aria-labelledby": id },
       h("h2", { class: "ui-dialog-title", id: id }, opts.title || ""),
       body,
       h("div", { class: "ui-dialog-actions" }, actions));

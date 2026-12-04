@@ -491,6 +491,167 @@
    "msa-white": "فتح قائمة المشاركة",
    "en": "Open share sheet"
   },
+  "facts.act.edit": {
+   "eg": "عدّل الجملة",
+   "gulf": "عدّل الجملة",
+   "levant": "عدّل الجملة",
+   "msa-white": "عدّل الجملة",
+   "en": "Edit the sentence"
+  },
+  "facts.act.go": {
+   "eg": "افتح مكانها",
+   "gulf": "افتح مكانها",
+   "levant": "افتح مكانها",
+   "msa-white": "افتح مكانها",
+   "en": "Go to it"
+  },
+  "facts.act.mine": {
+   "eg": "ده كلامي",
+   "gulf": "هذا كلامي",
+   "levant": "هاد كلامي",
+   "msa-white": "هذا كلامي",
+   "en": "That's my own word"
+  },
+  "facts.act.open-source": {
+   "eg": "افتح المصدر",
+   "gulf": "افتح المصدر",
+   "levant": "افتح المصدر",
+   "msa-white": "افتح المصدر",
+   "en": "Open the source"
+  },
+  "facts.caveat": {
+   "eg": "تنبيه جاي مع المصدر",
+   "gulf": "تنبيه جاء مع المصدر",
+   "levant": "تنبيه إجا مع المصدر",
+   "msa-white": "تنبيه جاء مع المصدر",
+   "en": "A note that came with the source"
+  },
+  "facts.count.done": {
+   "eg": "متراجعة",
+   "gulf": "تمت مراجعتها",
+   "levant": "تمت مراجعتها",
+   "msa-white": "تمت مراجعتها",
+   "en": "Covered"
+  },
+  "facts.count.open": {
+   "eg": "لسه ماتراجعتش",
+   "gulf": "لم تُراجَع بعد",
+   "levant": "لسا ما انراجعت",
+   "msa-white": "لم تُراجَع بعد",
+   "en": "Still open"
+  },
+  "facts.done": {
+   "eg": "اتسجّلت على إنها كلامك.",
+   "gulf": "سُجّلت على أنها كلامك.",
+   "levant": "سُجّلت على أنها كلامك.",
+   "msa-white": "سُجّلت على أنها كلامك.",
+   "en": "Recorded as your own word."
+  },
+  "facts.empty": {
+   "eg": "مفيش جمل محتاجة مراجعة في البوست ده.",
+   "gulf": "لا توجد جمل تحتاج إلى مراجعة في هذا المنشور.",
+   "levant": "ما في جمل بتحتاج مراجعة بهالمنشور.",
+   "msa-white": "لا توجد جمل تحتاج إلى مراجعة في هذا المنشور.",
+   "en": "No sentence in this post needs a check."
+  },
+  "facts.figure.hint": {
+   "eg": "رقم مفيش له مصدر مسجّل",
+   "gulf": "رقم ما له مصدر مسجّل",
+   "levant": "رقم ما إلو مصدر مسجّل",
+   "msa-white": "رقم لا مصدر مسجّل له",
+   "en": "A figure with no source recorded"
+  },
+  "facts.lede": {
+   "eg": "الجمل اللي فيها رقم أو تاريخ أو سعر أو كلام لحد، ومصدر كل واحدة.",
+   "gulf": "الجمل اللي فيها رقم أو تاريخ أو سعر أو كلام منسوب لأحد، ومصدر كل واحدة.",
+   "levant": "الجمل اللي فيها رقم أو تاريخ أو سعر أو كلام لحدا، ومصدر كل واحدة.",
+   "msa-white": "الجمل التي فيها رقم أو تاريخ أو سعر أو قول منسوب لأحد، ومصدر كل جملة.",
+   "en": "Sentences with a figure, a date, a price or something someone said, and where each one stands."
+  },
+  "facts.quiet": {
+   "eg": "جمل الفريق شافها مش محتاجة مصدر",
+   "gulf": "جمل رأى الفريق أنها لا تحتاج مصدراً",
+   "levant": "جمل شايفها الفريق ما بتحتاج مصدر",
+   "msa-white": "جمل رأى الفريق أنها لا تحتاج إلى مصدر",
+   "en": "Sentences the team set aside: no source needed"
+  },
+  "facts.reason.count": {
+   "eg": "عدد عناصر على السلايد",
+   "gulf": "عدد عناصر على الشريحة",
+   "levant": "عدد عناصر على الشريحة",
+   "msa-white": "عدد عناصر على الشريحة",
+   "en": "A count of items on the slide"
+  },
+  "facts.reason.date-line": {
+   "eg": "تاريخ اليوم في سطر التاريخ",
+   "gulf": "تاريخ اليوم في سطر التاريخ",
+   "levant": "تاريخ اليوم في سطر التاريخ",
+   "msa-white": "تاريخ اليوم في سطر التاريخ",
+   "en": "Today's date in the date line"
+  },
+  "facts.reason.name": {
+   "eg": "اسم نسخة أو منتج",
+   "gulf": "اسم إصدار أو منتج",
+   "levant": "اسم إصدار أو منتج",
+   "msa-white": "اسم إصدار أو منتج",
+   "en": "A version or product name"
+  },
+  "facts.reason.other": {
+   "eg": "مش محتاجة مصدر",
+   "gulf": "لا تحتاج مصدراً",
+   "levant": "ما بتحتاج مصدر",
+   "msa-white": "لا تحتاج إلى مصدر",
+   "en": "No source needed"
+  },
+  "facts.reason.step": {
+   "eg": "رقم خطوة",
+   "gulf": "رقم خطوة",
+   "levant": "رقم خطوة",
+   "msa-white": "رقم خطوة",
+   "en": "A step number"
+  },
+  "facts.state.official": {
+   "eg": "من المصدر الرسمي",
+   "gulf": "من المصدر الرسمي",
+   "levant": "من المصدر الرسمي",
+   "msa-white": "من المصدر الرسمي",
+   "en": "From the official source"
+  },
+  "facts.state.open": {
+   "eg": "لسه ماتراجعتش",
+   "gulf": "لم تُراجَع بعد",
+   "levant": "لسا ما انراجعت",
+   "msa-white": "لم تُراجَع بعد",
+   "en": "Not checked yet"
+  },
+  "facts.state.other": {
+   "eg": "من مصدر تاني",
+   "gulf": "من مصدر ثاني",
+   "levant": "من مصدر تاني",
+   "msa-white": "من مصدر آخر",
+   "en": "From another source"
+  },
+  "facts.state.own": {
+   "eg": "كلامك إنت",
+   "gulf": "كلامك أنت",
+   "levant": "كلامك إنت",
+   "msa-white": "كلامك أنت",
+   "en": "Your own word"
+  },
+  "facts.title": {
+   "eg": "فحص الحقايق",
+   "gulf": "فحص الحقائق",
+   "levant": "فحص الحقائق",
+   "msa-white": "فحص الحقائق",
+   "en": "Fact check"
+  },
+  "facts.where.caption": {
+   "eg": "الكابشن",
+   "gulf": "الكابشن",
+   "levant": "الكابشن",
+   "msa-white": "الكابشن",
+   "en": "Caption"
+  },
   "finding.C2.text-dropped": {
    "eg": "راجع {field}، النص في نسخة التصدير مش مطابق للنص المكتوب.",
    "gulf": "راجع {field}، النص في نسخة التصدير ما يطابق النص المكتوب.",
@@ -771,6 +932,13 @@
    "msa-white": "انتقل إلى {screen}",
    "en": "Continue to {screen}"
   },
+  "preview.sketch": {
+   "eg": "اسكتش",
+   "gulf": "اسكتش",
+   "levant": "اسكتش",
+   "msa-white": "اسكتش",
+   "en": "Sketch"
+  },
   "quick.text.edit": {
    "eg": "عدّل على السلايد",
    "gulf": "عدّل على السلايد",
@@ -883,6 +1051,188 @@
    "msa-white": "اختيارات سريعة",
    "en": "Quick choices"
   },
+  "sketch.chat.sub": {
+   "eg": "كل سلايد وشكله ووظيفته. لو تمام نكمّل للتصميم.",
+   "gulf": "كل شريحة وشكلها ووظيفتها. إن كان مناسباً نتابع إلى التصميم.",
+   "levant": "كل شريحة وشكلها ووظيفتها. إذا تمام منكمّل عالتصميم.",
+   "msa-white": "كل شريحة وشكلها ووظيفتها. إن كان مناسباً نتابع إلى التصميم.",
+   "en": "Each slide, its shape and its job. Happy with it? We build the design."
+  },
+  "sketch.chat.title": {
+   "eg": "اسكتش البوست قبل التصميم",
+   "gulf": "اسكتش المنشور قبل التصميم",
+   "levant": "اسكتش المنشور قبل التصميم",
+   "msa-white": "اسكتش المنشور قبل التصميم",
+   "en": "The post, sketched before design"
+  },
+  "sketch.does.checklist": {
+   "eg": "قايمة تعلّم عليها",
+   "gulf": "قائمة تُعلّم عليها",
+   "levant": "قائمة بتعلّم عليها",
+   "msa-white": "قائمة تحقّق يُعلَّم عليها",
+   "en": "A list to tick off"
+  },
+  "sketch.does.compare": {
+   "eg": "مقارنة جنب بعض",
+   "gulf": "مقارنة جنباً إلى جنب",
+   "levant": "مقارنة جنب بعض",
+   "msa-white": "مقارنة جنباً إلى جنب",
+   "en": "Two options side by side"
+  },
+  "sketch.does.cover": {
+   "eg": "يوقّف الإصبع ويقول الوعد",
+   "gulf": "يوقف الإصبع ويعلن الوعد",
+   "levant": "يوقّف الإصبع ويقول الوعد",
+   "msa-white": "يوقف الإصبع ويعلن الوعد",
+   "en": "Stops the thumb and makes the promise"
+  },
+  "sketch.does.cta": {
+   "eg": "الخطوة الجاية اللي تعملها",
+   "gulf": "الخطوة التالية المطلوبة منك",
+   "levant": "الخطوة الجاية اللي بتعملها",
+   "msa-white": "الخطوة التالية المطلوبة منك",
+   "en": "The one next step"
+  },
+  "sketch.does.grid": {
+   "eg": "كذا حاجة جنب بعض",
+   "gulf": "عدة عناصر في شبكة",
+   "levant": "كم شي جنب بعض",
+   "msa-white": "عدة عناصر في شبكة",
+   "en": "Several items in a grid"
+  },
+  "sketch.does.item": {
+   "eg": "نقطة واحدة وتفصيلها",
+   "gulf": "فكرة واحدة مع تفصيلها",
+   "levant": "فكرة وحدة مع تفصيلها",
+   "msa-white": "فكرة واحدة مع تفصيلها",
+   "en": "One point, explained"
+  },
+  "sketch.does.myth-fact": {
+   "eg": "الخرافة وتحتها الحقيقة",
+   "gulf": "الخرافة ثم الحقيقة",
+   "levant": "الخرافة وبعدها الحقيقة",
+   "msa-white": "الخرافة ثم الحقيقة",
+   "en": "The myth, then the fact"
+  },
+  "sketch.does.offer": {
+   "eg": "العرض وسعره",
+   "gulf": "العرض وسعره",
+   "levant": "العرض وسعره",
+   "msa-white": "العرض وسعره",
+   "en": "The offer and its price"
+  },
+  "sketch.does.poster": {
+   "eg": "كلمة واحدة كبيرة",
+   "gulf": "كلمة واحدة كبيرة",
+   "levant": "كلمة وحدة كبيرة",
+   "msa-white": "كلمة واحدة كبيرة",
+   "en": "One big word"
+  },
+  "sketch.does.proof": {
+   "eg": "دليل بالصورة",
+   "gulf": "دليل مصوّر",
+   "levant": "دليل بالصورة",
+   "msa-white": "دليل مصوّر",
+   "en": "Proof you can see"
+  },
+  "sketch.does.quote": {
+   "eg": "جملة بصوت صاحبها",
+   "gulf": "عبارة بصوت قائلها",
+   "levant": "جملة بصوت صاحبها",
+   "msa-white": "عبارة بصوت قائلها",
+   "en": "A line in someone's own voice"
+  },
+  "sketch.does.rehook": {
+   "eg": "يشدّ الفضول ويكمّل الوعد",
+   "gulf": "يشدّ الفضول ويُكمل الوعد",
+   "levant": "يشدّ الفضول ويكمّل الوعد",
+   "msa-white": "يشدّ الفضول ويُكمل الوعد",
+   "en": "Deepens the curiosity"
+  },
+  "sketch.does.setup": {
+   "eg": "اللي محتاجه قبل ما تبدأ",
+   "gulf": "ما تحتاجه قبل البدء",
+   "levant": "اللي بتحتاجه قبل ما تبلّش",
+   "msa-white": "ما تحتاجه قبل البدء",
+   "en": "What you need before you start"
+  },
+  "sketch.does.share": {
+   "eg": "بيطلب منك تبعت البوست",
+   "gulf": "يطلب مشاركة المنشور",
+   "levant": "بيطلب منك تشارك المنشور",
+   "msa-white": "يطلب مشاركة المنشور",
+   "en": "Asks to send it on"
+  },
+  "sketch.does.stat": {
+   "eg": "رقم واحد يثبّت الفكرة",
+   "gulf": "رقم واحد يثبّت الفكرة",
+   "levant": "رقم واحد بيثبّت الفكرة",
+   "msa-white": "رقم واحد يثبّت الفكرة",
+   "en": "One number that lands the idea"
+  },
+  "sketch.does.step": {
+   "eg": "خطوة واحدة بترتيبها",
+   "gulf": "خطوة واحدة بترتيبها",
+   "levant": "خطوة وحدة بترتيبها",
+   "msa-white": "خطوة واحدة بترتيبها",
+   "en": "One step, in order"
+  },
+  "sketch.does.story-beat": {
+   "eg": "مشهد من الحكاية",
+   "gulf": "مشهد من الحكاية",
+   "levant": "مشهد من الحكاية",
+   "msa-white": "مشهد من الحكاية",
+   "en": "A scene from the story"
+  },
+  "sketch.does.summary": {
+   "eg": "الخلاصة في نقط",
+   "gulf": "الخلاصة في نقاط",
+   "levant": "الخلاصة بنقاط",
+   "msa-white": "الخلاصة في نقاط",
+   "en": "The takeaways in points"
+  },
+  "sketch.does.testimonial": {
+   "eg": "كلام عميل حقيقي",
+   "gulf": "كلام عميل حقيقي",
+   "levant": "كلام زبون حقيقي",
+   "msa-white": "كلام عميل حقيقي",
+   "en": "A customer's own words"
+  },
+  "sketch.does.timeline": {
+   "eg": "ترتيب على الزمن",
+   "gulf": "ترتيب زمني",
+   "levant": "ترتيب زمني",
+   "msa-white": "ترتيب زمني",
+   "en": "Events in order"
+  },
+  "sketch.go": {
+   "eg": "كمّل للتصميم",
+   "gulf": "تابع إلى التصميم",
+   "levant": "كمّل عالتصميم",
+   "msa-white": "تابع إلى التصميم",
+   "en": "Go on to design"
+  },
+  "sketch.lede": {
+   "eg": "ده الهيكل العام للبوست: كل سلايد ونوعها ووظيفتها.",
+   "gulf": "هذا الهيكل العام للمنشور: كل شريحة ونوعها ووظيفتها.",
+   "levant": "هيدا الهيكل العام للمنشور: كل شريحة ونوعها ووظيفتها.",
+   "msa-white": "هذا الهيكل العام للمنشور: كل شريحة ونوعها ووظيفتها.",
+   "en": "The outline of the post: each slide, its type and its job."
+  },
+  "sketch.lede.pre": {
+   "eg": "ده شكل كل سلايد قبل التصميم. لو تمام كمّل، ولو عايز تغيّر حاجة عدّل النص أو قولي في الشات.",
+   "gulf": "هذا شكل كل شريحة قبل التصميم. إن كان مناسباً فتابع، وإن أردت تغييراً فعدّل النص أو أخبرنا في المحادثة.",
+   "levant": "هيدا شكل كل شريحة قبل التصميم. إذا تمام كمّل، وإذا بدك تغيّر شي عدّل النص أو قولنا بالمحادثة.",
+   "msa-white": "هذا شكل كل شريحة قبل التصميم. إن كان مناسباً فتابع، وإن أردت تغييراً فعدّل النص أو أخبرنا في المحادثة.",
+   "en": "This is what each slide will hold before the design is built. Happy with it? Go on. Want a change? Edit the text or tell the team in chat."
+  },
+  "sketch.open": {
+   "eg": "افتح السلايد في النص",
+   "gulf": "افتح الشريحة في النص",
+   "levant": "افتح الشريحة بالنص",
+   "msa-white": "افتح الشريحة في النص",
+   "en": "Open this slide in the text"
+  },
   "style.options": {
    "eg": "ألوان وخطوط وخيارات الستايل",
    "gulf": "الألوان والخطوط وخيارات الستايل",
@@ -903,6 +1253,76 @@
    "levant": "شغّال",
    "msa-white": "مفعّل",
    "en": "On"
+  },
+  "team.adds.added": {
+   "eg": "جمل ضافها الفريق",
+   "gulf": "جمل أضافها الفريق",
+   "levant": "جمل ضافها الفريق",
+   "msa-white": "جمل أضافها الفريق",
+   "en": "Sentences the team added"
+  },
+  "team.adds.caveats": {
+   "eg": "تنبيهات جت مع المصادر",
+   "gulf": "تنبيهات جاءت مع المصادر",
+   "levant": "تنبيهات إجت مع المصادر",
+   "msa-white": "تنبيهات جاءت مع المصادر",
+   "en": "Notes that came with sources"
+  },
+  "team.adds.decided": {
+   "eg": "قرارات الفريق على الأرقام",
+   "gulf": "قرارات الفريق على الأرقام",
+   "levant": "قرارات الفريق عَ الأرقام",
+   "msa-white": "قرارات الفريق على الأرقام",
+   "en": "What the team decided about figures"
+  },
+  "team.adds.go": {
+   "eg": "شفتهم، اعتمد النص",
+   "gulf": "اطّلعت عليها، اعتمد النص",
+   "levant": "شفتها، اعتمد النص",
+   "msa-white": "اطّلعت عليها، اعتمد النص",
+   "en": "I've seen them, approve the script"
+  },
+  "team.adds.lede": {
+   "eg": "الفريق ضاف حاجات على كلامك. شوفها وبعدين اعتمد.",
+   "gulf": "أضاف الفريق أشياء على كلامك. اطّلع عليها ثم اعتمد.",
+   "levant": "ضاف الفريق أشياء عَ كلامك. شوفها وبعدين اعتمد.",
+   "msa-white": "أضاف الفريق أشياء إلى نصك. اطّلع عليها ثم اعتمد.",
+   "en": "The team added a few things to your words. Look them over, then approve."
+  },
+  "team.adds.review": {
+   "eg": "أراجع الأول",
+   "gulf": "أراجع أولاً",
+   "levant": "خلّيني راجع الأول",
+   "msa-white": "أراجع أولاً",
+   "en": "Let me review first"
+  },
+  "team.adds.title": {
+   "eg": "قبل ما تعتمد النص",
+   "gulf": "قبل اعتماد النص",
+   "levant": "قبل ما تعتمد النص",
+   "msa-white": "قبل اعتماد النص",
+   "en": "Before you approve the script"
+  },
+  "team.decided.official": {
+   "eg": "اتحط لها مصدر رسمي",
+   "gulf": "وُضع لها مصدر رسمي",
+   "levant": "انحط إلها مصدر رسمي",
+   "msa-white": "وُضع لها مصدر رسمي",
+   "en": "Given an official source"
+  },
+  "team.decided.other": {
+   "eg": "اتحط لها مصدر تاني",
+   "gulf": "وُضع لها مصدر ثاني",
+   "levant": "انحط إلها مصدر تاني",
+   "msa-white": "وُضع لها مصدر آخر",
+   "en": "Given another source"
+  },
+  "team.decided.set-aside": {
+   "eg": "الفريق استبعدها: {reason}",
+   "gulf": "استبعدها الفريق: {reason}",
+   "levant": "استبعدها الفريق: {reason}",
+   "msa-white": "استبعدها الفريق: {reason}",
+   "en": "Set aside by the team: {reason}"
   }
  }
 }

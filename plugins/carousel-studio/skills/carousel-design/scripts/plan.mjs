@@ -50,6 +50,22 @@ export function loadPlanner({ runtimeDir = process.env.CS_RUNTIME_DIR || path.jo
   return { CS: C, caps: JSON.parse(JSON.stringify(V.caps())) };
 }
 
+/* The sketch before design: the same pure code the Studio's Preview draws with (CS.ui._pure.sketchModel in cs-brandbook.js), read here without a page.
+ * The chunk only reads CS.ui._ while it loads, so a bare object stands in for the Studio's helpers. The words come from the Studio's own string files. */
+export function loadSketch({ runtimeDir = process.env.CS_RUNTIME_DIR || path.join(SK, "runtime") } = {}) {
+  const sandbox = { console: { log() {}, warn() {}, error() {} }, CS: { ui: { _: {} } } };
+  sandbox.window = sandbox;
+  vm.createContext(sandbox, { codeGeneration: { strings: false, wasm: false } });
+  const file = path.join(runtimeDir, "cs-brandbook.js");
+  if (!fs.existsSync(file)) throw new LaneError("E_NO_CAPABILITY", "missing runtime chunk cs-brandbook.js", EXIT.INTERNAL);
+  vm.runInContext(fs.readFileSync(file, "utf8"), sandbox, { filename: file, timeout: 10000 });
+  const pure = sandbox.CS.ui._pure || {};
+  if (typeof pure.sketchModel !== "function" || typeof pure.sketchSvg !== "function") throw new LaneError("E_NO_CAPABILITY", "sketch unavailable; rebuild the runtime", EXIT.INTERNAL);
+  const strings = {};
+  for (const name of ["ui-strings.json", "ui-strings-studio.json"]) Object.assign(strings, readPlanJson(path.join(runtimeDir, name), name).strings);
+  return { sketchModel: pure.sketchModel, sketchSvg: pure.sketchSvg, needsSketch: pure.needsSketch, strings };
+}
+
 export function planSpec(spec, brand = null, { preset: presetId, runtime, replan = false } = {}) {
   const { CS, caps } = runtime || loadPlanner();
   const schema = readPlanJson(path.join(SK, "schemas/spec.schema.json"));

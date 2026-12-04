@@ -461,6 +461,93 @@ for (const [label, viewport] of [["phone", { width: 390, height: 844 }], ["deskt
   });
 }
 
+/* ---- Studio 2b-2: the facts panel, what the team added, the sketch -------------------------------------------------------------------- */
+const withClaims = (sp) => {
+  const next = JSON.parse(JSON.stringify(sp));
+  next.slides[1].body = "زادت المشاهدات 40% في شهر. وكلمة تانية بسيطة.";
+  next.ext = Object.assign({}, next.ext, { source: "creator-script", scriptImport: { at: "2026-12-04T09:00:00Z", words: [] } });
+  next.claims = [
+    { id: "clm-00000001", where: "s02.body", text: "زادت المشاهدات 40% في شهر.", kind: "number", introducedBy: "creator-script", review: "proposed", status: "not-checked" },
+    { id: "clm-00000002", where: "s02.body", text: "وكلمة تانية بسيطة.", kind: "other", introducedBy: "team", review: "dismissed", status: "not-checked", reason: "name", decidedBy: "team", decidedAt: "2026-12-05T08:00:00Z" }
+  ];
+  return next;
+};
+for (const [label, viewport] of [["phone", { width: 390, height: 844 }], ["desktop", { width: 1280, height: 860 }]]) {
+  await scenario(`${label}: the facts panel lists claims in plain words, «ده كلامي» is the creator's own decision, undo takes it back`, viewport, async (page) => {
+    await ready(page, "/studio.html?mock=");
+    await page.evaluate((sp) => CS.ui.current.setSpec(sp), withClaims(await spec(page)));
+    await page.evaluate(() => CS.ui.current._ctx.go("check"));
+    await page.waitForSelector("[data-cs-facts] .ui-fact");
+    const text = await page.locator("[data-cs-facts]").innerText();
+    if (/clm-|SRC1|not-checked|creator-word|introducedBy|dismissed|"name"/.test(text) || /(?:facts|team|sketch)\.[a-z]/.test(text)) throw new Error("a code or a missing string reached the screen: " + text);
+    eq(await page.locator("[data-cs-facts] .ui-fact--open").count(), 1, "one open claim");
+    eq(await page.locator("[data-fact-quiet] li").count(), 1, "the team's set-aside is one quiet line");
+    const box = await page.locator('[data-cs-action="attest-claim"]').first().boundingBox();
+    if (box.height < 43.5) throw new Error("the tap target is " + box.height + " px");
+    await page.locator('[data-cs-action="attest-claim"]').first().click();
+    await page.waitForTimeout(400);
+    const row = (await spec(page)).claims.find((c) => c.id === "clm-00000001");
+    eq([row.status, row.review, row.decidedBy, /^\d{4}-\d\d-\d\dT/.test(row.decidedAt), String(row.creatorWords).startsWith("[Studio] ")], ["creator-word", "confirmed", "creator", true, true], "his own decision");
+    eq(await page.locator("[data-cs-facts] .ui-fact--open").count(), 0, "nothing open any more");
+    await page.keyboard.press("Control+z");
+    await page.waitForTimeout(400);
+    eq((await spec(page)).claims.find((c) => c.id === "clm-00000001").status, "not-checked", "undone");
+  });
+  await scenario(`${label}: the script approval shows what the team added instead of refusing; both answers work`, viewport, async (page) => {
+    await ready(page, "/studio.html?mock=");
+    const base = withClaims(await spec(page));
+    base.claims[0].introducedBy = "team"; base.claims[0].caveat = "في بعض الدول فقط";
+    await page.evaluate((sp) => CS.ui.current.setSpec(sp), base);
+    await page.evaluate(() => CS.ui.current._ctx.go("script"));
+    await page.waitForSelector('[data-cs-action="approve-script"]');
+    await page.locator('[data-cs-action="approve-script"]').first().click();
+    await page.waitForSelector(".ui-dialog--sheet");
+    const dialog = page.locator(".ui-dialog--sheet");
+    const text = await dialog.innerText();
+    if (!/40%/.test(text) || /clm-|SRC1/.test(text)) throw new Error("the sheet shows the wrong things: " + text);
+    await page.waitForTimeout(500);   // the sheet slides in
+    if (viewport.width < 600) {
+      const r = await dialog.boundingBox();
+      if (Math.abs(r.y + r.height - viewport.height) > 1) throw new Error("on a phone the sheet sits on the bottom edge");
+    }
+    const actions = dialog.locator(".ui-dialog-actions .ui-btn");
+    eq(await actions.count(), 2, "two actions");
+    const primary = await dialog.locator(".ui-dialog-actions .ui-btn--primary").boundingBox();
+    if (primary.y + primary.height > viewport.height) throw new Error("the actions stay in view");
+    await dialog.locator(".ui-dialog-actions .ui-btn--ghost").click();   // أراجع الأول
+    await page.waitForTimeout(500);
+    eq(Boolean((await spec(page)).approvals && (await spec(page)).approvals.script), false, "reviewing does not approve");
+    await page.locator('[data-cs-action="approve-script"]').first().click();
+    await page.waitForSelector(".ui-dialog--sheet");
+    await page.locator(".ui-dialog--sheet .ui-btn--primary").click();
+    await page.waitForTimeout(900);
+    if (await page.locator(".ui-dialog .ui-btn--primary").count()) { await page.locator(".ui-dialog .ui-btn--primary").click(); await page.waitForTimeout(900); }   // the figure gate may ask "approve anyway": a different question
+    const after = await spec(page);
+    eq(Boolean(after.approvals && after.approvals.script), true, "approved");
+    eq(await page.evaluate(() => { const u = CS.core.approval.unpresented(CS.ui.current.getSpec()); return u.added.length + u.caveats.length + u.decided.length; }), 0, "marked as presented in the same step");
+    eq(await page.evaluate(() => CS.ui.current._ctx.screen), "design", "goes on to design");
+  });
+  await scenario(`${label}: the sketch leads Preview while the script is approved and no design is built, from the spec, with no slide render`, viewport, async (page) => {
+    await ready(page, "/studio.html?mock=");
+    const sp = await spec(page);
+    sp.approvals = { script: { at: "2026-12-05T10:00:00Z", rev: sp.rev } };
+    sp.slides.forEach((x) => { delete x.visual; delete x.free; });
+    delete sp.style.planV; delete sp.frozen;
+    await page.evaluate((x) => CS.ui.current.setSpec(x), sp);
+    await page.evaluate(() => CS.ui.current._ctx.go("preview"));
+    await page.waitForSelector(".ui-sk-cell");
+    eq(await page.locator(".ui-sk-cell").count(), sp.slides.length, "one wireframe per slide");
+    eq(await page.locator(".ui-preview-body .cs-slide").count(), 0, "no slide was rendered for it");
+    eq(await page.locator('.ui-seg-btn[data-value="sketch"]').getAttribute("aria-pressed"), "true", "the default mode");
+    const over = await page.evaluate(() => { const s = document.querySelector(".ui-seg--five"); return [s.scrollWidth - s.clientWidth, document.documentElement.scrollWidth - document.documentElement.clientWidth]; });
+    if (over[0] > 1 || over[1] > 1) throw new Error("five modes do not fit: " + over);
+    await page.locator('.ui-seg-btn[data-value="feed"]').click();
+    await page.waitForSelector(".ui-phone");
+    await page.evaluate(() => CS.ui.current._ctx.go("script")); await page.evaluate(() => CS.ui.current._ctx.go("preview"));
+    await page.waitForSelector(".ui-phone");   // his choice stays
+  });
+}
+
 await browser.close();
 server.close();
 fs.rmSync(out, { recursive: true, force: true });

@@ -70,10 +70,14 @@ function CheckScreen(ctx) {
   var filterHost = h("div", { class: "ui-chips ui-chips--pick", role: "group", "aria-label": t("check.filters") });
   var list = h("div", { class: "ui-findings" });
   var extras = h("div", {});
+  var facts = CS.ui._.factsPanel ? guard("facts panel", function () { return CS.ui._.factsPanel(ctx); }, null) : null;
   var filter = "all";
+  /* a figure no claim covers is answered in the facts panel, in the same list as the claims; the findings list keeps the rest */
+  function listed(r) { return !facts || (r.rule || r.gate) !== "SRC1.missing" || !!r.overridden; }
 
   el.appendChild(h("header", { class: "ui-screen-head" }, h("h1", { class: "ui-h1", id: "ui-h-check" }, t("check.title")), h("p", { class: "ui-lede" }, t("check.lede"))));
   el.appendChild(banner);
+  if (facts) el.appendChild(facts.el);
   el.appendChild(filterHost);
   el.appendChild(list);
   el.appendChild(cueCard);
@@ -110,7 +114,7 @@ function CheckScreen(ctx) {
 
   function paintFilters() {
     clear(filterHost);
-    var all = ctx.results().filter(function (r) { return !r.overridden; });
+    var all = ctx.results().filter(function (r) { return !r.overridden && listed(r); });
     ["all", "BLOCK", "FIX", "NOTE"].forEach(function (sev) {
       var n = sev === "all" ? all.length : all.filter(function (r) { return r.sev === sev; }).length;
       filterHost.appendChild(h("button", {
@@ -156,7 +160,7 @@ function CheckScreen(ctx) {
 
   function paintList() {
     clear(list);
-    var all = ctx.results();
+    var all = ctx.results().filter(listed);
     var active = all.filter(function (r) { return !r.overridden && (filter === "all" || filter === r.sev); });
     var over = filter === "all" ? all.filter(function (r) { return r.overridden; }) : [];
     if (!all.length && !ctx.qa.running) {
@@ -172,7 +176,7 @@ function CheckScreen(ctx) {
   }
 
   function paint() {
-    paintBanner(); paintCue(); paintFilters(); paintList();
+    paintBanner(); if (facts) facts.paint(); paintCue(); paintFilters(); paintList();
     clear(extras);
     runExtensions(extras, CS.ui._.checkExtras, ctx, ctx.slide());
   }
