@@ -375,6 +375,11 @@
         "note": {
           "type": "string",
           "maxLength": 300
+        },
+        "pack": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]{2,47}$",
+          "description": "The occasion pack the slot's date falls in (occasions/index.json): carousel-create sets style.occasionId to it."
         }
       },
       "required": [

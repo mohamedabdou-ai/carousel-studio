@@ -8,9 +8,9 @@ preset defaults  <-  brand (bound roles, locks)  <-  occasion overlay (allowed k
 ```
 
 ## 1. The layers
-1. **Preset** (`styles/<id>/preset.json` + `decor.css`): structure and look: roles (`bg surface ink inkMuted accent accent2`), type families and scale, alignment, background kind, decoration (highlight, numbering, texture, kashida), chrome slots, variants per slide type, allowed motion, floors. Three presets ship: `creator notebook poster`. A new look is tokens + `decor.css` + variant flags, never a new layout.
+1. **Preset** (`styles/<id>/preset.json` + `decor.css`): structure and look: roles (`bg surface ink inkMuted accent accent2`), type families and scale, alignment, background kind, decoration (highlight, numbering, texture, kashida), chrome slots, variants per slide type, allowed motion, floors. Seven presets ship: `creator notebook poster swiss interface heritage presence`. A new look is tokens + `decor.css` + variant flags, never a new layout.
 2. **Brand** (`brand.json`): fills only the roles the preset lists in `brandBindings`. If `fonts` is bound and the brand names a registry font, the brand's display, body and Latin families replace the preset's (weights stay). `visual.locks` lists token paths the brand protects against overlays and overrides (for example `roles.accent`).
-3. **Occasion overlay** (`spec.style.occasionId`): data only. A pack may set `roles.accent2`, `background.texture` and `decor.motif`, nothing else, and only if it is allowed for the preset (`presetsAllowed`) and the path is not locked. It can never touch the logo, the primary font, the handle or a locked key. No pack ships yet; without an installed pack a plan says so and the post keeps brand styling.
+3. **Occasion overlay** (`spec.style.occasionId`): data only. A pack may set `roles.accent2`, `background.texture` and `decor.motif`, nothing else, and only if it is allowed for the preset (`presetsAllowed`) and the path is not locked. It can never touch the logo, the primary font, the handle or a locked key. One pack ships (`ramadan-2027`, `occasions.md`); a plan names it on the slots inside its dates, and without a pack the post keeps brand styling.
 4. **Post overrides** (`spec.style.overrides`) and 5. **slide overrides** (`slide.overrides`, then `slide.variant`): a map of dotted paths to values. The allowed paths are a closed set:
    `roles.{bg,surface,ink,inkMuted,accent,accent2}` · `type.{display,heading,body}.{family,wght,lh}` · `type.latin.{family,wght}` · `type.scale.{hero,heroTarget,h1,h2,title,body,small,micro}` · `layout.{align,coverAnchor,headlineWidth}` · `decor.{highlight,numbering,texture,motif}` · `background.kind` · `chrome.counter.format` · `chrome.swipe.style`.
    Locked or unknown paths are ignored and logged.
@@ -33,10 +33,10 @@ preset defaults  <-  brand (bound roles, locks)  <-  occasion overlay (allowed k
 ## 4. Typical requests
 | User says | Do |
 |---|---|
-| «غيّر الستايل» | set `style.presetId` to another v1 preset; rebuild; the Style tab already renders all shipped presets on the user's own hook |
+| «غيّر الستايل» | set `style.presetId` to another shipped preset; rebuild; the Style tab already renders all shipped presets on the user's own hook |
 | «خلّي اللون الأساسي كذا» | `style.overrides["roles.accent"]` (or update the brand if it should apply to every post) |
 | «اللون ثابت ومايتغيرش» | add the path to `brand.visual.locks` |
-| «ستايل رمضان / المناسبة» | set `style.occasionId` only if the pack is installed; otherwise say none is installed yet and keep brand styling |
+| «ستايل رمضان / المناسبة» | set `style.occasionId` to the pack named on the slot (`ramadan-2027`); a date outside its range gets no offer |
 | «خلّي الخط كذا» | only registry fonts that cover the copy; a user-uploaded font stays local (`arabic-type.md`) |
 
 ## 5. Never

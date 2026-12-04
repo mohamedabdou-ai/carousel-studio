@@ -74,6 +74,11 @@
               "exact",
               "±1d"
             ]
+          },
+          "moment": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{1,31}$",
+            "description": "Which moment of the occasion this range is (ramadan, eid-al-fitr). Absent for a pack with one moment."
           }
         },
         "required": [
@@ -215,7 +220,8 @@
               "maxItems": 8
             }
           },
-          "additionalProperties": false
+          "additionalProperties": false,
+          "description": "Greetings for the occasion's main moment, by dialect: a kicker the copywriter may use."
         },
         "seedAngles": {
           "type": "array",
@@ -228,6 +234,53 @@
         "ctaNotes": {
           "type": "string",
           "maxLength": 400
+        },
+        "eidGreetings": {
+          "type": "object",
+          "properties": {
+            "eg": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "maxLength": 120
+              },
+              "maxItems": 8
+            },
+            "gulf": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "maxLength": 120
+              },
+              "maxItems": 8
+            },
+            "levant": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "maxLength": 120
+              },
+              "maxItems": 8
+            },
+            "msa-white": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "maxLength": 120
+              },
+              "maxItems": 8
+            },
+            "en": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "maxLength": 120
+              },
+              "maxItems": 8
+            }
+          },
+          "additionalProperties": false,
+          "description": "Greetings for a second moment (Eid al-Fitr), by dialect."
         }
       },
       "additionalProperties": false

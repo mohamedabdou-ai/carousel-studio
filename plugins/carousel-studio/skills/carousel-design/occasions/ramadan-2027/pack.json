@@ -1,0 +1,287 @@
+{
+  "schemaVersion": 1,
+  "id": "ramadan-2027",
+  "kind": "religious",
+  "names": {
+    "ar": "رمضان والعيد",
+    "en": "Ramadan and Eid"
+  },
+  "minPluginVersion": "2.0.0",
+  "dates": [
+    {
+      "country": "EG",
+      "start": "2027-02-08",
+      "end": "2027-03-08",
+      "rule": "hijri",
+      "confidence": "±1d",
+      "moment": "ramadan"
+    },
+    {
+      "country": "SA",
+      "start": "2027-02-08",
+      "end": "2027-03-08",
+      "rule": "hijri",
+      "confidence": "±1d",
+      "moment": "ramadan"
+    },
+    {
+      "country": "AE",
+      "start": "2027-02-08",
+      "end": "2027-03-08",
+      "rule": "hijri",
+      "confidence": "±1d",
+      "moment": "ramadan"
+    },
+    {
+      "country": "KW",
+      "start": "2027-02-08",
+      "end": "2027-03-08",
+      "rule": "hijri",
+      "confidence": "±1d",
+      "moment": "ramadan"
+    },
+    {
+      "country": "QA",
+      "start": "2027-02-08",
+      "end": "2027-03-08",
+      "rule": "hijri",
+      "confidence": "±1d",
+      "moment": "ramadan"
+    },
+    {
+      "country": "BH",
+      "start": "2027-02-08",
+      "end": "2027-03-08",
+      "rule": "hijri",
+      "confidence": "±1d",
+      "moment": "ramadan"
+    },
+    {
+      "country": "OM",
+      "start": "2027-02-08",
+      "end": "2027-03-08",
+      "rule": "hijri",
+      "confidence": "±1d",
+      "moment": "ramadan"
+    },
+    {
+      "country": "JO",
+      "start": "2027-02-08",
+      "end": "2027-03-08",
+      "rule": "hijri",
+      "confidence": "±1d",
+      "moment": "ramadan"
+    },
+    {
+      "country": "LB",
+      "start": "2027-02-08",
+      "end": "2027-03-08",
+      "rule": "hijri",
+      "confidence": "±1d",
+      "moment": "ramadan"
+    },
+    {
+      "country": "MA",
+      "start": "2027-02-08",
+      "end": "2027-03-08",
+      "rule": "hijri",
+      "confidence": "±1d",
+      "moment": "ramadan"
+    },
+    {
+      "country": "TN",
+      "start": "2027-02-08",
+      "end": "2027-03-08",
+      "rule": "hijri",
+      "confidence": "±1d",
+      "moment": "ramadan"
+    },
+    {
+      "country": "DZ",
+      "start": "2027-02-08",
+      "end": "2027-03-08",
+      "rule": "hijri",
+      "confidence": "±1d",
+      "moment": "ramadan"
+    },
+    {
+      "country": "EG",
+      "start": "2027-03-09",
+      "end": "2027-03-11",
+      "rule": "hijri",
+      "confidence": "±1d",
+      "moment": "eid-al-fitr"
+    },
+    {
+      "country": "SA",
+      "start": "2027-03-09",
+      "end": "2027-03-11",
+      "rule": "hijri",
+      "confidence": "±1d",
+      "moment": "eid-al-fitr"
+    },
+    {
+      "country": "AE",
+      "start": "2027-03-09",
+      "end": "2027-03-11",
+      "rule": "hijri",
+      "confidence": "±1d",
+      "moment": "eid-al-fitr"
+    },
+    {
+      "country": "KW",
+      "start": "2027-03-09",
+      "end": "2027-03-11",
+      "rule": "hijri",
+      "confidence": "±1d",
+      "moment": "eid-al-fitr"
+    },
+    {
+      "country": "QA",
+      "start": "2027-03-09",
+      "end": "2027-03-11",
+      "rule": "hijri",
+      "confidence": "±1d",
+      "moment": "eid-al-fitr"
+    },
+    {
+      "country": "BH",
+      "start": "2027-03-09",
+      "end": "2027-03-11",
+      "rule": "hijri",
+      "confidence": "±1d",
+      "moment": "eid-al-fitr"
+    },
+    {
+      "country": "OM",
+      "start": "2027-03-09",
+      "end": "2027-03-11",
+      "rule": "hijri",
+      "confidence": "±1d",
+      "moment": "eid-al-fitr"
+    },
+    {
+      "country": "JO",
+      "start": "2027-03-09",
+      "end": "2027-03-11",
+      "rule": "hijri",
+      "confidence": "±1d",
+      "moment": "eid-al-fitr"
+    },
+    {
+      "country": "LB",
+      "start": "2027-03-09",
+      "end": "2027-03-11",
+      "rule": "hijri",
+      "confidence": "±1d",
+      "moment": "eid-al-fitr"
+    },
+    {
+      "country": "MA",
+      "start": "2027-03-09",
+      "end": "2027-03-11",
+      "rule": "hijri",
+      "confidence": "±1d",
+      "moment": "eid-al-fitr"
+    },
+    {
+      "country": "TN",
+      "start": "2027-03-09",
+      "end": "2027-03-11",
+      "rule": "hijri",
+      "confidence": "±1d",
+      "moment": "eid-al-fitr"
+    },
+    {
+      "country": "DZ",
+      "start": "2027-03-09",
+      "end": "2027-03-11",
+      "rule": "hijri",
+      "confidence": "±1d",
+      "moment": "eid-al-fitr"
+    }
+  ],
+  "windows": {
+    "plan": -28,
+    "pre": -7,
+    "post": 3
+  },
+  "overlay": {
+    "allowedKeys": [
+      "roles.accent2"
+    ],
+    "tokens": {
+      "roles.accent2": "#D6AE4A"
+    },
+    "motifs": [
+      "motifs/lantern.svg",
+      "motifs/crescent-window.svg",
+      "motifs/lattice-band.svg"
+    ]
+  },
+  "copyKit": {
+    "greetings": {
+      "eg": [
+        "رمضان كريم",
+        "كل عام وأنتم بخير"
+      ],
+      "gulf": [
+        "رمضان مبارك",
+        "كل عام وأنتم بخير"
+      ],
+      "levant": [
+        "رمضان كريم",
+        "كل عام وأنتم بخير"
+      ],
+      "msa-white": [
+        "رمضان مبارك",
+        "كل عام وأنتم بخير"
+      ],
+      "en": [
+        "Ramadan Mubarak",
+        "Ramadan Kareem"
+      ]
+    },
+    "eidGreetings": {
+      "eg": [
+        "عيد مبارك",
+        "كل عام وأنتم بخير"
+      ],
+      "gulf": [
+        "عيدكم مبارك",
+        "كل عام وأنتم بخير"
+      ],
+      "levant": [
+        "عيدكم مبارك",
+        "كل عام وأنتم بخير"
+      ],
+      "msa-white": [
+        "عيد مبارك",
+        "كل عام وأنتم بخير"
+      ],
+      "en": [
+        "Eid Mubarak",
+        "Happy Eid"
+      ]
+    },
+    "seedAngles": [
+      "تنظيم يومك في رمضان: شغل ونوم وراحة من غير ما تتشتت",
+      "ميزانية رمضان: كام بتصرف فعلًا وإزاي توفّر",
+      "وصفات إفطار وسحور سريعة لأكتر ناس مشغولة",
+      "أفضل وقت تقرا فيه وتتابع في رمضان: بعد الإفطار",
+      "رسالة بسيطة لمتابعينك في آخر الشهر"
+    ],
+    "ctaNotes": "لا تربط عرضًا تجاريًا بالصيام أو الصلاة، ولا تستخدم آية أو دعاء للترويج. تحية بسيطة في الغلاف تكفي، والعرض بعدها بمسافة."
+  },
+  "timing": {
+    "shift": "after-iftar"
+  },
+  "sensitivities": {
+    "noQuranOnPromo": true,
+    "noShahada": true,
+    "noSaudiFlagOnPromo": true,
+    "noKaabaForSelling": true,
+    "noDisputedMaps": true,
+    "term": "الخليج العربي"
+  }
+}

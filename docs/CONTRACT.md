@@ -1075,7 +1075,7 @@ Fonts are **unmodified upstream OFL files** with their `OFL.txt` (never subset, 
 Non-open fonts (Thmanyah) are never shipped; they exist only as a user upload (`brand.visual.fonts.userFonts`, an `assets` file).
 
 ### 6.6 Occasion packs
-Data only (`occasions/<id>/pack.json` per `occasion.schema.json`, plus motif SVGs); none ship at v1.0. `preset_lint.py --occasion <dir>` fails a pack that needs a primitive the runtime lacks, so packs never need a runtime release. Allowed overlay keys: `roles.accent2`, `background.texture`, `decor.motif`.
+Data only (`occasions/<id>/pack.json` per `occasion.schema.json`, an optional `decor.css` and motif SVGs). One ships at 2.0: `ramadan-2027` (`references/occasions.md`). `decor.css` is embedded by `build_studio.py` as `<style data-cs-decor="occasion-<id>" data-cs-slide-css>`; its rules are scoped to `data-occasion="<id>"` and paint the slide root's `::after`, so a slide without the pack is byte-identical. `dates[].moment`, `copyKit.eidGreetings` and the plan slot's `pack` are additive. `preset_lint.py --occasion <dir>` fails a pack that needs a primitive the runtime lacks, so packs never need a runtime release. Allowed overlay keys: `roles.accent2`, `background.texture`, `decor.motif`.
 
 ### 6.7 Other shared data files (formats)
 All are UTF-8 JSON with `schemaVersion: 1` and `dataVersion`. `I5` below means an object `{"eg": "…", "gulf": "…", "levant": "…", "msa-white": "…", "en": "…"}`.
