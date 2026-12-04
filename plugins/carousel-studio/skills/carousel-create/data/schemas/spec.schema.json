@@ -2130,7 +2130,7 @@
         "id": {"type": "string", "pattern": "^clm-[a-f0-9]{8}$"},
         "where": {"type": "string", "maxLength": 80},
         "text": {"type": "string", "maxLength": 600},
-        "kind": {"enum": ["number", "date", "price", "availability", "attribution", "comparison", "other"]},
+        "kind": {"enum": ["number", "count", "date", "price", "availability", "attribution", "comparison", "other"]},
         "introducedBy": {"enum": ["creator-script", "team"]},
         "review": {"enum": ["proposed", "confirmed", "dismissed"]},
         "status": {"enum": ["official", "third-party", "creator-word", "not-checked"]},

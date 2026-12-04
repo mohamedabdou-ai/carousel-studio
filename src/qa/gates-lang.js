@@ -278,8 +278,16 @@ function claimSlide(where) {
 function gateSRC1Claims(ctx, out, rows, byId, figuresOk) {
   const slides = {};
   ctx.slides.forEach((s) => { slides[s.id] = s; });
+  const here = {};
+  const norm = (t) => strip(String(t || "")).split(/\s+/).filter(Boolean).join(" ");
+  ctx.slides.forEach((s) => {
+    slideFields(s).forEach((f) => { here[f.key] = norm(f.text); });
+    if (isObj(s.number) && nonEmpty(s.number.value)) here[s.id + ".number"] = norm(numberText(s));
+  });
+  captionFields(ctx.spec, false).forEach((f) => { here[f.key] = norm(f.text); });
   rows.forEach((c) => {
     if (claimSettled(c)) return;
+    if ((here[c.where] || "").indexOf(String(c.text || "").split(/\s+/).filter(Boolean).join(" ")) < 0) return; /* edited after the record was written */
     const slide = slides[claimSlide(c.where)];
     const ids = (slide && slide.sourceIds) || [];
     if (c.kind === "number" && (ids.some((i) => byId[i]) || figuresOk(c.text || ""))) return;
@@ -323,11 +331,9 @@ function gateSRC1(ctx, out) {
   const aware = Array.isArray(records);
   const rows = aware ? records.filter(isObj) : [];
   const covered = (el, value) => rows.some((c) => c.where === el && numbersIn(c.text || "").has(value));
-  /* The figure has no source. A post with a claims record answers for it by who wrote it; an older post blocks as always. */
+  /* The figure has no source. A claim row that covers it answers for it (by who wrote it); a figure no row knows, typed in the Studio for example, keeps the old finding and its «من عندي» button. */
   const unsourced = (base, value) => {
-    if (!aware) {
-      if (active(ctx, "SRC1.missing")) emit(ctx, out, "SRC1.missing", base);
-    } else if (!covered(base.el, value) && active(ctx, "SRC1.team-number")) emit(ctx, out, "SRC1.team-number", base);
+    if (!(aware && covered(base.el, value)) && active(ctx, "SRC1.missing")) emit(ctx, out, "SRC1.missing", base);
   };
 
   ctx.slides.forEach((s) => {

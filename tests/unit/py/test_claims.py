@@ -58,13 +58,15 @@ class ClaimTests(unittest.TestCase):
         self.assertNotIn("creatorWords", changed)
 
     def test_new_numbers_nonclaims_caveats_and_rebuild(self):
-        self.edit("text", "s03", "--field", "body", "--text", "Two people joined. Keep the idea handy.")
+        self.edit("text", "s03", "--field", "body", "--text", "Two people joined. We got 40% more saves. Keep the idea handy.")
         self.edit("caption", "--field", "body", "Membership is free.")
         self.edit("cover", "--headline", "Your account gets banned")
         listing = self.edit("claim", "list")
         by_text = {c["text"]: c for c in listing["claims"]}
         checks = self.spec()["qa"]["results"]
-        self.assertTrue(any(r["rule"] == "SRC1.team-number" and r["sev"] == "BLOCK" for r in checks))
+        self.assertTrue(any(r["rule"] == "SRC1.team-number" and r["sev"] == "BLOCK" and "40%" in r["msg"]["en"] for r in checks))
+        self.assertEqual(by_text["Two people joined."]["kind"], "count", "a number word with no unit is a count")
+        self.assertFalse(any(r["rule"] == "SRC1.team-number" and "Two people" in r["msg"]["en"] for r in checks), "and never a BLOCK")
         self.assertTrue(any(r["rule"] == "SRC1.team-claim" and r["el"] == "caption.body" and r["sev"] == "FIX" for r in checks))
         self.assertTrue(any(r["rule"] == "SRC1.cover-consequence" and "banned" in r["msg"]["en"] for r in checks))
         self.assertEqual(by_text["Membership is free."]["kind"], "price")
@@ -112,6 +114,40 @@ class ClaimTests(unittest.TestCase):
         for c in spec["claims"]:
             c["introducedBy"] = "team"
         self.assertEqual(blocks(spec), ["SRC1.team-number"], "the same figure written by the team is a BLOCK")
+
+    def test_number_words_and_figures_are_gated_the_same_way(self):
+        self.edit("caption", "--field", "body", "Three easy steps. It arrives in three days. 3 easy steps.")
+        rows = {c["text"]: c for c in self.edit("claim", "list")["claims"] if c["where"] == "caption.body"}
+        self.assertEqual(rows["It arrives in three days."]["kind"], "number", "a number word with a unit is a figure")
+        self.assertEqual(rows["Three easy steps."]["kind"], "count")
+        self.assertNotIn("3 easy steps.", rows, "a bare count of items is not proposed")
+        checks = [(r["rule"], r["sev"]) for r in self.spec()["qa"]["results"] if r.get("el") == "caption.body"]
+        self.assertIn(("SRC1.team-number", "BLOCK"), checks)
+        self.assertIn(("SRC1.team-claim", "FIX"), checks)
+
+    def test_a_figure_typed_in_the_studio_keeps_its_button_and_the_old_post_gets_no_new_gate(self):
+        sys.path.insert(0, str(SCRIPTS))
+        try:
+            from _cs import qa
+        finally:
+            sys.path.remove(str(SCRIPTS))
+        spec = self.spec()
+        spec["slides"][2]["body"] = spec["slides"][2]["body"] + " It cut 55% of the time."
+        found = [r["rule"] for r in qa.run_text_gates(spec) if r["gate"] == "SRC1" and r["sev"] == "BLOCK"]
+        self.assertEqual(found, ["SRC1.missing"], "no claim row knows a figure typed after the record was written, so the Studio button still answers it")
+        spec["claims"][0]["text"] = "words nobody wrote any more"
+        self.assertNotIn("SRC1.team-number", [r["rule"] for r in qa.run_text_gates({**spec, "claims": [
+            {**spec["claims"][0], "introducedBy": "team"}]})], "a claim whose words were edited away is not judged")
+        # a team post that predates the record: its figures keep the old rule, nothing else it already said starts gating
+        old = self.spec()
+        old.pop("claims")
+        old["ext"] = {}
+        old["mode"], old["checkpoint"] = "guided", "design"
+        old["captionPack"] = {"firstLine": "x", "keywordLine": "x", "body": "Membership is free. Teams said so.", "cta": "x", "hashtags": []}
+        self.path.write_text(json.dumps(old, ensure_ascii=False), encoding="utf-8")
+        self.edit("claim", "present")
+        gated = [(r["rule"], r["el"]) for r in self.spec()["qa"]["results"] if r["rule"] in ("SRC1.team-claim", "SRC1.team-number")]
+        self.assertEqual(gated, [("SRC1.team-number", "s02.body")], "only the figure, as the old rule did; the free and said lines it already had do not gate")
 
 
 if __name__ == "__main__":

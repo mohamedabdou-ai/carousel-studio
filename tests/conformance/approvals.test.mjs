@@ -26,7 +26,8 @@ test("Python and Studio sign the same words and appearance independently", () =>
     [s => { s.slides[0].variant = "presenter"; }, ["design"]],
     [s => { s.ext = { coverSymbol: "clock" }; }, ["design"]],
     [s => { s.captionPack.firstLine += "!"; }, ["script", "design"]],
-    [s => { s.cover.motion.seconds = 4.5; }, ["design"]]
+    [s => { s.cover.motion.seconds = 4.5; }, ["design"]],
+    [s => { s.slides[1].free = { html: '<div data-slot="body"></div><p class="f-note">نص ثابت &amp; Claude</p>', css: ".f-note{color:red}" }; }, ["script", "design"]]
   ];
   const values = (s, b) => ["script", "design"].map(k => api.fingerprint(s, k, b));
   const reference = values(base, brand);

@@ -11,7 +11,7 @@ import re
 
 from . import canon, qa, text as cstext
 
-KINDS = ("number", "date", "price", "availability", "attribution", "comparison", "other")
+KINDS = ("number", "count", "date", "price", "availability", "attribution", "comparison", "other")
 STATUSES = ("official", "third-party", "creator-word", "not-checked")
 CHECKED = ("official", "third-party", "creator-word")
 
@@ -97,7 +97,9 @@ def kind_of(sentence: str, env: tuple | None = None) -> str | None:
     if _has(tokens, "months") or re.search(r"(?:19|20)\d\d", plain) or re.search(r"\d{1,2}[/-]\d{1,2}[/-]\d{2,4}", plain):
         return "date"
     if has_number:
-        return "number"
+        # a number word with a unit is a figure the number gate would stop; without one it is only a count of things
+        idx = env[1] if env is not None else {}
+        return "number" if any(qa._word_unit(t, idx) for t in tokens) else "count"
     if digits and env is not None and qa.find_claims(qa.strip(sentence), *env):
         return "number"  # a figure with a unit, a percent or a currency sign; a bare count of items is not a claim
     return None
@@ -198,6 +200,17 @@ def add_manual(spec: dict, where: str, text: str, kind: str) -> dict:
     else:
         row.update(kind=kind, review="confirmed")
     return row
+
+
+def seed(spec: dict) -> None:
+    """The first claims record of a post made before it existed. The words were already there, so they do not gate:
+    a ready script's are the creator's own; a team post keeps the old rule for its figures and sets the rest aside."""
+    ready = spec.get("ext", {}).get("source") == "creator-script"
+    refresh(spec, "creator-script" if ready else "team")
+    if not ready:
+        for c in spec["claims"]:
+            if c["kind"] != "number":
+                c.update(review="dismissed", reason="already in the post before the claims record")
 
 
 def present(spec: dict, label: dict) -> dict:

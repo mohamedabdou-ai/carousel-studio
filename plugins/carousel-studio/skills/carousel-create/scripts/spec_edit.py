@@ -279,7 +279,7 @@ def claim_command(args, spec):
     """One review step on the claims record. The helper proposes; a person decides."""
     action, notes = args.action, []
     if "claims" not in spec:
-        csclaims.refresh(spec, lane.legacy_origin(spec))
+        csclaims.seed(spec)
     else:
         csclaims.refresh(spec, "team")
     try:
@@ -506,8 +506,8 @@ def main(argv=None):
                 lane.bump(spec, previous, brand, spec_path.parent)
                 spec["approvals"][args.stage] = approval.stamp(spec, args.stage, lane.now(), "chat", brand, media)
                 approval.clear_pending(spec, args.stage)
-                if args.stage == "design":
-                    spec["checkpoint"] = "ready"
+                if args.stage == "design" and spec.get("frozen"):
+                    spec["checkpoint"] = "ready"  # ready means an approved layout that verifies; only the Studio captures one
                 elif spec.get("checkpoint") in ("angle", "script"):
                     spec["checkpoint"] = "design"
                 rep = lane.check_spec(spec, brand, legacy=True)
@@ -522,7 +522,7 @@ def main(argv=None):
             elif args.command != "show":
                 previous = copy.deepcopy(spec)
                 if "claims" not in spec:
-                    csclaims.refresh(spec, lane.legacy_origin(spec))  # the words the post already had
+                    csclaims.seed(spec)  # the words the post already had
                     previous = copy.deepcopy(spec)
                 record = lane.read_record(spec_path, spec)
                 managed = lane.managed_plates(spec_path)

@@ -1295,11 +1295,6 @@ def migrate_record(spec: dict, record: dict, managed=()) -> None:
                                     "reason": mark["reason"], "at": mark["at"]})
 
 
-def legacy_origin(spec: dict) -> str:
-    """Who wrote the words a post already had when it first got a claims record."""
-    return "creator-script" if (spec.get("ext") or {}).get("source") == "creator-script" else "team"
-
-
 def bump(spec: dict, previous: dict | None = None, brand=None, directory=None) -> None:
     previous = previous if previous is not None else copy.deepcopy(spec)
     spec["rev"] = int((previous if previous is not None else spec).get("rev") or 0) + 1
@@ -1729,7 +1724,7 @@ def main(argv=None) -> int:
                 bump(spec, previous, brand or None, spec_path.parent)
             # Whatever the tools wrote after the creator's own words is the team's; a decision already taken on a claim stays.
             if previous is not None and "claims" not in previous:
-                csclaims.refresh(previous, legacy_origin(previous))  # a post made before the claims record: its words were already there
+                csclaims.seed(previous)  # a post made before the claims record: its words were already there
             csclaims.refresh(spec, "team")
             csclaims.carry_review(spec, previous)
             keep = recorded_keeps(record, spec)

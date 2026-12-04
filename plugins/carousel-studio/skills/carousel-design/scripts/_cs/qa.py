@@ -1053,9 +1053,17 @@ def _slide_of(where: str):
 def _src1_claims(ctx: Ctx, out: list, rows: list, by_id: dict, figures_ok) -> None:
     """Gates for a post that carries a claims record. The record says who wrote each claim and who checked it."""
     slides = {s.get("id"): s for s in ctx.slides}
+    here = {}
+    for s in ctx.slides:
+        here.update({f["key"]: " ".join(strip(f["text"]).split()) for f in slide_fields(s)})
+        if is_obj(s.get("number")) and non_empty(s["number"].get("value")):
+            here[f"{s.get('id')}.number"] = " ".join(strip(number_text(s)).split())
+    here.update({f["key"]: " ".join(strip(f["text"]).split()) for f in caption_fields(ctx.spec, False)})
     for c in rows:
         if _claim_settled(c):
             continue
+        if " ".join(str(c.get("text", "")).split()) not in here.get(c.get("where"), ""):
+            continue  # the words were edited after the record was written; the figure scan answers for what is there now
         slide = slides.get(_slide_of(c.get("where")))
         ids = list((slide or {}).get("sourceIds") or [])
         if c.get("kind") == "number" and (any(by_id.get(i) for i in ids) or figures_ok(c.get("text", ""))):
@@ -1089,13 +1097,11 @@ def gate_src1(ctx: Ctx, out: list) -> None:
         return any(c.get("where") == el and value in numbers_in(c.get("text", "")) for c in rows)
 
     def unsourced(**kw):
-        """The figure has no source. A post with a claims record answers for it by who wrote it; an older post blocks as always."""
+        """The figure has no source. A claim row that covers it answers for it (by who wrote it); a figure no row knows,
+        for example one typed in the Studio, keeps the old finding and its «من عندي» button."""
         value = kw.pop("value")
-        if not aware:
-            if ctx.active("SRC1.missing"):
-                emit(ctx, out, "SRC1.missing", **kw)
-        elif not covered(kw["el"], value) and ctx.active("SRC1.team-number"):
-            emit(ctx, out, "SRC1.team-number", **kw)
+        if not (aware and covered(kw["el"], value)) and ctx.active("SRC1.missing"):
+            emit(ctx, out, "SRC1.missing", **kw)
     P = ctx.param("SRC1.missing")
     idx = _unit_index(P.get("units"))
     labels = _bind_labels(ctx)

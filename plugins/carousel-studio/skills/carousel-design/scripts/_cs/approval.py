@@ -79,8 +79,10 @@ def matches(spec, kind, mark, brand=None, media=None):
         return False
     if "fingerprint" not in mark:
         return "via" not in mark  # a pre-fingerprint post
-    return mark["fingerprint"] == fingerprint(spec, kind, brand, brand_hash=mark.get("brandFingerprint"),
-                                               media=mark.get("mediaDigests") if media is None else media)
+    # Bytes this runtime cannot read (a hosted picture, a clip the Studio never saw) keep the digest the approval stored.
+    stored = mark.get("mediaDigests") or {}
+    seen = {name: (media[name] if media is not None and name in media else digest) for name, digest in stored.items()}
+    return mark["fingerprint"] == fingerprint(spec, kind, brand, brand_hash=mark.get("brandFingerprint"), media=seen)
 
 
 def clear_pending(spec, kind):

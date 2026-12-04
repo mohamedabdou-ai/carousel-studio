@@ -43,8 +43,9 @@
   function matches(spec, kind, mark, brand, media) {
     if (!mark?.at) return false;
     if (!mark.fingerprint) return !mark.via;
-    return mark.fingerprint === fingerprint(spec, kind, brand, mark.brandFingerprint,
-      media === undefined ? mark.mediaDigests : media);
+    // Bytes this runtime cannot read (a hosted picture after a reload, a clip the page never sees) keep the digest the approval stored.
+    const stored = mark.mediaDigests || {}, seen = Object.fromEntries(Object.keys(stored).map(k => [k, media && k in media ? media[k] : stored[k]]));
+    return mark.fingerprint === fingerprint(spec, kind, brand, mark.brandFingerprint, seen);
   }
   function reconcile(previous, next, brand, media) {
     const result = Object.assign({}, next), marks = Object.assign({}, next.approvals);
@@ -115,17 +116,10 @@
     for (const kind of ["script", "design"]) {
       const mark = next.approvals?.[kind];
       if (!mark || mark === previous.approvals?.[kind]) continue;
-      if (kind === "design" && missingMedia(next, media)) {
-        throw new CS.CSError("E_USAGE", "Attach the reviewed media bytes before approving the design.");
-      }
       result.approvals[kind] = stamp(next, kind, mark.at, "studio", brand, media);
       pending(result, kind, false);
     }
     return result;
-  }
-  function missingMedia(spec, media) {
-    return (spec.assets || []).some(a => a.ref?.startsWith("asset:") && !media[a.ref]) ||
-      (spec.cover?.motion?.clip?.file && !media["clip:" + spec.cover.motion.clip.file]);
   }
   const B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
   function unbase64(text) {

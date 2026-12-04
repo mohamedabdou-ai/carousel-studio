@@ -71,3 +71,20 @@ test("a no-text check stands for its bytes only", () => {
   assert.ok(!A.holds(png([4, 5, 6]), check));
   assert.ok(A.holds(png([4, 5, 6]), { textChecked: true, at: "2026-11-01T10:00:00Z" }), "an older check without a hash is kept");
 });
+
+test("a design approval survives a reload that cannot read hosted bytes, and approving never throws for them", () => {
+  const spec = post();
+  spec.assets = [{ id: "shot", kind: "image", ref: "asset:abc" }];
+  spec.cover = { motion: { clip: { file: "take.mp4", in: 0, out: 3 } } };
+  const next = structuredClone(spec);
+  next.approvals = { design: { at: "2026-12-01T10:00:00Z", rev: 3 } };
+  const signed = A.studioEdit(spec, next, undefined, "approve");  // no digest is known in this page: no throw
+  assert.equal(signed.approvals.design.via, "studio");
+  const withBytes = structuredClone(spec);
+  withBytes.approvals = { design: A.stamp(spec, "design", "2026-12-01T10:00:00Z", "studio", undefined, { "asset:abc": "d1", "clip:take.mp4": "d2" }) };
+  const edited = structuredClone(withBytes);
+  edited.captionPack.body = "كلام جديد";  // a word edit in a page that never read the bytes
+  const after = A.studioEdit(withBytes, edited, undefined, "studio");
+  assert.ok(after.approvals.design, "the stored digests stand in for bytes this page cannot read");
+  assert.equal(after.approvals.script, undefined);
+});

@@ -1168,7 +1168,7 @@
           "id": "SRC1.team-number",
           "sev": "BLOCK",
           "autofix": null,
-          "when": "A post with a claims record (spec.claims): a figure the team added, a number with a unit, a percent or a currency sign, or a number word with its noun, has no source, is not recorded as the creator's own word and was not dismissed. The creator's own figures in a ready script never raise it.",
+          "when": "A post with a claims record (spec.claims): a claim of kind number (a figure: digits or a number word with a unit, a percent or a currency sign) that the team added has no source, is not recorded as the creator's own word and was not dismissed. The creator's own figures in a ready script never raise it. A figure that no claim row covers, typed in the Studio for example, still raises SRC1.missing.",
           "msg": {"ar": "الفريق أضاف «{text}» وبلا مصدر.", "en": "The team added “{text}” and it has no source."},
           "fix": {"ar": "اربطه بمصدر أو احذفه، أو اشطبه من قائمة الادعاءات لو مجرد مثال.", "en": "Source it or remove it; dismiss it in the claims list if it is only an example."},
           "vars": ["text"]
