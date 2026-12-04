@@ -204,6 +204,65 @@ class ClaimTests(unittest.TestCase):
         self.raw("approve", "script")
         self.assertIn("script", self.spec()["approvals"])
 
+    def test_apply_cannot_write_the_trust_keys_and_an_unrelated_ext_patch_keeps_them(self):
+        self.edit("text", "s03", "--field", "body", "--text", "I like this workflow. A team sentence.")
+        self.edit("claim", "present")
+        before = self.spec()["ext"]
+        for key in ("claimsPresented", "scriptImport", "reviewPending", "assetChecks", "source"):
+            patch = self.post / "patch.json"
+            patch.write_text(json.dumps({"post": {"ext": {key: None}}}), encoding="utf-8")
+            refused = self.raw("apply", "--file", patch)
+            self.assertNotEqual(refused.returncode, 0, key)
+            self.assertIn("approve, claim", refused.stderr)
+        patch.write_text(json.dumps({"post": {"ext": {"coverSymbol": "clock"}}}), encoding="utf-8")
+        self.assertIn(self.raw("apply", "--file", patch).returncode, (0, 1, 2))
+        after = self.spec()["ext"]
+        for key in ("claimsPresented", "scriptImport", "source"):
+            self.assertEqual(after[key], before[key], key)
+        self.assertEqual(after["coverSymbol"], "clock")
+        self.assertEqual(self.raw("approve", "script").returncode in (0, 1, 2), True)
+        self.assertIn("script", self.spec()["approvals"])
+
+    def test_a_team_decision_after_the_presentation_reopens_the_gate(self):
+        self.edit("text", "s03", "--field", "body", "--text", "We got 40% more saves.")
+        figure = next(c for c in self.edit("claim", "list")["claims"] if "40%" in c["text"])
+        self.edit("claim", "present")
+        self.raw("approve", "script")
+        self.assertIn("script", self.spec()["approvals"])
+        self.edit("claim", "dismiss", figure["id"], "--reason", "name")
+        self.assertEqual(self.raw("approve", "script").returncode, 75, "a reason given after the presentation is news to the creator")
+        shown = self.edit("claim", "present")
+        self.assertEqual([d["decision"] for d in shown["teamDecisions"]], ["not a claim: a version or product name"])
+        self.raw("approve", "script")
+        self.assertIn("script", self.spec()["approvals"])
+        self.edit("text", "s03", "--field", "body", "--text", "Prices start in 2026.")
+        price = next(c for c in self.edit("claim", "list")["claims"] if "2026" in c["text"])
+        self.edit("claim", "present")
+        self.edit("claim", "source", price["id"], "--type", "official", "--url", "https://example.test/p", "--quote", "q")
+        self.assertEqual(self.raw("approve", "script").returncode, 75, "a source attached later is a decision too, of any kind")
+
+    def test_a_source_needs_an_address(self):
+        self.edit("text", "s03", "--field", "body", "--text", "Prices start in 2026.")
+        price = next(c for c in self.edit("claim", "list")["claims"] if "2026" in c["text"])
+        self.assertNotEqual(self.raw("claim", "source", price["id"], "--type", "third-party", "--quote", "q").returncode, 0)
+        self.assertNotEqual(self.raw("claim", "source", price["id"], "--type", "official", "--title", "T", "--quote", "q").returncode, 0)
+        self.assertEqual(self.raw("claim", "source", price["id"], "--type", "third-party", "--title", "T", "--quote", "q").returncode in (0, 1, 2), True)
+        self.assertEqual(next(c for c in self.spec()["claims"] if c["id"] == price["id"])["status"], "third-party")
+
+    def test_a_proofread_change_and_a_creator_caption_are_not_the_teams(self):
+        self.edit("text", "s02", "--field", "body", "--text", "We saved ٣٧% last month!")
+        shown = self.edit("claim", "present")
+        self.assertEqual([a for a in shown["addedMaterial"] if "saved" in a["text"]], [], "digits and punctuation are folded away")
+        fill = self.post / "fill.json"
+        fill.write_text(json.dumps({"caption": {"firstLine": "x", "keywordLine": "y", "body": "The creator wrote this caption.",
+                                                 "cta": "Save", "hashtags": ["#a"]}, "creatorCaption": True}), encoding="utf-8")
+        self.run_cli("script_to_spec.py", "--spec", self.path, "--fill", fill)
+        self.assertEqual([a for a in self.edit("claim", "present")["addedMaterial"] if "creator wrote" in a["text"]], [])
+        fill.write_text(json.dumps({"caption": {"firstLine": "x", "keywordLine": "y", "body": "The team wrote this caption.",
+                                                 "cta": "Save", "hashtags": ["#a"]}, "creatorCaption": False}), encoding="utf-8")
+        self.run_cli("script_to_spec.py", "--spec", self.path, "--fill", fill)
+        self.assertTrue([a for a in self.edit("claim", "present")["addedMaterial"] if "team wrote" in a["text"]])
+
 
 if __name__ == "__main__":
     unittest.main()

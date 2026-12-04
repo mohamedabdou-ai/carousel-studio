@@ -159,7 +159,10 @@ function attachQa(ctx) {
   /** Approve a checkpoint. opts.save === false skips the publish that normally follows (publishing reloads the page, so a running export must not trigger it). */
   ctx.approve = async function (cp, opts) {
     var spec = ctx.spec;
+    if (!CS.core.approval) return toast(t("approve.design.failed"), "error");
     if (cp === "script") {
+      var o = CS.core.approval.unpresented(spec);
+      if (o.added.concat(o.caveats, o.decided).length) { toast(t("approve.script.unpresented"), "warn"); return; }
       var blocks = ctx.runTextQa().filter(function (r) { return r.sev === "BLOCK" && !r.overridden; });
       if (blocks.length) {
         var go = await dialog({
@@ -195,7 +198,7 @@ function attachQa(ctx) {
       try {
         frozen = await ctx.withDeck(ctx.spec, "export", function (deck) { return CS.core.freeze.capture(deck.slides, ctx.spec, deck.tokens); }, false);
       } catch (e) { reportError("freeze.capture", e); toast(t("approve.design.failed"), "error"); return; }
-      if (CS.core.approval) await CS.core.approval.hydrate(ctx.spec, function (id) { return fetch("/_blob/" + id).then(function (r) { return r.blob(); }); });
+      await CS.core.approval.hydrate(ctx.spec);
       ctx.commit(function (sp) {
         return Object.assign({}, sp, {
           frozen: frozen,

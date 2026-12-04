@@ -729,7 +729,7 @@ test("A1: the no-text check belongs to the picture bytes it was given for", asyn
 test("A1: a hosted picture's check is tied to the digest registered at upload, and says so when nothing can tie it", async () => {
   const { CS, ctx } = load(), fs = require("node:fs"), vm = require("node:vm"), path = require("node:path");
   for (const file of ["lib/canon.js", "approval/approval.js"]) {
-    vm.runInContext((file === "approval/approval.js" ? "const approvalInputs = {}; " : "") + fs.readFileSync(path.join(__dirname, "../../../../src", file), "utf8"), ctx);
+    vm.runInContext(fs.readFileSync(path.join(__dirname, "../../../../src", file), "utf8"), ctx);
   }
   const spec = cleanSpec(); spec.slides.forEach(s => { delete s.media; });
   spec.assets = [{ id: "pic", kind: "image", ref: "asset:abc", aiGenerated: true }];
@@ -741,4 +741,14 @@ test("A1: a hosted picture's check is tied to the digest registered at upload, a
   assert.deepEqual(await check(), []);
   spec.approvals.design.mediaDigests["asset:abc"] = "h2";
   assert.deepEqual(await check(), ["A1.text-check"], "a different digest was registered: the check no longer stands");
+});
+
+test("A1: without the approval chunk a recorded check is reported as unverifiable, never trusted", async () => {
+  const { CS } = load();
+  delete CS.core.approval;
+  const spec = cleanSpec(); spec.slides.forEach(s => { delete s.media; });
+  spec.assets = [{ id: "pic", kind: "image", ref: "data:image/png;base64,AQID", aiGenerated: true }];
+  slide(spec, "s03").free = { html: '<div data-picture="pic"></div>' };
+  spec.ext = { assetChecks: { pic: { textChecked: true, at: "2026-12-01T10:00:00Z", bytesHash: "x" } } };
+  assert.deepEqual(plain(await CS.qa.runExport({ spec, files: [] })).filter(r => r.gate === "A1").map(r => r.rule), ["A1.check-unbound"]);
 });

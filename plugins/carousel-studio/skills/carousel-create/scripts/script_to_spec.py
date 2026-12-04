@@ -977,12 +977,21 @@ def attestation_edit(spec: dict) -> dict:
     return {"kind": "attest", "slides": targets, "at": now()}
 
 
+# Keys of spec.ext that the approval and claims code own: only their own commands write them, never a recorded or applied edit.
+TRUST_EXT = ("claimsPresented", "scriptImport", "reviewPending", "assetChecks", "source", "readyScript")
+
+
 def apply_edit(spec: dict, edit: dict, managed=()) -> list[str]:
     kind, notes = edit.get("kind"), []
     if kind == "fields":
         # Pictures that plates/plates.json manages are refitted by plates apply/restyle, never
         # restored from an old JPEG captured by the legacy migration. Every other picture is kept.
         fields_edit = without_plates(edit, managed)
+        ext = (fields_edit.get("post") or {}).get("ext")
+        if isinstance(ext, dict):
+            for key in TRUST_EXT:
+                if key != "assetChecks":
+                    ext.pop(key, None)
         gone = set(fields_edit.get("dropAssets") or ())
         if gone and isinstance(spec.get("assets"), list):
             spec["assets"] = [a for a in spec["assets"] if a.get("id") not in gone]
@@ -1426,7 +1435,7 @@ def apply_fill(spec: dict, fill: dict) -> list:
     if not isinstance(fill, dict):
         raise CSError("E_INPUT", "the fill must be a JSON object")
     for key, allowed in (("bridges", (dict, list)), ("emphasis", (dict,)), ("edits", (dict,)), ("caption", (dict,)),
-                         ("motion", (dict,)), ("perSlide", (list,)), ("alt", (list,)), ("keep", (list,)), ("teamLog", (list,))):
+                         ("motion", (dict,)), ("creatorCaption", (bool,)), ("perSlide", (list,)), ("alt", (list,)), ("keep", (list,)), ("teamLog", (list,))):
         if fill.get(key) is not None and not isinstance(fill[key], allowed):
             raise CSError("E_INPUT", "invalid fill.%s value" % key)
     if any(value is not None and not isinstance(value, str) for value in (fill.get("emphasis") or {}).values()):
@@ -1434,6 +1443,7 @@ def apply_fill(spec: dict, fill: dict) -> list:
     notes = []
     slides = spec["slides"]
     by_id = {s["id"]: s for s in slides}
+    creator_caption = fill.get("creatorCaption") is True
     bridges = fill.get("bridges") or {}
     if isinstance(bridges, list):
         bridges = {s["id"]: b for s, b in zip(slides[1:-1], bridges)}
@@ -1475,6 +1485,8 @@ def apply_fill(spec: dict, fill: dict) -> list:
         spec.setdefault("cover", {})["motion"] = {**(spec.get("cover", {}).get("motion") or {}), **fill["motion"]}
     if isinstance(fill.get("teamLog"), list):
         spec.setdefault("ext", {})["teamLog"] = fill["teamLog"][:6]
+    if creator_caption:
+        csclaims.add_caption_words(spec)  # a caption the creator wrote is his words
     return notes
 
 

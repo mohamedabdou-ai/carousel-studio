@@ -55,35 +55,35 @@ test("the two free-design parsers read the same literal text on twenty-one snipp
 });
 
 test("text forms, empty and missing fields, numbers and key order agree between the engines", () => {
-  const base = fixture("ready-script"), cases = [], expected = [];
-  const add = (change, expect) => { const s = structuredClone(base); change(s); cases.push([s, brand]); expected.push(expect); };
-  add(s => { s.slides[1].free.html = s.slides[1].free.html.replace("hidden", "other hidden words"); }, "same");
-  add(s => { s.slides[0].headline = "عدّل ==ملف Google== بـClaude"; }, "same");
-  add(s => { s.slides[1].title = "أ" + "\u0654".normalize("NFD"); }, "n/a");
-  add(s => { s.captionPack.body = "\u0623"; }, "n/a");
-  add(s => { s.captionPack.body = "\u0627\u0654"; }, "n/a");      // the same letter decomposed
-  add(s => { s.captionPack.body = "مَرْحَبًا"; }, "n/a");        // tashkeel
-  add(s => { s.captionPack.body = "مرحبا"; }, "n/a");
-  add(s => { s.captionPack.body = "مــرحبا"; }, "n/a");           // tatweel
-  add(s => { s.captionPack.body = "e\u0301"; }, "n/a");
-  add(s => { s.captionPack.body = "\u00e9"; }, "n/a");
-  add(s => { delete s.captionPack.hashtags; }, "n/a");
-  add(s => { s.captionPack.hashtags = []; }, "n/a");
-  add(s => { s.captionPack.hashtags = null; }, "n/a");
-  add(s => { s.slides[1].variant = null; }, "n/a");
-  add(s => { delete s.slides[1].variant; }, "n/a");
-  add(s => { s.slides[1].overrides = {}; }, "n/a");
-  add(s => { s.cover.motion.seconds = 0.1 + 0.2; }, "n/a");
-  add(s => { s.cover.motion.seconds = -0; }, "n/a");
-  add(s => { s.cover.motion.seconds = -4.5; }, "n/a");
-  add(s => { s.cover.motion.seconds = 1e-6; }, "n/a");
-  add(s => { s.cover.motion.seconds = 123456789.125; }, "n/a");
-  add(s => { s.cover.motion.seconds = 9007199254740991; }, "n/a");
-  add(s => { s.assets[0].width = 1080.0; }, "n/a");
-  add(s => { s.slides[1].free.html = "<p>\u00a0spaced\u202f out</p>"; }, "n/a");
+  const base = fixture("ready-script"), cases = [];
+  const add = change => { const s = structuredClone(base); change(s); cases.push([s, brand]); };
+  add(s => { s.slides[1].free.html = s.slides[1].free.html.replace("hidden", "other hidden words"); });
+  add(s => { s.slides[0].headline = "عدّل ==ملف Google== بـClaude"; });
+  add(s => { s.slides[1].title = "أ" + "\u0654".normalize("NFD"); });
+  add(s => { s.captionPack.body = "\u0623"; });
+  add(s => { s.captionPack.body = "\u0627\u0654"; });      // the same letter decomposed
+  add(s => { s.captionPack.body = "مَرْحَبًا"; });        // tashkeel
+  add(s => { s.captionPack.body = "مرحبا"; });
+  add(s => { s.captionPack.body = "مــرحبا"; });           // tatweel
+  add(s => { s.captionPack.body = "e\u0301"; });
+  add(s => { s.captionPack.body = "\u00e9"; });
+  add(s => { delete s.captionPack.hashtags; });
+  add(s => { s.captionPack.hashtags = []; });
+  add(s => { s.captionPack.hashtags = null; });
+  add(s => { s.slides[1].variant = null; });
+  add(s => { delete s.slides[1].variant; });
+  add(s => { s.slides[1].overrides = {}; });
+  add(s => { s.cover.motion.seconds = 0.1 + 0.2; });
+  add(s => { s.cover.motion.seconds = -0; });
+  add(s => { s.cover.motion.seconds = -4.5; });
+  add(s => { s.cover.motion.seconds = 1e-6; });
+  add(s => { s.cover.motion.seconds = 123456789.125; });
+  add(s => { s.cover.motion.seconds = 9007199254740991; });
+  add(s => { s.assets[0].width = 1080.0; });
+  add(s => { s.slides[1].free.html = "<p>\u00a0spaced\u202f out</p>"; });
   // key order: the same document with every object's keys reversed
   const reorder = v => Array.isArray(v) ? v.map(reorder) : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).reverse().map(([k, x]) => [k, reorder(x)])) : v;
-  cases.push([reorder(base), brand]); expected.push("same");
+  cases.push([reorder(base), brand]);
   const js = jsFingerprints(cases), py = pyFingerprints(cases);
   assert.deepEqual(js, py);
   const reference = jsFingerprints([[base, brand]])[0];
@@ -119,3 +119,43 @@ for (const name of ["guided", "ready-script", "frozen"]) {
     assert.deepEqual(jsFingerprints(cases), pyFingerprints(cases));
   });
 }
+
+test("a number outside the canonical range is refused by both engines", () => {
+  const s = fixture("guided");
+  s.cover = { motion: { seconds: 1e21 } };
+  assert.throws(() => A.fingerprint(s, "design", brand), /out of range/);
+  const r = spawnSync("python", ["-B", "-c", ["import json,sys", "sys.path.insert(0,sys.argv[1])", "from _cs.approval import fingerprint",
+    "fingerprint(json.load(sys.stdin), 'design', None)"].join("\n"), scripts], { input: JSON.stringify(s), encoding: "utf8", env: { ...process.env, PYTHONIOENCODING: "utf-8" } });
+  assert.notEqual(r.status, 0);
+  assert.match(r.stderr, /out of range|magnitude/);
+});
+
+test("the creator's own sentences and the team's are told apart the same way by both engines", () => {
+  const base = fixture("ready-script");
+  const words = python(["import json,sys", "sys.path.insert(0,sys.argv[1])", "from _cs import claims",
+    "print(json.dumps(claims.import_words(json.load(sys.stdin), True)))"].join("\n"), base);
+  base.ext.scriptImport.words = words;
+  const claim = (id, extra) => ({ id, where: "s02.title", text: "x", kind: "price", introducedBy: "team", review: "confirmed", status: "third-party", ...extra });
+  const cases = [], add = change => { const s = structuredClone(base); change(s); cases.push(s); };
+  add(() => {});
+  add(s => { s.slides[1].title = "الخطوة الأولى."; });                     // punctuation only
+  add(s => { s.slides[1].title = "الخَطْوَة الأولى"; });                    // tashkeel
+  add(s => { s.slides[1].title = "الخطـــوة الأولى"; });                    // tatweel
+  add(s => { s.slides[3].title = "جرّب ١٢٣"; s.slides[2].title = "النتيجة"; });
+  add(s => { s.slides[1].body = "جملة أضافها الفريق. وجملة تانية!"; });
+  add(s => { s.captionPack.body = "سطر كابشن جديد."; });
+  add(s => { s.claims = [claim("clm-00000001", { decidedBy: "team", decidedAt: "2026-12-01T10:00:00Z" })]; });
+  add(s => { s.claims = [claim("clm-00000002", { caveat: "Only in some regions." })]; });
+  add(s => { s.claims = [claim("clm-00000003", { decidedBy: "team", decidedAt: "t", review: "dismissed", reason: "legacy" })]; });
+  add(s => { s.slides[1].body = "جملة أضافها الفريق."; s.ext.claimsPresented = { added: [], caveats: [], decided: [] }; });
+  const py = python(["import json,sys", "sys.path.insert(0,sys.argv[1])", "from _cs import claims",
+    "out=[]", "for s in json.load(sys.stdin):", "    u=claims.unpresented(s)",
+    "    out.append({'added':sorted(x['key'] for x in u['added']),'caveats':sorted(c['id'] for c in u['caveats']),'decided':sorted(c['id'] for c in u['decided'])})",
+    "print(json.dumps(out))"].join("\n"), cases);
+  const js = cases.map(s => { const u = A.unpresented(s); return plain({ added: u.added.map(x => x.key).sort(), caveats: u.caveats.map(c => c.id).sort(), decided: u.decided.map(c => c.id).sort() }); });
+  assert.deepEqual(js, py);
+  assert.deepEqual(js[0], { added: [], caveats: [], decided: [] });
+  for (const i of [1, 2, 3]) assert.deepEqual(js[i].added, [], "a proofread change is not the team's sentence");
+  assert.ok(js[5].added.length >= 2 && js[6].added.length >= 1 && js[7].decided.length === 1 && js[8].caveats.length === 1);
+  assert.deepEqual(js[9].decided, []);
+});

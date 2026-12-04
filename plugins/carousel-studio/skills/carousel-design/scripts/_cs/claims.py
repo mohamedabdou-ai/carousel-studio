@@ -8,6 +8,7 @@ each one. The gates (SRC1) read the record; they never guess on their own.
 from __future__ import annotations
 
 import re
+import unicodedata
 from functools import lru_cache
 
 from . import canon, qa, rules
@@ -188,20 +189,72 @@ def seed(spec: dict) -> None:
                 c.update(review="dismissed", reason="legacy", decidedBy="team")
 
 
-def sentences(spec: dict) -> list[dict]:
-    """Every sentence of the slides and the caption: [{where, text, key}], key = a short hash of the words alone."""
+def fold(text: str) -> str:
+    """The form on which \"is this the creator's own sentence\" is decided, for that comparison only: NFC, tashkeel and tatweel
+    removed, Arabic-Indic and Persian digits unified, punctuation removed, whitespace collapsed. Twin of fold in approval.js."""
+    t = unicodedata.normalize("NFC", text)
+    t = re.sub("[\\u064b-\\u065f\\u0670\\u0640]", "", t).translate(_DIGITS)
+    t = "".join(c for c in t if not unicodedata.category(c).startswith("P"))
+    return " ".join(t.split())
+
+
+def _text_fields(spec: dict) -> list[tuple[str, str]]:
+    """The words a reader sees, for the comparison with the creator's own: (where, text) in reading order."""
     out = []
-    for f in _fields(spec):
-        for sentence in _SPLIT.split(qa.strip(f["text"]).strip()):
-            words = " ".join(sentence.split())
-            if words:
-                out.append({"where": f["key"], "text": words, "key": canon.hash16(words)[:8]})
+    for s in spec.get("slides") or []:
+        if not isinstance(s, dict):
+            continue
+        sid = s.get("id", "s00")
+        for f in ("kicker", "headline", "title"):
+            out.append((sid + "." + f, s.get(f)))
+        n = s.get("number")
+        if isinstance(n, dict) and n.get("value") not in (None, ""):
+            out.append((sid + ".number", qa.number_text(s)))
+        for f in ("sub", "body"):
+            out.append((sid + "." + f, s.get(f)))
+        for i, b in enumerate(s.get("bullets") or []):
+            out.append((sid + ".bullets." + str(i), b))
+        for i, side in enumerate(s.get("sides") or []):
+            if isinstance(side, dict):
+                out.append((sid + ".sides." + str(i), side.get("text")))
+        out.append((sid + ".attribution", s.get("attribution")))
+        if isinstance(s.get("cta"), dict):
+            out.append((sid + ".cta", s["cta"].get("text")))
+        out.extend((sid + "." + k, v) for k, v in text_visual(s))
+    pack = spec.get("captionPack")
+    if isinstance(pack, dict):
+        out.extend(("caption." + k, pack.get(k)) for k in ("firstLine", "keywordLine", "body", "cta"))
+    return [(k, v) for k, v in out if isinstance(v, str) and v.strip()]
+
+
+def text_visual(slide: dict):
+    from . import text as cstext
+    return cstext.visual_fields(slide)
+
+
+def sentences(spec: dict, caption: bool = True) -> list[dict]:
+    """Every sentence of the slides (and the caption): [{where, text, key}], key = a short hash of the folded words."""
+    out = []
+    for where, text in _text_fields(spec):
+        if not caption and where.startswith("caption."):
+            continue
+        for sentence in _SPLIT.split(qa.strip(text).strip()):
+            folded = fold(sentence)
+            if folded:
+                out.append({"where": where, "text": " ".join(sentence.split()), "key": canon.hash16(folded)[:8]})
     return out
 
 
-def import_words(spec: dict) -> list[str]:
+def import_words(spec: dict, caption: bool = False) -> list[str]:
     """What the creator handed over, kept so that everything else in a ready script can be called the team's."""
-    return sorted({s["key"] for s in sentences(spec)})
+    return sorted({s["key"] for s in sentences(spec, caption)})
+
+
+def add_caption_words(spec: dict) -> None:
+    """The creator wrote the caption himself and it was split in through fill: his caption is his words."""
+    imp = (spec.get("ext") or {}).get("scriptImport")
+    if isinstance(imp, dict) and "words" in imp:
+        imp["words"] = sorted(set(imp["words"]) | {s["key"] for s in sentences(spec) if s["where"].startswith("caption.")})
 
 
 def additions(spec: dict) -> list[dict]:
@@ -213,33 +266,52 @@ def additions(spec: dict) -> list[dict]:
     return [s for s in sentences(spec) if s["key"] not in set(words)]
 
 
+def _decision_key(c: dict) -> str:
+    return "%s:%s:%s:%s" % (c["id"], c.get("decidedAt", ""), c.get("status"), c.get("review"))
+
+
+def team_decisions(spec: dict) -> list[dict]:
+    """Every decision the team took on a claim (a source attached, set aside as not a claim), all kinds."""
+    return [c for c in spec.get("claims") or [] if isinstance(c, dict) and c.get("decidedBy") == "team" and c.get("reason") != "legacy"]
+
+
 def _caveat_key(c: dict) -> str:
     return c["id"] + ":" + canon.hash16(c.get("caveat", ""))[:8]
 
 
 def unpresented(spec: dict) -> dict:
-    """What the creator has not been shown yet: team additions to his script and caveats that came with sources."""
+    """What the creator has not been shown yet: team additions to his script, caveats that came with sources, and every
+    decision the team took on a claim since the last presentation."""
     shown = (spec.get("ext") or {}).get("claimsPresented") or {}
     added = [s for s in additions(spec) if s["key"] not in set(shown.get("added") or ())]
     caveats = [c for c in spec.get("claims") or [] if isinstance(c, dict) and c.get("caveat")
                and c.get("review") != "dismissed" and _caveat_key(c) not in set(shown.get("caveats") or ())]
-    return {"added": added, "caveats": caveats}
+    decided = [c for c in team_decisions(spec) if _decision_key(c) not in set(shown.get("decided") or ())]
+    return {"added": added, "caveats": caveats, "decided": decided}
+
+
+def _decision_label(c: dict) -> str:
+    if c.get("review") == "dismissed":
+        return "not a claim: " + REASONS.get(c.get("reason"), c.get("reason", ""))
+    return "sourced as " + str(c.get("status"))
 
 
 def present(spec: dict, label: dict) -> dict:
-    """What the creator is told: the words the team added (once), every caveat that came with a source, and the figures
-    the team set aside as not claims (every time)."""
+    """What the creator is told: the words the team added (once), every caveat that came with a source, and every decision
+    the team took on a claim (every time)."""
     pending = unpresented(spec)
     claims = [c for c in spec.get("claims") or [] if isinstance(c, dict)]
+    decisions = team_decisions(spec)
     result = {
         "addedMaterial": [{"where": s["where"], "text": s["text"]} for s in pending["added"]],
         "caveats": [{"where": c["where"], "text": "%s «%s»: %s" % (label["caveat"], c["text"], c["caveat"])}
                     for c in claims if c.get("caveat") and c.get("review") != "dismissed"],
+        "teamDecisions": [{"where": c["where"], "text": c["text"], "decision": _decision_label(c)} for c in decisions],
         "teamDismissed": [{"where": c["where"], "text": c["text"], "reason": REASONS.get(c.get("reason"), c.get("reason", ""))}
-                          for c in claims if c.get("review") == "dismissed" and c.get("decidedBy") == "team"
-                          and c.get("kind") == "number"],
+                          for c in decisions if c.get("review") == "dismissed"],
     }
     shown = spec.setdefault("ext", {}).setdefault("claimsPresented", {"added": [], "caveats": []})
     shown["added"] = sorted({s["key"] for s in additions(spec)})
     shown["caveats"] = sorted(_caveat_key(c) for c in claims if c.get("caveat") and c.get("review") != "dismissed")
+    shown["decided"] = sorted(_decision_key(c) for c in decisions)
     return result

@@ -290,8 +290,10 @@ def claim_command(args, spec):
             row = csclaims.add_manual(spec, args.where, args.text, args.kind or "other")
             notes.append("added claim %s" % row["id"])
         elif action == "source":
-            if not (args.ref and args.type and (args.url or args.quote)):
-                usage("claim source needs a claim id, --type and a --url or a --quote")
+            if not (args.ref and args.type):
+                usage("claim source needs a claim id and --type")
+            if not args.url and (args.type == "official" or not (args.title and args.quote)):
+                usage("a source needs its address (--url); only a third-party source with no address may give a --title and a --quote instead")
             row = csclaims.parse_ref(spec, args.ref)
             source = {"type": args.type}
             for key, value in (("url", args.url), ("title", args.title), ("quote", args.quote), ("pageDate", args.page_date)):
@@ -434,6 +436,9 @@ def edit_for(args, spec):
         post, slides = data.get("post", {}), data.get("slides", {})
         if not isinstance(post, dict) or set(post) - {"style", "cover", "captionPack", "sources", "assets", "compat", "meta", "ext"}:
             usage("apply post fields: style, cover, captionPack, sources, assets, compat, meta, ext")
+        if post.get("ext") is not None and (not isinstance(post["ext"], dict) or set(post["ext"]) & set(lane.TRUST_EXT)):
+            usage("apply cannot write %s in ext: they belong to the approval and claims commands (approve, claim)"
+                  % ", ".join(sorted(set(lane.TRUST_EXT))))
         if "meta" in post and (not isinstance(post["meta"], dict) or set(post["meta"]) - {"studioUrl", "brandHomeUrl"}):
             usage("apply meta fields: studioUrl, brandHomeUrl")
         if not isinstance(slides, dict):
@@ -512,10 +517,10 @@ def main(argv=None):
                         csclaims.seed(spec)
                     csclaims.refresh(spec, "team")
                     open_items = csclaims.unpresented(spec)
-                    if open_items["added"] or open_items["caveats"]:
-                        raise CSError("E_CONFLICT", "اعرض للمبدع الأول اللي الفريق ضافه على كلامه (%d) وتنبيهات المصادر (%d) بالأمر claim present، وبعدين وافق على السكريبت. "
-                                      "Show the creator what the team added to his words (%d) and the source caveats (%d) with claim present, then approve the script."
-                                      % (len(open_items["added"]), len(open_items["caveats"]), len(open_items["added"]), len(open_items["caveats"])))
+                    if open_items["added"] or open_items["caveats"] or open_items["decided"]:
+                        raise CSError("E_CONFLICT", "اعرض للمبدع الأول اللي الفريق ضافه على كلامه (%d) وتنبيهات المصادر (%d) وقرارات الفريق على الادعاءات (%d) بالأمر claim present، وبعدين وافق على السكريبت. "
+                                      "Show the creator what the team added to his words (%d), the source caveats (%d) and the team's decisions on claims (%d) with claim present, then approve the script."
+                                      % tuple(len(open_items[k]) for k in ("added", "caveats", "decided", "added", "caveats", "decided")))
                 # Approval is an observation of the current file, never replayable editing intent.
                 previous = copy.deepcopy(spec)
                 media = approval.media_digests(spec, spec_path.parent, required=args.stage == "design")

@@ -88,3 +88,18 @@ test("a design approval survives a reload that cannot read hosted bytes, and app
   assert.ok(after.approvals.design, "the stored digests stand in for bytes this page cannot read");
   assert.equal(after.approvals.script, undefined);
 });
+
+test("a missing approval chunk is a broken install: the planner, merge-free and plan saving stop with a clear error", async () => {
+  const { mkdtempSync, copyFileSync, readdirSync, writeFileSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const { spawnSync } = await import("node:child_process");
+  const runtime = "plugins/carousel-studio/skills/carousel-design/runtime", dir = mkdtempSync(join(tmpdir(), "cs-noapproval-"));
+  for (const f of readdirSync(runtime).filter(f => f !== "cs-approval.js")) copyFileSync(join(runtime, f), join(dir, f));
+  assert.throws(() => loadPlanner({ runtimeDir: dir }), /cs-approval\.js/);
+  const spec = join(dir, "spec.json");
+  writeFileSync(spec, JSON.stringify(post()));
+  const run = spawnSync(process.execPath, ["plugins/carousel-studio/skills/carousel-design/scripts/merge-free.mjs", "--spec", spec, "--slides", "s02"],
+    { encoding: "utf8", env: { ...process.env, CS_RUNTIME_DIR: dir } });
+  assert.notEqual(run.status, 0);
+});

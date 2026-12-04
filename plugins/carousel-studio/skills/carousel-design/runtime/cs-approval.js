@@ -61,6 +61,54 @@ const approvalInputs = {"angle":["brief.topic","angle","intent","awareness","con
     return nodes;
   }
 
+  /* What the creator has not been shown: team additions to his script, source caveats and the team's decisions on claims. The twin of
+   * claims.unpresented in _cs/claims.py; the conformance test runs both on the same cases. */
+  const DIG = { "٠": "0", "١": "1", "٢": "2", "٣": "3", "٤": "4", "٥": "5", "٦": "6", "٧": "7", "٨": "8", "٩": "9",
+    "۰": "0", "۱": "1", "۲": "2", "۳": "3", "۴": "4", "۵": "5", "۶": "6", "۷": "7", "۸": "8", "۹": "9" };
+  function fold(t) {
+    return String(t).normalize("NFC").replace(/[ً-ٰٟـ]/g, "").replace(/[٠-٩۰-۹]/g, d => DIG[d])
+      .replace(/\p{P}/gu, "").split(/\s+/).filter(Boolean).join(" ");
+  }
+  function textFields(spec) {
+    const out = [], T = CS.core.text;
+    (spec.slides || []).forEach(s => {
+      if (!s || typeof s !== "object") return;
+      const id = s.id || "s00";
+      ["kicker", "headline", "title"].forEach(f => out.push([id + "." + f, s[f]]));
+      if (s.number && typeof s.number === "object" && s.number.value != null && s.number.value !== "") {
+        out.push([id + ".number", s.number.value + (s.number.unit ? " " + s.number.unit : "")]);
+      }
+      ["sub", "body"].forEach(f => out.push([id + "." + f, s[f]]));
+      (s.bullets || []).forEach((b, i) => out.push([id + ".bullets." + i, b]));
+      (s.sides || []).forEach((x, i) => { if (x && typeof x === "object") out.push([id + ".sides." + i, x.text]); });
+      out.push([id + ".attribution", s.attribution]);
+      if (s.cta && typeof s.cta === "object") out.push([id + ".cta", s.cta.text]);
+      if (T.visualFields) T.visualFields(s).forEach(f => out.push([id + "." + f[0], f[1]]));
+    });
+    const pack = spec.captionPack;
+    if (pack && typeof pack === "object") ["firstLine", "keywordLine", "body", "cta"].forEach(k => out.push(["caption." + k, pack[k]]));
+    return out.filter(([, v]) => typeof v === "string" && v.trim());
+  }
+  function sentences(spec) {
+    const out = [];
+    textFields(spec).forEach(([where, text]) => {
+      CS.core.text.stripMarkup(text).trim().split(/(?<=[.!?؟۔…])\s+|\n+/).forEach(sentence => {
+        const folded = fold(sentence);
+        if (folded) out.push({ where, text: sentence.split(/\s+/).filter(Boolean).join(" "), key: C.hash(folded).slice(0, 8) });
+      });
+    });
+    return out;
+  }
+  function unpresented(spec) {
+    const ext = spec.ext || {}, shown = ext.claimsPresented || {}, claims = (spec.claims || []).filter(c => c && typeof c === "object");
+    const words = ext.scriptImport && ext.scriptImport.words, has = (list, k) => (list || []).includes(k);
+    const added = ext.source === "creator-script" && words ? sentences(spec).filter(s => !words.includes(s.key) && !has(shown.added, s.key)) : [];
+    const caveats = claims.filter(c => c.caveat && c.review !== "dismissed" && !has(shown.caveats, c.id + ":" + C.hash(c.caveat).slice(0, 8)));
+    const decided = claims.filter(c => c.decidedBy === "team" && c.reason !== "legacy" &&
+      !has(shown.decided, [c.id, c.decidedAt || "", c.status, c.review].join(":")));
+    return { added, caveats, decided };
+  }
+
   function fingerprint(spec, kind, brand, brandHash, media) {
     const payload = { kind, post: pick(spec, kind) }, slides = spec.slides || [];
     if (kind === "script") {
@@ -139,7 +187,7 @@ const approvalInputs = {"angle":["brief.topic","angle","intent","awareness","con
 
   const digests = new Map();
   /* Hosted pictures are read once before the design is approved, so the stamp covers their real bytes. */
-  async function hydrate(spec, load) {
+  async function hydrate(spec, load = id => fetch("/_blob/" + id).then(r => r.blob())) {
     for (const a of spec.assets || []) {
       if (!a.ref?.startsWith("asset:") || digests.has(a.ref)) continue;
       try { await registerMedia(a.ref, await load(a.ref.slice(6))); } catch (_) { /* approving then asks for the bytes */ }
@@ -194,6 +242,6 @@ const approvalInputs = {"angle":["brief.topic","angle","intent","awareness","con
     const now = imageHash(asset) || (asset?.ref && stored && stored[asset.ref]) || null;
     return now === null ? "unbound" : now === check.bytesHash;
   }
-  CS.core.approval = { freeText, fingerprint, matches, stamp, reconcile, afterTool, studioEdit, registerMedia, hydrate, mediaFor, imageHash, holds, reviewed: holds };
+  CS.core.approval = { freeText, unpresented, fold, fingerprint, matches, stamp, reconcile, afterTool, studioEdit, registerMedia, hydrate, mediaFor, imageHash, holds, reviewed: holds };
 })();
 })();

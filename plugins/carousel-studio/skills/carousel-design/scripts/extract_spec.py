@@ -180,8 +180,8 @@ def keep_approvals_true(previous: dict, result: dict) -> dict:
     adds without a fingerprint (written by hand, not signed by the Studio) is not an approval."""
     try:
         from _cs import approval  # type: ignore
-    except Exception:  # pragma: no cover - the validation package is optional here
-        return result
+    except Exception as exc:  # the approval module ships with the plugin; without it nothing can be checked
+        raise ExtractError("E_USAGE", f"cannot check the approvals of the patched spec: {exc}", EX_INVALID)
     marks, old = result.get("approvals") or {}, previous.get("approvals") or {}
     for kind in ("script", "design"):
         if kind in marks and marks[kind] != old.get(kind) and "fingerprint" not in marks[kind]:
