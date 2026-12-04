@@ -604,7 +604,7 @@ class ScriptToSpecTests(unittest.TestCase):
         self.assertIn("save + follow", res.stdout)
         self.assertIn("never cut it yourself", res.stdout)                            # offered, not trimmed
 
-    def test_keep_records_the_creators_override_on_a_long_cover(self) -> None:
+    def test_a_long_cover_on_a_creators_script_is_a_note_and_keep_changes_nothing(self) -> None:
         long_cover = OWNER.replace("وكلاء AI اتواصلوا…\nمن غير إنترنت! 👀", "كلود يكتب الكود ويختبر النتيجة في دقائق… لكن ما الدليل؟")
         _, spec = self.step1(long_cover, "--style", "notebook", "--architecture", "news")
         n = len(spec["slides"])
@@ -621,18 +621,18 @@ class ScriptToSpecTests(unittest.TestCase):
         spec_path = self.dir / "post-20261024-0007" / "spec.json"
         f.write_text(json.dumps(fill, ensure_ascii=False), encoding="utf-8")
         res = run("--spec", str(spec_path), "--fill", str(f), "--brand", str(self.brand))
-        self.assertIn("BLOCK s01 C1.hero-words", res.stdout)
-        self.assertIn('"keep": ["C1.hero-words"]', res.stdout)                    # the output says how; nothing to look up
+        # a creator's own cover is measured, never blocked (hook engine 2, C1 creatorScriptSev): the long cover is a NOTE and the words stay
+        self.assertIn("0 BLOCK", res.stdout, res.stdout)
+        self.assertNotIn("BLOCK s01 C1", res.stdout, res.stdout)
+        spec = json.loads(spec_path.read_text(encoding="utf-8"))
+        self.assertIn("C1.hero-words", [r["rule"] for r in spec["qa"]["results"] if r.get("sev") == "NOTE" and r.get("slide") == "s01"])
         fill["keep"] = ["C1.hero-words", "C3.words@s02", "C9.nothing"]
         f.write_text(json.dumps(fill, ensure_ascii=False), encoding="utf-8")
         res = run("--spec", str(spec_path), "--fill", str(f), "--brand", str(self.brand))
         self.assertNotIn("BLOCK s01 C1", res.stdout, res.stdout)
-        self.assertIn("kept as the creator wrote it: C1.hero-words s01", res.stdout)
         self.assertIn("keep C9.nothing: the check does not raise it", res.stdout)
         spec = json.loads(spec_path.read_text(encoding="utf-8"))
         self.assertEqual(spec["slides"][0]["headline"], "كلود يكتب الكود ويختبر النتيجة في دقائق… لكن ما الدليل؟")  # the words stay
-        kept = [r for r in spec["qa"]["results"] if r.get("overridden")]
-        self.assertTrue(kept and all(r["rule"].startswith("C1.") and r["slide"] == "s01" for r in kept))
         check = subprocess.run([sys.executable, str(SCRIPT.parent / "validate.py"), "spec", str(spec_path), "--brand", str(self.brand)],
                                capture_output=True, text=True, encoding="utf-8", env=ENV, timeout=120)
         self.assertEqual(check.returncode, 0, check.stdout + check.stderr)          # spec.qa is schema-valid
