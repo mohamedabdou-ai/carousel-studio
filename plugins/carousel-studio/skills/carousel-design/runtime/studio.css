@@ -276,7 +276,7 @@ html { scroll-padding-top: calc(var(--ui-sticky-height, var(--ui-top-h)) + env(s
 .ui-save-notice { display: flex; align-items: center; gap: var(--ui-s-3); padding: var(--ui-s-1) var(--ui-s-4); background: var(--ui-surface); border: 1px solid var(--ui-line); border-radius: var(--ui-r-2); color: var(--ui-ink-2); font-size: var(--ui-fs-small); }
 .ui-save-notice > .ui-i { color: var(--ui-accent); }
 .ui-save-notice button { margin-inline-start: auto; flex: none; }
-.ui-app[data-ui-screen]:is([data-ui-screen="copy"], [data-ui-screen="check"], [data-ui-screen="export"]) .ui-main { width: min(100%, 920px); margin-inline: auto; }
+.ui-app[data-ui-screen]:is([data-ui-screen="copy"], [data-ui-screen="check"], [data-ui-screen="export"]) .ui-main { width: min(100%, 920px); margin-inline: 0; }
 @media (min-width: 760px) {
   .ui-app[data-ui-screen] .ui-nav { top: calc(var(--ui-sticky-height, var(--ui-top-h)) + env(safe-area-inset-top, 0px) + 16px); }
   .ui-next { margin-block-start: var(--ui-s-3); }
@@ -973,3 +973,5 @@ textarea.ui-input:not(.ui-text) { resize: vertical; }
 .ui-step-body > .ui-btn { background: var(--ui-surface); border-color: var(--ui-line-2); color: var(--ui-accent-text); }
 .ui-step-body > .ui-btn:hover:not(:disabled) { background: var(--ui-accent-soft); border-color: var(--ui-accent); }
 .ui-recipe { min-height: 64px; align-content: center; }
+/* Post text keeps its own direction inside an English (left-to-right) interface, so mixed Arabic and Latin runs read in the right order */
+.ui-hook-text, .ui-topic, .ui-doc-title, .ui-hook-alt-text, .ui-variant-line { unicode-bidi: plaintext; }
