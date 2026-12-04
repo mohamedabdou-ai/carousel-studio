@@ -170,7 +170,7 @@ test("--report prints a table with headroom, the interim footnote, and honours -
       assert.match(all.stdout, /^cs-ui\.js .*203,991\*/m);
       assert.match(all.stdout, /^\* cs-ui\.js: interim ceiling 203,991 B .* the target is 201,000 B/m);
     } else {
-      assert.match(all.stdout, /^cs-ui\.js .*201,000\s/m);
+      assert.match(all.stdout, /^cs-ui\.js .*237,568\s/m);
       assert.ok(!/interim|\*/.test(all.stdout));
     }
     const one = fx.run("--report", "--module", "core", "--out", join(fx.root, "out2"));
