@@ -16,6 +16,19 @@
   background-image: var(--cs-bg-image);
 }
 
+/* tone slides (invert, field): a flat ground that follows the tone, the gradient and the gold glow belong to the base page */
+.cs-slide[data-preset="heritage"]:is([data-tone="invert"], [data-tone="field"]) .cs-bg {
+  background-image: none;
+}
+.cs-slide[data-preset="heritage"]:is([data-tone="invert"], [data-tone="field"]) .cs-bg::after {
+  display: none;
+}
+.cs-slide[data-preset="heritage"]:is([data-tone="invert"], [data-tone="field"]) .cs-decor::before,
+.cs-slide[data-preset="heritage"]:is([data-tone="invert"], [data-tone="field"]) .cs-decor::after {
+  height: 2px;
+  background: var(--cs-accent);
+}
+
 /* ---------- Glow in the lattice corners, ornamental rules under the header and above the footer ---------- */
 .cs-slide[data-preset="heritage"] .cs-bg::after {
   content: "";
@@ -39,7 +52,7 @@
   content: "";
   position: absolute;
   inset-inline: 114px;
-  inset-block-start: 1135px;
+  inset-block-end: calc(var(--cs-pad-bottom) + var(--cs-footer-h) + 4px);
   height: 24px;
   background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='884' height='24' viewBox='0 0 884 24'%3E%3Cpath d='M0 12H390 M494 12H884' stroke='{{accent}}' stroke-width='2' stroke-opacity='.85' fill='none'/%3E%3Cpath d='M442 0L456 12L442 24L428 12Z' fill='{{accent}}'/%3E%3Cpath d='M410 6L416 12L410 18L404 12Z' fill='{{accent}}'/%3E%3Cpath d='M474 6L480 12L474 18L468 12Z' fill='{{accent}}'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat;
 }
@@ -188,7 +201,7 @@
 }
 /* the oversized ghost numeral is ornament behind the copy: a faint tone, so the copy laid over it keeps its own contrast */
 .cs-slide[data-preset="heritage"][data-variant="ghost-number"] .cs-ord {
-  color: color-mix(in srgb, var(--cs-ink) 14%, var(--cs-bg));
+  color: var(--cs-line);
 }
 .cs-slide[data-preset="heritage"][data-numbering="pill"] .cs-ord,
 .cs-slide[data-preset="heritage"][data-type="item"][data-variant="side-number"] .cs-ord,
@@ -210,7 +223,7 @@
   background: none;
   border: 0;
   border-radius: 0;
-  color: color-mix(in srgb, var(--cs-ink) 14%, var(--cs-bg));
+  color: var(--cs-line);
 }
 .cs-slide[data-preset="heritage"][data-variant="ghost-number"][data-type][data-numbering] .cs-ord::before,
 .cs-slide[data-preset="heritage"][data-variant="ghost-number"][data-type][data-numbering] .cs-ord::after {
