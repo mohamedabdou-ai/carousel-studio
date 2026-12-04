@@ -197,6 +197,8 @@ INK_GLYPH_TREATMENTS = ("duo", "giant")   # kit.frame draws these two glyphs in 
 # Q37 (round 5): the presets v1 ships. editorial moves to 1.1 and scrapbook to 1.2, so a stray folder of either name is an error.
 V1_PRESETS = ("swiss", "creator", "notebook", "poster", "interface", "heritage")
 LATER_PRESETS = {"editorial": "1.1", "scrapbook": "1.2"}
+GATED_PRESETS = {"presence": "2.0"}
+PRESENCE_CLASSES = {"cs-presence-" + name for name in ("glass", "plate", "chip", "tile", "portrait", "pose")}
 
 
 def lint_preset_set(styles, index):
@@ -208,7 +210,13 @@ def lint_preset_set(styles, index):
     expected = set(V1_PRESETS) - dropped
     findings = []
     for name in sorted((found | set(listed)) - expected):
-        if name in LATER_PRESETS:
+        if name in GATED_PRESETS:
+            entry = next((p for p in index.get("presets", []) if p.get("id") == name), {})
+            if name in found and not entry:
+                findings.append(Finding("WARN", "set.unlisted", name, "not listed in styles/index.json (run --write-index)"))
+            elif name not in found or entry.get("ships") != GATED_PRESETS[name]:
+                findings.append(Finding("ERROR", "set.release", name, "needs a preset folder and an index entry gated to " + GATED_PRESETS[name]))
+        elif name in LATER_PRESETS:
             findings.append(Finding("ERROR", "set.deferred", name, "%s is not part of v1; it ships in %s" % (name, LATER_PRESETS[name])))
         else:
             findings.append(Finding("ERROR", "set.unknown", name, "not one of the v1 presets (%s)" % ", ".join(V1_PRESETS)))
@@ -356,7 +364,7 @@ def selector_problems(selector, preset_id, vocab_ok):
         problems.append('selector must start with %s' % prefix)
     bare = re.sub(r"\[[^\]]*\]", "[]", compact)  # attribute values may contain anything
     for cls in re.findall(r"\.([A-Za-z_][A-Za-z0-9_-]*)", bare):
-        if cls not in CLASS_VOCABULARY and not CLASS_PATTERN.match(cls):
+        if cls not in CLASS_VOCABULARY and not CLASS_PATTERN.match(cls) and not (preset_id == "presence" and cls in PRESENCE_CLASSES):
             problems.append("class .%s is not in the vocabulary of CONTRACT 5.1" % cls)
     for attr in re.findall(r"\[\s*([A-Za-z_-][A-Za-z0-9_-]*)", compact):
         if not (attr.startswith("data-") or attr in ("dir", "lang")):

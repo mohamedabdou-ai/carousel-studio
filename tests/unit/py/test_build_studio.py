@@ -693,6 +693,14 @@ class TestBuildErrors(BuilderCase):
 
 
 class TestHelpers(unittest.TestCase):
+    def test_presence_is_available_only_with_the_gated_preset_switch(self):
+        from unittest.mock import patch
+        with patch.dict("os.environ", {"CS_ALL_PRESETS": ""}):
+            self.assertEqual([p["id"] for p in BUILDER.load_presets(SKILL)[1]], ["creator", "notebook", "poster"])
+        with patch.dict("os.environ", {"CS_ALL_PRESETS": "1"}):
+            enabled = {p["id"]: p["ships"] for p in BUILDER.load_presets(SKILL)[1]}
+            self.assertEqual(enabled.get("presence"), "2.0")
+
     def test_legacy_oversize_decks_open_but_keep_the_slide_count_block(self):
         from _cs import qa
         spec = json.loads((REPO / "tests/fixtures/spec.eg.8slides.json").read_text(encoding="utf-8"))

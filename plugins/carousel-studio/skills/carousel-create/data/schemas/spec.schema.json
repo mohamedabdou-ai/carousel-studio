@@ -182,6 +182,11 @@
           "maxLength": 40,
           "description": "Text of the header meta slot (series or topic label); empty = slot omitted."
         },
+        "footerAvatarAssetId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{1,64}$",
+          "description": "Optional local portrait in Presence's footer, on slides without a presenter."
+        },
         "visualMode": {
           "type": "string",
           "enum": [
@@ -406,6 +411,23 @@
               }
             }
           ]
+        },
+        "presenter": {
+          "type": "object",
+          "description": "Still portrait for the presenter cover layout. The cover slide's media holds the optional proof image.",
+          "properties": {
+            "assetId": {
+              "$ref": "#/$defs/shortId"
+            },
+            "treatment": {
+              "type": "string",
+              "enum": ["cutout", "framed"],
+              "default": "framed",
+              "description": "Use cutout for a transparent image or framed for an ordinary photo."
+            }
+          },
+          "required": ["assetId"],
+          "additionalProperties": false
         },
         "logo": {
           "type": "object",

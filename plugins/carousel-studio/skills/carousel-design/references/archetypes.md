@@ -5,7 +5,7 @@ Archetypes own layout; presets own look. A slide in `spec.json` is `{ id, n, typ
 ## 1. The types
 | # | `type` | Fields | Variants (first = default) | Use it for |
 |---|---|---|---|---|
-| 1 | `cover` | `headline` req, `kicker`, `sub`, `media` | `top center split photo number` | slide 1. Hero at most 6 words, whole cover at most 12, at most 3 lines |
+| 1 | `cover` | `headline` req, `kicker`, `sub`, `media` | `top center split photo number presenter` | slide 1. Hero at most 6 words, whole cover at most 12, at most 3 lines |
 | 2 | `rehook` | `headline` req, `sub`, `media`, `bridge` | `base split big-number` | slide 2: a second cover that pays off first, at most 12 words |
 | 3 | `item` | `title` req, `body` req, `ord`, `media`, `bridge` | `base ghost-number side-number media numeral` | one list item per slide |
 | 4 | `step` | `title` req (verb first), `body`, `ord`, `media`, `bridge` | `base ghost-number pill track media` | one step; label «الخطوة {ord} من {n}» |
@@ -100,3 +100,5 @@ Free slides use `<div data-picture="asset-id" data-fit="contain"></div>` inside 
 For an optional product or partner mark, use `cover.logo = {"assetId":"product-mark","ground":"light"}` (or `dark`), separate from the cover picture. The fixed 176 x 80 px slot contains the mark, clears platform chrome and works in the cover video. Supply the file and verify usage rights; no logo is bundled.
 
 Picture-led variants use the normal `h2` heading role and its floors. Summary and offer bullets use two columns, leaving room for a closing CTA without reducing type floors. The picture floor is 400 px on the 1440 px canvas and 360 px on the shorter canvas, above the proof mat's 352 px floor; actual frames grow with available room.
+
+The gated Presence presenter cover reads its portrait from `cover.presenter.assetId`. Its treatment is `cutout` or `framed`. The cover’s normal screenshot media slot can show one picture opposite the portrait.

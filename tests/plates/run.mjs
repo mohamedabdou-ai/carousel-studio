@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
 import { deflateSync } from "node:zlib";
 import { chromium } from "playwright-core";
-import { fitImage } from "../../plugins/carousel-studio/skills/carousel-design/scripts/plates-browser.mjs";
+import { fitImage, preparePose } from "../../plugins/carousel-studio/skills/carousel-design/scripts/plates-browser.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const script = path.join(root, "plugins/carousel-studio/skills/carousel-design/scripts/plates.mjs");
@@ -132,4 +132,77 @@ test("transparent cutouts keep alpha through preview, padding, flipping and capp
       assert.deepEqual(alpha, [0, 255]);
     }
   } finally { await browser.close(); }
+});
+
+test("pose preparation bakes the inward and bottom fades only onto supplied cutouts", { timeout: 120000 }, async () => {
+  let original, expected;
+  const browser = await chromium.launch({ executablePath: process.env.CS_CHROME || process.env.CS_CHROMIUM, headless: true });
+  try {
+    const page = await browser.newPage({ offline: true });
+    const { opaque, cutout, noise, smallNoise } = await page.evaluate(async () => {
+      const canvas = document.createElement("canvas"); canvas.width = 240; canvas.height = 200;
+      const ctx = canvas.getContext("2d"); ctx.fillStyle = "#f0e3c9"; ctx.fillRect(0, 0, 240, 200);
+      const opaque = canvas.toDataURL();
+      ctx.clearRect(48, 48, 16, 16);
+      ctx.clearRect(108, 48, 16, 16);
+      ctx.fillStyle = "rgba(170,90,55,.5)"; ctx.fillRect(108, 48, 16, 16);
+      const cutout = canvas.toDataURL();
+      async function noiseUrl(side) {
+        canvas.width = canvas.height = side;
+        const pixels = ctx.createImageData(side, side), words = new Uint32Array(pixels.data.buffer);
+        let seed = 7;
+        for (let i = 0; i < words.length; i++) {
+          seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+          words[i] = seed;
+        }
+        ctx.putImageData(pixels, 0, 0);
+        return URL.createObjectURL(await new Promise(resolve => canvas.toBlob(resolve)));
+      }
+      // The 640-square's noisy alpha alone exceeds 350,000 bytes. Both fixtures stay in this page.
+      return { opaque, cutout, noise: await noiseUrl(640), smallNoise: await noiseUrl(120) };
+    });
+    const sample = image => page.evaluate(async ref => {
+      const im = new Image(); im.src = ref; await im.decode();
+      const canvas = document.createElement("canvas"); canvas.width = im.width; canvas.height = im.height;
+      const ctx = canvas.getContext("2d"); ctx.drawImage(im, 0, 0);
+      const pixel = (x, y) => Array.from(ctx.getImageData(x, y, 1, 1).data);
+      return { size: [im.width, im.height], center: pixel(60, 50), alpha:
+        [[0, 45], [14, 45], [105, 45], [119, 45], [60, 90], [60, 99], [27, 27], [57, 27]].map(([x, y]) => pixel(x, y)[3]) };
+    }, image.ref);
+    const options = { maxSide: 120, cap: 2000000 };
+    const rightImage = await preparePose(page, cutout, { ...options, edge: "right" });
+    original = Buffer.from(cutout.split(",")[1], "base64");
+    expected = Buffer.from(rightImage.ref.split(",")[1], "base64");
+    const right = await sample(rightImage);
+    const left = await sample(await preparePose(page, cutout, { ...options, edge: "left" }));
+    const plain = await sample(await preparePose(page, opaque, options));
+    assert.deepEqual(right.size, [120, 100]); assert.equal(right.center[3], 255);
+    const [outer, solid, inward, end, lower, bottom, hole, partial] = right.alpha;
+    assert.deepEqual([outer, solid, end, bottom, hole], [255, 255, 0, 0, 0]);
+    assert.ok(inward > 90 && inward < 160); assert.ok(lower > 80 && lower < 155);
+    assert.ok(Math.abs(partial - 128) <= 2);
+    assert.deepEqual(left.alpha.slice(0, 4), [0, inward, 255, 255]); assert.equal(left.alpha[5], 0);
+    assert.ok(plain.alpha.every(a => a === 255));
+    assert.ok([240, 227, 201].every((v, i) => Math.abs(plain.center[i] - v) <= 4));
+    await assert.rejects(preparePose(page, opaque, { ...options, edge: "right" }), /transparen/i);
+    const limited = await preparePose(page, noise, { ...options, maxSide: 640 });
+    assert.ok(limited.bytes <= 350000); assert.ok(limited.width < 640);
+    const small = await preparePose(page, smallNoise, { maxSide: 120, cap: 1200 });
+    assert.ok(small.ref.length <= 1200); assert.ok(small.width < 120);
+  } finally { await browser.close(); }
+
+  // Exercise the public command once, after releasing the pixel-test browser.
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cs-pose-test-"));
+  try {
+    const input = path.join(dir, "original.png"), out = path.join(dir, "pose.webp");
+    fs.writeFileSync(input, original);
+    const run = spawnSync(process.execPath, [script, "pose", "--source", input, "--out", out, "--max-side", "120", "--edge", "right"],
+      { cwd: root, encoding: "utf8", windowsHide: true, timeout: 60000 });
+    assert.equal(run.status, 0, String(run.error || run.stderr || run.stdout));
+    const result = JSON.parse(run.stdout), bytes = fs.readFileSync(out);
+    assert.equal(result.mime, "image/webp"); assert.deepEqual([result.width, result.height], [120, 100]);
+    assert.equal(bytes.length, result.bytes); assert.ok(bytes.length <= 350000);
+    assert.equal(bytes.toString("ascii", 8, 12), "WEBP");
+    assert.deepEqual(bytes, expected); assert.deepEqual(fs.readFileSync(input), original);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });

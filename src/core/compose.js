@@ -201,6 +201,26 @@
     var ws = root.querySelectorAll(".w");
     for (var i = 0; i < ws.length; i++) ws[i].setAttribute("data-m-slot", slotName);
   }
+  // Mixed-script shaping can mark an Arabic prefix and its Latin run separately.
+  // A presenter headline paints the entire selected phrase as a single plate.
+  function joinCoverEmphasis(node) {
+    var marks = node.querySelectorAll("mark.cs-em");
+    if (marks.length < 2) return;
+    var first = marks[0], last = marks[marks.length - 1];
+    while (first.parentElement !== node && !first.previousSibling) first = first.parentElement;
+    while (last.parentElement !== node && !last.nextSibling) last = last.parentElement;
+    var range = document.createRange();
+    range.selectNodeContents(node);
+    range.setStartAfter(last);
+    var after = range.extractContents();
+    range.selectNodeContents(node);
+    range.setEndBefore(first);
+    var before = range.extractContents();
+    marks.forEach(function (mark) { mark.replaceWith(...mark.childNodes); });
+    var plate = marks[0];
+    plate.append(...node.childNodes);
+    node.append(before, plate, after);
+  }
   function textLH(role,text){
     // Only vowelled text needs taller lines, as in 1.1. Raising every title that holds a Latin word moved finished layouts down.
     if (!T().arabic.hasTashkeel(text)) return null;
@@ -252,6 +272,10 @@
       var kw = null;
       if (node.getAttribute("data-field") === "headline" && cx.kashidaOwner === cx.slide.id && cx.slide.kashidaWord && cx.tokens.decor.kashida.allowed) kw = cx.slide.kashidaWord;
       node.innerHTML = html(raw, cx, { kashidaWord: kw });
+      if (cx.type === "cover" && cx.variant === "presenter" && slot === "headline") {
+        node.style.setProperty("--cs-hero-floor", cx.tokens.floors.hero + "px");
+        joinCoverEmphasis(node);
+      }
       tagWords(node, slot);
       if (node.querySelector(".cs-kashida")) cx.kashida = true;
       var lh=textLH(role,raw);
@@ -387,6 +411,16 @@
       return true;
     },
 
+    presenter: function (node, _value, cx) {
+      if (cx.type !== "cover" || cx.variant !== "presenter") return false;
+      var portrait = cx.spec.cover?.presenter;
+      if (!portrait?.assetId) return false;
+      var treatment = portrait.treatment === "cutout" ? "cutout" : "framed";
+      if (!FILL.media(node, { slot: treatment === "cutout" ? "cutout" : "photo", assetId: portrait.assetId, imageOnly: true }, cx)) return false;
+      set(node, { "data-kind": "media", "data-treatment": treatment });
+      return true;
+    },
+
     logo: function (node, _value, cx) {
       var logo = cx.type === "cover" && cx.spec.cover?.logo;
       if (!logo?.assetId) return false;
@@ -457,7 +491,7 @@
   function counterText(cx) {
     var cfg = cx.tokens.chrome.counter || {}, fmtStr = cfg.format || cx.locale.counter.formats[cx.lang];
     if (cx.lang === "en" && /[\u0600-\u06FF]/.test(fmtStr)) fmtStr = cx.locale.counter.formats.en;
-    var conv = function (x) { return T().digits.convert(String(x), cx.digits); };
+    var conv = function (x) { return T().digits.convert(cx.tokens.presetId === "presence" ? String(x).padStart(2, "0") : String(x), cx.digits); };
     return fmt(fmtStr, { i: conv(cx.index + 1), n: conv(cx.total) });
   }
 
@@ -487,14 +521,19 @@
   function buildChrome(cx) {
     var t = cx.tokens, ch = t.chrome || {}, brand = cx.brand, arch = cx.archetype.chrome, items = [];
     var isLast = cx.index === cx.total - 1, multi = cx.total > 1;
+    var presence = t.presetId === "presence";
 
     if (arch.indexOf("handle") >= 0 && brand && brand.handle) {
       var h = chromeItem(cx, "cs-handle", "handle", ch.handle && ch.handle.slot, "header-start");
+      if (presence) h.el.dir = "ltr";
       var logoUrl = null;
       if (!ch.handle || ch.handle.logo !== "never") {
         var logo = typeof cx.opts.assets === "function" ? cx.opts.assets("logo") : null;
         logoUrl = (logo && logo.url) || (brand.visual && brand.visual.logo && brand.visual.logo.dataUri) || null;
       }
+      var avatarId = presence && cx.spec.style?.footerAvatarAssetId;
+      var avatar = avatarId && findAsset(cx, avatarId);
+      if (avatar && (avatar.mime ? /^image\//.test(avatar.mime) : /^(image|svg)$/.test(avatar.kind))) logoUrl = avatar.url;
       var inner = "";
       if (logoUrl) inner += '<img alt="" data-logo decoding="async" draggable="false" src="' + esc(logoUrl) + '">';
       inner += T().toHTML("@" + String(brand.handle).replace(/^@/, ""), { digits: cx.digits, lang: cx.lang, markup: false, wordSpans: false });
@@ -504,7 +543,18 @@
     var meta = cx.spec.style && cx.spec.style.metaLabel;
     if (arch.indexOf("meta") >= 0 && meta && String(meta).trim()) {
       var m = chromeItem(cx, "cs-meta", "meta", ch.meta && ch.meta.slot, "header-end");
-      m.el.innerHTML = html(meta, cx, { markup: false, words: false });
+      var labels = presence && String(meta).split(/\s+×\s+/);
+      if (labels && labels.length === 2) {
+        m.el.dir = T().arabic.hasArabic(meta) ? cx.dir : "ltr";
+        labels.forEach(function (label, index) {
+          if (index) {
+            var join = set(el("span"), { "data-part": "join" });
+            join.textContent = "×"; m.el.appendChild(join);
+          }
+          var name = el("bdi");
+          name.innerHTML = html(label, cx, { markup: false, words: false }); m.el.appendChild(name);
+        });
+      } else m.el.innerHTML = html(meta, cx, { markup: false, words: false });
       items.push(m);
     }
     var pill = ch.savePill;
@@ -522,7 +572,7 @@
       c.el.innerHTML = /[\u0600-\u06FF]/.test(ctext) ? html(ctext, cx, { markup: false, words: false }) : '<bdi dir="ltr" class="cs-ltr" data-run="number">' + esc(ctext) + "</bdi>";
       items.push(c);
     }
-    if (arch.indexOf("swipe") >= 0 && multi && !isLast && cx.swipe !== "neutral") {
+    if (arch.indexOf("swipe") >= 0 && multi && !isLast && cx.swipe !== "neutral" && (!presence || cx.type === "cover")) {
       var cue = swipeCue(cx);
       if (cue) {
         var sw = chromeItem(cx, "cs-swipe", "swipe", ch.swipe && ch.swipe.slot, "footer-end");
@@ -583,9 +633,23 @@
     });
     var media = main.querySelector('.cs-media-slot[data-slot="media"]');
     if (bgMedia && media && !main.classList.contains("cs-free")) { media.removeAttribute("data-optional"); bg.appendChild(media); }
+    if (cx.type === "cover" && cx.variant === "presenter") {
+      var pictures = set(el("div"), { "data-presenter-pictures": "" }), portrait = main.querySelector('[data-slot="presenter"]');
+      if (media && media.parentNode === main) {
+        if (!clipCover && media.dataset.mediaState === "missing" && !cx.isEdit) media.remove();
+        else pictures.appendChild(media);
+      }
+      if (pictures.childElementCount || portrait) main.appendChild(pictures);
+    }
 
+    if (tokens.presetId === "presence" && main.querySelector('.cs-presence-pose img, [data-slot="presenter"] img')) {
+      root.setAttribute("data-presenter", "1");
+      bar.footer.querySelector(".cs-handle img")?.remove();
+    }
     root.appendChild(bg);
     root.appendChild(decor);
+    // Camera moves transform the content layer. The presenter's original photograph stays still.
+    if (portrait) root.appendChild(portrait);
     root.appendChild(bar.header);
     root.appendChild(main);
     root.appendChild(bar.footer);

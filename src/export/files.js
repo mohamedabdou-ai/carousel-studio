@@ -186,7 +186,19 @@ async function renderCover(spec, ctx, o) {
     abortIf(signal);
     var slideEl = prep.slideEl, timeline = prep.timeline, composition = prep.composition;
     var canvas = makeCanvas(CANVAS_W, CANVAS_H);                       // always the full paint; the 4:5 video encodes rows 45 to 1395 of it
-    var poster = await CS.paint.toCanvas(slideEl, { scale: 1 });
+    // A photographic Presence cover needs the same antialiasing on the poster and
+    // throughout the loop. Reuse one supersampled canvas, including during motion.
+    var supersampled = slideEl.getAttribute("data-preset") === "presence" ? makeCanvas(CANVAS_W * 2, CANVAS_H * 2) : null;
+    async function paintFrame(target, settle) {
+      await CS.paint.toCanvas(slideEl, { scale: supersampled ? 2 : 1, canvas: supersampled || target, settle: settle });
+      if (supersampled) {
+        var dc = target.getContext("2d", { alpha: false, willReadFrequently: true });
+        dc.imageSmoothingQuality = "medium"; // same half-size step as CS.paint.downscale
+        dc.drawImage(supersampled, 0, 0, CANVAS_W, CANVAS_H);
+      }
+    }
+    var poster = supersampled ? makeCanvas(CANVAS_W, CANVAS_H) : await CS.paint.toCanvas(slideEl, { scale: 1 });
+    if (supersampled) await paintFrame(poster, true);
     var driver = spec.compat && spec.compat.hfRuntime === "native-waapi" ? "waapi" : "style";
     var ctrl = CS.motion.hf.install(slideEl, timeline, "cs-cover", { driver: driver });
     await ctrl.ready;
@@ -198,7 +210,7 @@ async function renderCover(spec, ctx, o) {
       onProgress: function (p) { reportProgress(o, p); },
       drawFrame: async function (i) {
         ctrl.seek(i / fps);
-        await CS.paint.toCanvas(slideEl, { scale: 1, canvas: canvas, settle: i === 0 });
+        await paintFrame(canvas, i === 0);
         stats[i] = lumaStats(canvas, small);
         if (i === 0) first = cropCanvas(canvas, 0, CANVAS_H);
         if (i === frames - 1) last = cropCanvas(canvas, 0, CANVAS_H);

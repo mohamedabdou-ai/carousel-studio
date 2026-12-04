@@ -7,6 +7,115 @@
   function qa(el, sel) { return Array.prototype.slice.call(el.querySelectorAll(sel)); }
   function text(el, sel) { var n = q(el, sel); return n ? n.textContent : null; }
 
+  async function registerPresence() {
+    await FX.setup();
+    var style = "/plugins/carousel-studio/skills/carousel-design/styles/presence/";
+    var [preset, decor] = await Promise.all([fetch(style + "preset.json").then(r => r.json()), fetch(style + "decor.css").then(r => r.text())]);
+    CS.core.registry.registerPreset(preset, decor);
+  }
+
+  test("compose: Presence defaults to its presenter layout and respects explicit cover choices", async function () {
+    await registerPresence();
+    var asset = { id: "pose", kind: "image", ref: "asset:pose", mime: "image/png", aiGenerated: false };
+    var spec = ex(function (s) {
+      s.assets = [asset];
+      s.style.presetId = "presence@1.0";
+      s.cover = { presenter: { assetId: "pose" } };
+      s.slides[0] = { id: "s01", n: 1, type: "cover", headline: "عنوان" };
+    });
+    var initial = FX.build(spec, 0);
+    eq(initial.dataset.variant, "presenter");
+    assert(q(initial, '[data-slot="presenter"] img'), "a portrait renders with no slide variant specified");
+    for (var anchor of ["top", "center"]) {
+      spec.style.overrides = { "layout.coverAnchor": anchor };
+      eq(FX.build(spec, 0).dataset.variant, anchor, "post-level anchor wins");
+      spec.style.overrides = {};
+      spec.slides[0].overrides = { "layout.coverAnchor": anchor };
+      eq(FX.build(spec, 0).dataset.variant, anchor, "slide-level anchor wins");
+      spec.slides[0].variant = "presenter";
+      eq(FX.build(spec, 0).dataset.variant, "presenter", "an explicit variant wins over the anchor override");
+      delete spec.slides[0].overrides;
+      spec.slides[0].variant = anchor;
+      eq(FX.build(spec, 0).dataset.variant, anchor, "shared top and center variants remain available");
+      delete spec.slides[0].variant;
+    }
+    spec.style.presetId = "swiss@1.0";
+    eq(FX.build(spec, 0).dataset.variant, "top", "older presets retain their shared default anchor");
+  });
+
+  test("compose: a presenter cover keeps the portrait still and mirrors the proof window", async function () {
+    await registerPresence();
+    var image = { id: "pose", kind: "image", ref: "asset:pose", mime: "image/png", aiGenerated: false };
+    var spec = ex(function (s) {
+      s.style.presetId = "presence@1.0";
+      s.style.footerAvatarAssetId = "pose";
+      s.cover = { presenter: { assetId: "pose", treatment: "cutout" } };
+      s.assets = [image, { ...image, id: "proof", ref: "asset:proof" }];
+      s.slides[0] = { id: "s01", n: 1, type: "cover", variant: "presenter", headline: "عدّل ملف Google\n==بـClaude==",
+        sub: "من غير ما تفتح تاب تاني", media: { slot: "screenshot", assetId: "proof" } };
+    });
+    var brand = FX.brand(), tokens;
+    function cover() {
+      tokens = CS.core.resolve.slide(CS.core.resolve.post(spec, brand), spec.slides[0]);
+      return CS.core.compose.slide(spec, spec.slides[0], tokens, brand);
+    }
+    var mark = CS.core.schema.validate("spec", spec);
+    assert(mark.ok, JSON.stringify(mark.errors));
+    for (var lang of ["eg", "en"]) {
+      spec.locale.dialect = lang;
+      if (lang === "en") spec.slides[0].headline = "Edit your files\n==with Claude==";
+      var el = cover();
+      document.body.appendChild(el);
+      try {
+        await document.fonts.ready;
+        var fit = CS.core.fit.fitSlide(el, tokens);
+        var pose = q(el, '[data-slot="presenter"]'), proof = q(el, '[data-slot="media"]'), h = q(el, ".cs-headline");
+        eq(CS.core.fit.measureLines(h).text.length, 2, "first line and highlighted second beat");
+        assert(fit.slots["s01.headline"].fontPx >= 117, "large enough to read in the 130px thumbnail");
+        assert(pose && q(pose, 'img[src="/_blob/pose"]'), "actual portrait asset in its own slot");
+        eq(pose.dataset.treatment, "cutout");
+        assert(!pose.closest(".cs-content,[data-m]"), "the portrait stays outside the moving content and media layers");
+        assert(!q(el, ".cs-handle img"), "a visible portrait suppresses the footer avatar");
+        eq(text(el, ".cs-counter"), "01/08", "the counter keeps its two-digit format");
+        assert(q(proof, 'img[src="/_blob/proof"]') && proof.dataset.m === "media", "proof remains ordinary cover media");
+        var a = pose.getBoundingClientRect(), b = proof.getBoundingClientRect();
+        assert(lang === "eg" ? a.left < b.left : a.right > b.right, "portrait on the reading-end side for " + lang);
+        assert(a.bottom > b.top && b.bottom > a.top && h.getBoundingClientRect().bottom < a.top, "two adjacent picture regions below the headline");
+        var photograph = q(proof, "img").getBoundingClientRect();
+        assert(photograph.width <= b.width && photograph.height <= b.height && getComputedStyle(q(proof, "img")).objectFit === "contain", "the full picture fits inside its frame");
+        eq(qa(h, "mark").length, 1, "one emphasis plate for the entire mixed-script phrase");
+        eq(text(h, "mark"), lang === "eg" ? "بـClaude" : "with Claude");
+      } finally { el.remove(); }
+    }
+    spec.slides[0].media.slot = "plate";
+    var plate = cover();
+    document.body.appendChild(plate);
+    try {
+      var background = q(plate, ".cs-bg"), bgImage = q(background, "img");
+      assert(bgImage && [background, bgImage.parentElement, bgImage].every(e => getComputedStyle(e).transform === "none"), "an English background photo keeps its original orientation");
+    } finally { plate.remove(); }
+    delete spec.cover.presenter.treatment;
+    delete spec.slides[0].media;
+    var framed = cover();
+    eq(q(framed, '[data-slot="presenter"]').dataset.treatment, "framed", "opaque photos default to a frame");
+    assert(!q(framed, '[data-slot="media"]'), "no proof produces no empty panel");
+    spec.cover.presenter.assetId = "absent";
+    var missing = cover();
+    assert(!q(missing, '[data-slot="presenter"]'), "an unresolved portrait produces no empty frame");
+    assert(q(missing, ".cs-handle img"), "an actual footer avatar is shown when the portrait is unavailable");
+    spec.cover.presenter.assetId = "pose";
+    spec.slides[0].overrides = { "type.scale.hero": "96,110" };
+    var small = cover();
+    document.body.appendChild(small);
+    try {
+      var smallFit = CS.core.fit.fitSlide(small, tokens);
+      eq(smallFit.slots["s01.headline"].fontPx, 110, "a legal cover under 120px");
+      eq(parseFloat(getComputedStyle(q(small, ".cs-headline .w")).fontSize), 96, "the unmarked lead respects the declared hero floor");
+    } finally { small.remove(); }
+    spec.slides[0].variant = "top";
+    assert(!q(cover(), '[data-slot="presenter"]'), "existing covers keep their layout and imagery");
+  });
+
   test("compose: root attributes, layers and fixed vocabulary", async function () {
     await FX.setup();
     var spec = ex(), el = FX.build(spec, 2);

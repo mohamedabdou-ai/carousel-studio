@@ -194,6 +194,10 @@
   function applyBrand(st, brand) {
     if (!brand) return;
     var vis = brand.visual || {}, pal = vis.palette || {}, bind = st.brandBindings;
+    // Older saved looks keep their palette in the brand extension instead of visual.palette.
+    if (st.presetId === "presence" && !pal.accent && brand.ext?.savedLook?.palette?.accent) {
+      pal = Object.assign({}, pal, { accent: brand.ext.savedLook.palette.accent });
+    }
     st.artSupport = clone(vis.art && vis.art.support);
     var given = {};
     ROLE_KEYS.forEach(function (role) {
@@ -448,7 +452,7 @@
   }
 
   function buildCss(t, ctx) {
-    var g = core.registry.geometry(ctx.canvasH, { inner: ctx.inner });
+    var g = core.registry.geometry(ctx.canvasH, { inner: ctx.inner, presetId: t.presetId });
     var css = {}, r = t.roles, d = t.derived, ty = t.type, sc = ty.scale;
     function q(f) { return '"' + f.cssFamily + '"'; }
     css["--cs-bg"] = r.bg; css["--cs-surface"] = r.surface; css["--cs-ink"] = r.ink; css["--cs-ink-muted"] = r.inkMuted; css["--cs-accent"] = r.accent; css["--cs-accent-2"] = r.accent2;
@@ -470,8 +474,22 @@
     css["--cs-pad-x"] = g.content.x + "px"; css["--cs-pad-top"] = g.header.y + "px"; css["--cs-pad-bottom"] = (g.canvas.h - (g.footer.y + g.footer.h)) + "px";
     css["--cs-header-h"] = g.header.h + "px"; css["--cs-footer-h"] = g.footer.h + "px"; css["--cs-footer-item-h"] = g.itemMax + "px";
     css["--cs-body-top"] = g.body.y + "px"; css["--cs-body-h"] = g.body.h + "px";
-    if (ctx.inner) css["--cs-footer-pad-x"] = (g.footer.x - g.content.x) + "px";
+    if (g.footer.x !== g.content.x) css["--cs-footer-pad-x"] = (g.footer.x - g.content.x) + "px";
     css["--cs-gap"] = "16px"; css["--cs-unit"] = (grid.baselinePx || 8) + "px"; css["--cs-col"] = (grid.columnWidthPx || 59) + "px"; css["--cs-gutter"] = (grid.gutterPx || 16) + "px";
+    if (t.presetId === "presence") {
+      // Computed sRGB stops also work in the replay painter, including alpha in shadows.
+      var mix = core.color.mix, rim = mix(r.accent, r.ink, 0.13);
+      var plate = core.color.ensureContrast(r.accent, r.ink, 3.2).hex;
+      css["--cs-presence-rim"] = rim;
+      css["--cs-presence-border"] = rim + "C7";
+      css["--cs-presence-halo"] = r.accent + "75";
+      css["--cs-presence-tint"] = r.accent + "28";
+      css["--cs-presence-glass-top"] = r.ink + "16";
+      css["--cs-presence-glass-end"] = r.ink + "08";
+      css["--cs-presence-plate-top"] = plate;
+      css["--cs-presence-plate-end"] = mix(plate, r.bg, 0.59);
+      css["--cs-presence-tile-top"] = core.color.ensureContrast(plate, r.ink, 4.6).hex;
+    }
     return css;
   }
 
@@ -513,8 +531,9 @@
     var list = (tokens.variants && tokens.variants[slide.type]) || [];
     var def = list[0] || null;
     if (!def) { try { def = core.registry.getArchetype(slide.type).defaultVariant; } catch (e) { def = "base"; } }
-    // These two cover anchors are implemented by the shared cover partial in every style.
-    var anchor = slide.variant || tokens.layout.coverAnchor;
+    // The presenter layout has its own composition. An authored anchor can still select either shared cover.
+    var anchorLayer = tokens.provenance?.["layout.coverAnchor"] || "preset";
+    var anchor = slide.variant || (def === "presenter" && anchorLayer === "preset" ? def : tokens.layout.coverAnchor);
     if (slide.type === "cover" && (anchor === "top" || anchor === "center")) return { variant: anchor, fellBack: false, requested: slide.variant || null };
     if (slide.variant && slide.variant !== def && list.indexOf(slide.variant) < 0) return { variant: def, fellBack: true, requested: slide.variant };
     return { variant: slide.variant || def, fellBack: false, requested: slide.variant || null };

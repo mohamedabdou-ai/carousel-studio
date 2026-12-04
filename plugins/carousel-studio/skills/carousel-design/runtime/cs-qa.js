@@ -1987,7 +1987,8 @@ const chromeNode = (S, name) => S.el.querySelector(name === "rail" ? ".cs-rail" 
 const chromeHidden = (el, S, name) => hiddenWithin(name === "rail" ? el.parentElement : el, S.el) ||
   getComputedStyle(el).display === "none" || getComputedStyle(el).visibility === "hidden";
 const chromeBand = (S, el, p) => el.closest(".cs-header") ? p.header :
-  p.innerFooter && S.tokens && S.tokens.art && (p.coverTypes || ["cover", "poster"]).indexOf(S.type) < 0 ? p.innerFooter : p.footer;
+  p.innerFooter && S.tokens && (S.tokens.presetId === "presence" ||
+    (S.tokens.art && (p.coverTypes || ["cover", "poster"]).indexOf(S.type) < 0)) ? p.innerFooter : p.footer;
 const INVISIBLE_CODES = new Set([0x00a0, 0x200b, 0x200c, 0x200d, 0x200e, 0x200f, 0x2060, 0xfe0f, 0x0a, 0x09, 0x20, 0x202f]);
 
 

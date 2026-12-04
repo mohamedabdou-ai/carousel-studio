@@ -63,7 +63,7 @@
   function geometry(h, opts) {
     var g = platformGeometry(), base = canvasSize();
     opts = opts || {};
-    if (opts.inner && g.inner) g = Object.assign({}, g, { bands: Object.assign({}, g.bands, g.inner.bands), bodyArea: g.inner.bodyArea });
+    if ((opts.inner || opts.presetId === "presence") && g.inner) g = Object.assign({}, g, { bands: Object.assign({}, g.bands, g.inner.bands), bodyArea: g.inner.bodyArea });
     h = h || base.h;
     var dh = h - base.h;
     var content = { x: g.contentBox.x, y: g.contentBox.y, w: g.contentBox.w, h: g.contentBox.h + dh };

@@ -5,6 +5,7 @@
  *   [--gravity center|top|bottom] [--focus x,y,w,h] [--flip] [--out FILE] (fit only)
  *   [--prompt-id ID --tool REF --text-checked-at ISO] (embed without a manifest record)
  *   [--layout-type proof --variant screenshot --slot screenshot]
+ * node plates.mjs pose --source PHOTO --out FILE.webp [--edge right|left] [--max-side PX]
  * Shared options: --spec FILE --chromium PATH --headed --timeout MS.
  * JSON goes only to stdout; progress and cs-error messages go to stderr.
  */
@@ -18,18 +19,18 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { EXIT, LaneError, launchChromium, buildStudioPage, serveDirectory } from "./cover_video.mjs";
 import { readPlanSource, savePlanSpec } from "./plan.mjs";
 import { validateManifest, refCap, makeAsset, attachPlate, plateFindings } from "./plates-lib.mjs";
-import { measureSlots, fitImage } from "./plates-browser.mjs";
+import { measureSlots, fitImage, preparePose } from "./plates-browser.mjs";
 
 const SK = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const COMMANDS = ["slots", "fit", "embed", "apply", "restyle", "check"];
-const USAGE = "usage: node plates.mjs slots|apply|restyle|check --dir POST [--brand FILE] [--format text|json]\n       node plates.mjs fit|embed --dir POST --slide s02 [--source original.png] [--gravity center|top|bottom] [--focus x,y,w,h] [--crop|--pad] [--flip]\n         [--prompt-id ID --tool REF --text-checked-at ISO] [--layout-type proof --variant screenshot --slot screenshot]\n         [--out FILE (fit only)] [--spec FILE] [--chromium PATH] [--headed] [--timeout MS]";
+const COMMANDS = ["slots", "fit", "embed", "apply", "restyle", "check", "pose"];
+const USAGE = "usage: node plates.mjs slots|apply|restyle|check --dir POST [--brand FILE] [--format text|json]\n       node plates.mjs fit|embed --dir POST --slide s02 [--source original.png] [--gravity center|top|bottom] [--focus x,y,w,h] [--crop|--pad] [--flip]\n         [--prompt-id ID --tool REF --text-checked-at ISO] [--layout-type proof --variant screenshot --slot screenshot]\n         [--out FILE (fit only)] [--spec FILE] [--chromium PATH] [--headed] [--timeout MS]\n       node plates.mjs pose --source PHOTO --out FILE.webp [--max-side PX] [--edge right|left]\n         Plain resize for portraits/avatars. --edge fades that physical edge and the bottom of a supplied cutout.";
 const PLACEHOLDER = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
 const fail = (msg, code = EXIT.BLOCK) => { throw new LaneError(code === EXIT.USAGE ? "E_USAGE" : "E_SCHEMA", msg, code); };
 const hash = data => createHash("sha256").update(data).digest("hex");
 
 export function parseArgs(argv) {
   const o = { command: argv[0], format: "json", timeout: 180000 };
-  const names = { dir: "dir", spec: "spec", brand: "brand", slide: "slideId", source: "source", gravity: "gravity", focus: "focus", out: "out", format: "format", timeout: "timeout", chromium: "chromium", "prompt-id": "promptId", tool: "tool", "text-checked-at": "checkedAt", "layout-type": "layoutType", variant: "variant", slot: "slot" };
+  const names = { dir: "dir", spec: "spec", brand: "brand", slide: "slideId", source: "source", gravity: "gravity", focus: "focus", out: "out", format: "format", timeout: "timeout", chromium: "chromium", "prompt-id": "promptId", tool: "tool", "text-checked-at": "checkedAt", "layout-type": "layoutType", variant: "variant", slot: "slot", edge: "edge", "max-side": "maxSide" };
   if (argv.includes("--help") || argv.includes("-h")) return { help: true };
   if (!COMMANDS.includes(o.command)) fail("choose " + COMMANDS.join(", "), EXIT.USAGE);
   for (let i = 1; i < argv.length; i++) {
@@ -45,6 +46,15 @@ export function parseArgs(argv) {
   if (!["text", "json"].includes(o.format)) fail("--format is text or json", EXIT.USAGE);
   o.timeout = Number(o.timeout);
   if (!Number.isInteger(o.timeout) || o.timeout < 1) fail("--timeout must be positive milliseconds", EXIT.USAGE);
+  if (o.command === "pose") {
+    if (!o.source || !o.out || path.extname(o.out).toLowerCase() !== ".webp") fail("pose needs --source PHOTO and --out FILE.webp", EXIT.USAGE);
+    if (o.edge && !["right", "left"].includes(o.edge)) fail("--edge is right or left", EXIT.USAGE);
+    o.maxSide = Number(o.maxSide ?? 960);
+    if (!Number.isInteger(o.maxSide) || o.maxSide < 1 || o.maxSide > 1600) fail("--max-side is 1 to 1600 pixels", EXIT.USAGE);
+    if (["spec", "brand", "slideId", "mode", "gravity", "focus", "flip", "promptId", "tool", "checkedAt", "layoutType", "variant", "slot"].some(k => o[k] !== undefined)) fail("pose prepares a file independently of a slide", EXIT.USAGE);
+    return o;
+  }
+  if (o.edge !== undefined || o.maxSide !== undefined) fail("--edge and --max-side are only for pose", EXIT.USAGE);
   if (o.focus) { const a = o.focus.split(",").map(Number); if (a.length !== 4 || a.some(n => !Number.isFinite(n))) fail("--focus is normalized x,y,w,h", EXIT.USAGE); o.focus = Object.fromEntries(["x", "y", "w", "h"].map((k, i) => [k, a[i]])); }
   const single = ["fit", "embed"].includes(o.command);
   if (single && !o.slideId) fail("--slide is required", EXIT.USAGE);
@@ -93,9 +103,14 @@ function sourceFile(plateDir, relative) {
   let resolved;
   try { resolved = fs.realpathSync(file); } catch (e) { fail(`source not found: ${relative}`, e.code === "ENOENT" ? EXIT.NOINPUT : EXIT.DATA); }
   if (!contained(base, resolved) || !fs.statSync(resolved).isFile()) fail("source links must stay inside plates/");
-  const bytes = fs.readFileSync(resolved), ext = path.extname(resolved).toLowerCase(), mime = ({ ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp" })[ext];
+  return readImage(resolved);
+}
+
+function readImage(file) {
+  const ext = path.extname(file).toLowerCase(), mime = ({ ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp" })[ext];
   if (!mime) fail("source must be PNG, JPEG or WebP");
-  return { file: resolved, bytes, sha256: hash(bytes), ref: `data:${mime};base64,` + bytes.toString("base64") };
+  const bytes = fs.readFileSync(file);
+  return { file, bytes, sha256: hash(bytes), ref: `data:${mime};base64,` + bytes.toString("base64") };
 }
 
 function atomicFile(file, bytes, original = null) {
@@ -191,6 +206,24 @@ export async function runPlates(argv, { log = m => process.stderr.write(m + "\n"
   if (Number(process.versions.node.split(".")[0]) < 22) throw new LaneError("E_NO_CAPABILITY", "Node.js 22 or newer is required", EXIT.INTERNAL);
   process.env.PYTHONIOENCODING ||= "utf-8";
   const dir = path.resolve(o.dir || (o.spec ? path.dirname(path.resolve(o.spec)) : process.cwd()));
+  if (o.command === "pose") {
+    const source = path.resolve(dir, o.source), out = path.resolve(dir, o.out);
+    if (!fs.statSync(source, { throwIfNoEntry: false })?.isFile()) fail("pose source not found", EXIT.NOINPUT);
+    const previous = fs.existsSync(out) ? fs.readFileSync(out) : null;
+    if (previous && !path.relative(fs.realpathSync(source), fs.realpathSync(out))) fail("pose cannot overwrite its source", EXIT.USAGE);
+    const cap = refCap(readPlanSource(path.join(SK, "schemas/spec.schema.json")).value);
+    const image = readImage(source);
+    const browser = await launchChromium({ chromium: o.chromium || process.env.CS_CHROME, headed: o.headed });
+    try {
+      const page = await browser.newPage({ offline: true, serviceWorkers: "block" });
+      const { ref, ...info } = await preparePose(page, image.ref, { edge: o.edge, maxSide: o.maxSide, cap });
+      atomicFile(out, Buffer.from(ref.split(",")[1], "base64"), previous);
+      return { code: EXIT.OK, result: { ok: true, command: o.command, out, ...info } };
+    } catch (e) {
+      if (/EncodingError|canvas size limit|source with transparency|cannot encode a pose/.test(e.message)) throw new LaneError("E_IMAGE", e.message, EXIT.DATA);
+      throw e;
+    } finally { await browser.close(); }
+  }
   const specFile = o.spec ? path.resolve(o.spec) : path.join(dir, "spec.json");
   if (path.dirname(specFile) !== dir) fail("--spec must be in the --dir post folder", EXIT.USAGE);
   const input = readPlanSource(specFile, "spec"), runtime = schemaRuntime(), cap = refCap(runtime.schema);
@@ -316,6 +349,7 @@ export async function runPlates(argv, { log = m => process.stderr.write(m + "\n"
 }
 
 function textResult(r) {
+  if (r.command === "pose") return `${r.width} × ${r.height} · ${r.bytes} B · ${r.out}`;
   if (r.slides && r.command === "slots") return r.slides.map(s => {
     const primary = s.variant === "free" && !s.supported ? `${s.slideId}: ${s.reason}` : s.slots?.some(v => v.name === "picture") ? `${s.slideId} ${s.type}/free ? authored picture slots` : s.supported ? `${s.slideId} ${s.type}/${s.variant} ${s.frame.width.toFixed(1)} × ${s.frame.height.toFixed(1)} px · ${s.ratio.toFixed(4)}:1 · subject band 55%` : `${s.slideId}: ${s.reason} → ${s.suggestion.type}/${s.suggestion.variant}`;
     const more = (s.pictureVariants || []).filter(v => v.supported && v.variant !== s.variant).map(v => `  ${s.type}/${v.variant} ${v.frame.width.toFixed(1)} × ${v.frame.height.toFixed(1)} px · ${v.ratio.toFixed(4)}:1`);

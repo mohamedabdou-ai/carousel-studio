@@ -172,6 +172,30 @@
 .cs-slide[data-variant="top"] .cs-a-cover,    .cs-slide[data-variant="top"] .cs-a-poster,
 .cs-slide[data-variant="split"] .cs-a-cover,  .cs-slide[data-variant="split"] .cs-a-poster{ justify-content:flex-start; }
 .cs-slide[data-variant="center"] .cs-a-cover, .cs-slide[data-variant="center"] .cs-a-poster{ justify-content:center; }
+.cs-slide[data-variant="presenter"] .cs-a-cover{
+  inset-block-start:calc(var(--cs-unit) * 26); inset-block-end:calc(var(--cs-pad-bottom) + var(--cs-footer-h) + var(--cs-unit) * 2.5);
+  block-size:auto; padding-block:0; gap:calc(var(--cs-unit) * 2); justify-content:flex-start; text-align:start;
+}
+.cs-slide[data-variant="presenter"] .cs-a-cover > .cs-headline,
+.cs-slide[data-variant="presenter"] .cs-a-cover > .cs-sub{ inline-size:100%; max-inline-size:100%; align-self:flex-start; z-index:2; }
+.cs-slide[data-variant="presenter"] .cs-headline:has(.cs-em) .w:not(.cs-em .w){ font-size:max(var(--cs-hero-floor), .8em); }
+.cs-slide[data-variant="presenter"] .cs-a-cover > [data-presenter-pictures]{
+  position:relative; flex:1 1 0; min-block-size:50%;
+}
+.cs-slide[data-variant="presenter"] > [data-slot="presenter"]{
+  position:absolute; z-index:1; inset-inline-end:0; inset-block-end:calc(var(--cs-pad-bottom) + var(--cs-unit) * 4);
+  inline-size:60.5%; block-size:48.4%; pointer-events:none;
+}
+.cs-slide[data-variant="presenter"] > [data-treatment="cutout"] > img{ object-fit:cover; object-position:100% 100%; }
+.cs-slide[dir="ltr"][data-variant="presenter"] > [data-treatment="cutout"] > img{ object-position:0% 100%; }
+.cs-slide[data-variant="presenter"] > [data-treatment="framed"]{
+  inset-inline-end:calc(var(--cs-unit) * 7); inset-block-end:calc(var(--cs-pad-bottom) + var(--cs-footer-h) + var(--cs-unit) * 2.5);
+  inline-size:41%; block-size:38.3%;
+}
+.cs-slide[data-variant="presenter"] [data-presenter-pictures] > [data-slot="media"]{
+  position:absolute; inset-inline-start:0; inset-block-end:9%; inline-size:52%; block-size:74%; max-block-size:calc(var(--cs-unit) * 58);
+}
+.cs-slide[data-variant="presenter"] [data-presenter-pictures] > [data-slot="media"] > img{ object-fit:contain; object-position:center; }
 .cs-slide[data-variant="photo"] .cs-a-cover,  .cs-slide[data-variant="photo"] .cs-a-poster{ justify-content:flex-end; }
 .cs-slide .cs-a-cover > .cs-headline, .cs-slide .cs-a-poster > .cs-headline{ inline-size:var(--cs-headline-w-max); align-self:flex-start; }
 .cs-slide[data-align="center"] .cs-a-cover > .cs-headline, .cs-slide[data-align="center"] .cs-a-poster > .cs-headline{ align-self:center; }
@@ -372,11 +396,12 @@
 </style>
 
 <template data-archetype="cover" data-version="1" data-default-variant="top"
-          data-variants="top center split photo number" data-chrome="handle meta counter swipe savepill">
+          data-variants="top center split photo number presenter" data-chrome="handle meta counter swipe savepill">
   <main class="cs-content cs-a-cover" data-layer="content">
     <div class="cs-slot cs-media-slot" data-slot="logo" data-field="logo" data-kind="logo" data-m="logo" data-optional></div><p   class="cs-slot cs-kicker"   data-slot="kicker"   data-field="kicker"   data-kind="text" data-role="small" data-max-lines="2" data-m="kicker" data-optional data-edit="text"></p>
     <h1  class="cs-slot cs-headline" data-slot="headline" data-field="headline" data-kind="text" data-role="hero"  data-max-lines="3" data-max-lines-by-variant="number:4" data-fit-widen data-m="headline" data-edit="text"></h1>
     <p   class="cs-slot cs-sub"      data-slot="sub"      data-field="sub"      data-kind="text" data-role="body"  data-max-lines="3" data-m="sub" data-optional data-edit="text"></p>
+    <div class="cs-slot cs-media-slot" data-slot="presenter" data-field="presenter" data-kind="presenter" data-optional></div>
     <div class="cs-slot cs-media-slot" data-slot="media"  data-field="media"    data-kind="media" data-m="media" data-optional></div><div class="cs-slot cs-anchor-slot" data-slot="anchor" data-m="media" data-optional></div>
   </main>
 </template>
