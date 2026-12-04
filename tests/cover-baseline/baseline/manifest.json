@@ -21,30 +21,30 @@
    "entries": {
     "cover": {
      "file": "swiss/cover.png",
-     "bytes": 33852,
-     "sha256": "b8e7b96685af5159"
+     "bytes": 33804,
+     "sha256": "bd0938cb9a9dbba2"
     },
     "cover@top": {
      "sameAs": "cover",
      "variant": "top",
-     "sha256": "b8e7b96685af5159"
+     "sha256": "bd0938cb9a9dbba2"
     },
     "cover@number": {
      "file": "swiss/cover-number.png",
-     "bytes": 28877,
-     "sha256": "fa1789c6e5663fb5",
+     "bytes": 28832,
+     "sha256": "430d8880a9270879",
      "variant": "number"
     },
     "cover@center": {
      "file": "swiss/cover-center.png",
-     "bytes": 33857,
-     "sha256": "f7deeba1784e8063",
+     "bytes": 33810,
+     "sha256": "27ae7019133442b1",
      "variant": "center"
     },
     "frame0": {
      "file": "swiss/frame0.png",
-     "bytes": 37794,
-     "sha256": "50806786f0faef3f",
+     "bytes": 37716,
+     "sha256": "53c2c11041953d7d",
      "frame0VsPoster": 1,
      "recipe": "calm"
     }
@@ -186,29 +186,29 @@
    "entries": {
     "cover": {
      "file": "interface/cover.png",
-     "bytes": 43996,
-     "sha256": "19634c61d40af195"
+     "bytes": 43978,
+     "sha256": "c684262d2ad5f04f"
     },
     "cover@top": {
      "sameAs": "cover",
      "variant": "top",
-     "sha256": "19634c61d40af195"
+     "sha256": "c684262d2ad5f04f"
     },
     "cover@split": {
      "sameAs": "cover",
      "variant": "split",
-     "sha256": "19634c61d40af195"
+     "sha256": "c684262d2ad5f04f"
     },
     "cover@center": {
      "file": "interface/cover-center.png",
-     "bytes": 44202,
-     "sha256": "6586352a5a43a2d0",
+     "bytes": 44186,
+     "sha256": "d2d55edee8b62080",
      "variant": "center"
     },
     "frame0": {
      "file": "interface/frame0.png",
-     "bytes": 49159,
-     "sha256": "2f550bc12658d451",
+     "bytes": 49124,
+     "sha256": "4d0963649f8adf78",
      "frame0VsPoster": 1,
      "recipe": "calm"
     }
@@ -224,24 +224,24 @@
    "entries": {
     "cover": {
      "file": "heritage/cover.png",
-     "bytes": 171156,
-     "sha256": "ce3a78c1e4b977dd"
+     "bytes": 171159,
+     "sha256": "6a5a4e9095a42fd8"
     },
     "cover@top": {
      "sameAs": "cover",
      "variant": "top",
-     "sha256": "ce3a78c1e4b977dd"
+     "sha256": "6a5a4e9095a42fd8"
     },
     "cover@center": {
      "file": "heritage/cover-center.png",
-     "bytes": 170731,
-     "sha256": "ac4e818121114c4e",
+     "bytes": 170734,
+     "sha256": "05226be1282e6c2f",
      "variant": "center"
     },
     "frame0": {
      "file": "heritage/frame0.png",
-     "bytes": 114138,
-     "sha256": "1239e7d1123207ea",
+     "bytes": 114046,
+     "sha256": "784aad721c2bcef1",
      "frame0VsPoster": 1,
      "recipe": "calm"
     }
