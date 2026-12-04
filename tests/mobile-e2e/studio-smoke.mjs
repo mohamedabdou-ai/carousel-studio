@@ -268,7 +268,8 @@ await scenario("Brand Home: book, font pick, approve", { width: 390, height: 844
   });
   eq(await page.evaluate(() => document.querySelectorAll("[data-cs-memory]").length), 2, "two memory cards");
   eq(await page.evaluate(() => document.querySelector("[data-cs-memory]").getAttribute("data-cs-memory")), "post-0002b", "newest first");
-  eq(await page.evaluate(() => /P4/.test(document.querySelector("[data-cs-team-rest]").textContent)), true, "the shared family is to rest");
+  eq(await page.evaluate(() => /العدو/.test(document.querySelector("[data-cs-team-rest]").textContent)), true, "the shared move is to rest");
+  eq(await page.evaluate(() => /P4/.test(document.querySelector("[data-cs-team-rest]").textContent)), false, "no internal family code is shown");
   eq(await page.evaluate(() => document.querySelector("[data-cs-panel]").textContent.includes("2")), true, "the panel's result is shown");
   eq(await page.evaluate(() => document.querySelectorAll("[data-cs-team-cta]").length), 1, "the call-to-action kinds to avoid are named");
 });
@@ -303,6 +304,8 @@ await scenario("first-run hint: three steps, dismissed once, never again, and no
   await page.locator('[data-cs-action="dismiss-hint"]').click();
   await page.waitForTimeout(300);
   eq(await page.locator("[data-cs-hint=first-run]").count(), 0, "dismissed");
+  eq(await page.evaluate(() => document.activeElement && document.activeElement.tagName), "H1", "focus moves to the page heading, not to the body");
+  eq(await page.evaluate(() => /(^|\s)P\d{1,2}(\s|$)|R \d.*J \d/.test(document.querySelector('section[data-cs-screen="script"] .ui-hook').textContent)), false, "the hook row shows no internal code");
   await page.goto(base + "/studio.html?mock=");
   await page.waitForFunction(() => window.__csReady === true);
   eq(await page.locator("[data-cs-hint=first-run]").count(), 0, "remembered on the device after a reload");

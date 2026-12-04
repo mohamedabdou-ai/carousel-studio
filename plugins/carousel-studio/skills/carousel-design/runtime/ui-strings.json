@@ -3732,11 +3732,11 @@
    "en": "The loop check is not available here."
   },
   "motion.not-allowed": {
-   "eg": "الستايل ده مابيدعمش الحركة دي.",
-   "gulf": "هذا الستايل لا يدعم هذه الحركة.",
-   "levant": "هذا الستايل لا يدعم هذه الحركة.",
-   "msa-white": "هذا الستايل لا يدعم هذه الحركة.",
-   "en": "This style does not support this motion."
+   "eg": "مش متاحة للستايل ده",
+   "gulf": "غير متاحة لهذا الستايل",
+   "levant": "مش متاحة لهالستايل",
+   "msa-white": "غير متاحة لهذا الستايل",
+   "en": "Not for this style"
   },
   "motion.plate": {
    "eg": "خلفية متحركة",

@@ -3,6 +3,13 @@
 var HOME_TABS = ["book", "plan", "ideas", "posts", "team"];
 var STATUS_ORDER = ["idea", "angled", "scripted", "designed", "exported", "posted"];
 
+/** A motion recipe shows by its name, never by its id; an unknown id shows nothing. */
+function motionLabel(id) {
+  var list = guard("motion.list", function () { return CS.motion.list({ shippedOnly: true }); }, []);
+  var r = list.filter(function (x) { return x.id === id; })[0];
+  return r && r.label ? (uiLang() === "en" ? r.label.en : r.label.ar) || "" : "";
+}
+
 function mountBrandHome(root, data) {
   if (!data || !data.brand) throw new CS.CSError("E_SCHEMA", "mountBrandHome needs a brand");
   U.captureBoot(root);
@@ -217,18 +224,11 @@ function mountBrandHome(root, data) {
   }
 
   /** The values the last two posts shared: a third time would repeat the same family, move or recipe three posts running. */
-  /** A motion recipe shows by its name, never by its id; an unknown id shows nothing. */
-  function motionLabel(id) {
-    var list = guard("motion.list", function () { return CS.motion.list({ shippedOnly: true }); }, []);
-    var r = list.filter(function (x) { return x.id === id; })[0];
-    return r && r.label ? (uiLang() === "en" ? r.label.en : r.label.ar) || "" : "";
-  }
-
   function teamRest(memory) {
     var out = [];
     if (memory.length < 2) return out;
     var a = memory[memory.length - 2], b = memory[memory.length - 1];
-    [["family", "team.k.family", function (v) { return v; }], ["move", "team.k.move", function (v) { return t("team.move." + v); }],
+    [["move", "team.k.move", function (v) { return t("team.move." + v); }],
       ["motion", "team.k.motion", motionLabel], ["preset", "team.k.preset", function (v) { return v; }],
       ["intent", "team.k.intent", function (v) { return t("intent." + v); }]].forEach(function (k) {
       if (a[k[0]] && a[k[0]] === b[k[0]]) { var shown = k[2](b[k[0]]); if (shown) out.push(t(k[1]) + ": " + shown); }

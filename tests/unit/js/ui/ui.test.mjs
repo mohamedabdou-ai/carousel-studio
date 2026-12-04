@@ -824,7 +824,6 @@ test("a switch keeps its input first and puts the state word next to the track",
   const sw = win.CS.ui._.switchBox("Label", true, () => {}, "hint");
   const kids = sw.children;
   assert.equal(kids[0].tagName, "input");
-  assert.equal(kids[0].tagName, "input");
   const ctl = kids.find((k) => k.className === "ui-switch-ctl");
   assert.ok(ctl, "the track and its state word share one control group");
   const inner = nodesOf(ctl);
@@ -852,4 +851,28 @@ test("both dark blocks define every colour token the light theme defines", () =>
   const colours = [...light].filter((k) => /^--ui-(bg|surface|surface-2|well|ink|ink-2|muted|line|line-2|accent|accent-ink|accent-text|accent-soft|ok|ok-soft|warn|warn-soft|bad|bad-soft|info|info-soft|shadow|shadow-sm|shadow-lg|toast-ok|toast-hl|toast-bad)$/.test(k));
   assert.ok(colours.length >= 24, "the colour tokens were found");
   for (const k of colours) { assert.ok(mediaDark.has(k), "auto dark: " + k); assert.ok(forcedDark.has(k), "forced dark: " + k); }
+});
+
+test("the Text screen shows no internal hook code, and the Brand Home names a motion recipe instead of its id", () => {
+  const src = fs.readFileSync(path.join(root, "src/ui/screen-script.js"), "utf8");
+  const hookBlock = src.slice(src.indexOf("function hookBlock"), src.indexOf("function swapHook"));
+  assert.ok(hookBlock.length > 200 && !/\.family|\.score|pill\(/.test(hookBlock) && !/ui-score|ui-hook-meta/.test(src), "no hook family or score reaches the creator's Text screen");
+  assert.ok(!/ui-score|ui-hook-meta/.test(css), "no dead rule for the removed codes");
+  const home = fs.readFileSync(path.join(root, "src/brandbook/home.js"), "utf8");
+  assert.ok(!/team\.k\.family/.test(home), "the team memory never lists a family code");
+  const w = loadChunks();
+  w.CS.motion = { list: () => [{ id: "stamp", label: { ar: "ختم", en: "Stamp" } }] };
+  w.CS.ui._.loadUiStrings();
+  w.CS.ui.setUiDialect("eg");
+  assert.equal(w.CS.ui._pure.motionLabel("stamp"), "ختم");
+  assert.equal(w.CS.ui._pure.motionLabel("highlight-sweep"), "", "an unknown id shows nothing, never the id");
+  w.CS.ui.setUiDialect("en");
+  assert.equal(w.CS.ui._pure.motionLabel("stamp"), "Stamp");
+});
+
+test("the hint card is named by its heading, control sizes read one token and transitions read the motion tokens", () => {
+  const hint = fs.readFileSync(path.join(root, "src/brandbook/firstrun.js"), "utf8");
+  assert.ok(/aria-labelledby/.test(hint) && !/"aria-label": t\("hint.title"\)/.test(hint));
+  assert.ok(!/min-(height|width|block-size|inline-size):\s*4[024]px/.test(css), "no literal 40/42/44 px control size");
+  assert.ok(!/transition:[^;}]*\.\d+s/.test(css), "transitions read the motion tokens");
 });

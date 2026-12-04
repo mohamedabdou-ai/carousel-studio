@@ -113,7 +113,7 @@ function ScriptScreen(ctx) {
       alts.forEach(function (a) {
         row.appendChild(h("button", {
           type: "button", class: "ui-hook-alt", onclick: function () { swapHook(a); }
-        }, h("span", { class: "ui-hook-alt-text", html: bidi(fieldEmphasis(String(a.cover || a.text || "")).plain.replace(/\n/g, " ")) }), pill(a.family, "mute"), h("span", { class: "ui-hook-alt-use" }, t("script.hook.use"))));
+        }, h("span", { class: "ui-hook-alt-text", html: bidi(fieldEmphasis(String(a.cover || a.text || "")).plain.replace(/\n/g, " ")) }), h("span", { class: "ui-hook-alt-use" }, t("script.hook.use"))));
       });
       box.appendChild(row);
     }
