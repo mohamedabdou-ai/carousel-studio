@@ -6,7 +6,7 @@
 
   /* type: [variants, chrome, slots in DOM order as "slot:role"] -- CONTRACT 5.3 */
   var TABLE = {
-    "cover": [["top", "center", "split", "photo", "number"], "handle meta counter swipe savepill", ["logo:", "kicker:small", "headline:hero", "sub:body", "media:", "anchor:"]],
+    "cover": [["top", "center", "split", "photo", "number", "presenter"], "handle meta counter swipe savepill", ["logo:", "kicker:small", "headline:hero", "sub:body", "presenter:", "media:", "anchor:"]],
     "rehook": [["base", "split", "big-number", "statement"], "handle meta counter swipe", ["headline:h1", "sub:body", "media:", "anchor:", "bridge:small"]],
     "item": [["base", "ghost-number", "side-number", "media", "numeral"], "handle meta counter swipe", ["ord:small", "title:title", "body:body", "media:", "anchor:", "bridge:small"]],
     "step": [["base", "ghost-number", "pill", "track", "media"], "handle meta counter swipe", ["ord:small", "title:title", "body:body", "media:", "anchor:", "bridge:small"]],

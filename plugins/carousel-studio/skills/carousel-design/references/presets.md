@@ -2,6 +2,8 @@
 
 Three looks ship in this release: `creator`, `notebook`, `poster` (`ships: "1.0"` in `styles/index.json`). `swiss`, `interface` and `heritage` are built but held back for a later update (`ships: "1.2"` in `styles/index.json`): never offer or pick them. When a table, a hook's `styleHint` or a brand points to one, use its stand-in: `swiss` → `poster`, `interface` → `creator`, `heritage` → `poster`. Files: `styles/index.json` (order of the Style tab), `styles/<id>/preset.json` (tokens) and `styles/<id>/decor.css` (the look).
 
+Presence (حضور) is gated to 2.0. Internal builds load it with `CS_ALL_PRESETS=1`. In the 1.2 Style tab the personal-brand option is Creator.
+
 A preset is **tokens + `decor.css` + variant flags, never a new layout**. Archetype partials own layout, the preset owns colour, type, decoration and the look of every chrome element. How a preset combines with a brand, an occasion and per-post overrides is in `layer-model.md`; the CSS rules are in the contract (section 6.3) and are enforced by `scripts/preset_lint.py`.
 
 ## 1. The six at a glance (three ship now)
@@ -182,3 +184,13 @@ All six styles support `media` on `step`, `checklist`, `summary`, `cta` and `off
 The optional `cover.logo` is a separate creator-supplied asset, contained on a light or dark solid ground. It is fixed at 176 x 80 px including its padding, near the kicker in the body area. Alignment: swiss/creator/poster start, notebook/interface end, heritage center. It never joins the background plate or changes the brand's persistent logo. Review the supplied mark at feed size and 130 px before approval. It remains in the cover-video composition; the creator supplies the artwork and its rights.
 
 Picture-led variants use the normal `h2` heading role and its floors. Summary and offer bullets use two columns, leaving room for a closing CTA without reducing type floors. The picture floor is 400 px on the 1440 px canvas and 360 px on the shorter canvas, above the proof mat's 352 px floor; actual frames grow with available room.
+
+## Presence preview (2.0)
+
+The accent follows the brand palette. Alexandria 800 and Inter supply the Arabic display and Latin runs. Set `style.metaLabel` to the post's topic lockup, for example `A × B`. An optional `style.footerAvatarAssetId` uses a local post image on slides without a presenter.
+
+Presence defaults to the engine cover variant `presenter`. An explicit `top` or `center` anchor selects that shared cover. The presenter reads the normal `headline` and `sub`. A literal newline supplies a line break and `==phrase==` the headline plate. Set `cover.presenter` to `{"assetId":"pose-explaining","treatment":"cutout"}` for a prepared transparent pose. Use `framed` for a normal portrait. An optional `slides[0].media` with `slot: "screenshot"` and an image asset ID fills the opposite window.
+
+Inner slides use ordinary free HTML and field bindings. Add `cs-presence-pose` to an empty `data-picture` div to designate the presenter. Add `cs-presence-portrait` for the framed treatment. The preset also supplies `cs-presence-glass`, `cs-presence-plate`, `cs-presence-chip` and `cs-presence-tile`. Free CSS sets their positions and sizes. Keep photo IDs and their data URIs in `spec.assets`.
+
+Use `plates.mjs pose --source original.png --out pose.webp --edge right` for a cutout on the physical left. Use `--edge left` for the opposite placement. Omit the edge option for an opaque portrait. The default cover loop is `highlight-sweep` so the emphasis follows the words while the portrait stays visible.

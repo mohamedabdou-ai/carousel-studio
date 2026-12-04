@@ -1,0 +1,54 @@
+{
+  "schemaVersion": 1,
+  "id": "presence",
+  "version": "1.0",
+  "name": {"ar": "حضور", "en": "Presence"},
+  "description": {
+    "ar": "صورة صاحب الحساب على أرضية داكنة، مع إضاءة بلون البراند وكروت زجاجية.",
+    "en": "The creator beside live copy on a dark ground, with brand-coloured light and glass cards."
+  },
+  "bestFor": ["personal brands", "creator-led tutorials"],
+  "ships": "2.0",
+  "paintable": true,
+  "roles": {"bg": "#0B0A0A", "surface": "#201D1B", "ink": "#FFFFFF", "inkMuted": "#D9CFC6", "accent": "#E2620E"},
+  "brandBindings": ["accent"],
+  "type": {
+    "display": {"family": "alexandria", "wght": 800, "lh": 1.3},
+    "heading": {"family": "alexandria", "wght": 800, "lh": 1.35},
+    "body": {"family": "alexandria", "wght": 500, "lh": 1.6},
+    "latin": {"family": "inter", "wght": 700},
+    "scale": {"hero": [96, 124], "heroTarget": 124, "h1": 98, "h2": 96, "title": [64, 98], "body": [42, 50], "small": 32, "micro": 30}
+  },
+  "layout": {"align": "start", "coverAnchor": "top", "headlineWidth": [0.75, 1]},
+  "background": {"kind": "solid", "params": {"role": "bg"}},
+  "decor": {"highlight": "bar", "numbering": "pill", "texture": "grain", "kashida": {"allowed": false}},
+  "chrome": {
+    "handle": {"slot": "footer-end", "logo": "auto"},
+    "meta": {"slot": "header-start"},
+    "counter": {"slot": "footer-start", "format": "{i}/{n}"},
+    "swipe": {"slot": "footer-center", "style": "label+chevron"}
+  },
+  "variants": {
+    "cover": ["presenter", "top"],
+    "rehook": ["base"], "item": ["base"], "step": ["base"], "stat": ["base"],
+    "compare": ["columns"], "myth-fact": ["stacked"], "quote": ["base"], "story-beat": ["base"],
+    "checklist": ["base"], "summary": ["list"], "setup": ["base"], "proof": ["screenshot"],
+    "share": ["base"], "cta": ["base"], "offer": ["base"], "testimonial": ["base"],
+    "poster": ["top"], "grid": ["bento"], "timeline": ["rail"]
+  },
+  "motion": {"default": "highlight-sweep", "allowed": ["highlight-sweep", "calm"]},
+  "floors": {"hero": 96, "body": 42, "meta": 30, "contrastBody": 4.5, "contrastLarge": 3},
+  "art": {
+    "container": "app-tile", "stroke": 2.2, "cap": "round", "join": "round",
+    "outline": 3, "outlineColor": "ink", "objectOutline": 0.035, "mark": "outline",
+    "radius": {"chip": 80, "tile": 20, "card": 30, "panel": 30, "window": 30},
+    "colors": {"note": "#F4CFAB", "support": ["#FFAE64", "#B97155"]},
+    "fills": {"duo": "surface", "giant": "surface"},
+    "shadow": {"kind": "soft", "dx": 0, "dy": 6, "blur": 20},
+    "rail": {"style": "none"}, "thread": {"style": "none"}
+  },
+  "tones": {
+    "invert": {"roles": {"bg": "ink", "surface": {"mix": ["ink", "bg", 0.06]}, "ink": "bg", "inkMuted": {"muted": 4.7}, "accent": "accent"}},
+    "field": {"roles": {"bg": {"mix": ["bg", "accent", 0.055]}, "surface": {"mix": ["bg", "accent", 0.10]}, "ink": "ink", "inkMuted": "inkMuted", "accent": "accent"}}
+  }
+}

@@ -173,7 +173,7 @@ class ShippedPresetTests(unittest.TestCase):
     def test_text_output_summarises(self) -> None:
         res = run_cli("--all", "--no-strict")
         self.assertEqual(res.returncode, 0)
-        self.assertIn("6 preset(s): 0 error(s), 0 warning(s)", res.stdout)
+        self.assertIn("7 preset(s): 0 error(s), 0 warning(s)", res.stdout)
 
     def test_the_default_mode_is_strict_only_once_every_shipped_preset_is_rebuilt(self) -> None:
         """The one test that reads the default: the lint of the whole set, with no flag, is clean in whichever mode STRICT_DEFAULT names, and the flip waits for the six."""
@@ -200,6 +200,19 @@ class PresetSetTests(unittest.TestCase):
     def test_the_v1_set_is_clean(self) -> None:
         self.assertEqual(self.codes(), set())
 
+    def test_presence_is_accepted_only_in_its_release_group(self) -> None:
+        (self.tmp / "presence").mkdir()
+        entry = {"id": "presence", "ships": "2.0"}
+        self.index["presets"].append(entry)
+        self.assertEqual(self.codes(), set())
+        entry["ships"] = "1.0"
+        self.assertIn(("set.release", "presence"), self.codes())
+
+    def test_presence_helpers_are_scoped_to_their_own_decor(self) -> None:
+        body = " .cs-presence-plate {color:var(--cs-ink)}"
+        self.assertFalse(pl.lint_css('.cs-slide[data-preset="presence"]' + body, "presence"))
+        self.assertIn("decor.selector", codes('.cs-slide[data-preset="swiss"]' + body))
+
     def test_a_later_preset_may_not_be_shipped_even_listed(self) -> None:
         (self.tmp / "editorial").mkdir()
         (self.tmp / "scrapbook").mkdir()
@@ -224,7 +237,7 @@ class PresetSetTests(unittest.TestCase):
 
     def test_the_shipped_set_is_the_v1_set(self) -> None:
         index = json.loads((SKILL / "styles" / "index.json").read_text(encoding="utf-8"))
-        self.assertEqual({d.name for d in (SKILL / "styles").iterdir() if d.is_dir()}, set(pl.V1_PRESETS))
+        self.assertEqual({d.name for d in (SKILL / "styles").iterdir() if d.is_dir()}, set(pl.V1_PRESETS) | set(pl.GATED_PRESETS))
         self.assertEqual([f for f in pl.lint_preset_set(SKILL / "styles", index) if f["sev"] == "ERROR"], [])
 
 
@@ -298,7 +311,7 @@ class MutatedPresetTests(unittest.TestCase):
         index = self.styles / "index.json"
         index.write_text(json.dumps({**shipped, "presets": []}), encoding="utf-8")
         res = run_cli("--all", "--styles", str(self.styles), "--no-strict", "--write-index")
-        self.assertIn("rewritten (6 presets)", res.stdout)
+        self.assertIn("rewritten (7 presets)", res.stdout)
         self.assertEqual(res.returncode, 1, "the lint ran against the old, empty index and warned about it")
         self.assertEqual(run_cli("--all", "--styles", str(self.styles), "--no-strict").returncode, 0, "the regenerated index lists every preset")
         again = json.loads(index.read_text(encoding="utf-8"))

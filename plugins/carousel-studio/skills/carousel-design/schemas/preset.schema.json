@@ -51,7 +51,8 @@
       "enum": [
         "1.0",
         "1.1",
-        "1.2"
+        "1.2",
+        "2.0"
       ],
       "description": "First plugin version that ships this preset."
     },

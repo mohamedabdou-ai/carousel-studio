@@ -135,6 +135,25 @@
         "reem-kufi",
         "el-messiri"
       ]
+    },
+    {
+      "id": "presence",
+      "version": "1.0",
+      "dir": "presence",
+      "name": {
+        "ar": "حضور",
+        "en": "Presence"
+      },
+      "bestFor": [
+        "personal brands",
+        "creator-led tutorials"
+      ],
+      "ships": "2.0",
+      "preview": null,
+      "fonts": [
+        "alexandria",
+        "inter"
+      ]
     }
   ]
 }

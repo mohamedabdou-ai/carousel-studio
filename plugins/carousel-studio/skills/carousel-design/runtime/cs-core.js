@@ -1343,7 +1343,7 @@ CS.core.format = function format(template, params) {
   function geometry(h, opts) {
     var g = platformGeometry(), base = canvasSize();
     opts = opts || {};
-    if (opts.inner && g.inner) g = Object.assign({}, g, { bands: Object.assign({}, g.bands, g.inner.bands), bodyArea: g.inner.bodyArea });
+    if ((opts.inner || opts.presetId === "presence") && g.inner) g = Object.assign({}, g, { bands: Object.assign({}, g.bands, g.inner.bands), bodyArea: g.inner.bodyArea });
     h = h || base.h;
     var dh = h - base.h;
     var content = { x: g.contentBox.x, y: g.contentBox.y, w: g.contentBox.w, h: g.contentBox.h + dh };
@@ -1885,6 +1885,10 @@ CS.core.format = function format(template, params) {
   function applyBrand(st, brand) {
     if (!brand) return;
     var vis = brand.visual || {}, pal = vis.palette || {}, bind = st.brandBindings;
+    // Older saved looks keep their palette in the brand extension instead of visual.palette.
+    if (st.presetId === "presence" && !pal.accent && brand.ext?.savedLook?.palette?.accent) {
+      pal = Object.assign({}, pal, { accent: brand.ext.savedLook.palette.accent });
+    }
     st.artSupport = clone(vis.art && vis.art.support);
     var given = {};
     ROLE_KEYS.forEach(function (role) {
@@ -2139,7 +2143,7 @@ CS.core.format = function format(template, params) {
   }
 
   function buildCss(t, ctx) {
-    var g = core.registry.geometry(ctx.canvasH, { inner: ctx.inner });
+    var g = core.registry.geometry(ctx.canvasH, { inner: ctx.inner, presetId: t.presetId });
     var css = {}, r = t.roles, d = t.derived, ty = t.type, sc = ty.scale;
     function q(f) { return '"' + f.cssFamily + '"'; }
     css["--cs-bg"] = r.bg; css["--cs-surface"] = r.surface; css["--cs-ink"] = r.ink; css["--cs-ink-muted"] = r.inkMuted; css["--cs-accent"] = r.accent; css["--cs-accent-2"] = r.accent2;
@@ -2161,8 +2165,22 @@ CS.core.format = function format(template, params) {
     css["--cs-pad-x"] = g.content.x + "px"; css["--cs-pad-top"] = g.header.y + "px"; css["--cs-pad-bottom"] = (g.canvas.h - (g.footer.y + g.footer.h)) + "px";
     css["--cs-header-h"] = g.header.h + "px"; css["--cs-footer-h"] = g.footer.h + "px"; css["--cs-footer-item-h"] = g.itemMax + "px";
     css["--cs-body-top"] = g.body.y + "px"; css["--cs-body-h"] = g.body.h + "px";
-    if (ctx.inner) css["--cs-footer-pad-x"] = (g.footer.x - g.content.x) + "px";
+    if (g.footer.x !== g.content.x) css["--cs-footer-pad-x"] = (g.footer.x - g.content.x) + "px";
     css["--cs-gap"] = "16px"; css["--cs-unit"] = (grid.baselinePx || 8) + "px"; css["--cs-col"] = (grid.columnWidthPx || 59) + "px"; css["--cs-gutter"] = (grid.gutterPx || 16) + "px";
+    if (t.presetId === "presence") {
+      // Computed sRGB stops also work in the replay painter, including alpha in shadows.
+      var mix = core.color.mix, rim = mix(r.accent, r.ink, 0.13);
+      var plate = core.color.ensureContrast(r.accent, r.ink, 3.2).hex;
+      css["--cs-presence-rim"] = rim;
+      css["--cs-presence-border"] = rim + "C7";
+      css["--cs-presence-halo"] = r.accent + "75";
+      css["--cs-presence-tint"] = r.accent + "28";
+      css["--cs-presence-glass-top"] = r.ink + "16";
+      css["--cs-presence-glass-end"] = r.ink + "08";
+      css["--cs-presence-plate-top"] = plate;
+      css["--cs-presence-plate-end"] = mix(plate, r.bg, 0.59);
+      css["--cs-presence-tile-top"] = core.color.ensureContrast(plate, r.ink, 4.6).hex;
+    }
     return css;
   }
 
@@ -2204,8 +2222,9 @@ CS.core.format = function format(template, params) {
     var list = (tokens.variants && tokens.variants[slide.type]) || [];
     var def = list[0] || null;
     if (!def) { try { def = core.registry.getArchetype(slide.type).defaultVariant; } catch (e) { def = "base"; } }
-    // These two cover anchors are implemented by the shared cover partial in every style.
-    var anchor = slide.variant || tokens.layout.coverAnchor;
+    // The presenter layout has its own composition. An authored anchor can still select either shared cover.
+    var anchorLayer = tokens.provenance?.["layout.coverAnchor"] || "preset";
+    var anchor = slide.variant || (def === "presenter" && anchorLayer === "preset" ? def : tokens.layout.coverAnchor);
     if (slide.type === "cover" && (anchor === "top" || anchor === "center")) return { variant: anchor, fellBack: false, requested: slide.variant || null };
     if (slide.variant && slide.variant !== def && list.indexOf(slide.variant) < 0) return { variant: def, fellBack: true, requested: slide.variant };
     return { variant: slide.variant || def, fellBack: false, requested: slide.variant || null };
@@ -2474,6 +2493,26 @@ CS.core.format = function format(template, params) {
     var ws = root.querySelectorAll(".w");
     for (var i = 0; i < ws.length; i++) ws[i].setAttribute("data-m-slot", slotName);
   }
+  // Mixed-script shaping can mark an Arabic prefix and its Latin run separately.
+  // A presenter headline paints the entire selected phrase as a single plate.
+  function joinCoverEmphasis(node) {
+    var marks = node.querySelectorAll("mark.cs-em");
+    if (marks.length < 2) return;
+    var first = marks[0], last = marks[marks.length - 1];
+    while (first.parentElement !== node && !first.previousSibling) first = first.parentElement;
+    while (last.parentElement !== node && !last.nextSibling) last = last.parentElement;
+    var range = document.createRange();
+    range.selectNodeContents(node);
+    range.setStartAfter(last);
+    var after = range.extractContents();
+    range.selectNodeContents(node);
+    range.setEndBefore(first);
+    var before = range.extractContents();
+    marks.forEach(function (mark) { mark.replaceWith(...mark.childNodes); });
+    var plate = marks[0];
+    plate.append(...node.childNodes);
+    node.append(before, plate, after);
+  }
   function textLH(role,text){
     // Only vowelled text needs taller lines, as in 1.1. Raising every title that holds a Latin word moved finished layouts down.
     if (!T().arabic.hasTashkeel(text)) return null;
@@ -2525,6 +2564,10 @@ CS.core.format = function format(template, params) {
       var kw = null;
       if (node.getAttribute("data-field") === "headline" && cx.kashidaOwner === cx.slide.id && cx.slide.kashidaWord && cx.tokens.decor.kashida.allowed) kw = cx.slide.kashidaWord;
       node.innerHTML = html(raw, cx, { kashidaWord: kw });
+      if (cx.type === "cover" && cx.variant === "presenter" && slot === "headline") {
+        node.style.setProperty("--cs-hero-floor", cx.tokens.floors.hero + "px");
+        joinCoverEmphasis(node);
+      }
       tagWords(node, slot);
       if (node.querySelector(".cs-kashida")) cx.kashida = true;
       var lh=textLH(role,raw);
@@ -2660,6 +2703,16 @@ CS.core.format = function format(template, params) {
       return true;
     },
 
+    presenter: function (node, _value, cx) {
+      if (cx.type !== "cover" || cx.variant !== "presenter") return false;
+      var portrait = cx.spec.cover?.presenter;
+      if (!portrait?.assetId) return false;
+      var treatment = portrait.treatment === "cutout" ? "cutout" : "framed";
+      if (!FILL.media(node, { slot: treatment === "cutout" ? "cutout" : "photo", assetId: portrait.assetId, imageOnly: true }, cx)) return false;
+      set(node, { "data-kind": "media", "data-treatment": treatment });
+      return true;
+    },
+
     logo: function (node, _value, cx) {
       var logo = cx.type === "cover" && cx.spec.cover?.logo;
       if (!logo?.assetId) return false;
@@ -2730,7 +2783,7 @@ CS.core.format = function format(template, params) {
   function counterText(cx) {
     var cfg = cx.tokens.chrome.counter || {}, fmtStr = cfg.format || cx.locale.counter.formats[cx.lang];
     if (cx.lang === "en" && /[\u0600-\u06FF]/.test(fmtStr)) fmtStr = cx.locale.counter.formats.en;
-    var conv = function (x) { return T().digits.convert(String(x), cx.digits); };
+    var conv = function (x) { return T().digits.convert(cx.tokens.presetId === "presence" ? String(x).padStart(2, "0") : String(x), cx.digits); };
     return fmt(fmtStr, { i: conv(cx.index + 1), n: conv(cx.total) });
   }
 
@@ -2760,14 +2813,19 @@ CS.core.format = function format(template, params) {
   function buildChrome(cx) {
     var t = cx.tokens, ch = t.chrome || {}, brand = cx.brand, arch = cx.archetype.chrome, items = [];
     var isLast = cx.index === cx.total - 1, multi = cx.total > 1;
+    var presence = t.presetId === "presence";
 
     if (arch.indexOf("handle") >= 0 && brand && brand.handle) {
       var h = chromeItem(cx, "cs-handle", "handle", ch.handle && ch.handle.slot, "header-start");
+      if (presence) h.el.dir = "ltr";
       var logoUrl = null;
       if (!ch.handle || ch.handle.logo !== "never") {
         var logo = typeof cx.opts.assets === "function" ? cx.opts.assets("logo") : null;
         logoUrl = (logo && logo.url) || (brand.visual && brand.visual.logo && brand.visual.logo.dataUri) || null;
       }
+      var avatarId = presence && cx.spec.style?.footerAvatarAssetId;
+      var avatar = avatarId && findAsset(cx, avatarId);
+      if (avatar && (avatar.mime ? /^image\//.test(avatar.mime) : /^(image|svg)$/.test(avatar.kind))) logoUrl = avatar.url;
       var inner = "";
       if (logoUrl) inner += '<img alt="" data-logo decoding="async" draggable="false" src="' + esc(logoUrl) + '">';
       inner += T().toHTML("@" + String(brand.handle).replace(/^@/, ""), { digits: cx.digits, lang: cx.lang, markup: false, wordSpans: false });
@@ -2777,7 +2835,18 @@ CS.core.format = function format(template, params) {
     var meta = cx.spec.style && cx.spec.style.metaLabel;
     if (arch.indexOf("meta") >= 0 && meta && String(meta).trim()) {
       var m = chromeItem(cx, "cs-meta", "meta", ch.meta && ch.meta.slot, "header-end");
-      m.el.innerHTML = html(meta, cx, { markup: false, words: false });
+      var labels = presence && String(meta).split(/\s+×\s+/);
+      if (labels && labels.length === 2) {
+        m.el.dir = T().arabic.hasArabic(meta) ? cx.dir : "ltr";
+        labels.forEach(function (label, index) {
+          if (index) {
+            var join = set(el("span"), { "data-part": "join" });
+            join.textContent = "×"; m.el.appendChild(join);
+          }
+          var name = el("bdi");
+          name.innerHTML = html(label, cx, { markup: false, words: false }); m.el.appendChild(name);
+        });
+      } else m.el.innerHTML = html(meta, cx, { markup: false, words: false });
       items.push(m);
     }
     var pill = ch.savePill;
@@ -2795,7 +2864,7 @@ CS.core.format = function format(template, params) {
       c.el.innerHTML = /[\u0600-\u06FF]/.test(ctext) ? html(ctext, cx, { markup: false, words: false }) : '<bdi dir="ltr" class="cs-ltr" data-run="number">' + esc(ctext) + "</bdi>";
       items.push(c);
     }
-    if (arch.indexOf("swipe") >= 0 && multi && !isLast && cx.swipe !== "neutral") {
+    if (arch.indexOf("swipe") >= 0 && multi && !isLast && cx.swipe !== "neutral" && (!presence || cx.type === "cover")) {
       var cue = swipeCue(cx);
       if (cue) {
         var sw = chromeItem(cx, "cs-swipe", "swipe", ch.swipe && ch.swipe.slot, "footer-end");
@@ -2856,9 +2925,23 @@ CS.core.format = function format(template, params) {
     });
     var media = main.querySelector('.cs-media-slot[data-slot="media"]');
     if (bgMedia && media && !main.classList.contains("cs-free")) { media.removeAttribute("data-optional"); bg.appendChild(media); }
+    if (cx.type === "cover" && cx.variant === "presenter") {
+      var pictures = set(el("div"), { "data-presenter-pictures": "" }), portrait = main.querySelector('[data-slot="presenter"]');
+      if (media && media.parentNode === main) {
+        if (!clipCover && media.dataset.mediaState === "missing" && !cx.isEdit) media.remove();
+        else pictures.appendChild(media);
+      }
+      if (pictures.childElementCount || portrait) main.appendChild(pictures);
+    }
 
+    if (tokens.presetId === "presence" && main.querySelector('.cs-presence-pose img, [data-slot="presenter"] img')) {
+      root.setAttribute("data-presenter", "1");
+      bar.footer.querySelector(".cs-handle img")?.remove();
+    }
     root.appendChild(bg);
     root.appendChild(decor);
+    // Camera moves transform the content layer. The presenter's original photograph stays still.
+    if (portrait) root.appendChild(portrait);
     root.appendChild(bar.header);
     root.appendChild(main);
     root.appendChild(bar.footer);
@@ -2967,7 +3050,7 @@ CS.core.format = function format(template, params) {
     var rr = slideEl.getBoundingClientRect(), ow = slideEl.offsetWidth;
     if (!ow || !rr.width) throw new CS.CSError("E_USAGE", "fit needs a slide that is laid out (attached to the page and not display:none).");
     var scale = rr.width / ow;
-    var geo = core.registry.geometry(slideEl.offsetHeight || core.constants.CANVAS.h, { inner: !!(tokens && tokens.art && ["cover", "poster"].indexOf(slideEl.getAttribute("data-type")) < 0) });
+    var geo = core.registry.geometry(slideEl.offsetHeight || core.constants.CANVAS.h, { presetId: tokens && tokens.presetId, inner: !!(tokens && tokens.art && ["cover", "poster"].indexOf(slideEl.getAttribute("data-type")) < 0) });
     var content = slideEl.querySelector(".cs-content");
     var ctx = { slide: slideEl, tokens: tokens, left: rr.left, top: rr.top, scale: scale, geo: geo, content: content, flow: [], contentBox: null, native: false };
     try { ctx.native = !!(window.CSS && CSS.supports && CSS.supports("text-wrap", "balance")); } catch (e) { ctx.native = false; }

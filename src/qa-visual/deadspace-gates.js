@@ -20,8 +20,9 @@
   function zoneOf(el, o) {
     if (o.zone) return o.zone;
     var h = o.canvasH || el.offsetHeight || 1440, p = o.platform || {}, g = p.geometry || {}, type = el.getAttribute('data-type'),
-        inner = type !== 'cover' && type !== 'poster', b = inner && g.inner && g.inner.bodyArea || g.bodyArea || { x: 114, y: 261, w: 852, h: inner ? 998 : 888 },
-        preset = el.getAttribute('data-preset') || o.preset, pads = p.plugin && p.plugin.visual && p.plugin.visual.zone && p.plugin.visual.zone.padEnd || { poster: 48, heritage: 44, posterType: 24 },
+        preset = el.getAttribute('data-preset') || o.preset, inner = preset === 'presence' || (type !== 'cover' && type !== 'poster'),
+        b = inner && g.inner && g.inner.bodyArea || g.bodyArea || { x: 114, y: 261, w: 852, h: inner ? 998 : 888 },
+        pads = p.plugin && p.plugin.visual && p.plugin.visual.zone && p.plugin.visual.zone.padEnd || { poster: 48, heritage: 44, posterType: 24 },
         pad = pads[preset] ? type === 'poster' ? pads.posterType : pads[preset] : 0;
     return { x: b.x, y: b.y, w: b.w, h: b.h + h - 1440 - pad };
   }

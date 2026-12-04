@@ -809,6 +809,8 @@ Rules:
 - **Chrome content.** Header start: the brand logo (`"logo"` asset, 56 px high, never mirrored) when the brand has one and `preset.chrome.handle.logo` is `auto`, followed by the handle `brand.handle` as an LTR run; header end: `spec.style.metaLabel` (slot omitted when empty). Footer: save-pill text, step labels, myth/fact/versus labels and the swipe label come from `locale-defaults.json → slideStrings` / `swipeCue.labels` for `spec.locale.dialect` (engine strings follow the post's dialect, never the Studio UI dialect); the counter uses `counter.formats`.
 - Emphasis: `<mark class="cs-em" data-m="em">` around whole `.w` units. Kashida: the chosen word contains U+0640 characters and carries `class="w cs-kashida"`.
 
+The gated Presence preset (ships 2.0) uses the inner footer band on its covers as well as its inner slides. Its topic lockup uses the header meta slot. When a slide displays a presenter, the footer shows the handle alone. An optional local portrait identified by `style.footerAvatarAssetId` accompanies the handle on other slides. The engine owns the `presenter` cover variant. Presence exposes six scoped surface and picture classes for free designs, documented in `references/presets.md` under “Presence preview (2.0)”.
+
 ### 5.2 Partial format (`templates/archetypes.html`)
 One `<style id="cs-archetype-css">` (layout only) followed by one `<template>` per type:
 ```html
@@ -843,7 +845,7 @@ Archetype CSS (layout) may use `display:flex|grid`, `gap`, logical properties, `
 
 | # | Type | Fields | Slots (role) | Variants (first = default) | Chrome | Notes |
 |---|---|---|---|---|---|---|
-| 1 | `cover` | `headline` req, `kicker` opt, `sub` opt, `media` opt | kicker (small), headline (hero), sub (body), media | `top center split photo number` | handle meta counter swipe savepill | hero ≤ 6 words, total ≤ 12, ≤ 3 lines; anchored top by default; no save pill (the pill shows on `cta`, `["cta"]`, in every shipped preset) |
+| 1 | `cover` | `headline` req, `kicker` opt, `sub` opt, `media` opt | kicker (small), headline (hero), sub (body), media | `top center split photo number presenter` | handle meta counter swipe savepill | hero ≤ 6 words, total ≤ 12, ≤ 3 lines; anchored top by default; no save pill (the pill shows on `cta`, `["cta"]`, in every shipped preset) |
 | 2 | `rehook` | `headline` req, `sub` opt, `media` opt, `bridge` opt | headline (h1), sub (body), media, bridge (small) | `base split big-number` | handle meta counter swipe | slide 2: ≤ 12 words, pays off immediately |
 | 3 | `item` | `title` req, `body` req, `ord` opt, `media` opt, `bridge` opt | ord (small), title (title), body (body), media, bridge (small) | `base ghost-number side-number media` | handle meta counter swipe | one item per slide |
 | 4 | `step` | `title` req (verb first), `body` opt, `ord` opt, `media` opt, `bridge` opt | ord (small), title (title), body (body), media, bridge | `base ghost-number pill` | handle meta counter swipe | label «الخطوة {ord} من {n}» by the `pill`/`base` look |

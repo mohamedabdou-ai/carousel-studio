@@ -54,7 +54,7 @@
     var rr = slideEl.getBoundingClientRect(), ow = slideEl.offsetWidth;
     if (!ow || !rr.width) throw new CS.CSError("E_USAGE", "fit needs a slide that is laid out (attached to the page and not display:none).");
     var scale = rr.width / ow;
-    var geo = core.registry.geometry(slideEl.offsetHeight || core.constants.CANVAS.h, { inner: !!(tokens && tokens.art && ["cover", "poster"].indexOf(slideEl.getAttribute("data-type")) < 0) });
+    var geo = core.registry.geometry(slideEl.offsetHeight || core.constants.CANVAS.h, { presetId: tokens && tokens.presetId, inner: !!(tokens && tokens.art && ["cover", "poster"].indexOf(slideEl.getAttribute("data-type")) < 0) });
     var content = slideEl.querySelector(".cs-content");
     var ctx = { slide: slideEl, tokens: tokens, left: rr.left, top: rr.top, scale: scale, geo: geo, content: content, flow: [], contentBox: null, native: false };
     try { ctx.native = !!(window.CSS && CSS.supports && CSS.supports("text-wrap", "balance")); } catch (e) { ctx.native = false; }

@@ -1,0 +1,205 @@
+/* Colour and surface treatments shared by the presenter cover and authored free slides. */
+.cs-slide[data-preset="presence"] {
+  --cs-light-x: 300px;
+  --cs-light-y: calc(100% - 510px);
+}
+.cs-slide[data-preset="presence"][data-type="checklist"] {
+  --cs-light-x: 120px;
+  --cs-light-y: 240px;
+}
+.cs-slide[data-preset="presence"][data-type="checklist"][data-presenter="1"] {
+  --cs-light-x: 230px;
+  --cs-light-y: calc(100% - 510px);
+}
+.cs-slide[data-preset="presence"] .cs-bg {
+  --cs-glow-center: var(--cs-light-x);
+  --cs-glow-corner: 100%;
+  background-color: var(--cs-bg);
+  background-image: radial-gradient(620px 560px at var(--cs-glow-center) var(--cs-light-y), var(--cs-presence-halo), var(--cs-presence-tint) 46%, transparent 72%),
+    radial-gradient(900px 700px at var(--cs-glow-corner) 0%, var(--cs-presence-tint), transparent 70%);
+}
+.cs-slide[data-preset="presence"] .cs-decor::before {
+  content: "";
+  position: absolute;
+  left: calc(var(--cs-light-x) - 760px);
+  top: calc(var(--cs-light-y) - 760px);
+  width: 1520px;
+  height: 1520px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 200'%3E%3Cdefs%3E%3CradialGradient id='light' gradientUnits='userSpaceOnUse' cx='100' cy='100' r='100'%3E%3Cstop offset='.32' stop-color='{{accent}}' stop-opacity='0'/%3E%3Cstop offset='.44' stop-color='{{accent}}' stop-opacity='.24'/%3E%3Cstop offset='1' stop-color='{{accent}}' stop-opacity='0'/%3E%3C/radialGradient%3E%3C/defs%3E%3Cpath d='M100 100L114.47 -2.99 123.39 -1.33ZM100 100L143.95 5.74 152 9.93ZM100 100L169.59 22.71 176.06 29.07ZM100 100L189.15 46.44 193.47 54.41ZM100 100L200.91 74.84 202.72 83.73ZM100 100L203.86 105.44 202.99 114.47ZM100 100L197.73 135.57 194.26 143.95ZM100 100L183.06 162.59 177.29 169.59ZM100 100L161.13 184.14 153.56 189.15ZM100 100L133.86 198.33 125.16 200.91ZM100 100L103.63 203.94 94.56 203.86ZM100 100L73.08 200.46 64.43 197.73ZM100 100L44.89 188.2 37.41 183.06ZM100 100L21.51 168.23 15.86 161.13ZM100 100L4.99 142.3 1.67 133.86ZM100 100L-3.22 112.67 -3.94 103.63ZM100 100L-2.42 81.94 -0.46 73.08ZM100 100L7.34 52.78 11.8 44.89ZM100 100L25.19 27.76 31.77 21.51ZM100 100L49.58 9.04 57.7 4.99ZM100 100L78.38 -1.73 87.33 -3.22Z' fill='url(%23light)'/%3E%3C/svg%3E") center / 100% 100% no-repeat;
+}
+.cs-slide[data-preset="presence"][dir="ltr"] .cs-bg {
+  --cs-glow-center: calc(100% - var(--cs-light-x));
+  --cs-glow-corner: 0%;
+}
+.cs-slide[data-preset="presence"][dir="ltr"] .cs-decor {
+  transform: scaleX(-1);
+}
+.cs-slide[data-preset="presence"][data-texture="grain"] .cs-decor::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  opacity: .14;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='grain'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .18 0'/%3E%3C/filter%3E%3Cpath fill='white' filter='url(%23grain)' d='M0 0h180v180H0z'/%3E%3C/svg%3E") repeat;
+}
+.cs-slide[data-preset="presence"][data-variant="presenter"] [data-slot="media"],
+.cs-slide[data-preset="presence"][data-variant="presenter"] [data-slot="presenter"][data-media-kind="photo"],
+.cs-slide[data-preset="presence"] .cs-presence-glass,
+.cs-slide[data-preset="presence"] .cs-presence-portrait {
+  border: 2px solid var(--cs-presence-border);
+  border-radius: 30px;
+  background: linear-gradient(180deg, var(--cs-presence-glass-top), var(--cs-presence-glass-end));
+  box-shadow: 0 0 34px var(--cs-presence-halo);
+}
+.cs-slide[data-preset="presence"] .cs-presence-portrait {
+  overflow: hidden;
+  background-color: var(--cs-surface);
+}
+.cs-slide[data-preset="presence"][data-variant="presenter"] .cs-headline .cs-em,
+.cs-slide[data-preset="presence"] .cs-presence-plate,
+.cs-slide[data-preset="presence"] .cs-presence-tile {
+  border: 1px solid var(--cs-presence-border);
+  border-block-start: 2px solid var(--cs-presence-rim);
+  border-radius: 24px;
+  color: var(--cs-ink);
+  background: linear-gradient(180deg, var(--cs-presence-plate-top), var(--cs-presence-plate-end));
+  box-shadow: 0 0 44px var(--cs-presence-halo), 0 8px 20px var(--cs-bg);
+}
+.cs-slide[data-preset="presence"] .cs-presence-tile {
+  border-radius: 20px;
+  background: linear-gradient(180deg, var(--cs-presence-tile-top), var(--cs-presence-plate-end));
+  box-shadow: 0 0 25px var(--cs-presence-halo);
+}
+.cs-slide[data-preset="presence"] .cs-presence-chip {
+  border: 1.5px solid var(--cs-presence-border);
+  border-radius: 80px;
+  background: var(--cs-presence-tint);
+  color: var(--cs-ink);
+}
+.cs-slide[data-preset="presence"] .cs-header {
+  align-items: start;
+}
+.cs-slide[data-preset="presence"] .cs-meta {
+  block-size: 42px;
+  gap: 14px;
+  color: var(--cs-ink);
+  font-weight: 700;
+  line-height: 1.2;
+}
+.cs-slide[data-preset="presence"] [data-part="join"],
+.cs-slide[data-preset="presence"] .cs-swipe svg {
+  color: var(--cs-presence-rim);
+}
+.cs-slide[data-preset="presence"] .cs-footer {
+  display: flex;
+  flex-direction: row-reverse;
+  gap: 16px;
+  align-items: center;
+  block-size: var(--cs-footer-item-h);
+  inset-block-end: calc(var(--cs-pad-bottom) + var(--cs-footer-h) - var(--cs-footer-item-h));
+  color: var(--cs-ink);
+}
+.cs-slide[data-preset="presence"] .cs-footer::before {
+  content: "";
+  position: absolute;
+  inset-inline: calc(0px - var(--cs-pad-x) - var(--cs-footer-pad-x));
+  inset-block-start: -86px;
+  height: 260px;
+  z-index: -1;
+  background: linear-gradient(180deg, transparent, var(--cs-bg) 55%);
+  pointer-events: none;
+}
+.cs-slide[data-preset="presence"] .cs-footer::after {
+  content: "";
+  order: 2;
+  flex: 1;
+  height: 2px;
+  background: linear-gradient(90deg, var(--cs-presence-border), var(--cs-presence-tint));
+}
+.cs-slide[data-preset="presence"] .cs-handle {
+  order: 1;
+  flex: none;
+  gap: 12px;
+}
+.cs-slide[data-preset="presence"] .cs-handle img {
+  inline-size: 46px;
+  block-size: 46px;
+  border: 2px solid var(--cs-presence-rim);
+  border-radius: 50%;
+  background: var(--cs-surface);
+  box-shadow: 0 0 12px var(--cs-presence-halo);
+  object-fit: cover;
+}
+.cs-slide[data-preset="presence"] .cs-handle .cs-ltr {
+  font-weight: 500;
+}
+.cs-slide[data-preset="presence"] .cs-swipe {
+  order: 3;
+  font-weight: 600;
+}
+.cs-slide[data-preset="presence"] .cs-counter {
+  order: 4;
+  flex: none;
+  padding-inline: 18px;
+  border: 1.5px solid var(--cs-presence-border);
+  border-radius: 80px;
+  background: var(--cs-bg);
+  box-shadow: 0 0 16px var(--cs-presence-halo);
+}
+
+/* The shared plate and glass rules supply the colours, borders and shadows. */
+.cs-slide[data-preset="presence"][data-variant="presenter"] .cs-headline {
+  --cs-lh-display: 1.3;
+}
+.cs-slide[data-preset="presence"][data-variant="presenter"] .cs-headline .cs-ltr {
+  font-weight: inherit;
+}
+.cs-slide[data-preset="presence"][data-variant="presenter"] .cs-headline .cs-em {
+  display: inline-block;
+  padding: .02em .22em .10em;
+  line-height: 1.2;
+  vertical-align: baseline;
+  transform: rotate(-1.4deg);
+}
+.cs-slide[data-preset="presence"][data-variant="presenter"] .cs-sub {
+  color: var(--cs-ink);
+  font-weight: 600;
+  line-height: 1.35;
+}
+.cs-slide[data-preset="presence"][data-variant="presenter"] .cs-sub .cs-em {
+  color: var(--cs-presence-rim);
+}
+.cs-slide[data-preset="presence"][data-variant="presenter"] .cs-sub::after {
+  content: "";
+  display: block;
+  inline-size: 42%;
+  height: 16px;
+  margin-block-start: 3px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 380 20'%3E%3Cpath d='M6 14C120 2 250 2 374 10' fill='none' stroke='{{accent}}' stroke-width='5' stroke-linecap='round'/%3E%3C/svg%3E") center / 100% 100% no-repeat;
+}
+.cs-slide[data-preset="presence"][data-variant="presenter"] [data-slot="media"],
+.cs-slide[data-preset="presence"][data-variant="presenter"] [data-slot="presenter"][data-media-kind="photo"] {
+  padding: 12px;
+}
+.cs-slide[data-preset="presence"][data-variant="presenter"] [data-slot="media"] > img,
+.cs-slide[data-preset="presence"][data-variant="presenter"] [data-slot="presenter"][data-media-kind="photo"] > img {
+  border-radius: 18px;
+}
+
+.cs-slide[data-preset="presence"][data-variant="presenter"] [data-slot="media"] {
+  padding: 54px 16px 16px;
+}
+.cs-slide[data-preset="presence"][data-variant="presenter"] [data-slot="media"]::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 45px;
+  border-block-end: 1px solid var(--cs-presence-glass-top);
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='70' height='30'%3E%3Ccircle cx='10' cy='15' r='6' fill='%23ff5f57'/%3E%3Ccircle cx='30' cy='15' r='6' fill='%23febc2e'/%3E%3Ccircle cx='50' cy='15' r='6' fill='%2328c840'/%3E%3C/svg%3E") 18px center / 70px 30px no-repeat;
+}
+
+.cs-slide[data-preset="presence"][dir="rtl"] .cs-presence-pose:not(.cs-presence-portrait) img {
+  object-position: 100% 50%;
+}
+.cs-slide[data-preset="presence"][dir="ltr"] .cs-presence-pose:not(.cs-presence-portrait) img {
+  object-position: 0% 50%;
+}
