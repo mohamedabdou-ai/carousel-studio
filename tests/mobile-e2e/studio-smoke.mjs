@@ -317,6 +317,12 @@ await scenario("phone Design: a look is chosen while the whole slide stays in vi
   eq(await page.locator('.ui-panel [role="tab"]').count(), 4, "four tool tabs");
   await page.locator(".ui-quick").evaluate((el) => { el.scrollLeft = -120; });
   const before = await page.locator(".ui-quick").evaluate((el) => el.scrollLeft);
+  const cut = await page.locator(".ui-quick-name").evaluateAll((n) => n.filter((x) => x.scrollHeight > x.clientHeight + 1 || x.scrollWidth > x.clientWidth + 1).map((x) => x.textContent));
+  eq(cut, [], "every name in the quick row is readable in full");
+  await page.evaluate(() => { const c = CS.ui.current._ctx, r = c.renderVariant; window.__variantRenders = 0; c.renderVariant = function () { window.__variantRenders++; return r.apply(this, arguments); }; });
+  await page.evaluate(() => { const c = CS.ui.current._ctx; c.setField(c.slides()[1].id, c.slides()[1].title !== undefined ? "title" : "body", "تعديل داخلي"); });
+  await page.waitForTimeout(700);
+  eq(await page.evaluate(() => window.__variantRenders), 0, "an edit to an inner slide re-renders no look thumbnail");
   await page.click('.ui-quick-look[data-quick-look="poster"]');
   await page.waitForTimeout(600);
   eq((await spec(page)).style.presetId, "poster@1.0", "the look applied");
@@ -337,9 +343,16 @@ await scenario("phone Design: a look is chosen while the whole slide stays in vi
   eq(await page.locator('[data-cs-sheet="toggle"]').getAttribute("aria-expanded"), "false", "Escape puts the tool away");
   eq(await page.evaluate(() => document.activeElement && document.activeElement.dataset.csSheet), "toggle", "focus returns to the handle");
   /* the on-screen keyboard: the visual viewport shrinks, the editor lifts above it and the slide stays on screen */
-  await page.evaluate(() => { const vv = window.visualViewport; Object.defineProperty(vv, "height", { configurable: true, get: () => 520 }); vv.dispatchEvent(new Event("resize")); });
+  await page.evaluate(() => { const vv = window.visualViewport; Object.defineProperty(vv, "height", { configurable: true, get: () => 520 }); Object.defineProperty(vv, "scale", { configurable: true, get: () => 2 }); vv.dispatchEvent(new Event("resize")); });
+  await page.waitForTimeout(200);
+  eq(await page.evaluate(() => document.querySelector(".ui-app").classList.contains("is-keyboard")), false, "a pinch-zoom is not a keyboard");
+  await page.evaluate(() => { const vv = window.visualViewport; Object.defineProperty(vv, "scale", { configurable: true, get: () => 1 }); vv.dispatchEvent(new Event("resize")); });
+  await page.waitForTimeout(200);
+  eq(await page.evaluate(() => document.querySelector(".ui-app").classList.contains("is-keyboard")), false, "a smaller viewport with nothing to type in is not a keyboard");
+  await page.locator('.ui-big [data-edit="text"]').first().focus();
+  await page.evaluate(() => window.visualViewport.dispatchEvent(new Event("resize")));
   await page.waitForTimeout(300);
-  eq(await page.evaluate(() => document.querySelector(".ui-app").classList.contains("is-keyboard")), true, "keyboard detected");
+  eq(await page.evaluate(() => document.querySelector(".ui-app").classList.contains("is-keyboard")), true, "keyboard detected while a text is being edited");
   slide = await box(page, ".ui-big"); sheet = await box(page, ".ui-panel");
   if (sheet.y + sheet.height > 521 || !slide || slide.height < 120 || slide.y + slide.height > sheet.y + 1) throw new Error("slide or sheet hidden by the keyboard: " + JSON.stringify([slide, sheet]));
   await page.evaluate(() => { const vv = window.visualViewport; Object.defineProperty(vv, "height", { configurable: true, get: () => 844 }); vv.dispatchEvent(new Event("resize")); });
@@ -382,7 +395,7 @@ await scenario("three covers: shown side by side on the Text and Design screens,
   await page.waitForTimeout(600);
   eq(await page.locator('section[data-cs-screen="script"] .ui-cover').count(), 3, "three covers on the Text screen");
   eq(await page.locator('section[data-cs-screen="script"] .ui-cover.is-chosen').count(), 1, "one is marked chosen");
-  eq(await page.locator('section[data-cs-screen="script"] .ui-cover-frame .cs-slide').count() > 0 || (await page.locator('section[data-cs-screen="script"] .ui-cover-frame').count()) === 3, true, "each cover is a rendered frame");
+  await page.waitForFunction(() => document.querySelectorAll('section[data-cs-screen="script"] .ui-cover-frame .cs-slide').length === 3);
   const text = await page.locator('section[data-cs-screen="script"] .ui-hook').innerText();
   if (/\b(P\d+|library|pack|free)\b/.test(text)) throw new Error("a code reached the creator: " + text);
   const before = await spec(page);

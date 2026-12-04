@@ -283,7 +283,7 @@ function SlideTab(ctx) {
   /** On the cover: the three covers to choose from (the hook step's choice and its two alternates). */
   function coverSection(s) {
     if (ctx.index(s.id) !== 0) return null;
-    var chooser = CS.ui._.coverChooser ? CS.ui._.coverChooser(ctx, { compact: true }) : null;
+    var chooser = CS.ui._.coverChooser ? CS.ui._.coverChooser(ctx) : null;
     return chooser ? sec(t("covers.title"), t("covers.lede"), chooser, "ui-cover-sec") : null;
   }
 

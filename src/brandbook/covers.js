@@ -2,9 +2,7 @@
  *
  * Choosing one is a change of spec.hook through ctx.commit with path "/hook". The hook workflow's wrapper (tools/hook-engine/studio.js) completes it:
  * it carries the alternate's fitted fields onto the cover slide and keeps the old cover, with where it came from, as an alternate.
- * coverPreviewSpec() only reads that same rule to draw what a choice will give; the choice itself never goes through it. */
-
-var COVER_FIELDS = ["headline", "sub", "kicker"];
+ * swapHookSpec() lives there, is the only place that knows how a cover is swapped, and coverPreviewSpec() calls it to draw what a choice will give. */
 
 /** The chosen cover first, then the alternates, each with where it came from. */
 function coverCandidates(spec) {
@@ -27,49 +25,19 @@ function coverOrder(candidates, previous) {
   return chosen.concat(ids.filter(function (id) { return chosen.indexOf(id) < 0; }));
 }
 
-function plainRef(hook) {
-  var out = Object.assign({}, hook);
-  delete out.alternates;
-  return out;
-}
+function swapOpts(ctx) { return { heroMax: ctx.plugin && ctx.plugin.cover && ctx.plugin.cover.heroMaxWords, words: ctx.words }; }
 
-/** The spec after choosing alternate `altId`, as the commit will leave it. opts: { heroMax, words }. */
-function coverPreviewSpec(spec, altId, opts) {
-  var cur = spec.hook, alt = (cur.alternates || []).filter(function (a) { return a.id === altId; })[0];
-  if (!alt) return spec;
-  var rest = (cur.alternates || []).filter(function (a) { return a.id !== altId; });
-  var old = plainRef(cur);
-  var slides = spec.slides.slice();
-  var first = slides[0] && Object.assign({}, slides[0]);
-  var isCover = first && (first.type === "cover" || first.type === "poster");
-  var next;
-  if (alt.source && alt.fitted) {
-    next = Object.assign({}, alt, { alternates: [old].concat(rest) });
-    if (first) {
-      COVER_FIELDS.forEach(function (k) { delete first[k]; });
-      slides[0] = Object.assign(first, alt.fitted);
-    }
-  } else {
-    var oldRef = { id: cur.id, family: cur.family, cover: cur.cover };
-    ["text", "score", "slide2", "source", "candidateId", "templateId", "pack", "freeReason", "fitted"].forEach(function (k) { if (cur[k] !== undefined) oldRef[k] = cur[k]; });
-    next = Object.assign({}, alt, { alternates: [oldRef].concat(rest).slice(0, 2) });
-    if (isCover && alt.cover) {
-      var place = CS.ui._pure.placeCover(alt.cover, opts && opts.heroMax, opts && opts.words);
-      first.headline = place.headline;
-      if (place.sub) first.sub = place.sub;
-      slides[0] = first;
-    }
-  }
-  return Object.assign({}, spec, { hook: next, slides: slides });
-}
+/** The spec as it will be after choosing alternate `id`: the hook workflow's own swap (tools/hook-engine/studio.js), read-only. */
+function coverPreviewSpec(spec, id, opts) { return swapHookSpec(spec, id, opts); }
 
 /** Choose a cover: one change of the hook, undoable from the toast. True when something changed. */
 function chooseCover(ctx, id) {
   var cur = ctx.spec.hook;
   if (!cur || cur.id === id || !(cur.alternates || []).some(function (a) { return a.id === id; })) return false;
   var first = ctx.slides()[0] || {};
+  // The edit only names the cover; the hook workflow's wrapper on ctx.commit (path "/hook") does the swap.
   var changed = ctx.commit(function (spec) {
-    return coverPreviewSpec(spec, id, { heroMax: ctx.plugin && ctx.plugin.cover && ctx.plugin.cover.heroMaxWords, words: ctx.words });
+    return Object.assign({}, spec, { hook: Object.assign({}, spec.hook, { id: id }) });
   }, { path: "/hook", slides: [first.id] });
   if (!changed) return false;
   ctx.runTextQa();
@@ -81,32 +49,58 @@ function sourceLine(c) {
   return c.source && hasStr("covers.src." + c.source) ? t("covers.src." + c.source) : "";
 }
 
-var coverMemory = { ids: null };
+/** A frame that shows `variantSpec`'s cover. The render waits until the frame is on screen and is reused while the cover's own inputs are unchanged. */
+function thumbFrame(ctx, key, variantSpec, cls) {
+  var cache = ctx.thumbCache || (ctx.thumbCache = new Map());
+  var c = ctx.canvas(), f = makeFrame(c.w, c.h, cls + " is-loading");
+  function show(node) {
+    if (!f.frame.isConnected) return;
+    f.inner.appendChild(node.cloneNode(true));
+    f.frame.classList.remove("is-loading");
+  }
+  function paint() {
+    ctx.renderVariant(key, variantSpec, 0).then(function (node) {
+      cache.set(key, node.cloneNode(true));
+      if (cache.size > 64) cache.delete(cache.keys().next().value);
+      show(node);
+    }, function (e) { reportError("thumbnail", e); f.frame.classList.remove("is-loading"); f.frame.classList.add("is-failed"); });
+  }
+  if (cache.has(key)) { f.inner.appendChild(cache.get(key).cloneNode(true)); f.frame.classList.remove("is-loading"); }
+  else if (typeof IntersectionObserver === "undefined") paint();
+  else {
+    var io = new IntersectionObserver(function (entries) {
+      if (entries.some(function (e) { return e.isIntersecting; })) { io.disconnect(); paint(); }
+    }, { rootMargin: "120px" });
+    requestAnimationFrame(function () { io.observe(f.frame); });
+  }
+  return f;
+}
+
+/** What a cover thumbnail depends on: the cover slide, the style, the locale and the canvas (never the other slides or the revision). */
+function thumbKey(prefix, spec, extra) {
+  return prefix + "|" + JSON.stringify([spec.slides[0] || {}, spec.style, spec.locale, spec.canvas || null, extra || null]);
+}
+
+function coverFrame(ctx, c, cls) {
+  var variant = c.role === "chosen" || c.pressed ? ctx.spec : coverPreviewSpec(ctx.spec, c.id, swapOpts(ctx));
+  return thumbFrame(ctx, thumbKey("cover:" + c.id, variant), variant, cls);
+}
 
 /** Three real rendered covers side by side. Used on the Text screen and in the Slide tab of the cover. */
-function CoverChooser(ctx, opts) {
+function CoverChooser(ctx) {
   var list = coverCandidates(ctx.spec);
   if (list.length < 2) return null;
-  var order = coverOrder(list, coverMemory.ids);
-  coverMemory.ids = order;
+  var order = coverOrder(list, ctx.coverOrder);
+  ctx.coverOrder = order;
   var byId = {};
   list.forEach(function (c) { byId[c.id] = c; });
-  var c0 = ctx.canvas();
-  var wrap = h("div", { class: "ui-covers" + (opts && opts.compact ? " ui-covers--compact" : ""), role: "radiogroup", "aria-label": t("covers.title"), dataset: { csCovers: "" } });
+  var wrap = h("div", { class: "ui-covers", role: "radiogroup", "aria-label": t("covers.title"), dataset: { csCovers: "" } });
   order.forEach(function (id, i) {
     var c = byId[id], chosen = c.role === "chosen";
-    var variant = chosen ? ctx.spec : coverPreviewSpec(ctx.spec, id, { heroMax: ctx.plugin && ctx.plugin.cover && ctx.plugin.cover.heroMaxWords, words: ctx.words });
-    var f = makeFrame(c0.w, c0.h, "ui-cover-frame is-loading");
-    var slide = variant.slides[0] || {};
-    var key = "cover|" + id + "|" + JSON.stringify([slide, variant.style, variant.locale, variant.hook && variant.hook.id]);
-    ctx.renderVariant(key, variant, 0).then(function (node) {
-      if (!f.frame.isConnected) return;
-      f.inner.appendChild(node.cloneNode(true));
-      f.frame.classList.remove("is-loading");
-    }, function (e) { reportError("cover preview", e); f.frame.classList.remove("is-loading"); f.frame.classList.add("is-failed"); });
+    var f = coverFrame(ctx, c, "ui-cover-frame");
     var src = sourceLine(c);
     wrap.appendChild(h("button", {
-      type: "button", role: "radio", class: "ui-cover" + (chosen ? " is-chosen" : ""), "aria-checked": String(chosen), dataset: { coverId: id },
+      type: "button", role: "radio", class: "ui-cover" + (chosen ? " is-chosen" : ""), "aria-checked": String(chosen), tabindex: chosen ? "0" : "-1", dataset: { coverId: id },
       "aria-label": t("covers.n", { n: i + 1 }) + " · " + (chosen ? t("covers.chosen") : t("covers.alt")) + " · " + c.cover.replace(/==/g, ""),
       onclick: function () {
         if (!chooseCover(ctx, id)) return;
@@ -117,6 +111,19 @@ function CoverChooser(ctx, opts) {
     }, f.frame, h("span", { class: "ui-cover-meta" },
       h("span", { class: "ui-cover-state" }, chosen ? icon("check") : null, t(chosen ? "covers.chosen" : "covers.alt")),
       src ? h("span", { class: "ui-cover-src" }, src) : null)));
+  });
+  /* roving focus: the arrows move between the covers (in reading order), Space or Enter chooses */
+  wrap.addEventListener("keydown", function (e) {
+    var keys = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: 1, ArrowUp: -1 };
+    if (!keys[e.key]) return;
+    var cards = Array.prototype.slice.call(wrap.querySelectorAll(".ui-cover"));
+    var at = cards.indexOf(document.activeElement);
+    if (at < 0) return;
+    e.preventDefault();
+    var step = keys[e.key] * (e.key.indexOf("Left") >= 0 || e.key.indexOf("Right") >= 0 ? (uiDir() === "rtl" ? -1 : 1) : 1);
+    var to = cards[(at + step + cards.length) % cards.length];
+    cards.forEach(function (n) { n.tabIndex = n === to ? 0 : -1; });
+    to.focus();
   });
   return wrap;
 }

@@ -1113,3 +1113,42 @@ test("the new words exist in all five dialects and no look line or cover line sh
   }
   for (const id of ["creator", "notebook", "poster", "swiss", "interface", "heritage", "presence"]) assert.ok(strings.strings["look.best." + id], id);
 });
+
+test("a pinch is not a keyboard: zoom is ignored, and only an editable element counts", () => {
+  assert.equal(E.keyboardInset(844, { height: 422, offsetTop: 0, scale: 2 }), 0, "zoomed in: the visual viewport is half as tall");
+  assert.equal(E.keyboardInset(844, { height: 520, offsetTop: 0, scale: 1 }), 324, "a keyboard at normal zoom");
+  const el = (tag, extra = {}) => ({ tagName: tag, ...extra });
+  assert.equal(E.isEditableEl(el("TEXTAREA")), true);
+  assert.equal(E.isEditableEl(el("INPUT", { type: "text" })), true);
+  assert.equal(E.isEditableEl(el("INPUT", { type: "checkbox" })), false);
+  assert.equal(E.isEditableEl(el("DIV", { isContentEditable: true })), true, "the slide's own text");
+  assert.equal(E.isEditableEl(el("BUTTON")), false);
+  assert.equal(E.isEditableEl(null), false);
+});
+
+test("the cover swap keeps every field of all three covers, in both directions, through the hook workflow's own function", () => {
+  const spec = hookSpec();
+  spec.hook.templateId = "tpl-1"; spec.hook.alternates[0].templateId = "tpl-2"; spec.hook.alternates[1].templateId = "tpl-3";
+  const opts = { heroMax: 6, words: () => 3 };
+  const fields = ["candidateId", "templateId", "source", "pack", "freeReason", "fitted"];
+  const own = (spec0) => Object.fromEntries([spec0.hook, ...spec0.hook.alternates].map((c) => [c.id, strip(Object.fromEntries(fields.filter((k) => c[k] !== undefined).map((k) => [k, c[k]])))]));
+  const first = own(spec);
+  const there = E.swapHookSpec(spec, "h03", opts);
+  assert.deepEqual(own(there), first, "after the swap each cover still has its own record");
+  assert.equal(there.hook.id, "h03");
+  const back = E.swapHookSpec(there, "h01", opts);
+  assert.deepEqual(own(back), first, "and after swapping back");
+  const norm = (hook) => { const h0 = strip(hook); h0.alternates.sort((x, y) => x.id.localeCompare(y.id)); return JSON.stringify(h0, (k, v) => (v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.keys(v).sort().map((x) => [x, v[x]])) : v)); };
+  assert.equal(norm(back.hook), norm(spec.hook), "swapping back restores the same three covers (the workflow may reorder the two alternates)");
+  assert.equal(back.slides[0].headline, spec.slides[0].headline);
+  assert.equal(E.coverPreviewSpec(spec, "h03", opts).hook.id, "h03", "the preview is the same function");
+});
+
+test("a look or cover thumbnail depends on the cover and style only, never on the other slides", () => {
+  const base = { ...specWith("creator"), slides: [{ id: "s01", type: "cover", headline: "ط" }, { id: "s02", type: "item", title: "ب" }], canvas: { w: 1080, h: 1440 } };
+  const edited = { ...base, slides: [base.slides[0], { ...base.slides[1], title: "تعديل" }], rev: 9 };
+  assert.equal(E.thumbKey("look:poster", base), E.thumbKey("look:poster", edited), "an inner edit reuses the thumbnail");
+  const cover = { ...base, slides: [{ ...base.slides[0], headline: "جديد" }, base.slides[1]] };
+  assert.notEqual(E.thumbKey("look:poster", base), E.thumbKey("look:poster", cover), "a cover edit renders again");
+  assert.notEqual(E.thumbKey("look:poster", base), E.thumbKey("look:swiss", base));
+});

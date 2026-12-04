@@ -105,17 +105,10 @@ function applyLook(ctx, entry) {
   return changed;
 }
 
-/** The creator's own cover in one look, as a frame that fills itself when the render is ready. */
+/** The creator's own cover in one look, as a frame that fills itself once it is on screen. */
 function lookFrame(ctx, entry, cls) {
-  var c = ctx.canvas(), cover = ctx.slides()[0];
-  var f = makeFrame(c.w, c.h, cls + " is-loading");
-  var sig = [cover && cover.headline, cover && cover.kicker, cover && cover.sub, ctx.spec.locale.dialect, ctx.spec.locale.digits, ctx.spec.style.occasionId || "", ctx.spec.style.metaLabel || "", ctx.spec.rev].join("|");
-  ctx.renderVariant(entry.id + "|" + sig, lookPreviewSpec(ctx.spec, entry), 0).then(function (node) {
-    if (!f.frame.isConnected) return;
-    f.inner.appendChild(node.cloneNode(true));
-    f.frame.classList.remove("is-loading");
-  }, function (e) { reportError("look preview", e); f.frame.classList.remove("is-loading"); f.frame.classList.add("is-failed"); });
-  return f;
+  var variant = lookPreviewSpec(ctx.spec, entry);
+  return thumbFrame(ctx, thumbKey("look:" + entry.id, variant, entry.overrides || null), variant, cls);
 }
 
 function lookCard(ctx, entry) {

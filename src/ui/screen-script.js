@@ -107,7 +107,7 @@ function ScriptScreen(ctx) {
       h("div", { class: "ui-hook-main" },
         h("p", { class: "ui-hook-text", html: bidi(fieldEmphasis(String(hook.cover || hook.text || "")).plain.replace(/\n/g, " ")) })));
     var covers = CS.ui._.coverChooser ? CS.ui._.coverChooser(ctx) : null;
-    if (covers) box.appendChild(h("div", { class: "ui-hook-covers" }, h("p", { class: "ui-hint" }, t("covers.lede")), covers));
+    if (covers) { box.appendChild(h("p", { class: "ui-hint ui-hook-lede" }, t("covers.lede"))); box.appendChild(h("div", { class: "ui-hook-covers" }, covers)); }
     return box;
   }
 

@@ -24,9 +24,19 @@ function sheetNext(open, ev) {
   }
 }
 
+/** True for an element a keyboard types into. */
+function isEditableEl(el) {
+  if (!el) return false;
+  var tag = el.tagName;
+  if (tag === "TEXTAREA" || tag === "SELECT") return true;
+  if (tag === "INPUT") return !/^(checkbox|radio|button|submit|range|color|file)$/i.test(el.type || "text");
+  return !!el.isContentEditable;
+}
+
 /** Pixels of the layout viewport covered by the on-screen keyboard, from the visual viewport. */
 function keyboardInset(layoutHeight, vv) {
   if (!vv) return 0;
+  if ((vv.scale || 1) > 1.02) return 0;   // a pinch shrinks the visual viewport too: that is zoom, not a keyboard
   var gap = Math.round(layoutHeight - vv.height - (vv.offsetTop || 0));
   return gap > KEYBOARD_MIN ? gap : 0;
 }
@@ -95,16 +105,8 @@ function quickItem(ctx, c) {
       lookFrame(ctx, c.entry, "ui-quick-frame").frame, h("span", { class: "ui-quick-name" }, c.label));
   }
   if (c.kind === "cover") {
-    var c0 = ctx.canvas(), f = makeFrame(c0.w, c0.h, "ui-quick-frame is-loading");
-    var variant = c.pressed ? ctx.spec : coverPreviewSpec(ctx.spec, c.id, { heroMax: ctx.plugin && ctx.plugin.cover && ctx.plugin.cover.heroMaxWords, words: ctx.words });
-    var slide = variant.slides[0] || {};
-    ctx.renderVariant("cover|" + c.id + "|" + JSON.stringify([slide, variant.style, variant.locale, variant.hook && variant.hook.id]), variant, 0).then(function (node) {
-      if (!f.frame.isConnected) return;
-      f.inner.appendChild(node.cloneNode(true));
-      f.frame.classList.remove("is-loading");
-    }, function () { f.frame.classList.remove("is-loading"); f.frame.classList.add("is-failed"); });
     return h("button", Object.assign({}, common, { class: "ui-quick-item ui-quick-cover", "aria-pressed": String(c.pressed), "aria-label": c.label + " · " + (c.pressed ? t("covers.chosen") : t("covers.alt")), dataset: { quick: c.key, coverId: c.id } }),
-      f.frame, h("span", { class: "ui-quick-name" }, t(c.pressed ? "covers.chosen" : "covers.alt")));
+      coverFrame(ctx, c, "ui-quick-frame").frame, h("span", { class: "ui-quick-name" }, t(c.pressed ? "covers.chosen" : "covers.alt")));
   }
   var attrs = Object.assign({}, common, { class: "ui-quick-item ui-quick-tile", disabled: !!c.disabled });
   if (c.kind === "chip") attrs["aria-pressed"] = String(!!c.pressed);
@@ -149,16 +151,19 @@ function ToolSheet(ctx, parts) {
   function measure() {
     ctx.root.style.setProperty("--ui-sheet-h", Math.ceil(panel.getBoundingClientRect().height) + "px");
   }
-  if (typeof ResizeObserver !== "undefined") new ResizeObserver(measure).observe(panel);
+  var sizeWatch = typeof ResizeObserver !== "undefined" ? new ResizeObserver(function () { if (panel.isConnected) measure(); else dispose(); }) : null;
+  if (sizeWatch) sizeWatch.observe(panel);
 
   /* a thumb drag on the grip or the bar: its direction and speed decide */
   var drag = null;
   function dragStart(e) {
     if (e.target.closest && e.target.closest("button")) return;
-    drag = { y: e.clientY, t: e.timeStamp, id: e.pointerId };
+    drag = { y: e.clientY, t: e.timeStamp, id: e.pointerId, node: e.currentTarget };
+    if (drag.node.setPointerCapture) { try { drag.node.setPointerCapture(e.pointerId); } catch (x) { /* a synthetic pointer */ } }
   }
   function dragEnd(e) {
     if (!drag || drag.id !== e.pointerId) return;
+    if (drag.node.releasePointerCapture) { try { drag.node.releasePointerCapture(e.pointerId); } catch (x) { /* already released */ } }
     var dy = e.clientY - drag.y, dt = Math.max(1, e.timeStamp - drag.t);
     drag = null;
     set(sheetNext(state.open, { type: "drag", dy: dy, vy: dy / dt }));
@@ -166,7 +171,10 @@ function ToolSheet(ctx, parts) {
   [grip, bar].forEach(function (n) {
     n.addEventListener("pointerdown", dragStart);
     n.addEventListener("pointerup", dragEnd);
-    n.addEventListener("pointercancel", function () { drag = null; });
+    n.addEventListener("pointercancel", function (e) {
+      if (drag && drag.node.releasePointerCapture) { try { drag.node.releasePointerCapture(e.pointerId); } catch (x) { /* already released */ } }
+      drag = null;
+    });
   });
 
   /* touching the tool that is already on pulls the full tool up or puts it away (phone only) */
@@ -177,12 +185,19 @@ function ToolSheet(ctx, parts) {
     if (b && b.dataset.csTab === before && matchMedia(PHONE_QUERY).matches) set(sheetNext(state.open, { type: "toggle" }));
   });
   /* Escape puts the full tool away, wherever focus is (a choice rebuilds the tool and drops focus), unless a menu or dialog is open */
-  document.addEventListener("keydown", function (e) {
-    if (e.key !== "Escape" || !state.open || !panel.isConnected || !matchMedia(PHONE_QUERY).matches) return;
+  function onEscape(e) {
+    if (!panel.isConnected) { dispose(); return; }
+    if (e.key !== "Escape" || !state.open || !matchMedia(PHONE_QUERY).matches) return;
     if (document.querySelector(".ui-menu, .ui-overlay")) return;
     set(false);
     toggle.focus();
-  });
+  }
+  function dispose() {
+    document.removeEventListener("keydown", onEscape);
+    if (sizeWatch) sizeWatch.disconnect();
+  }
+  document.addEventListener("keydown", onEscape);
+  if (ctx.addDisposer) ctx.addDisposer(dispose);
 
   /** Redraw the quick row, keeping its scroll position and the focused item. */
   function refresh() {
@@ -212,12 +227,14 @@ function watchKeyboard(root) {
   var vv = window.visualViewport;
   if (!vv) return function () {};
   function apply() {
-    var inset = keyboardInset(window.innerHeight, vv);
+    var inset = isEditableEl(document.activeElement) ? keyboardInset(window.innerHeight, vv) : 0;
     root.style.setProperty("--ui-kb", inset + "px");
     root.classList.toggle("is-keyboard", inset > 0);
   }
   vv.addEventListener("resize", apply);
   vv.addEventListener("scroll", apply);
+  document.addEventListener("focusin", apply);
+  document.addEventListener("focusout", function () { setTimeout(apply, 0); });
   apply();
-  return function () { vv.removeEventListener("resize", apply); vv.removeEventListener("scroll", apply); root.classList.remove("is-keyboard"); };
+  return function () { vv.removeEventListener("resize", apply); vv.removeEventListener("scroll", apply); document.removeEventListener("focusin", apply); root.classList.remove("is-keyboard"); };
 }

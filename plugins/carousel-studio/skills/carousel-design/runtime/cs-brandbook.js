@@ -161,17 +161,10 @@ function applyLook(ctx, entry) {
   return changed;
 }
 
-/** The creator's own cover in one look, as a frame that fills itself when the render is ready. */
+/** The creator's own cover in one look, as a frame that fills itself once it is on screen. */
 function lookFrame(ctx, entry, cls) {
-  var c = ctx.canvas(), cover = ctx.slides()[0];
-  var f = makeFrame(c.w, c.h, cls + " is-loading");
-  var sig = [cover && cover.headline, cover && cover.kicker, cover && cover.sub, ctx.spec.locale.dialect, ctx.spec.locale.digits, ctx.spec.style.occasionId || "", ctx.spec.style.metaLabel || "", ctx.spec.rev].join("|");
-  ctx.renderVariant(entry.id + "|" + sig, lookPreviewSpec(ctx.spec, entry), 0).then(function (node) {
-    if (!f.frame.isConnected) return;
-    f.inner.appendChild(node.cloneNode(true));
-    f.frame.classList.remove("is-loading");
-  }, function (e) { reportError("look preview", e); f.frame.classList.remove("is-loading"); f.frame.classList.add("is-failed"); });
-  return f;
+  var variant = lookPreviewSpec(ctx.spec, entry);
+  return thumbFrame(ctx, thumbKey("look:" + entry.id, variant, entry.overrides || null), variant, cls);
 }
 
 function lookCard(ctx, entry) {
@@ -221,9 +214,7 @@ function LooksSection(ctx) {
  *
  * Choosing one is a change of spec.hook through ctx.commit with path "/hook". The hook workflow's wrapper (tools/hook-engine/studio.js) completes it:
  * it carries the alternate's fitted fields onto the cover slide and keeps the old cover, with where it came from, as an alternate.
- * coverPreviewSpec() only reads that same rule to draw what a choice will give; the choice itself never goes through it. */
-
-var COVER_FIELDS = ["headline", "sub", "kicker"];
+ * swapHookSpec() lives there, is the only place that knows how a cover is swapped, and coverPreviewSpec() calls it to draw what a choice will give. */
 
 /** The chosen cover first, then the alternates, each with where it came from. */
 function coverCandidates(spec) {
@@ -246,49 +237,19 @@ function coverOrder(candidates, previous) {
   return chosen.concat(ids.filter(function (id) { return chosen.indexOf(id) < 0; }));
 }
 
-function plainRef(hook) {
-  var out = Object.assign({}, hook);
-  delete out.alternates;
-  return out;
-}
+function swapOpts(ctx) { return { heroMax: ctx.plugin && ctx.plugin.cover && ctx.plugin.cover.heroMaxWords, words: ctx.words }; }
 
-/** The spec after choosing alternate `altId`, as the commit will leave it. opts: { heroMax, words }. */
-function coverPreviewSpec(spec, altId, opts) {
-  var cur = spec.hook, alt = (cur.alternates || []).filter(function (a) { return a.id === altId; })[0];
-  if (!alt) return spec;
-  var rest = (cur.alternates || []).filter(function (a) { return a.id !== altId; });
-  var old = plainRef(cur);
-  var slides = spec.slides.slice();
-  var first = slides[0] && Object.assign({}, slides[0]);
-  var isCover = first && (first.type === "cover" || first.type === "poster");
-  var next;
-  if (alt.source && alt.fitted) {
-    next = Object.assign({}, alt, { alternates: [old].concat(rest) });
-    if (first) {
-      COVER_FIELDS.forEach(function (k) { delete first[k]; });
-      slides[0] = Object.assign(first, alt.fitted);
-    }
-  } else {
-    var oldRef = { id: cur.id, family: cur.family, cover: cur.cover };
-    ["text", "score", "slide2", "source", "candidateId", "templateId", "pack", "freeReason", "fitted"].forEach(function (k) { if (cur[k] !== undefined) oldRef[k] = cur[k]; });
-    next = Object.assign({}, alt, { alternates: [oldRef].concat(rest).slice(0, 2) });
-    if (isCover && alt.cover) {
-      var place = CS.ui._pure.placeCover(alt.cover, opts && opts.heroMax, opts && opts.words);
-      first.headline = place.headline;
-      if (place.sub) first.sub = place.sub;
-      slides[0] = first;
-    }
-  }
-  return Object.assign({}, spec, { hook: next, slides: slides });
-}
+/** The spec as it will be after choosing alternate `id`: the hook workflow's own swap (tools/hook-engine/studio.js), read-only. */
+function coverPreviewSpec(spec, id, opts) { return swapHookSpec(spec, id, opts); }
 
 /** Choose a cover: one change of the hook, undoable from the toast. True when something changed. */
 function chooseCover(ctx, id) {
   var cur = ctx.spec.hook;
   if (!cur || cur.id === id || !(cur.alternates || []).some(function (a) { return a.id === id; })) return false;
   var first = ctx.slides()[0] || {};
+  // The edit only names the cover; the hook workflow's wrapper on ctx.commit (path "/hook") does the swap.
   var changed = ctx.commit(function (spec) {
-    return coverPreviewSpec(spec, id, { heroMax: ctx.plugin && ctx.plugin.cover && ctx.plugin.cover.heroMaxWords, words: ctx.words });
+    return Object.assign({}, spec, { hook: Object.assign({}, spec.hook, { id: id }) });
   }, { path: "/hook", slides: [first.id] });
   if (!changed) return false;
   ctx.runTextQa();
@@ -300,32 +261,58 @@ function sourceLine(c) {
   return c.source && hasStr("covers.src." + c.source) ? t("covers.src." + c.source) : "";
 }
 
-var coverMemory = { ids: null };
+/** A frame that shows `variantSpec`'s cover. The render waits until the frame is on screen and is reused while the cover's own inputs are unchanged. */
+function thumbFrame(ctx, key, variantSpec, cls) {
+  var cache = ctx.thumbCache || (ctx.thumbCache = new Map());
+  var c = ctx.canvas(), f = makeFrame(c.w, c.h, cls + " is-loading");
+  function show(node) {
+    if (!f.frame.isConnected) return;
+    f.inner.appendChild(node.cloneNode(true));
+    f.frame.classList.remove("is-loading");
+  }
+  function paint() {
+    ctx.renderVariant(key, variantSpec, 0).then(function (node) {
+      cache.set(key, node.cloneNode(true));
+      if (cache.size > 64) cache.delete(cache.keys().next().value);
+      show(node);
+    }, function (e) { reportError("thumbnail", e); f.frame.classList.remove("is-loading"); f.frame.classList.add("is-failed"); });
+  }
+  if (cache.has(key)) { f.inner.appendChild(cache.get(key).cloneNode(true)); f.frame.classList.remove("is-loading"); }
+  else if (typeof IntersectionObserver === "undefined") paint();
+  else {
+    var io = new IntersectionObserver(function (entries) {
+      if (entries.some(function (e) { return e.isIntersecting; })) { io.disconnect(); paint(); }
+    }, { rootMargin: "120px" });
+    requestAnimationFrame(function () { io.observe(f.frame); });
+  }
+  return f;
+}
+
+/** What a cover thumbnail depends on: the cover slide, the style, the locale and the canvas (never the other slides or the revision). */
+function thumbKey(prefix, spec, extra) {
+  return prefix + "|" + JSON.stringify([spec.slides[0] || {}, spec.style, spec.locale, spec.canvas || null, extra || null]);
+}
+
+function coverFrame(ctx, c, cls) {
+  var variant = c.role === "chosen" || c.pressed ? ctx.spec : coverPreviewSpec(ctx.spec, c.id, swapOpts(ctx));
+  return thumbFrame(ctx, thumbKey("cover:" + c.id, variant), variant, cls);
+}
 
 /** Three real rendered covers side by side. Used on the Text screen and in the Slide tab of the cover. */
-function CoverChooser(ctx, opts) {
+function CoverChooser(ctx) {
   var list = coverCandidates(ctx.spec);
   if (list.length < 2) return null;
-  var order = coverOrder(list, coverMemory.ids);
-  coverMemory.ids = order;
+  var order = coverOrder(list, ctx.coverOrder);
+  ctx.coverOrder = order;
   var byId = {};
   list.forEach(function (c) { byId[c.id] = c; });
-  var c0 = ctx.canvas();
-  var wrap = h("div", { class: "ui-covers" + (opts && opts.compact ? " ui-covers--compact" : ""), role: "radiogroup", "aria-label": t("covers.title"), dataset: { csCovers: "" } });
+  var wrap = h("div", { class: "ui-covers", role: "radiogroup", "aria-label": t("covers.title"), dataset: { csCovers: "" } });
   order.forEach(function (id, i) {
     var c = byId[id], chosen = c.role === "chosen";
-    var variant = chosen ? ctx.spec : coverPreviewSpec(ctx.spec, id, { heroMax: ctx.plugin && ctx.plugin.cover && ctx.plugin.cover.heroMaxWords, words: ctx.words });
-    var f = makeFrame(c0.w, c0.h, "ui-cover-frame is-loading");
-    var slide = variant.slides[0] || {};
-    var key = "cover|" + id + "|" + JSON.stringify([slide, variant.style, variant.locale, variant.hook && variant.hook.id]);
-    ctx.renderVariant(key, variant, 0).then(function (node) {
-      if (!f.frame.isConnected) return;
-      f.inner.appendChild(node.cloneNode(true));
-      f.frame.classList.remove("is-loading");
-    }, function (e) { reportError("cover preview", e); f.frame.classList.remove("is-loading"); f.frame.classList.add("is-failed"); });
+    var f = coverFrame(ctx, c, "ui-cover-frame");
     var src = sourceLine(c);
     wrap.appendChild(h("button", {
-      type: "button", role: "radio", class: "ui-cover" + (chosen ? " is-chosen" : ""), "aria-checked": String(chosen), dataset: { coverId: id },
+      type: "button", role: "radio", class: "ui-cover" + (chosen ? " is-chosen" : ""), "aria-checked": String(chosen), tabindex: chosen ? "0" : "-1", dataset: { coverId: id },
       "aria-label": t("covers.n", { n: i + 1 }) + " · " + (chosen ? t("covers.chosen") : t("covers.alt")) + " · " + c.cover.replace(/==/g, ""),
       onclick: function () {
         if (!chooseCover(ctx, id)) return;
@@ -336,6 +323,19 @@ function CoverChooser(ctx, opts) {
     }, f.frame, h("span", { class: "ui-cover-meta" },
       h("span", { class: "ui-cover-state" }, chosen ? icon("check") : null, t(chosen ? "covers.chosen" : "covers.alt")),
       src ? h("span", { class: "ui-cover-src" }, src) : null)));
+  });
+  /* roving focus: the arrows move between the covers (in reading order), Space or Enter chooses */
+  wrap.addEventListener("keydown", function (e) {
+    var keys = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: 1, ArrowUp: -1 };
+    if (!keys[e.key]) return;
+    var cards = Array.prototype.slice.call(wrap.querySelectorAll(".ui-cover"));
+    var at = cards.indexOf(document.activeElement);
+    if (at < 0) return;
+    e.preventDefault();
+    var step = keys[e.key] * (e.key.indexOf("Left") >= 0 || e.key.indexOf("Right") >= 0 ? (uiDir() === "rtl" ? -1 : 1) : 1);
+    var to = cards[(at + step + cards.length) % cards.length];
+    cards.forEach(function (n) { n.tabIndex = n === to ? 0 : -1; });
+    to.focus();
   });
   return wrap;
 }
@@ -367,9 +367,19 @@ function sheetNext(open, ev) {
   }
 }
 
+/** True for an element a keyboard types into. */
+function isEditableEl(el) {
+  if (!el) return false;
+  var tag = el.tagName;
+  if (tag === "TEXTAREA" || tag === "SELECT") return true;
+  if (tag === "INPUT") return !/^(checkbox|radio|button|submit|range|color|file)$/i.test(el.type || "text");
+  return !!el.isContentEditable;
+}
+
 /** Pixels of the layout viewport covered by the on-screen keyboard, from the visual viewport. */
 function keyboardInset(layoutHeight, vv) {
   if (!vv) return 0;
+  if ((vv.scale || 1) > 1.02) return 0;   // a pinch shrinks the visual viewport too: that is zoom, not a keyboard
   var gap = Math.round(layoutHeight - vv.height - (vv.offsetTop || 0));
   return gap > KEYBOARD_MIN ? gap : 0;
 }
@@ -438,16 +448,8 @@ function quickItem(ctx, c) {
       lookFrame(ctx, c.entry, "ui-quick-frame").frame, h("span", { class: "ui-quick-name" }, c.label));
   }
   if (c.kind === "cover") {
-    var c0 = ctx.canvas(), f = makeFrame(c0.w, c0.h, "ui-quick-frame is-loading");
-    var variant = c.pressed ? ctx.spec : coverPreviewSpec(ctx.spec, c.id, { heroMax: ctx.plugin && ctx.plugin.cover && ctx.plugin.cover.heroMaxWords, words: ctx.words });
-    var slide = variant.slides[0] || {};
-    ctx.renderVariant("cover|" + c.id + "|" + JSON.stringify([slide, variant.style, variant.locale, variant.hook && variant.hook.id]), variant, 0).then(function (node) {
-      if (!f.frame.isConnected) return;
-      f.inner.appendChild(node.cloneNode(true));
-      f.frame.classList.remove("is-loading");
-    }, function () { f.frame.classList.remove("is-loading"); f.frame.classList.add("is-failed"); });
     return h("button", Object.assign({}, common, { class: "ui-quick-item ui-quick-cover", "aria-pressed": String(c.pressed), "aria-label": c.label + " · " + (c.pressed ? t("covers.chosen") : t("covers.alt")), dataset: { quick: c.key, coverId: c.id } }),
-      f.frame, h("span", { class: "ui-quick-name" }, t(c.pressed ? "covers.chosen" : "covers.alt")));
+      coverFrame(ctx, c, "ui-quick-frame").frame, h("span", { class: "ui-quick-name" }, t(c.pressed ? "covers.chosen" : "covers.alt")));
   }
   var attrs = Object.assign({}, common, { class: "ui-quick-item ui-quick-tile", disabled: !!c.disabled });
   if (c.kind === "chip") attrs["aria-pressed"] = String(!!c.pressed);
@@ -492,16 +494,19 @@ function ToolSheet(ctx, parts) {
   function measure() {
     ctx.root.style.setProperty("--ui-sheet-h", Math.ceil(panel.getBoundingClientRect().height) + "px");
   }
-  if (typeof ResizeObserver !== "undefined") new ResizeObserver(measure).observe(panel);
+  var sizeWatch = typeof ResizeObserver !== "undefined" ? new ResizeObserver(function () { if (panel.isConnected) measure(); else dispose(); }) : null;
+  if (sizeWatch) sizeWatch.observe(panel);
 
   /* a thumb drag on the grip or the bar: its direction and speed decide */
   var drag = null;
   function dragStart(e) {
     if (e.target.closest && e.target.closest("button")) return;
-    drag = { y: e.clientY, t: e.timeStamp, id: e.pointerId };
+    drag = { y: e.clientY, t: e.timeStamp, id: e.pointerId, node: e.currentTarget };
+    if (drag.node.setPointerCapture) { try { drag.node.setPointerCapture(e.pointerId); } catch (x) { /* a synthetic pointer */ } }
   }
   function dragEnd(e) {
     if (!drag || drag.id !== e.pointerId) return;
+    if (drag.node.releasePointerCapture) { try { drag.node.releasePointerCapture(e.pointerId); } catch (x) { /* already released */ } }
     var dy = e.clientY - drag.y, dt = Math.max(1, e.timeStamp - drag.t);
     drag = null;
     set(sheetNext(state.open, { type: "drag", dy: dy, vy: dy / dt }));
@@ -509,7 +514,10 @@ function ToolSheet(ctx, parts) {
   [grip, bar].forEach(function (n) {
     n.addEventListener("pointerdown", dragStart);
     n.addEventListener("pointerup", dragEnd);
-    n.addEventListener("pointercancel", function () { drag = null; });
+    n.addEventListener("pointercancel", function (e) {
+      if (drag && drag.node.releasePointerCapture) { try { drag.node.releasePointerCapture(e.pointerId); } catch (x) { /* already released */ } }
+      drag = null;
+    });
   });
 
   /* touching the tool that is already on pulls the full tool up or puts it away (phone only) */
@@ -520,12 +528,19 @@ function ToolSheet(ctx, parts) {
     if (b && b.dataset.csTab === before && matchMedia(PHONE_QUERY).matches) set(sheetNext(state.open, { type: "toggle" }));
   });
   /* Escape puts the full tool away, wherever focus is (a choice rebuilds the tool and drops focus), unless a menu or dialog is open */
-  document.addEventListener("keydown", function (e) {
-    if (e.key !== "Escape" || !state.open || !panel.isConnected || !matchMedia(PHONE_QUERY).matches) return;
+  function onEscape(e) {
+    if (!panel.isConnected) { dispose(); return; }
+    if (e.key !== "Escape" || !state.open || !matchMedia(PHONE_QUERY).matches) return;
     if (document.querySelector(".ui-menu, .ui-overlay")) return;
     set(false);
     toggle.focus();
-  });
+  }
+  function dispose() {
+    document.removeEventListener("keydown", onEscape);
+    if (sizeWatch) sizeWatch.disconnect();
+  }
+  document.addEventListener("keydown", onEscape);
+  if (ctx.addDisposer) ctx.addDisposer(dispose);
 
   /** Redraw the quick row, keeping its scroll position and the focused item. */
   function refresh() {
@@ -555,14 +570,16 @@ function watchKeyboard(root) {
   var vv = window.visualViewport;
   if (!vv) return function () {};
   function apply() {
-    var inset = keyboardInset(window.innerHeight, vv);
+    var inset = isEditableEl(document.activeElement) ? keyboardInset(window.innerHeight, vv) : 0;
     root.style.setProperty("--ui-kb", inset + "px");
     root.classList.toggle("is-keyboard", inset > 0);
   }
   vv.addEventListener("resize", apply);
   vv.addEventListener("scroll", apply);
+  document.addEventListener("focusin", apply);
+  document.addEventListener("focusout", function () { setTimeout(apply, 0); });
   apply();
-  return function () { vv.removeEventListener("resize", apply); vv.removeEventListener("scroll", apply); root.classList.remove("is-keyboard"); };
+  return function () { vv.removeEventListener("resize", apply); vv.removeEventListener("scroll", apply); document.removeEventListener("focusin", apply); root.classList.remove("is-keyboard"); };
 }
 
   /* ---- file: css.js ---- */
@@ -2567,13 +2584,36 @@ CS.ui._pure = CS.ui._pure || {};
 CS.ui._pure.motionLabel = motionLabel;
 Object.assign(CS.ui._, { looksSection: LooksSection, coverChooser: CoverChooser, chooseCover: chooseCover, toolSheet: ToolSheet, watchKeyboard: watchKeyboard });
 Object.assign(CS.ui._pure, {
-  sheetNext: sheetNext, keyboardInset: keyboardInset, quickChoices: quickChoices, lookEntries: lookEntries, personalLookOf: personalLookOf, styleForLook: styleForLook,
+  sheetNext: sheetNext, keyboardInset: keyboardInset, isEditableEl: isEditableEl, swapHookSpec: swapHookSpec, thumbKey: thumbKey, lookFrame: lookFrame, quickChoices: quickChoices, lookEntries: lookEntries, personalLookOf: personalLookOf, styleForLook: styleForLook,
   lookPreviewSpec: lookPreviewSpec, coverCandidates: coverCandidates, coverOrder: coverOrder, coverPreviewSpec: coverPreviewSpec
 });
 Object.assign(CS.ui._.screens, { preview: PreviewScreen, motion: MotionScreen, copy: CopyScreen, export: ExportScreen, about: AboutScreen });
 
 // The Script screen can choose an alternate again after a save. Carry its scored record
 // and measured fields through the same commit that changes the visible cover.
+// swapHookSpec is the one place that knows how a cover is swapped: the commit below and the Studio's cover previews both call it.
+const COVER_FIELDS = ["headline", "sub", "kicker"];
+function swapHookSpec(spec, altId, opts) {
+  const cur = spec.hook, alt = cur?.alternates?.find(a => a.id === altId);
+  if (!alt) return spec;
+  const rest = cur.alternates.filter(a => a !== alt);
+  const slides = spec.slides.slice(), first = slides[0] && { ...slides[0] };
+  if (alt.source && alt.fitted) {
+    const { alternates, ...old } = cur;
+    if (first) { for (const field of COVER_FIELDS) delete first[field]; slides[0] = Object.assign(first, alt.fitted); }
+    return { ...spec, slides, hook: { ...alt, alternates: [old, ...rest] } };
+  }
+  // an older alternate has no fitted record: place its cover text with the shared cover rule
+  const old = { id: cur.id, family: cur.family, cover: cur.cover };
+  for (const k of ["text", "score", "slide2", "source", "candidateId", "templateId", "pack", "freeReason", "fitted"]) if (cur[k] !== undefined) old[k] = cur[k];
+  if (first && (first.type === "cover" || first.type === "poster") && alt.cover) {
+    const place = CS.ui._pure.placeCover(alt.cover, opts?.heroMax, opts?.words);
+    first.headline = place.headline;
+    if (place.sub) first.sub = place.sub;
+    slides[0] = first;
+  }
+  return { ...spec, slides, hook: { ...alt, alternates: [old, ...rest].slice(0, 2) } };
+}
 const mountHookStudio = CS.ui.mountStudio;
 CS.ui.mountStudio = function (...args) {
   const controller = mountHookStudio.apply(this, args);
@@ -2582,15 +2622,9 @@ CS.ui.mountStudio = function (...args) {
     if (options?.path !== "/hook") return commit.call(this, edit, options);
     return commit.call(this, previous => {
       const next = edit(previous);
-      const current = previous.hook;
-      const picked = current?.alternates?.find(a => a.id === next.hook?.id);
-      if (!picked?.source || !picked.fitted) return next;
-      const { alternates, ...old } = current;
-      const slide = { ...next.slides[0] };
-      for (const field of ["headline", "sub", "kicker"]) delete slide[field];
-      Object.assign(slide, picked.fitted);
-      return { ...next, slides: [slide, ...next.slides.slice(1)],
-        hook: { ...picked, alternates: [old, ...alternates.filter(a => a !== picked)] } };
+      const id = next.hook?.id;
+      if (!id || id === previous.hook?.id || !previous.hook?.alternates?.some(a => a.id === id)) return next;
+      return swapHookSpec(previous, id, { heroMax: ctx.plugin?.cover?.heroMaxWords, words: ctx.words });
     }, options);
   };
   return controller;

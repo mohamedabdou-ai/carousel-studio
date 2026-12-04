@@ -2725,7 +2725,7 @@ function ScriptScreen(ctx) {
       h("div", { class: "ui-hook-main" },
         h("p", { class: "ui-hook-text", html: bidi(fieldEmphasis(String(hook.cover || hook.text || "")).plain.replace(/\n/g, " ")) })));
     var covers = CS.ui._.coverChooser ? CS.ui._.coverChooser(ctx) : null;
-    if (covers) box.appendChild(h("div", { class: "ui-hook-covers" }, h("p", { class: "ui-hint" }, t("covers.lede")), covers));
+    if (covers) { box.appendChild(h("p", { class: "ui-hint ui-hook-lede" }, t("covers.lede"))); box.appendChild(h("div", { class: "ui-hook-covers" }, covers)); }
     return box;
   }
 
@@ -3149,7 +3149,7 @@ function SlideTab(ctx) {
   /** On the cover: the three covers to choose from (the hook step's choice and its two alternates). */
   function coverSection(s) {
     if (ctx.index(s.id) !== 0) return null;
-    var chooser = CS.ui._.coverChooser ? CS.ui._.coverChooser(ctx, { compact: true }) : null;
+    var chooser = CS.ui._.coverChooser ? CS.ui._.coverChooser(ctx) : null;
     return chooser ? sec(t("covers.title"), t("covers.lede"), chooser, "ui-cover-sec") : null;
   }
 
@@ -4110,6 +4110,7 @@ function mountStudio(root, data, opts) {
   var built = {};
   var chrome = {};
   var disposers = [];
+  ctx.addDisposer = function (fn) { disposers.push(fn); };
   var pendingInput = false;
   var topSize = null;
   var noticeDismissed = local.get("cs-save-hint:" + ctx.spec.id) === "1";
@@ -4169,13 +4170,14 @@ function mountStudio(root, data, opts) {
     var phone = window.matchMedia("(max-width: 759px)").matches;
     var shortcuts = phone ? [
       { label: chrome.stateText.textContent, icon: "info", disabled: true },
+      ctx.caps.publish === false || !ctx.writer ? { label: t("save.explain"), icon: "circle-help", onSelect: function () { dialog({ title: t("save.explain"), body: t("save.file-help"), actions: [{ label: t("common.close"), value: true, kind: "primary" }] }); } } : null,
       { divider: true },
       { label: t("top.undo"), icon: "undo-2", disabled: !ctx.canUndo(), onSelect: ctx.undo },
       { label: t("top.redo"), icon: "redo-2", disabled: !ctx.canRedo(), onSelect: ctx.redo },
       { label: t("nav.preview"), icon: "smartphone", onSelect: function () { ctx.go("preview"); } },
       { divider: true }
     ] : [];
-    openMenu(chrome.menu, shortcuts.concat([
+    openMenu(chrome.menu, shortcuts.filter(Boolean).concat([
       { label: t("menu.theme", { mode: t("theme." + theme) }), hint: t("theme." + next), icon: theme === "dark" ? "moon" : "sun", onSelect: function () { applyTheme(next); } },
       { label: uiDialect === "en" ? t("menu.lang.ar") : t("menu.lang.en"), icon: "languages", onSelect: toggleLanguage },
       { divider: true },
