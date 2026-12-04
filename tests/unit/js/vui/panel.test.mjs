@@ -87,7 +87,7 @@ function load() {
     console: { error() {}, log: console.log }, TextDecoder, AbortController, setTimeout: () => 0, clearTimeout() {}, navigator: {}, requestAnimationFrame() {},
     localStorage: { getItem: () => null, setItem() {}, removeItem() {} }, sessionStorage: { getItem: () => null, setItem() {}, removeItem() {} },
     document: {
-      documentElement: new FakeNode("html"), body, head: new FakeNode("head"), getElementById: (id) => blocks[id] || null, addEventListener() {},
+      documentElement: new FakeNode("html"), body, head: new FakeNode("head"), getElementById: (id) => blocks[id] || null, addEventListener() {}, querySelector: (sel) => body.querySelector(sel),   // toast() looks for the shared host in .ui-top (Studio upgrade, ad0d48b)
       createElement: (tag) => new FakeNode(tag), createElementNS: (ns, tag) => new FakeNode(tag), createTextNode: (s) => ({ nodeType: 3, nodeValue: String(s), parentNode: null }),
     },
     CS: {
