@@ -143,7 +143,7 @@ function createCtx(root, data, opts) {
       var at = Math.min(Math.max(slideIndex(prev, ctx.sel), 0), next.slides.length - 1);
       ctx.sel = next.slides[at] ? next.slides[at].id : null;
     }
-    var detail = { origin: o.origin || "studio", slides: o.slides || "all", path: o.path || "", layout: o.layout !== false, structure: !!o.structure };
+    var detail = { origin: o.origin || "studio", slides: o.slides || "all", path: o.path || "", layout: o.layout !== false, structure: !!o.structure, quiet: !!o.quiet };
     bus.emit("spec", detail);
     guard("emit spec-change", function () { CS.emit("cs:spec-change", { spec: next, path: detail.path, source: "studio" }); });
     return true;

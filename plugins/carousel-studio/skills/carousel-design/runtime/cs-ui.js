@@ -100,7 +100,8 @@ function bidi(s) {
   LTR_RUN.lastIndex = 0;
   while ((m = LTR_RUN.exec(s))) {
     var run = m[0];
-    var tail = /[._+\-\/:'&]+$/.exec(run);
+    // Keep a Latin title's colon inside its directional isolate.
+    var tail = /[._+\-\/'&]+$/.exec(run);
     if (tail) run = run.slice(0, run.length - tail[0].length);
     if (!run) continue;
     out += esc(s.slice(last, m.index)) + '<bdi dir="ltr">' + esc(run) + "</bdi>";
@@ -225,7 +226,7 @@ function fitFrame(frame) {
 /** A box that shows a 1080-wide slide scaled to its own width. Physical left/top are intentional: the slide is a fixed pixel canvas. */
 function makeFrame(cw, ch, cls) {
   var inner = h("div", { class: "ui-frame-in", style: { width: cw + "px", height: ch + "px" } });
-  var frame = h("div", { class: "ui-frame" + (cls ? " " + cls : ""), dataset: { cw: cw }, style: { aspectRatio: cw + " / " + ch } }, inner);
+  var frame = h("div", { class: "ui-frame" + (cls ? " " + cls : ""), dataset: { cw: cw, failed: t("frame.failed") }, style: { aspectRatio: cw + " / " + ch } }, inner);
   if (frameObserver) frameObserver.observe(frame);
   requestAnimationFrame(function () { fitFrame(frame); });
   return { frame: frame, inner: inner };
@@ -365,7 +366,7 @@ function toast(message, kind, opts) {
   kind = kind || "info";
   opts = opts || {};
   var layer = getLayer();
-  var host = layer.querySelector(".ui-toasts");
+  var host = document.querySelector(".ui-top .ui-toasts") || layer.querySelector(".ui-toasts");
   if (!host) {
     host = h("div", { class: "ui-toasts", "aria-live": "polite" });
     layer.appendChild(host);
@@ -382,7 +383,7 @@ function toast(message, kind, opts) {
     setTimeout(function () { node.remove(); }, 200);
   }
   host.appendChild(node);
-  while (host.children.length > 3) host.firstElementChild.remove();
+  while (host.children.length > 1) host.firstElementChild.remove();
   timer = setTimeout(dismiss, opts.ttl || (kind === "error" ? 9000 : kind === "warn" ? 6500 : 3600));
   return dismiss;
 }
@@ -448,11 +449,11 @@ function askText(opts) {
 }
 
 /** Show text the clipboard refused to take, selected and ready to copy by hand. */
-function showManualCopy(title, text) {
+function showManualCopy(title, text, instruction) {
   var ta = h("textarea", { class: "ui-input ui-code", readonly: true, rows: 7, dir: "ltr", "aria-label": title });
   ta.value = text;
   setTimeout(function () { ta.focus(); ta.select(); }, 40);
-  return dialog({ title: title, body: h("div", { class: "ui-dialog-body" }, h("p", { class: "ui-dialog-text" }, t("common.copy-manual")), ta), actions: [{ label: t("common.close"), value: true, kind: "primary" }] });
+  return dialog({ title: title, body: h("div", { class: "ui-dialog-body" }, h("p", { class: "ui-dialog-text" }, instruction || t("common.copy-manual")), ta), actions: [{ label: t("common.close"), value: true, kind: "primary" }] });
 }
 
 /** Copy and tell the user; fall back to a selectable box when the clipboard is blocked. */
@@ -540,10 +541,14 @@ function field(label, control, hint, id) {
 /** Switch (checkbox styled as a toggle). */
 function switchBox(label, checked, onChange, hint) {
   var id = uid("sw");
-  var input = h("input", { type: "checkbox", id: id, class: "ui-switch-in", checked: !!checked, onchange: function () { onChange(input.checked); } });
+  var state = h("small", { class: "ui-switch-value", "aria-hidden": "true" }, t(checked ? "switch.on" : "switch.off"));
+  var input = h("input", { type: "checkbox", id: id, class: "ui-switch-in", checked: !!checked, onchange: function () {
+    state.textContent = t(input.checked ? "switch.on" : "switch.off");
+    onChange(input.checked);
+  } });
   return h("label", { class: "ui-switch", for: id },
-    input, h("span", { class: "ui-switch-track", "aria-hidden": "true" }, h("span", { class: "ui-switch-thumb" })),
-    h("span", { class: "ui-switch-text" }, h("span", { html: bidi(label) }), hint ? h("small", { class: "ui-hint", html: bidi(hint) }) : null));
+    input, h("span", { class: "ui-switch-text" }, h("span", { html: bidi(label) }), hint ? h("small", { class: "ui-hint", html: bidi(hint) }) : null),
+    h("span", { class: "ui-switch-ctl" }, state, h("span", { class: "ui-switch-track", "aria-hidden": "true" }, h("span", { class: "ui-switch-thumb" }))));
 }
 
 /** Small status pill. kind: ok | warn | bad | info | mute. */
@@ -582,7 +587,7 @@ function useCap(key) {
 
 /** Which capabilities this view can run. Cached; resolves quickly in a viewer and after 10 s elsewhere. */
 function capabilities() {
-  return Promise.all([useCap("downloads"), useCap("assets"), useCap("sample"), useCap("user"), useCap("publish")]).then(function (r) {
+  return Promise.all([useCap("downloads"), useCap("assets"), useCap("sample"), useCap("user"), canPublish()]).then(function (r) {
     return { downloads: !!r[0], assets: !!r[1], sample: !!r[2], user: !!r[3], publish: !!r[4] };
   });
 }
@@ -895,7 +900,7 @@ function createCtx(root, data, opts) {
       var at = Math.min(Math.max(slideIndex(prev, ctx.sel), 0), next.slides.length - 1);
       ctx.sel = next.slides[at] ? next.slides[at].id : null;
     }
-    var detail = { origin: o.origin || "studio", slides: o.slides || "all", path: o.path || "", layout: o.layout !== false, structure: !!o.structure };
+    var detail = { origin: o.origin || "studio", slides: o.slides || "all", path: o.path || "", layout: o.layout !== false, structure: !!o.structure, quiet: !!o.quiet };
     bus.emit("spec", detail);
     guard("emit spec-change", function () { CS.emit("cs:spec-change", { spec: next, path: detail.path, source: "studio" }); });
     return true;
@@ -1184,9 +1189,14 @@ function attachRender(ctx) {
     });
   };
 
-  /** A fresh render of slide `index` that the caller owns (the motion preview animates it, so it must not be shared). */
-  ctx.renderFresh = function (index, mode) {
-    return queue(async function () { return clipPoster(ctx.spec, await CS.core.render.slide(previewSpec(ctx.spec), ctx.brand, index, { mode: mode || "thumb", assets: ctx.assets }), index); });
+  /** A fresh slide owned by the caller. An uncommitted field draft gets its own fit and never enters the shared thumb cache. */
+  ctx.renderFresh = function (index, mode, draft) {
+    return queue(async function () {
+      var spec = draft || ctx.spec;
+      var opts = { mode: mode || "thumb", assets: ctx.assets };
+      if (draft) opts.useFrozen = false;
+      return clipPoster(spec, await CS.core.render.slide(previewSpec(spec), ctx.brand, index, opts), index);
+    });
   };
 
   /** Render a whole deck for one operation (QA, freeze, export-like checks) and always dispose it. */
@@ -1276,7 +1286,7 @@ var BLOCK_TAGS = { DIV: 1, P: 1, LI: 1, H1: 1, H2: 1, H3: 1 };
 function readSlotText(el) {
   var out = "";
   function walk(node, inKashida) {
-    if (node.nodeType === 3) { out += node.nodeValue; return; }
+    if (node.nodeType === 3) { out += inKashida ? node.nodeValue.replace(/\u0640+/g, "") : node.nodeValue; return; }
     if (node.nodeType !== 1) return;
     var tag = node.tagName;
     if (tag === "BR") { out += "\n"; return; }
@@ -1295,7 +1305,6 @@ function readSlotText(el) {
   return out
     .replace(/[\u200E\u200F]/g, "")
     .replace(/\u00A0/g, " ")
-    .replace(/\u0640+/g, "")
     .replace(/[ \t\f\v\r]+/g, " ")
     .replace(/ ?\n ?/g, "\n")
     .replace(/\n{3,}/g, "\n\n")
@@ -1393,6 +1402,17 @@ function lengthSiblings(results, r) {
 
 function attachQa(ctx) {
   var ruleIndex = null;
+  ctx.qa.generation = 0;
+  ctx.bus.on("spec", function (d) {
+    if ((d.origin === "qa" && !d.layout) || d.origin === "save" || d.origin === "export") return;
+    ctx.qa.generation++;
+    ctx.qa.stale = true;
+    ctx.qa.failed = false;
+    ctx.qa.preflightFiles = [];
+    ctx.qa.fileFindings = [];
+  });
+  ctx.findingText = findingText;
+  ctx.jumpFinding = function (r) { jumpFinding(ctx, r); };
   function rules() {
     if (ruleIndex) return ruleIndex;
     var block = guard("qa.rules", function () { return CS.qa.rules(); }, null) || (readJsonBlock("cs-rules") || {}).qaRules || { gates: [] };
@@ -1412,6 +1432,13 @@ function attachQa(ctx) {
   /** All findings currently valid: the last full run while it is fresh, else the fast text run. */
   ctx.results = function () {
     var list = ctx.qa.stale ? ctx.qa.text : (ctx.qa.all || ctx.qa.text);
+    if (ctx.qa.preflightFiles?.length || ctx.qa.fileFindings?.length) {
+      var byKey = new Map();
+      list.concat(ctx.qa.preflightFiles || [], ctx.qa.fileFindings || []).forEach(function (r) {
+        byKey.set(JSON.stringify([r.rule || r.gate, r.slide, r.el, r.msg && (r.msg.en || r.msg.ar)]), r);
+      });
+      list = Array.from(byKey.values());
+    }
     return sortFindings(list, ctx.spec);
   };
   ctx.summary = function () { return summarizeFindings(ctx.results()); };
@@ -1431,33 +1458,42 @@ function attachQa(ctx) {
     if (ctx.qa.promise) return ctx.qa.promise;
     ctx.qa.running = true;
     ctx.bus.emit("qa", { kind: "start" });
-    var spec = ctx.spec;
+    var spec = ctx.spec, generation = ctx.qa.generation;
     ctx.qa.promise = (async function () {
-      var report = null;
+      var report = null, fileChecks = [];
       try {
         report = await ctx.withDeck(spec, "export", function (deck) {
-          return CS.qa.run({ spec: spec, brand: ctx.brand, tokens: deck.tokens, deck: deck, checkpoint: spec.checkpoint, lane: "studio" });
-        }, o.useFrozen);
+          return CS.qa.run({ spec: spec, brand: ctx.brand, tokens: deck.tokens, deck: deck, checkpoint: "exported", lane: "studio" });
+        }, o.useFrozen === undefined ? !!spec.frozen : o.useFrozen);
+        var tx = CS.export && CS.export.text;
+        if (report && tx && typeof tx.caption === "function" && typeof CS.qa.runExport === "function") {
+          var files = [tx.caption(spec), tx.hashtags(spec), tx.slideCaptions(spec), tx.alt(spec)];
+          fileChecks = await CS.qa.runExport({ spec: spec, brand: ctx.brand, files: files, expected: [] }, { gates: ["X1"] });
+        }
       } catch (e) {
+        report = null;
         reportError("qa.run", e);
         toast(t("check.run.failed"), "error");
       }
       ctx.qa.running = false;
       ctx.qa.promise = null;
+      if (generation !== ctx.qa.generation) report = null;
       if (report) {
-        var results = carryOverrides(spec.qa && spec.qa.results, report.results || []);
+        ctx.qa.preflightFiles = fileChecks;
+        var results = carryOverrides(ctx.spec.qa && ctx.spec.qa.results, report.results || []);
         ctx.qa.report = Object.assign({}, report, { results: results });
         ctx.qa.all = results;
         ctx.qa.text = results.filter(function (r) { return /^(C|O|N|SRC|SEN)/.test(r.gate); });
         ctx.qa.at = Date.now();
-        ctx.qa.stale = ctx.spec !== spec && !same(ctx.spec.slides, spec.slides);
+        ctx.qa.stale = false;
         var sum = summarizeFindings(results);
         var stored = { status: sum.status, runAt: report.createdAt || isoNow(), engine: report.engine || (CS.version || "cs-1.2.0"), results: results.slice(0, 400) };
         ctx.commit(function (sp) { return Object.assign({}, sp, { qa: stored }); }, { layout: false, quiet: true, history: false, slides: [], origin: "qa" });
         guard("emit cs:qa", function () { CS.emit("cs:qa", { report: ctx.qa.report }); });
-      }
+      } else ctx.qa.stale = true;
+      ctx.qa.failed = !report && generation === ctx.qa.generation;
       ctx.bus.emit("qa", { kind: "done" });
-      return ctx.qa.report;
+      return report ? ctx.qa.report : null;
     })();
     return ctx.qa.promise;
   };
@@ -1499,9 +1535,9 @@ function attachQa(ctx) {
 
   /* ---- approvals --------------------------------------------------------------------------------------------- */
 
-  /** Approve a checkpoint. opts.save === false skips the publish that normally follows (publishing reloads the page, so a running export must not trigger it). */
+  /** Approvals only apply to the content the user actually reviewed. */
   ctx.approve = async function (cp, opts) {
-    var spec = ctx.spec;
+    var spec = ctx.spec, generation = ctx.qa.generation;
     if (!CS.core.approval) return toast(t("approve.design.failed"), "error");
     if (cp === "script") {
       var o = CS.core.approval.unpresented(spec);
@@ -1514,6 +1550,7 @@ function attachQa(ctx) {
         });
         if (go !== "go") { if (go === "review") ctx.go("check"); return; }
       }
+      if (generation !== ctx.qa.generation) return;
       ctx.commit(function (sp) {
         var next = Object.assign({}, sp, { approvals: Object.assign({}, sp.approvals, { script: { at: isoNow(), rev: sp.rev } }) });
         if (ctx.checkpointRank() < 2) next.checkpoint = "design";
@@ -1528,6 +1565,7 @@ function attachQa(ctx) {
     if (cp === "design") {
       toast(t("approve.design.checking"), "info", { ttl: 2200 });
       var report = await ctx.runQa({ useFrozen: false });
+      if (!report || generation !== ctx.qa.generation) { toast(t("approve.design.failed"), "warn"); return; }
       var hard = ctx.blockers();
       if (hard.length) {
         var pick = await dialog({
@@ -1539,9 +1577,10 @@ function attachQa(ctx) {
       }
       var frozen = null;
       try {
-        frozen = await ctx.withDeck(ctx.spec, "export", function (deck) { return CS.core.freeze.capture(deck.slides, ctx.spec, deck.tokens); }, false);
+        frozen = await ctx.withDeck(spec, "export", function (deck) { return CS.core.freeze.capture(deck.slides, spec, deck.tokens); }, false);
       } catch (e) { reportError("freeze.capture", e); toast(t("approve.design.failed"), "error"); return; }
       await CS.core.approval.hydrate(ctx.spec);
+      if (!frozen || generation !== ctx.qa.generation) { toast(t("approve.design.failed"), "warn"); return; }
       ctx.commit(function (sp) {
         return Object.assign({}, sp, {
           frozen: frozen,
@@ -1558,132 +1597,177 @@ function attachQa(ctx) {
 }
 
   /* ---- file: persist.js ---- */
-/* ui/persist.js · saving the Studio (CONTRACT 8.6).
- *
- *  A. Publish: the page republishes itself through the "artifact" capability with rev+1 (the viewer reloads to the new version).
- *  C. Patch:   when publishing is not possible, "copy changes" puts a JSON patch envelope on the clipboard for the chat.
- *
- * Unsaved edits are stashed in sessionStorage so a reload (our own publish, a conflict, a host update) never loses work. */
+/* ui/persist.js · the hosted revision, its chat patch and the local recovery journal (CONTRACT 8.6). */
 
 function stashKey(specId) { return "cs-stash:" + specId; }
 
 function attachPersist(ctx) {
+  var key = stashKey(ctx.spec.id);
+  var stored = null;
+  var pending = null;
+  var deviceSave = null;
+  ctx.draftDurable = true;
 
-  /** The spec that a save would write: current spec, rev+1, updatedBy studio. */
-  function bumped() {
-    return guard("spec.bump", function () { return CS.core.spec.bump(ctx.spec, "studio"); }, null) ||
-      Object.assign({}, ctx.spec, { rev: ctx.spec.rev + 1, meta: Object.assign({}, ctx.spec.meta, { updatedAt: isoNow(), updatedBy: "studio" }) });
+  function bumped(spec) {
+    var current = Object.assign({}, spec, { rev: ctx.base.rev });
+    if (CS.core.spec && CS.core.spec.bump) return CS.core.spec.bump(current, "studio");
+    return Object.assign({}, current, { rev: ctx.base.rev + 1, meta: Object.assign({}, current.meta, { updatedAt: isoNow(), updatedBy: "studio" }) });
   }
 
-  function opsSinceBase(next) {
-    return diffSpec(ctx.base, next).filter(function (op) { return op.op !== "test"; });
+  function changes(base, next) {
+    return diffSpec(base, next).filter(function (op) { return op.op !== "test"; });
   }
 
-  /** Write the stash. final: true when a publish is about to reload the page. */
-  ctx.stash = function (final) {
-    try {
-      if (!ctx.dirty && !final) { session.del(stashKey(ctx.spec.id)); return; }
-      var next = final ? final : ctx.spec;
-      var payload = {
-        v: 1, specId: ctx.spec.id, baseRev: ctx.base.rev, nextRev: final ? final.rev : null, at: isoNow(),
-        ops: opsSinceBase(next),
-        ui: { screen: ctx.screen, view: ctx.view, tab: ctx.tab, sel: ctx.sel }
-      };
-      session.set(stashKey(ctx.spec.id), JSON.stringify(payload));
-    } catch (e) { /* storage full or blocked: nothing else to do */ }
+  function forget() {
+    // A second tab may already have written a newer draft.
+    if (stored && local.get(key) === stored) local.del(key);
+    session.del(key);
+    stored = null;
+  }
+
+  ctx.deviceSavedAt = function () {
+    return deviceSave && deviceSave.spec === ctx.spec && ctx.draftDurable ? deviceSave.at : null;
   };
-  var stashSoon = debounce(function () { ctx.stash(); }, 700);
-  ctx.bus.on("spec", function () { stashSoon(); });
-  ctx.bus.on("screen", function () { stashSoon(); });
 
-  /** Put back what a reload dropped. Called once after mount. */
+  ctx.stash = function () {
+    if (!ctx.dirty && !pending && !deviceSave) { forget(); ctx.draftDurable = true; return true; }
+    var record = {
+      v: 2, specId: ctx.spec.id, baseRev: ctx.base.rev, at: new Date().toISOString(),
+      ops: changes(ctx.base, ctx.spec), savedAt: deviceSave && deviceSave.spec === ctx.spec ? deviceSave.at : null,
+      ui: { screen: ctx.screen, tab: ctx.tab, sel: ctx.sel }
+    };
+    if (pending) {
+      record.publication = { rev: pending.next.rev, at: pending.next.meta.updatedAt, after: changes(pending.submitted, ctx.spec) };
+    }
+    var raw = JSON.stringify(record);
+    ctx.draftDurable = local.set(key, raw);
+    if (ctx.draftDurable) { stored = raw; session.del(key); }
+    else session.set(key, raw);
+    return ctx.draftDurable;
+  };
+
+  ctx.bus.on("spec", function (d) {
+    if (d.origin === "restore") return;
+    if (deviceSave && d.quiet) deviceSave.spec = ctx.spec;
+    else if (deviceSave && ctx.spec !== deviceSave.spec) deviceSave = null;
+    ctx.stash();
+  });
+
+  ctx.flushActiveField = function () {
+    var field = document.activeElement;
+    if (field && ctx.root.contains(field) && (field.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(field.tagName))) field.blur();
+  };
+
   ctx.restoreStash = async function () {
-    var raw = session.get(stashKey(ctx.spec.id), null);
-    if (!raw) return;
-    var st;
-    try { st = JSON.parse(raw); } catch (e) { session.del(stashKey(ctx.spec.id)); return; }
-    function ui() {
-      if (st.ui && st.ui.sel && ctx.slide(st.ui.sel)) ctx.select(st.ui.sel, { origin: "restore" });
-      if (st.ui && st.ui.tab) ctx.setTab(st.ui.tab);
-      if (st.ui && st.ui.screen) ctx.go(st.ui.screen);
+    stored = local.get(key, null);
+    var legacy = session.get(key, null);
+    function parse(raw) {
+      try { var st = JSON.parse(raw); return st && st.specId === ctx.spec.id && Array.isArray(st.ops) ? st : null; }
+      catch (e) { return null; }
     }
-    var ours = st.nextRev && ctx.spec.rev === st.nextRev && ctx.spec.meta && ctx.spec.meta.updatedBy === "studio";
-    if (ours) {
-      session.del(stashKey(ctx.spec.id));
-      ui();
-      toast(t("save.done"), "ok");
-      CS.emit("cs:save-result", { ok: true, mode: "publish", rev: ctx.spec.rev });
-      return;
-    }
-    if (!st.ops || !st.ops.length) { session.del(stashKey(ctx.spec.id)); return; }
-    function apply() {
-      var content = st.ops.filter(function (op) { return !/^\/(rev|meta)(\/|$)/.test(op.path); });
-      var next = guard("patch.apply", function () { return CS.core.patch.apply(ctx.spec, content); }, null);
-      if (!next) return false;
-      ctx.commit(function () { return next; }, { origin: "restore" });
-      ui();
-      return true;
-    }
-    if (ctx.spec.rev === st.baseRev) {
-      if (apply()) toast(t("save.restored"), "info");
-      session.del(stashKey(ctx.spec.id));
-      return;
-    }
-    if (ctx.spec.rev > st.baseRev) {
+    var st = parse(stored), tab = parse(legacy);
+    if (tab && (!st || Date.parse(tab.at) > Date.parse(st.at))) st = tab;
+    if (!st) return;
+    var published = st.publication;
+    var ours = ctx.spec.meta && ctx.spec.meta.updatedBy === "studio" &&
+      (published ? published.rev === ctx.spec.rev && published.at === ctx.spec.meta.updatedAt : st.nextRev === ctx.spec.rev);
+    var ops = ours ? (published && published.after || []) : st.ops;
+    if (!ours && ctx.spec.rev !== st.baseRev) {
+      if (!ops.length) return;
       var yes = await dialog({
         title: t("save.conflict.title"), body: t("save.conflict.text"),
         actions: [{ label: t("save.conflict.drop"), value: false, kind: "ghost" }, { label: t("save.conflict.restore"), value: true, kind: "primary" }]
       });
-      session.del(stashKey(ctx.spec.id));
-      if (yes) {
-        if (apply()) toast(t("save.restored"), "ok");
-        else { toast(t("save.conflict.failed"), "warn"); }
-      }
+      if (yes === false) forget();
+      if (!yes) return;
     }
+    // v1's pending publish also journalled the revision metadata. The embedded document owns that metadata.
+    var content = ops.filter(function (op) { return !/^\/(rev|meta)(\/|$)/.test(op.path); });
+    if (content.length) {
+      var next = guard("patch.apply", function () { return CS.core.patch.apply(ctx.spec, content); }, null);
+      if (!next) {
+        var original = patchEnvelope({ id: st.specId, rev: st.baseRev }, content);
+        await showManualCopy(t("save.patch.label"), JSON.stringify(original), t("save.conflict.failed"));
+        return;
+      }
+      ctx.commit(function () { return next; }, { origin: "restore", layout: false, structure: true });
+      ctx.qa.stale = true;
+    }
+    if (!ours && st.savedAt && st.baseRev === ctx.base.rev) deviceSave = { spec: ctx.spec, at: st.savedAt };
+    if (st.ui && (content.length || ours || deviceSave)) {
+      if (st.ui.sel && ctx.slide(st.ui.sel)) ctx.select(st.ui.sel, { origin: "restore" });
+      if (["style", "text", "visual", "slide"].indexOf(st.ui.tab) >= 0) ctx.setTab(st.ui.tab);
+      if (SCREENS.some(function (s) { return s.id === st.ui.screen; })) ctx.go(st.ui.screen);
+    }
+    ctx.stash();
+    ctx.bus.emit("busy");
+    if (ours) CS.emit("cs:save-result", { ok: true, mode: "publish", rev: ctx.base.rev });
+    else if (content.length && !deviceSave) toast(t("save.restored"), "info");
   };
 
-  /** Publish the page with the current spec. Resolves a PublishResult; never throws. */
+  function envelope(next) {
+    return JSON.stringify(patchEnvelope(ctx.base, changes(ctx.base, next)));
+  }
+
+  async function copyForChat(text) {
+    var copied = await copyText(text);
+    if (copied) toast(t("save.paste"), "ok");
+    else await showManualCopy(t("save.patch.label"), text, t("save.paste-manual"));
+    return copied;
+  }
+
+  ctx.copyPatch = async function () {
+    ctx.flushActiveField();
+    var text = envelope(bumped(ctx.spec));
+    await copyForChat(text);
+    return text;
+  };
+
   ctx.save = async function (reason) {
     reason = reason || "manual";
     if (ctx.busy.save) return { ok: false, mode: "publish", rev: ctx.spec.rev };
+    ctx.flushActiveField();
     ctx.busy.save = true;
     ctx.bus.emit("busy");
-    var result = { ok: false, mode: "patch", rev: ctx.spec.rev };
+    var submitted = ctx.spec;
+    var next;
+    var result = { ok: false, mode: "publish", rev: ctx.base.rev };
     try {
-      var next = bumped();
+      next = bumped(submitted);
       CS.emit("cs:save-request", { spec: next, reason: reason });
       var pub = await useCap("publish");
-      var can = pub ? await canPublish() : false;
-      if (pub && can && ctx.writer) {
-        ctx.stash(next);
+      if (ctx.writer && pub && await canPublish()) {
+        pending = { submitted: submitted, next: next };
+        ctx.stash();
         try {
           await pub.publish(serializeForPublish(next));
-          ctx.spec = next;
+          // The capability can resolve without a navigation. Keep edits made while it was awaiting the host.
+          function atSavedRevision(snapshot) {
+            return Object.assign({}, snapshot, { rev: next.rev, meta: Object.assign({}, snapshot.meta, {
+              updatedAt: next.meta.updatedAt, updatedBy: next.meta.updatedBy
+            }) });
+          }
           ctx.base = clone(next);
-          ctx.dirty = false;
+          ctx.past = ctx.past.map(atSavedRevision);
+          ctx.future = ctx.future.map(atSavedRevision);
+          ctx.spec = ctx.spec === submitted ? next : atSavedRevision(ctx.spec);
+          ctx.dirty = !same(ctx.spec, next);
+          deviceSave = null;
           result = { ok: true, mode: "publish", rev: next.rev };
-          toast(t("save.done"), "ok");
         } catch (e) {
           var code = e && e.code;
-          if (code === "conflict") {
-            result = { ok: false, mode: "publish", rev: ctx.spec.rev, conflict: true };
-            toast(t("save.conflict.toast"), "warn");
-          } else if (code === "not_writer" || code === "not_granted" || code === "consent_required" || code === "capability_disabled" || code === "capability_removed" || code === "not_declared") {
-            ctx.writer = false;
-            session.del(stashKey(ctx.spec.id));
-            result = null;
-          } else {
-            session.del(stashKey(ctx.spec.id));
-            reportError("save", e);
-            toast(t("save.failed"), "error");
-          }
-        }
-      } else result = null;
-      if (result === null) {
-        if (reason === "approve") result = { ok: false, mode: "patch", rev: ctx.spec.rev };
-        else {
-          await ctx.copyPatch();
-          result = { ok: true, mode: "patch", rev: next.rev };
+          if (code === "conflict") { result.conflict = true; toast(t("save.conflict.toast"), "warn"); }
+          else if (["not_writer", "not_granted", "consent_required", "capability_disabled", "capability_removed", "not_declared"].indexOf(code) >= 0) ctx.writer = false;
+          else { reportError("save", e); toast(t("save.failed"), "error"); }
+        } finally { pending = null; ctx.stash(); }
+      } else ctx.writer = false;
+      if (!ctx.writer) {
+        result = { ok: false, mode: "patch", rev: ctx.base.rev };
+        if (reason !== "approve") {
+          deviceSave = { spec: submitted, at: new Date().toISOString() };
+          var durable = ctx.stash();
+          var copied = await copyForChat(envelope(next));
+          result = { ok: durable || copied, mode: "patch", rev: ctx.base.rev, copied: copied, local: durable };
         }
       }
     } finally {
@@ -1694,18 +1778,9 @@ function attachPersist(ctx) {
     return result;
   };
 
-  /** After an approval: publish silently when we can, otherwise leave the work marked unsaved (no clipboard side effects). */
+  // A hosted approval can publish. Only a deliberate Save or Copy action writes to the clipboard.
   ctx.requestSave = function (reason) {
-    useCap("publish").then(function (pub) { if (pub) ctx.save(reason); });
-  };
-
-  /** Copy the JSON patch envelope that turns the saved version into this one (for pasting into the chat). */
-  ctx.copyPatch = async function () {
-    var next = bumped();
-    var env = patchEnvelope(ctx.base, opsSinceBase(next));
-    var text = JSON.stringify(env);
-    await copyWithFeedback(text, t("save.patch.label"));
-    return text;
+    useCap("publish").then(function (pub) { if (pub && ctx.writer) ctx.save(reason); });
   };
 }
 
@@ -2184,21 +2259,62 @@ function autosize(ta) {
   ta.style.height = Math.min(ta.scrollHeight + 2, 260) + "px";
 }
 
-/** Toggle the ==emphasis== span on the selected words (or the word at the caret) of a textarea. Returns the new value. */
+/* Textareas, unlike the layout engine, use UTF-16 selection offsets. A valid stored phrase
+ * has one pair of delimiters within a line. An unmatched equals sign is literal copy. */
+function fieldEmphasis(value) {
+  var match = /==([^\n]+?)==/.exec(value);
+  if (!match) return { plain: value, mark: null };
+  var start = match.index, end = start + match[1].length;
+  return { plain: value.slice(0, start) + match[1] + value.slice(end + 4), mark: { start: start, end: end } };
+}
+
+function markedFieldValue(text, mark) {
+  if (!mark) return text;
+  return text.slice(0, mark.start) + "==" + text.slice(mark.start, mark.end) + "==" + text.slice(mark.end);
+}
+
+function emphasisSelection(text, mark, start, end) {
+  while (start < end && /\s/.test(text[start])) start++;
+  while (end > start && /\s/.test(text[end - 1])) end--;
+  if (!(end > start) || text.slice(start, end).includes("\n")) return { action: "hint", mark: mark };
+  if (mark && mark.start === start && mark.end === end) return { action: "remove", mark: null };
+  return { action: mark ? "move" : "add", mark: { start: start, end: end } };
+}
+
+/** Toggle an explicit selection measured in the visible text. */
 function toggleEmphasis(ta) {
-  var v = ta.value;
-  if (v.indexOf("==") >= 0) return v.replace(/==/g, "");
-  var a = ta.selectionStart, b = ta.selectionEnd;
-  if (a === b) {
-    while (a > 0 && !/\s/.test(v.charAt(a - 1))) a--;
-    while (b < v.length && !/\s/.test(v.charAt(b))) b++;
-  } else {
-    while (a > 0 && !/\s/.test(v.charAt(a - 1)) && a < ta.selectionStart) a--;
-    while (/\s/.test(v.charAt(a)) && a < b) a++;
-    while (b > a && /\s/.test(v.charAt(b - 1))) b--;
+  var field = fieldEmphasis(ta.value);
+  return markedFieldValue(field.plain, emphasisSelection(field.plain, field.mark, ta.selectionStart, ta.selectionEnd).mark);
+}
+
+/** Carry a highlight through a native edit. The beforeinput range disambiguates repeated words. */
+function editedEmphasis(previous, next, mark, selection) {
+  if (!mark || previous === next) return mark;
+  var start = 0, oldEnd = previous.length, newEnd = next.length;
+  var prefix = Math.min(oldEnd, newEnd, selection ? selection.start : oldEnd);
+  if (selection && selection.start === selection.end && selection.type === "deleteContentBackward") {
+    prefix = Math.min(prefix, Math.max(0, selection.start - (oldEnd - newEnd)));
   }
-  if (a >= b) return v;
-  return v.slice(0, a) + "==" + v.slice(a, b) + "==" + v.slice(b);
+  while (start < prefix && previous[start] === next[start]) start++;
+  var bound = Math.max(start, selection ? selection.end : start);
+  while (oldEnd > bound && newEnd > start && previous[oldEnd - 1] === next[newEnd - 1]) { oldEnd--; newEnd--; }
+  var delta = newEnd - oldEnd;
+  var left = mark.start, right = mark.end;
+  if (oldEnd <= left) { left += delta; right += delta; }
+  else if (start < right) {
+    if (start < left) left = newEnd;
+    right = oldEnd > right ? start : right + delta;
+  }
+  // A forced break divides a phrase. Keep the first remaining run on one line.
+  var run = /[^\n]+/.exec(next.slice(left, right));
+  return run ? { start: left + run.index, end: left + run.index + run[0].length } : null;
+}
+
+function setHighlightButton(button, label, action, hasMark) {
+  var key = action === "add" || action === "hint" ? "edit.emphasis" : "edit.emphasis." + action;
+  var title = t(key);
+  if (label.textContent !== title) label.textContent = title;
+  button.setAttribute("aria-pressed", String(action === "remove" || (action === "hint" && hasMark)));
 }
 
 /** One multi-line text editor. opts: {label, field, index, getValue, commit(value), limit, emphasis, rows} */
@@ -2209,30 +2325,102 @@ function textEditor(ctx, o) {
     dir: ctx.isEn() ? "ltr" : "rtl", lang: ctx.isEn() ? "en" : "ar", "aria-label": o.label,
     dataset: { field: o.field, index: o.index === undefined ? "" : o.index }
   });
-  ta.value = o.getValue() || "";
+  var loaded = o.getValue() || "";
+  var initial = fieldEmphasis(loaded);
+  var mark = initial.mark, previous = initial.plain, before = null;
+  var mirror, button, label, hint;
+  var nativeMarks = new Map();
+  ta.value = previous;
+  function value() { return markedFieldValue(ta.value, mark); }
   var meterHost = h("span", { class: "ui-meter-host" });
   function paintMeter() {
     clear(meterHost);
-    var plain = (o.coverHero && CS.qa && typeof CS.qa.splitCover === "function" ? CS.qa.splitCover(ta.value).hero : ta.value).replace(/==/g, "");
+    var plain = o.coverHero && CS.qa && typeof CS.qa.splitCover === "function" ? CS.qa.splitCover(value()).hero : ta.value;
     var n = ctx.words(plain);
     if (o.limit || n) meterHost.appendChild(meter(n, o.limit && o.limit.soft, o.limit && o.limit.hard));
   }
-  ta.addEventListener("input", function () { autosize(ta); paintMeter(); });
-  ta.addEventListener("change", function () { o.commit(cleanText(ta.value)); });
-  ta.addEventListener("keydown", function (e) {
-    if (e.key === "Enter" && !o.multiline && !e.shiftKey) { e.preventDefault(); ta.blur(); }
+  function selection() { return emphasisSelection(ta.value, mark, ta.selectionStart, ta.selectionEnd); }
+  function updateButton() { if (button) setHighlightButton(button, label, selection().action, !!mark); }
+  function paintMark() {
+    if (!mirror) return;
+    clear(mirror);
+    var text = ta.value;
+    if (mark) appendTo(mirror, [text.slice(0, mark.start), h("mark", {}, text.slice(mark.start, mark.end)), text.slice(mark.end)]);
+    else mirror.textContent = text;
+    mirror.scrollTop = ta.scrollTop;
+    ta.maxLength = (o.max || 400) - (mark ? 4 : 0);
+    updateButton();
+  }
+  function remember() {
+    nativeMarks.set(ta.value, mark);
+    if (nativeMarks.size > 100) nativeMarks.delete(nativeMarks.keys().next().value);
+  }
+  function syncStored(stored) {
+    loaded = stored;
+    var formatted = fieldEmphasis(stored);
+    previous = formatted.plain; before = null; mark = formatted.mark;
+    if (ta.value !== previous) ta.value = previous;
+    paintMark(); paintMeter(); autosize(ta);
+  }
+  function commit() {
+    if (mirror && ta.value !== previous) mark = editedEmphasis(previous, ta.value, mark, before);
+    var stored = cleanText(value());
+    if (stored !== (o.getValue() || "")) o.commit(stored);
+    // Pasted stored markup and normalized whitespace become their visible form once editing is committed.
+    if (mirror) syncStored(stored); else loaded = stored;
+  }
+  ta.syncStored = function () {
+    var stored = o.getValue() || "";
+    if (stored !== loaded && (document.activeElement !== ta || value() === loaded)) syncStored(stored);
+  };
+  ta.addEventListener("beforeinput", function (e) { before = { start: ta.selectionStart, end: ta.selectionEnd, type: e.inputType }; });
+  ta.addEventListener("input", function (e) {
+    if (mirror) {
+      if (e && (e.inputType === "historyUndo" || e.inputType === "historyRedo") && nativeMarks.has(ta.value)) mark = nativeMarks.get(ta.value);
+      else mark = editedEmphasis(previous, ta.value, mark, before);
+      previous = ta.value; before = null; remember();
+      paintMark(); hint.hidden = true;
+    }
+    autosize(ta); paintMeter();
   });
+  ta.addEventListener("change", commit);
+  ta.addEventListener("keydown", function (e) {
+    if (e.key === "Enter" && !o.multiline && !e.shiftKey && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); ta.blur(); }
+  });
+  ta.draftValue = value;
   requestAnimationFrame(function () { autosize(ta); });
   paintMeter();
   var tools = h("div", { class: "ui-field-tools" }, meterHost);
-  if (o.emphasis) {
-    tools.insertBefore(h("button", {
-      type: "button", class: "ui-btn ui-btn--ghost ui-btn--xs", title: t("edit.emphasis.hint"),
-      onclick: function () { ta.value = toggleEmphasis(ta); autosize(ta); paintMeter(); ta.dispatchEvent(new Event("change")); }
-    }, icon("highlighter"), t("edit.emphasis")), meterHost);
+  var input = ta;
+  if (o.emphasis || mark) {
+    remember();
+    label = h("span");
+    hint = h("p", { class: "ui-hint ui-mark-hint", id: id + "-hint", role: "status", hidden: true });
+    ta.setAttribute("aria-describedby", hint.id || id + "-hint");
+    mirror = h("div", { class: "ui-input ui-text ui-mark-mirror", "aria-hidden": "true", dir: ctx.isEn() ? "ltr" : "rtl" });
+    input = h("div", { class: "ui-mark-input" }, mirror, ta);
+    button = h("button", {
+      type: "button", class: "ui-btn ui-btn--ghost ui-btn--xs ui-highlight-btn", title: t("edit.emphasis.hint"),
+      "aria-controls": id, onpointerdown: function (e) { e.preventDefault(); },
+      onclick: function () {
+        var choice = selection();
+        var tooLong = !mark && choice.mark && ta.value.length + 4 > (o.max || 400);
+        if (choice.action === "hint" || tooLong) {
+          hint.textContent = t(tooLong ? "edit.emphasis.long" : "edit.emphasis.hint"); hint.hidden = false;
+          ta.focus(); return;
+        }
+        mark = choice.mark;
+        nativeMarks.clear(); remember();
+        hint.hidden = true; paintMark(); paintMeter(); commit();
+      }
+    }, icon("highlighter"), label);
+    tools.insertBefore(button, meterHost);
+    ["select", "selectionchange", "keyup", "click"].forEach(function (event) { ta.addEventListener(event, updateButton); });
+    ta.addEventListener("scroll", function () { mirror.scrollTop = ta.scrollTop; mirror.scrollLeft = ta.scrollLeft; });
+    paintMark();
   }
   var wrap = h("div", { class: "ui-field" },
-    h("div", { class: "ui-field-head" }, h("label", { class: "ui-label", for: id }, o.label), tools), ta);
+    h("div", { class: "ui-field-head" }, h("label", { class: "ui-label", for: id }, o.label), tools), input, hint);
   wrap.focusInput = function () { ta.focus(); };
   return wrap;
 }
@@ -2276,7 +2464,7 @@ function numberEditor(ctx, slide) {
   var vId = uid("n");
   var err = h("p", { class: "ui-hint ui-hint--bad", hidden: true }, t("edit.number.invalid"));
   var val = h("input", {
-    class: "ui-input ui-num", id: vId, type: "text", inputmode: "decimal", dir: "ltr", maxlength: 16, "aria-label": t("field.number"),
+    class: "ui-input ui-num", id: vId, type: "text", inputmode: "decimal", dir: "ltr", maxlength: 16, dataset: { field: "number" }, "aria-label": t("field.number"),
     onchange: function () {
       var v = val.value.trim().replace(/[٠-٩]/g, function (d) { return String(d.charCodeAt(0) - 0x660); });
       if (!/^[0-9]+(\.[0-9]+)?$/.test(v)) { err.hidden = false; return; }
@@ -2287,7 +2475,7 @@ function numberEditor(ctx, slide) {
   });
   val.value = num.value || "";
   var unit = h("input", {
-    class: "ui-input", type: "text", maxlength: 16, "aria-label": t("field.unit"), placeholder: t("field.unit"),
+    class: "ui-input", type: "text", maxlength: 16, dataset: { field: "number.unit" }, "aria-label": t("field.unit"), placeholder: t("field.unit"),
     onchange: function () {
       var u = cleanText(unit.value);
       var cur = Object.assign({}, (ctx.slide(id) || {}).number);
@@ -2313,7 +2501,7 @@ function sidesEditor(ctx, slide) {
   var wrap = h("div", { class: "ui-field ui-field--group" }, h("div", { class: "ui-field-head" }, h("span", { class: "ui-label" }, t("field.sides"))));
   (slide.sides || [{ text: "" }, { text: "" }]).forEach(function (side, i) {
     var label = h("input", {
-      class: "ui-input", type: "text", maxlength: 40, placeholder: t("field.side-label"), "aria-label": t("field.side-label") + " " + (i + 1),
+      class: "ui-input", type: "text", maxlength: 40, dataset: { field: "sides.label", index: i }, placeholder: t("field.side-label"), "aria-label": t("field.side-label") + " " + (i + 1),
       onchange: function () { commitSide(i, { label: cleanText(label.value) || undefined }); }
     });
     label.value = side.label || "";
@@ -2429,8 +2617,8 @@ function placeCover(cover, heroMax, wc) {
 function teamLogCard(spec) {
   var log = ((spec.ext || {}).teamLog || []).filter(function (e) { return e && e.t && hasStr("team.log." + e.k); }).slice(0, 6);
   if (!log.length) return null;
-  return h("details", { class: "ui-card ui-team", open: true, dataset: { csTeamLog: "" } },
-    h("summary", { class: "ui-eyebrow" }, icon("users"), " " + t("team.log.title")),
+  return h("details", { class: "ui-card ui-team", dataset: { csTeamLog: "" } },
+    h("summary", { class: "ui-label" }, t("team.log.title"), icon("chevron-down")),
     h("ul", { class: "ui-team-list" }, log.map(function (e) { return h("li", {}, h("strong", {}, t("team.log." + e.k) + ": "), h("span", { html: bidi(e.t) })); })));
 }
 
@@ -2466,28 +2654,27 @@ function slideMenu(ctx, anchor, slide) {
 }
 
 function findingLine(ctx, r) {
-  var fix = msgOf(r.fix);
   return h("li", { class: "ui-find ui-find--" + r.sev.toLowerCase() },
     h("span", { class: "ui-find-dot", "aria-hidden": "true" }),
-    h("span", { class: "ui-find-gate" }, r.rule || r.gate),
-    h("span", { class: "ui-find-msg", html: bidi(msgOf(r.msg)) + (fix ? ' <span class="ui-find-fix">' + bidi(fix) + "</span>" : "") }));
+    h("span", { class: "ui-find-msg", html: bidi(ctx.findingText(r)) }));
 }
 
 function ScriptScreen(ctx) {
   var el = h("section", { class: "ui-screen ui-screen--script", dataset: { csScreen: "script" }, "aria-labelledby": "ui-h-script" });
   var summary = h("div", { class: "ui-summary" });
   var list = h("div", { class: "ui-script-list" });
-  var actions = h("div", { class: "ui-actionbar" });
+  var status = h("div", { class: "ui-chips ui-script-status" });
   var cards = {};
   var built = false;
   var stale = true;
+  var draftVersion = 0, draftTimer, draftFrame = null;
 
   el.appendChild(h("header", { class: "ui-screen-head" },
     h("h1", { class: "ui-h1", id: "ui-h-script" }, t("script.title")),
     h("p", { class: "ui-lede" }, t("script.lede"))));
   el.appendChild(summary);
+  el.appendChild(status);
   el.appendChild(list);
-  el.appendChild(actions);
 
   /* ---- summary: topic, chips, hook ------------------------------------------------------------------------- */
   function buildSummary() {
@@ -2513,21 +2700,18 @@ function ScriptScreen(ctx) {
 
   function hookBlock() {
     var hook = ctx.spec.hook;
-    var sc = hook.score;
     var box = h("div", { class: "ui-hook" },
       h("div", { class: "ui-eyebrow" }, t("script.hook")),
       h("div", { class: "ui-hook-main" },
-        h("p", { class: "ui-hook-text", html: bidi(String(hook.cover || hook.text || "").replace(/\n/g, " ")) }),
-        h("div", { class: "ui-hook-meta" },
-          pill(hook.family, "info"),
-          sc ? h("span", { class: "ui-score", dir: "ltr", title: t("script.score.hint") }, "R " + (sc.R === undefined ? "–" : sc.R) + " · J " + (sc.J === undefined ? "–" : sc.J) + " · P " + (sc.P === undefined ? "–" : sc.P)) : null)));
+        h("p", { class: "ui-hook-text", html: bidi(fieldEmphasis(String(hook.cover || hook.text || "")).plain.replace(/\n/g, " ")) }),
+        null));
     var alts = hook.alternates || [];
     if (alts.length) {
       var row = h("div", { class: "ui-hook-alts" }, h("span", { class: "ui-label" }, t("script.hook.alternates")));
       alts.forEach(function (a) {
         row.appendChild(h("button", {
           type: "button", class: "ui-hook-alt", onclick: function () { swapHook(a); }
-        }, h("span", { class: "ui-hook-alt-text", html: bidi(String(a.cover || a.text || "").replace(/\n/g, " ")) }), pill(a.family, "mute"), h("span", { class: "ui-hook-alt-use" }, t("script.hook.use"))));
+        }, h("span", { class: "ui-hook-alt-text", html: bidi(fieldEmphasis(String(a.cover || a.text || "")).plain.replace(/\n/g, " ")) }), h("span", { class: "ui-hook-alt-use" }, t("script.hook.use"))));
       });
       box.appendChild(row);
     }
@@ -2554,6 +2738,44 @@ function ScriptScreen(ctx) {
   }
 
   /* ---- cards ------------------------------------------------------------------------------------------------ */
+  function endDraft() {
+    clearTimeout(draftTimer);
+    draftVersion++;
+    if (draftFrame) draftFrame.dataset.live = "1";
+    draftFrame = null;
+  }
+
+  function previewInput(slide, thumb, input) {
+    var field = input.dataset.field;
+    if (!field) return;
+    var index = input.dataset.index === undefined || input.dataset.index === "" ? undefined : Number(input.dataset.index);
+    var value = cleanText(input.draftValue ? input.draftValue() : input.value);
+    // Extension fields use nested paths. The built-in fields share the immutable public spec setter.
+    var paths = { items: ["items", index, "title"], "items-text": ["items", index, "text"],
+      demo: ["demo", "lines", index, "text"], "demo-caption": ["demo", "caption"] };
+    var slideIndex = ctx.index(slide.id);
+    if (slideIndex < 0) return;
+    if (field === "number") {
+      value = value.replace(/[٠-٩]/g, function (d) { return String(d.charCodeAt(0) - 0x660); });
+      if (!/^\d+(?:\.\d+)?$/.test(value)) return;
+    }
+    endDraft();
+    var version = draftVersion;
+    draftFrame = thumb.frame;
+    draftFrame.removeAttribute("data-live");
+    draftTimer = setTimeout(async function () {
+      try {
+        var spec = paths[field] ? setPath(ctx.spec, ["slides", slideIndex].concat(paths[field]), value)
+          : CS.core.spec.setField(ctx.spec, slide.id, field, value, index);
+        var render = await ctx.renderFresh(slideIndex, "thumb", spec);
+        if (version !== draftVersion || el.hidden || !thumb.frame.isConnected) { render.el.remove(); return; }
+        clear(thumb.inner);
+        thumb.inner.appendChild(render.el);
+        thumb.frame.classList.remove("is-loading");
+      } catch (e) { if (version === draftVersion) { endDraft(); reportError("script preview", e); } }
+    }, 120);
+  }
+
   function cardMeta(card, slide) {
     var host = card.querySelector(".ui-scard-meta");
     var findHost = card.querySelector(".ui-find-list");
@@ -2580,7 +2802,19 @@ function ScriptScreen(ctx) {
         h("button", { type: "button", class: "ui-btn ui-btn--ghost ui-btn--sm", onclick: function () { ctx.select(slide.id); ctx.go("design"); } }, icon("palette"), t("script.open-design")),
         menuBtn)));
     var body = h("div", { class: "ui-scard-body" }, slideEditors(ctx, slide));
-    card.appendChild(body);
+    var thumb = ctx.slideFrame(slide.id, "ui-script-thumb");
+    thumb.frame.setAttribute("role", "img");
+    thumb.frame.setAttribute("aria-label", t("script.thumbnail", { n: i + 1 }));
+    body.addEventListener("input", function (e) { if (!e.isComposing) previewInput(slide, thumb, e.target); });
+    body.addEventListener("compositionend", function (e) { previewInput(slide, thumb, e.target); });
+    body.addEventListener("focusout", function () {
+      // If change committed, the render queue already owns the next thumbnail. A cancelled draft restores the cached slide.
+      if (draftFrame !== thumb.frame) return;
+      endDraft();
+      var saved = ctx.thumbClone(slide.id);
+      if (saved) { clear(thumb.inner); thumb.inner.appendChild(saved); }
+    });
+    card.appendChild(h("div", { class: "ui-scard-edit" }, thumb.frame, body));
     card.appendChild(h("ul", { class: "ui-find-list", hidden: true }));
     cardMeta(card, slide);
     cards[slide.id] = card;
@@ -2588,6 +2822,7 @@ function ScriptScreen(ctx) {
   }
 
   function buildList() {
+    releaseFrames(list);
     clear(list);
     cards = {};
     ctx.slides().forEach(function (s, i) { list.appendChild(buildCard(s, i)); });
@@ -2595,40 +2830,35 @@ function ScriptScreen(ctx) {
     list.appendChild(addBtn);
   }
 
-  function buildActions() {
-    clear(actions);
+  function buildStatus() {
+    clear(status);
     var sum = ctx.summary();
     var approved = !!(ctx.spec.approvals && ctx.spec.approvals.script);
-    var fast = ctx.spec.mode === "fast";
-    actions.appendChild(h("div", { class: "ui-actionbar-info" },
+    appendTo(status, [
       approved ? pill(t("script.approved"), "ok", "circle-check") : null,
-      sum.counts.block ? pill(t("script.blocks", { n: sum.counts.block }), "bad", "circle-alert") : sum.counts.fix ? pill(t("script.fixes", { n: sum.counts.fix }), "warn", "triangle-alert") : pill(t("script.clean"), "ok", "shield-check")));
-    actions.appendChild(h("button", {
-      type: "button", class: "ui-btn ui-btn--primary ui-btn--lg", dataset: { csAction: "approve-script" },
-      onclick: function () { ctx.approve("script"); }
-    }, icon("arrow-left", "ui-i-dir"), fast || approved ? t("script.continue") : t("script.approve")));
+      sum.counts.block ? pill(t("script.blocks", { n: sum.counts.block }), "bad", "circle-alert") : sum.counts.fix ? pill(t("script.fixes", { n: sum.counts.fix }), "warn", "triangle-alert") : pill(t("script.clean"), "ok", "shield-check")]);
   }
 
-  function rebuildAll() { buildSummary(); buildList(); buildActions(); built = true; stale = false; }
+  function rebuildAll() { endDraft(); buildSummary(); buildList(); buildStatus(); built = true; stale = false; }
 
   ctx.bus.on("spec", function (d) {
-    if (!built) { stale = true; return; }
+    if (!built || el.hidden) { stale = true; return; }
+    if (d.layout || d.structure) endDraft();
     if (d.origin === "form" && d.slides !== "all" && !d.structure) {
       d.slides.forEach(function (id) { var c = cards[id], s = ctx.slide(id); if (c && s) cardMeta(c, s); });
-      buildActions();
+      buildStatus();
       return;
     }
     if (Array.isArray(d.slides) && !d.slides.length && !d.structure) {
-      if (!el.hidden) { buildSummary(); buildActions(); }
+      buildSummary(); buildStatus();
       return;
     }
-    if (el.hidden) { stale = true; return; }
     rebuildAll();
   });
   ctx.bus.on("qa", function () {
     if (!built || el.hidden) { stale = true; return; }
     ctx.slides().forEach(function (s) { if (cards[s.id]) cardMeta(cards[s.id], s); });
-    buildActions();
+    buildStatus();
   });
 
   return {
@@ -2637,7 +2867,7 @@ function ScriptScreen(ctx) {
       if (!built || stale) rebuildAll();
       if (ctx.qa.stale) ctx.runTextQa();
     },
-    hide: function () { releaseFrames(el); }
+    hide: endDraft
   };
 }
 
@@ -2686,8 +2916,9 @@ function StyleTab(ctx) {
       var f = makeFrame(c.w, c.h, "ui-preset-frame is-loading");
       var btn = h("button", {
         type: "button", class: "ui-preset", dataset: { preset: p.id }, "aria-pressed": String(p.id === current),
+        title: msgOf(p.description),
         onclick: function () { ctx.applyPreset(p.id); }
-      }, f.frame, h("span", { class: "ui-preset-name" }, msgOf(p.name), p.id === current ? icon("check") : null), h("span", { class: "ui-preset-desc" }, msgOf(p.description)));
+      }, f.frame, h("span", { class: "ui-preset-name" }, msgOf(p.name), p.id === current ? icon("check") : null));
       grid.appendChild(btn);
       var variant = Object.assign({}, ctx.spec, { style: { presetId: p.id + "@" + p.version, occasionId: ctx.spec.style.occasionId, metaLabel: ctx.spec.style.metaLabel } });
       if (!variant.style.occasionId) delete variant.style.occasionId;
@@ -2698,7 +2929,7 @@ function StyleTab(ctx) {
         f.frame.classList.remove("is-loading");
       }, function (e) { reportError("preset thumb", e); f.frame.classList.remove("is-loading"); f.frame.classList.add("is-failed"); });
     });
-    return sec(t("style.presets"), t("style.presets.hint"), grid);
+    return sec(t("style.presets"), null, grid, "ui-preset-gallery");
   }
 
   function accentSection() {
@@ -2815,12 +3046,18 @@ function StyleTab(ctx) {
   }
 
   function build() {
-    clear(el);
+    var open = !!el.querySelector(".ui-style-options[open]");
     releaseFrames(el);
-    [presetGallery(), occasionSection(), accentSection(), fontSection(), cueSection(), metaSection()].forEach(function (s) { if (s) el.appendChild(s); });
-    runExtensions(el, CS.ui._.panels.style, ctx, ctx.slide());
+    clear(el);
+    el.appendChild(presetGallery());
+    var current = ctx.preset();
+    var options = h("details", { class: "ui-details ui-style-options", open: open },
+      h("summary", {}, t("style.options")),
+      current && current.description ? h("p", { class: "ui-preset-desc", html: bidi(msgOf(current.description)) }) : null);
+    [occasionSection(), accentSection(), fontSection(), cueSection(), metaSection()].forEach(function (s) { if (s) options.appendChild(s); });
+    runExtensions(options, CS.ui._.panels.style, ctx, ctx.slide());
+    el.appendChild(options);
   }
-  build();
   return { el: el, refresh: build };
 }
 
@@ -2900,21 +3137,24 @@ function VisualTab(ctx) {
       ctx.setSlide(s.id, { media: Object.assign({}, s.media, { slot: v }) }, { origin: "form" });
       build();   /* a form edit does not rebuild the tab, but the upload and AI controls depend on the slot */
     }, t("visual.slot"));
+    slotSel.dataset.csImageSetting = "slot";
     el.appendChild(sec(t("visual.title", { n: s.n }), t("visual.hint"), [slotSel]));
     if (media.slot !== "none") {
       var a = media.assetId ? ctx.assets(media.assetId) : null;
       var asset = (ctx.spec.assets || []).filter(function (x) { return x.id === media.assetId; })[0];
       var preview = a && /^image|^data:image/.test(a.mime || a.url) ? h("img", { class: "ui-asset-img", src: a.url, alt: asset && asset.alt ? asset.alt : "" }) : (a ? h("div", { class: "ui-asset-img ui-asset-img--file" }, icon("film"), a.mime || "") : h("div", { class: "ui-asset-img ui-asset-img--empty" }, icon("image"), t("visual.empty")));
-      var controls = h("div", { class: "ui-row ui-row--wrap" },
+      var controls = h("div", { class: "ui-row ui-row--wrap", dataset: { csImageSetting: "asset" } },
         h("button", { type: "button", class: "ui-btn ui-btn--secondary", onclick: function () { fileInput.click(); } }, icon("upload"), a ? t("visual.replace") : t("visual.upload")),
         a ? h("button", { type: "button", class: "ui-btn ui-btn--ghost", onclick: function () { ctx.removeMedia(s.id); } }, icon("trash-2"), t("visual.remove")) : null);
       var box = [preview, controls];
       /* The AI switch is available before the upload too, so a file arrives already flagged as AI-generated. */
-      box.push(switchBox(t("visual.ai"), !!media.ai, function (on) { ctx.setAiFlag(s.id, on); }, t("visual.ai.hint")));
+      var ai = switchBox(t("visual.ai"), !!media.ai, function (on) { ctx.setAiFlag(s.id, on); }, t("visual.ai.hint"));
+      ai.dataset.csImageSetting = "ai";
+      box.push(ai);
       if (a) {
         /* Gate A1.text-check: the person looks at the image and confirms there is no letter and no watermark in it. */
         if (media.ai || (asset && asset.aiGenerated)) {
-          box.push(h("div", { class: "ui-textcheck", dataset: { csTextCheck: media.assetId } },
+          box.push(h("div", { class: "ui-textcheck", dataset: { csTextCheck: media.assetId, csImageSetting: "textcheck" } },
             switchBox(t("visual.textcheck"), ctx.textChecked(media.assetId), function (on) { ctx.setTextChecked(media.assetId, on); }, t("visual.textcheck.hint"))));
         }
         var alt = h("input", {
@@ -2929,6 +3169,7 @@ function VisualTab(ctx) {
         var calm = selectBox(CALM_ZONES.map(function (v) { return { value: v, label: t("calm." + v) }; }), media.calmZone || "none", function (v) {
           ctx.setSlide(s.id, { media: Object.assign({}, (ctx.slide(s.id) || {}).media, { calmZone: v === "none" ? undefined : v }) }, { origin: "form" });
         }, t("visual.calm"));
+        calm.dataset.csImageSetting = "calm";
         box.push(field(t("visual.calm"), calm, t("visual.calm.hint")));
       }
       el.appendChild(sec(t("visual.asset"), null, box));
@@ -3090,23 +3331,38 @@ function DesignScreen(ctx) {
   var built = false;
   var editGen = 0;
   var pendingRefresh = false;
+  var filmDirty = true, tabDirty = true;
+  var refreshTimer = 0;
+  var active = false;
+  var approving = false;
+  var findingTarget = null;
   var focusedSlot = null;
 
   /* ---- stage ------------------------------------------------------------------------------------------------ */
   var c = ctx.canvas();
   var big = makeFrame(c.w, c.h, "ui-big");
+  big.frame.tabIndex = -1;
+  var playback = CS.ui._.coverStage ? CS.ui._.coverStage(ctx) : null;
+  big.inner.addEventListener("focusin", function () { if (playback) playback.stop(); });
   var guides = null;
   var editbar = h("div", { class: "ui-editbar", hidden: true, role: "toolbar", "aria-label": t("design.editbar") });
   var fitNotes = h("div", { class: "ui-fitnotes", "aria-live": "polite" });
   var stageNav = makeStageNav(ctx, function (d) { step(d); });
-  var guideBtn = h("button", { type: "button", class: "ui-btn ui-btn--ghost ui-btn--sm", "aria-haspopup": "menu", onclick: function () { openGuideMenu(); } }, icon("ruler"), t("design.guides"));
-  var approveHost = h("div", { class: "ui-stage-approve" });
-  var stagebar = h("div", { class: "ui-stagebar" }, stageNav.el, guideBtn, approveHost);
+  var guideBtn = h("button", { type: "button", class: "ui-btn ui-btn--ghost ui-btn--sm", "aria-expanded": "false", onclick: function () {
+    guideOptions.hidden = !guideOptions.hidden;
+    guideBtn.setAttribute("aria-expanded", String(!guideOptions.hidden));
+    if (!guideOptions.hidden) paintGuideOptions();
+  } }, icon("ruler"), t("design.guides"));
+  var guideOptions = h("div", { class: "ui-toggles ui-stage-guides", role: "group", "aria-label": t("design.guides"), hidden: true });
+  var approveHost = h("div", { class: "ui-stage-approve", "aria-live": "polite", dataset: { csDesignApproval: "" } });
+  var stagebar = h("div", { class: "ui-stagebar" }, stageNav.el, guideBtn, playback && playback.button);
   var film = h("div", { class: "ui-film", dataset: { csFilmstrip: "" }, role: "listbox", "aria-label": t("design.film"), tabindex: "-1" });
   var hint = h("p", { class: "ui-hint ui-stage-hint" }, icon("pencil"), t("design.hint"));
 
   var clipNote = CS.export?.mp4?.clip?.picker(ctx, uiLang()) || h("span");
-  var stage = h("div", { class: "ui-stage" }, stagebar, clipNote, h("div", { class: "ui-bigwrap" }, big.frame), editbar, fitNotes, film, hint, teamLogCard(ctx.spec));
+  var clipStatus = h("p", { class: "ui-hint", hidden: true });
+  var stage = h("div", { class: "ui-stage" }, stagebar, guideOptions, h("div", { class: "ui-bigwrap" }, big.frame),
+    editbar, approveHost, film, fitNotes, hint, clipNote, clipStatus);
 
   /* ---- panel ------------------------------------------------------------------------------------------------ */
   var tabs = {};
@@ -3120,8 +3376,8 @@ function DesignScreen(ctx) {
   });
   var panel = h("aside", { class: "ui-panel" }, tablist, panelBody);
 
-  el.appendChild(h("h1", { class: "ui-sr", id: "ui-h-design" }, t("design.title")));
-  el.appendChild(h("div", { class: "ui-design" }, stage, panel));
+  el.appendChild(h("h1", { class: "ui-h1", id: "ui-h-design" }, t("design.title")));
+  el.appendChild(h("div", { class: "ui-design" }, panel, stage, teamLogCard(ctx.spec)));
 
   function tabFor(name) {
     if (tabs[name]) return tabs[name];
@@ -3130,12 +3386,14 @@ function DesignScreen(ctx) {
   }
 
   function showTab() {
+    tabDirty = false;
     DESIGN_TABS.forEach(function (n) {
       var b = tablist.querySelector('[data-cs-tab="' + n + '"]');
       b.setAttribute("aria-selected", String(n === ctx.tab));
       b.tabIndex = n === ctx.tab ? 0 : -1;
     });
     var tab = tabFor(ctx.tab);
+    releaseFrames(panelBody);
     clear(panelBody);
     panelBody.setAttribute("aria-labelledby", "ui-tab-" + ctx.tab);
     tab.refresh();
@@ -3167,13 +3425,13 @@ function DesignScreen(ctx) {
     stageNav.el.setAttribute("title", s ? typeLabel(s.type) : "");
   }
 
-  function openGuideMenu() {
-    var items = [
-      ["safe", "guides.safe"], ["crop", "guides.crop"], ["content", "guides.content"], ["keepouts", "guides.keepouts"]
-    ].map(function (g) {
-      return { label: t(g[1]), icon: ctx.guides[g[0]] ? "check" : "eye", onSelect: function () { ctx.guides[g[0]] = !ctx.guides[g[0]]; paintGuides(); } };
+  function paintGuideOptions() {
+    clear(guideOptions);
+    ["safe", "crop", "content", "keepouts"].forEach(function (key) {
+      guideOptions.appendChild(switchBox(t("guides." + key), ctx.guides[key], function (on) {
+        ctx.guides[key] = on; paintGuides();
+      }));
     });
-    openMenu(guideBtn, items);
   }
 
   function paintGuides() {
@@ -3188,19 +3446,36 @@ function DesignScreen(ctx) {
     clear(approveHost);
     var s = ctx.spec;
     var frozen = !!s.frozen;
+    var motion = s.cover && s.cover.motion;
+    var movingCover = motion && (motion.clip || motion.recipe !== "none");
     if (frozen) {
       approveHost.appendChild(pill(t("design.approved"), "ok", "lock"));
-      approveHost.appendChild(h("button", { type: "button", class: "ui-btn ui-btn--primary ui-btn--sm", onclick: function () { ctx.go("export"); } }, t("design.to-export"), icon("arrow-left", "ui-i-dir")));
+    } else if (movingCover && ctx.index() > 0) {
+      approveHost.appendChild(h("button", {
+        type: "button", class: "ui-btn ui-btn--secondary", dataset: { csAction: "review-cover" },
+        onclick: function () {
+          ctx.select(ctx.slides()[0].id);
+          big.frame.focus({ preventScroll: true });
+          big.frame.scrollIntoView({ block: "center", inline: "nearest" });
+        }
+      }, icon("eye"), t("design.review-cover")));
     } else {
       approveHost.appendChild(h("button", {
-        type: "button", class: "ui-btn ui-btn--primary ui-btn--sm", dataset: { csAction: "approve-design" },
-        onclick: function () { ctx.approve("design"); }
-      }, icon("lock-open"), t("design.approve")));
+        type: "button", class: "ui-btn ui-btn--primary", dataset: { csAction: "approve-design" }, disabled: approving,
+        "aria-busy": String(approving), onclick: async function () {
+          if (approving) return;
+          approving = true; paintApprove();
+          try { await ctx.approve("design"); }
+          finally { approving = false; paintApprove(); }
+        }
+      }, approving ? h("span", { class: "ui-spinner", "aria-hidden": "true" }) : icon("lock-open"),
+        t(approving ? "approve.design.checking" : movingCover ? "design.approve-motion" : "design.approve")));
     }
   }
 
   /* ---- filmstrip -------------------------------------------------------------------------------------------- */
   function buildFilm() {
+    filmDirty = false;
     releaseFrames(film);
     clear(film);
     var dir = filmDirection(ctx);
@@ -3231,7 +3506,9 @@ function DesignScreen(ctx) {
 
   function scrollFilmToSelected() {
     var b = film.querySelector('[aria-current="true"]');
-    if (b && b.scrollIntoView) { try { b.scrollIntoView({ block: "nearest", inline: "center" }); } catch (e) { /* older engines */ } }
+    if (!b || !active || !film.clientWidth) return;
+    var box = b.getBoundingClientRect(), strip = film.getBoundingClientRect();
+    if (box.left < strip.left || box.right > strip.right) film.scrollLeft += (box.left + box.right - strip.left - strip.right) / 2;
   }
 
   film.addEventListener("keydown", function (e) {
@@ -3252,9 +3529,11 @@ function DesignScreen(ctx) {
   }
 
   function commitSlot(slot) {
-    var slide = ctx.slide();
+    var slide = ctx.slide(slot.slideId);
     if (!slide) return false;
-    var text = cleanText(readSlotText(slot.el));
+    var text = slotText(slot.el);
+    if (text === slot.savedText) return false;
+    slot.savedText = text;
     if (CS.vui?.commitFree && slide.free) return CS.vui.commitFree(ctx, slide, slot, text);
     var cur = currentValue(slide, slot.field, slot.index === null ? undefined : slot.index);
     if (text === (cur || "")) return false;
@@ -3274,13 +3553,56 @@ function DesignScreen(ctx) {
     return s ? fieldLimit(ctx, s, slot.field) : null;
   }
 
+  // The fitter can split one phrase into separate marks across word, bidi and physical-line wrappers.
+  function slotText(node) { return cleanText(readSlotText(node).replace(/==([ \t]+)==/g, "$1")); }
+
+  function inlineSelection(slot) {
+    var node = slot.el, sel = window.getSelection(), live = sel && sel.rangeCount && sel.getRangeAt(0);
+    var range = live && node.contains(live.commonAncestorContainer) ? live : editbar.contains(document.activeElement) && slot.range;
+    var marks = Array.from(node.querySelectorAll("mark.cs-em"));
+    var choice = { action: "hint", marks: marks, parts: [] };
+    if (!range || range.collapsed || !range.toString().trim() || range.cloneContents().querySelector("br, div, p")) return choice;
+    var it = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+    var exact = marks.length > 0;
+    for (var text = it.nextNode(); text; text = it.nextNode()) {
+      var inMark = !!text.parentElement.closest("mark.cs-em"), length = text.length;
+      var from = range.startContainer === text ? range.startOffset : 0;
+      var to = range.endContainer === text ? range.endOffset : length;
+      if (!range.intersectsNode(text) || to <= from) { if (inMark && text.data.trim()) exact = false; continue; }
+      if (inMark && (text.data.slice(0, from).trim() || text.data.slice(to).trim())) exact = false;
+      if (!inMark && text.data.slice(from, to).trim()) exact = false;
+      choice.parts.push({ node: text, from: from, to: to });
+    }
+    if (choice.parts.length) choice.action = exact ? "remove" : marks.length ? "move" : "add";
+    return choice;
+  }
+
+  function applyInlineHighlight(slot, choice) {
+    var parts = choice.parts;
+    choice.marks.forEach(function (m) { while (m.firstChild) m.parentNode.insertBefore(m.firstChild, m); m.remove(); });
+    // Mark text inside each existing layout wrapper; extracting a multi-word range would also move those wrappers.
+    if (choice.action !== "remove") parts.forEach(function (part) {
+      var range = document.createRange();
+      range.setStart(part.node, part.from); range.setEnd(part.node, part.to);
+      var mark = h("mark", { class: "cs-em", dataset: { m: "em" } });
+      range.surroundContents(mark);
+      part.node = mark.firstChild; part.from = 0; part.to = part.node.length;
+    });
+    var selected = document.createRange(), last = parts[parts.length - 1];
+    selected.setStart(parts[0].node, parts[0].from); selected.setEnd(last.node, last.to);
+    slot.el.focus({ preventScroll: true });
+    var sel = window.getSelection();
+    sel.removeAllRanges(); sel.addRange(selected); slot.range = selected.cloneRange();
+    commitSlot(slot);
+    paintEditbar();
+  }
+
   function paintEditbar() {
     clear(editbar);
     if (!focusedSlot) { editbar.hidden = true; return; }
     editbar.hidden = false;
     var slot = focusedSlot;
-    var text = readSlotText(slot.el).replace(/==/g, "");
-    var n = ctx.words(text);
+    var n = ctx.words(slotText(slot.el));
     var lim = slotLimit(slot);
     editbar.appendChild(h("span", { class: "ui-editbar-label" }, t("field." + slot.field)));
     editbar.appendChild(meter(n, lim && lim.soft, lim && lim.hard));
@@ -3290,55 +3612,65 @@ function DesignScreen(ctx) {
         onclick: function () { commitSlot(slot); ctx.setTab("slide"); ctx.regenerate(ctx.sel, "shorter"); }
       }, icon("sparkles"), t("design.shorten")));
     }
-    editbar.appendChild(h("button", {
-      type: "button", class: "ui-btn ui-btn--ghost ui-btn--xs", title: t("edit.emphasis.hint"),
-      onmousedown: function (e) { e.preventDefault(); },
-      onclick: function () { toggleEmphasisDom(slot.el); commitSlot(slot); }
-    }, icon("highlighter"), t("edit.emphasis")));
-  }
-
-  function toggleEmphasisDom(slotEl) {
-    var marks = slotEl.querySelectorAll("mark.cs-em");
-    if (marks.length) {
-      marks.forEach(function (m) { while (m.firstChild) m.parentNode.insertBefore(m.firstChild, m); m.remove(); });
-      return;
-    }
-    var sel = window.getSelection();
-    if (!sel || !sel.rangeCount) return;
-    try {
-      if (sel.isCollapsed && sel.modify) { sel.modify("move", "backward", "word"); sel.modify("extend", "forward", "word"); }
-    } catch (e) { /* selection.modify unsupported */ }
-    if (sel.isCollapsed) return;
-    var range = sel.getRangeAt(0);
-    if (!slotEl.contains(range.commonAncestorContainer)) return;
-    var mark = document.createElement("mark");
-    mark.className = "cs-em";
-    mark.appendChild(range.extractContents());
-    range.insertNode(mark);
+    if (slot.field === "number" || slot.field.indexOf("free-edit.") === 0) return;
+    var label = h("span");
+    var hint = h("span", { class: "ui-hint ui-mark-hint", role: "status", hidden: true }, t("edit.emphasis.hint"));
+    var button = h("button", {
+      type: "button", class: "ui-btn ui-btn--ghost ui-btn--xs ui-highlight-btn", title: t("edit.emphasis.hint"),
+      onpointerdown: function (e) { e.preventDefault(); },
+      onclick: function () {
+        var choice = inlineSelection(slot);
+        if (choice.action === "hint") { hint.hidden = false; return; }
+        applyInlineHighlight(slot, choice);
+      }
+    }, icon("highlighter"), label);
+    slot.updateHighlight = function () {
+      var choice = inlineSelection(slot);
+      setHighlightButton(button, label, choice.action, !!choice.marks.length);
+      if (choice.action !== "hint") hint.hidden = true;
+    };
+    appendTo(editbar, [button, hint]);
+    slot.updateHighlight();
   }
 
   function bindEditing(render) {
     var slots = listSlots(render.el);
     slots.forEach(function (slot) {
       var node = slot.el;
+      slot.slideId = render.id;
+      slot.savedText = slotText(node);
+      function rememberRange() {
+        var sel = window.getSelection();
+        if (!sel || !sel.rangeCount) return;
+        var range = sel.getRangeAt(0);
+        if (!node.contains(range.commonAncestorContainer)) return;
+        slot.range = range.cloneRange();
+        if (slot.updateHighlight) slot.updateHighlight();
+      }
       node.setAttribute("contenteditable", "true");
       node.setAttribute("spellcheck", "false");
       node.setAttribute("enterkeyhint", "done");
       node.setAttribute("role", "textbox");
       node.setAttribute("aria-label", t("field." + slot.field));
-      node.addEventListener("focus", function () { focusedSlot = slot; paintEditbar(); });
+      node.addEventListener("focus", function () {
+        focusedSlot = slot; paintEditbar();
+        document.addEventListener("selectionchange", rememberRange);
+      });
       node.addEventListener("input", function () { paintEditbar(); });
       node.addEventListener("blur", function () {
+        rememberRange();
+        document.removeEventListener("selectionchange", rememberRange);
         var changed = commitSlot(slot);
         setTimeout(function () {
           var a = document.activeElement;
-          if (!(a && big.inner.contains(a) && a.isContentEditable)) {
+          if (!(a && ((big.inner.contains(a) && a.isContentEditable) || editbar.contains(a)))) {
             focusedSlot = null; paintEditbar();
             if (pendingRefresh && !changed) { pendingRefresh = false; loadEditor(); }
           }
         }, 60);
       });
       node.addEventListener("keydown", function (e) {
+        if (e.isComposing || e.keyCode === 229) return;
         if (e.key === "Enter") {
           e.preventDefault();
           if (slot.field === "headline") document.execCommand("insertLineBreak"); else node.blur();
@@ -3369,8 +3701,9 @@ function DesignScreen(ctx) {
 
   async function loadEditor() {
     var id = ctx.sel;
-    if (!id || ctx.screen !== "design") { pendingRefresh = true; return; }
+    if (!id || !active || ctx.screen !== "design") { pendingRefresh = true; return; }
     var gen = ++editGen;
+    if (playback) playback.clear();
     big.frame.classList.add("is-loading");
     var r;
     try { r = await ctx.renderEditor(id); }
@@ -3381,38 +3714,66 @@ function DesignScreen(ctx) {
       reportError("editor render", e);
       return;
     }
-    if (gen !== editGen) return;
+    if (gen !== editGen) { r.el.remove(); return; }
     big.frame.classList.remove("is-loading", "is-failed");
     var old = big.inner.querySelector(".cs-slide");
     if (old) old.remove();
     big.inner.insertBefore(r.el, big.inner.firstChild);
     big.frame.dataset.sid = id;
+    var clipState = r.el.dataset.coverVideo;
+    clipStatus.hidden = !clipState;
+    if (clipState) clipStatus.textContent = t("motion.clip." + (clipState === "attached" ? "preview" : clipState === "failed" ? "failed" : "missing"));
     ctx.editRender = r;
     focusedSlot = null;
     paintEditbar();
+    if (playback && ctx.index() === 0) playback.attach(r.el, true);
     bindEditing(r);
     paintGuides();
     paintFitNotes(r);
-    if (ctx.pendingFocus) { var pf = ctx.pendingFocus; ctx.pendingFocus = null; setTimeout(function () { ctx.focusSlot(pf); }, 60); }
+    if (ctx.pendingFinding || ctx.pendingFocus) {
+      var finding = ctx.pendingFinding || { el: ctx.pendingFocus };
+      ctx.pendingFinding = null; ctx.pendingFocus = null;
+      if (!finding.slide || finding.slide === id) ctx.focusSlot(finding.el || "", finding.rule);
+    }
     if (ctx.markReady) ctx.markReady();
   }
 
-  /** Move the caret into the slot that a QA finding points at (key like "s03.title"). */
-  ctx.focusSlot = function (key) {
-    if (!ctx.editRender) return false;
-    var slots = listSlots(ctx.editRender.el);
-    var hit = slots.filter(function (s) { return s.key === key; })[0] || slots.filter(function (s) { return key.indexOf("." + s.field) >= 0; })[0];
-    if (!hit) return false;
-    hit.el.scrollIntoView({ block: "nearest" });
-    hit.el.focus();
-    hit.el.classList.add("is-pulse");
-    setTimeout(function () { hit.el.classList.remove("is-pulse"); }, 1600);
+  /** A check may identify an editable slot, a painted element, an image setting or the entire slide. */
+  ctx.focusSlot = function (key, rule) {
+    if (!ctx.editRender || !active) return false;
+    if (playback) playback.stop();
+    var slideEl = ctx.editRender.el, target = null;
+    if (/^A1\./.test(rule || "")) {
+      ctx.setTab("visual");
+      var setting = /text-check/.test(rule) ? "textcheck" : /flag/.test(rule) ? "ai" : /calm/.test(rule) ? "calm" : "asset";
+      target = panelBody.querySelector('[data-cs-image-setting="' + setting + '"]') || panelBody.querySelector('[data-cs-image-setting="slot"]') || panelBody;
+    } else {
+      var hit = listSlots(slideEl).find(function (s) { return s.key === key || s.field === key; });
+      target = hit && hit.el;
+      if (!target && key) target = Array.from(slideEl.querySelectorAll("[data-slot-key],[data-slot]")).find(function (n) {
+        return n.dataset.slotKey === key || n.dataset.slot === key;
+      });
+      var owner = /^owner-(\d+)$/.exec(key);
+      if (!target && owner && CS.qav?._rendered?.measure) {
+        target = guard("finding owner", function () {
+          return CS.qav._rendered.measure(slideEl, { platform: ctx.platform, canvasW: c.w, canvasH: c.h }).owners[+owner[1]];
+        }, null);
+      }
+    }
+    target = target || big.frame;
+    if (!target.isContentEditable && !target.hasAttribute("tabindex")) target.tabIndex = -1;
+    target.focus({ preventScroll: true });
+    target.scrollIntoView({ block: "nearest", inline: "nearest" });
+    if (findingTarget) findingTarget.classList.remove("is-finding-target");
+    target.classList.add("is-finding-target"); findingTarget = target;
     return true;
   };
 
   /* ---- events ----------------------------------------------------------------------------------------------- */
   function refreshEditorSoon() {
-    setTimeout(function () {
+    clearTimeout(refreshTimer);
+    refreshTimer = setTimeout(function () {
+      if (!active) return;
       var a = document.activeElement;
       if (a && big.inner.contains(a) && a.isContentEditable) { pendingRefresh = true; return; }
       loadEditor();
@@ -3420,20 +3781,30 @@ function DesignScreen(ctx) {
   }
 
   ctx.bus.on("select", function () {
+    if (findingTarget) { findingTarget.classList.remove("is-finding-target"); findingTarget = null; }
+    if (!active) { tabDirty = true; return; }
     paintCounter();
+    paintApprove();
     paintFilmSelection();
-    if (built) { if (ctx.screen === "design") loadEditor(); else pendingRefresh = true; if (ctx.tab !== "style") showTab(); }
+    loadEditor();
+    if (ctx.tab !== "style") showTab();
   });
-  ctx.bus.on("tab", function () { if (built) showTab(); });
+  ctx.bus.on("tab", function () { if (active) showTab(); else tabDirty = true; });
   ctx.bus.on("spec", function (d) {
-    if (!built) return;
+    if (!active) {
+      if (d.structure || d.slides === "all") filmDirty = true;
+      tabDirty = true;
+      return;
+    }
     paintCounter();
     paintApprove();
     var selChanged = d.slides === "all" || d.structure || (d.slides && d.slides.indexOf(ctx.sel) >= 0);
     if (d.structure || d.slides === "all") buildFilm();
     if (selChanged && ctx.screen === "design") refreshEditorSoon(); else if (selChanged) pendingRefresh = true;
     if (d.origin !== "form" && d.origin !== "inplace" && !(Array.isArray(d.slides) && !d.slides.length)) showTab();
-    else if (d.origin === "inplace" && ctx.tab === "text") { /* the Text tab edits the same fields: leave it alone while typing */ }
+    else if (d.origin === "inplace" && ctx.tab === "text") {
+      panelBody.querySelectorAll("textarea").forEach(function (input) { if (input.syncStored) input.syncStored(); });
+    }
   });
   ctx.bus.on("thumbs", function () { if (built) { /* frames repaint themselves; refresh the dots */ refreshDots(); } });
   ctx.bus.on("qa", function () { if (built) refreshDots(); });
@@ -3453,18 +3824,22 @@ function DesignScreen(ctx) {
   return {
     el: el,
     show: function () {
-      if (!built) {
-        built = true;
-        buildFilm();
-        showTab();
-      }
+      active = true;
+      built = true;
+      if (filmDirty) buildFilm();
+      if (tabDirty) showTab();
       paintCounter();
       paintApprove();
+      if (!guideOptions.hidden) paintGuideOptions();
       paintFilmSelection();
       loadEditor();
       pendingRefresh = false;
     },
-    hide: function () { focusedSlot = null; },
+    hide: function () {
+      active = false; editGen++; clearTimeout(refreshTimer); focusedSlot = null;
+      if (playback) playback.clear();
+      if (findingTarget) { findingTarget.classList.remove("is-finding-target"); findingTarget = null; }
+    },
     refreshTab: showTab
   };
 }
@@ -3472,20 +3847,83 @@ function DesignScreen(ctx) {
   /* ---- file: screen-check.js ---- */
 /* ui/screen-check.js · the quality gates: every finding with what is wrong, how to fix it, and a jump to the element. */
 
+function findingPhrase(r) {
+  var key = "finding." + r.rule;
+  if (hasStr(key)) return key;
+  if (r.rule === "X1.complete" && /\.mp4\b/i.test(r.msg?.en || "")) return "finding.missing-video";
+  if (/^X1\.credit(?:-markup)?$/.test(r.rule)) return "finding.file-credit";
+  if (/^V1\.(codec|profile|pixfmt|range|colour|level|faststart|keyframe|closed-gop)$/.test(r.rule)) return "finding.video-format";
+  return "";
+}
+
+function findingText(r) {
+  var key = findingPhrase(r);
+  var field = String(r.el || "").replace(/^s\d+\./, "").split(".")[0];
+  var name = hasStr("field." + field) ? t("field." + field) : t("finding.element");
+  if (key) {
+    var file = (r.msg?.en || "").match(/(?:[\w.-]+\/)*[\w.-]+\.(?:mp4|png|jpe?g|txt|md|pdf|json|html)\b/i);
+    return t(key, { field: name, file: file ? file[0] : r.el || "" });
+  }
+  var text = msgOf(r.msg);
+  if (r.el && !/\.(?:png|jpe?g|mp4|pdf|txt|json|html)$/i.test(r.el)) text = text.split(r.el).join(name);
+  if (r.rule) text = text.split(r.rule).join(name);
+  return text.replace(/\b(?:s\d{2}(?:\.[\w-]+)*|owner-\d+)\b/g, name).split(/(?<=[.!?؟])\s+/u)[0];
+}
+
+function jumpFinding(ctx, r) {
+  var slot = r.el || "", rule = r.rule || r.gate || "", screen, selector;
+  var path = msgOf(r.msg) + " " + slot;
+  if (/^caption(?:\.|$)/.test(slot) || /(?:caption|hashtags|alt-text|slide-captions)\.txt/i.test(path)) {
+    screen = "copy";
+    var part = slot.split(".")[1];
+    if (/^(perSlide|alt)$/.test(part)) {
+      var row = Number(slot.split(".")[2]);
+      selector = ".ui-persl-row" + (Number.isInteger(row) && row >= 0 ? ":nth-child(" + (row + 1) + ")" : "") + (part === "alt" ? " textarea" : " input");
+    } else if (/alt-text\.txt/.test(path)) selector = ".ui-persl-row textarea";
+    else if (/slide-captions\.txt/.test(path)) selector = ".ui-persl-row input";
+    else if (part === "hashtags" || /hashtags\.txt/.test(path)) selector = '.ui-chips--tags + .ui-row input';
+    else selector = '[data-field="' + (/^(firstLine|keywordLine|cta|body)$/.test(part) ? part : "body") + '"]';
+  } else if (/^V1\.(loop|blank|flashes|still-hold|thin-frames|static)$/.test(rule)) {
+    screen = "motion"; selector = "[data-cs-motion-review], .ui-motion-recipes";
+  } else if (!r.slide && /^D7\./.test(rule)) {
+    screen = "design"; selector = '.ui-preset[aria-pressed="true"]';
+  } else if (r.slide && ctx.slide(r.slide)) {
+    ctx.pendingFinding = { slide: r.slide, el: slot, rule: rule };
+    ctx.select(r.slide); ctx.go("design", { finding: true });
+    return;
+  } else if (/^(X1|V1|D1)\./.test(rule)) {
+    screen = "export"; selector = "[data-cs-export-options]";
+  } else {
+    screen = "script"; selector = "h1";
+  }
+  ctx.go(screen, { finding: true });
+  if (screen === "design") ctx.setTab("style");
+  raf().then(function () {
+    var view = ctx.root.querySelector('[data-cs-screen="' + screen + '"]');
+    var node = view && (view.querySelector(selector) || view.querySelector("h1"));
+    if (!node || view.hidden) return;
+    ctx.root.querySelectorAll(".is-finding-target").forEach(function (n) { n.classList.remove("is-finding-target"); });
+    node.classList.add("is-finding-target");
+    if (node.tabIndex < 0) node.setAttribute("tabindex", "-1");
+    node.focus({ preventScroll: true });
+    node.scrollIntoView({ block: "center" });
+  });
+}
+
 function CheckScreen(ctx) {
   var el = h("section", { class: "ui-screen ui-screen--check", dataset: { csScreen: "check" }, "aria-labelledby": "ui-h-check" });
   var banner = h("div", { class: "ui-checkbanner" });
   var cueCard = h("div", {});
-  var filterHost = h("div", { class: "ui-chips ui-chips--pick" });
+  var filterHost = h("div", { class: "ui-chips ui-chips--pick", role: "group", "aria-label": t("check.filters") });
   var list = h("div", { class: "ui-findings" });
   var extras = h("div", {});
-  var filter = { BLOCK: true, FIX: true, NOTE: true };
+  var filter = "all";
 
   el.appendChild(h("header", { class: "ui-screen-head" }, h("h1", { class: "ui-h1", id: "ui-h-check" }, t("check.title")), h("p", { class: "ui-lede" }, t("check.lede"))));
   el.appendChild(banner);
-  el.appendChild(cueCard);
   el.appendChild(filterHost);
   el.appendChild(list);
+  el.appendChild(cueCard);
   el.appendChild(extras);
 
   function canAutofix() { return ctx.results().some(function (r) { var c = ctx.ruleOf(r); return !r.overridden && c && c.autofix; }); }
@@ -3494,9 +3932,11 @@ function CheckScreen(ctx) {
     clear(banner);
     var sum = ctx.summary();
     var running = ctx.qa.running;
-    var kind = running ? "info" : sum.status === "block" ? "bad" : sum.status === "fix" ? "warn" : "ok";
-    var title = running ? t("check.running") : t("check.status." + sum.status);
-    var sub = running ? t("check.running.hint") : ctx.qa.stale ? t("check.partial") : (ctx.qa.at ? t("check.last", { time: new Date(ctx.qa.at).toLocaleTimeString(uiLang() === "en" ? "en-GB" : "ar-EG-u-nu-latn", { hour: "2-digit", minute: "2-digit" }) }) : "");
+    var partial = ctx.qa.stale || !ctx.qa.all;
+    var kind = running ? "info" : sum.counts.block ? "bad" : partial || sum.counts.fix ? "warn" : "ok";
+    var title = ctx.qa.failed ? t("check.run.failed") : running ? t("check.running") : sum.counts.block ? t("export.blocked.hard", { n: sum.counts.block }) :
+      partial ? t("check.partial") : sum.counts.fix + sum.counts.note ? t("check.status.notes", { n: sum.counts.fix + sum.counts.note }) : t("check.empty.title");
+    var sub = running ? t("check.running.hint") : !partial && ctx.qa.at ? t("check.last", { time: new Date(ctx.qa.at).toLocaleTimeString(uiLang() === "en" ? "en-GB" : "ar-EG-u-nu-latn", { hour: "2-digit", minute: "2-digit" }) }) : "";
     banner.className = "ui-checkbanner ui-checkbanner--" + kind;
     banner.appendChild(h("div", { class: "ui-checkbanner-main" },
       running ? h("span", { class: "ui-spinner", "aria-hidden": "true" }) : icon(kind === "ok" ? "shield-check" : kind === "warn" ? "triangle-alert" : "circle-alert"),
@@ -3510,45 +3950,26 @@ function CheckScreen(ctx) {
     clear(cueCard);
     var loc = ctx.spec.locale;
     cueCard.appendChild(h("details", { class: "ui-card ui-details ui-cuecard" },
-      h("summary", {}, icon("info"), t("check.cue.why")),
+      h("summary", {}, icon("info"), t(loc.swipeCue === "neutral" ? "check.cue.neutral" : "check.cue.why")),
       h("p", { class: "ui-hint", html: bidi(t("cue.reason." + loc.swipeCue)) }),
       h("p", { class: "ui-hint", html: bidi(t("cue.verify")) })));
   }
 
   function paintFilters() {
     clear(filterHost);
-    var all = ctx.results();
-    ["BLOCK", "FIX", "NOTE"].forEach(function (sev) {
-      var n = all.filter(function (r) { return r.sev === sev && !r.overridden; }).length;
+    var all = ctx.results().filter(function (r) { return !r.overridden; });
+    ["all", "BLOCK", "FIX", "NOTE"].forEach(function (sev) {
+      var n = sev === "all" ? all.length : all.filter(function (r) { return r.sev === sev; }).length;
       filterHost.appendChild(h("button", {
-        type: "button", class: "ui-chip-btn ui-chip-btn--" + sev.toLowerCase(), "aria-pressed": String(filter[sev]),
-        onclick: function () { filter[sev] = !filter[sev]; paintFilters(); paintList(); }
-      }, t("sev." + sev), h("span", { class: "ui-chip-count" }, String(n))));
+        type: "button", class: "ui-chip-btn ui-chip-btn--" + sev.toLowerCase(), "aria-pressed": String(filter === sev), dataset: { csCheckFilter: sev },
+        onclick: function () { filter = sev; paintFilters(); paintList(); filterHost.querySelector('[aria-pressed="true"]').focus(); }
+      }, t(sev === "all" ? "check.all" : "sev." + sev), h("span", { class: "ui-chip-count" }, String(n))));
     });
-  }
-
-  function jump(r) {
-    if (r.el && r.el.indexOf("caption.") === 0) {
-      ctx.go("copy");
-      setTimeout(function () {
-        var f = ctx.root.querySelector('[data-cs-screen="copy"] [data-field="' + r.el.slice(8) + '"]');
-        if (f) { f.scrollIntoView({ block: "center" }); f.focus(); }
-      }, 120);
-      return;
-    }
-    if (r.slide) {
-      ctx.select(r.slide);
-      var onImage = /^A1\./.test(r.rule || r.gate || "");
-      ctx.pendingFocus = onImage ? null : (r.el || null);
-      ctx.go("design");
-      /* findings about an image (the text check, the AI flag, the calm zone) are settled on the Visual tab */
-      if (onImage) ctx.setTab("visual");
-    }
   }
 
   async function doOverride(r) {
     var reason = await askText({
-      title: t("check.override.title"), text: t("check.override.text", { gate: r.rule || r.gate }), placeholder: t("check.override.ph"), confirm: t("check.override.confirm")
+      title: t("check.override.title"), text: findingText(r), placeholder: t("check.override.ph"), confirm: t("check.override.confirm")
     });
     if (reason === null) return;
     if (!reason) { toast(t("check.override.need-reason"), "warn"); return; }
@@ -3558,20 +3979,24 @@ function CheckScreen(ctx) {
   function findingCard(r) {
     var c = ctx.ruleOf(r);
     var over = ctx.isOverridable(r);
-    var fix = msgOf(r.fix);
+    var description = msgOf(r.msg), fix = msgOf(r.fix);
     var acts = h("div", { class: "ui-finding-actions" });
-    if (r.slide || (r.el && r.el.indexOf("caption.") === 0)) acts.appendChild(h("button", { type: "button", class: "ui-btn ui-btn--ghost ui-btn--sm", onclick: function () { jump(r); } }, icon("arrow-left", "ui-i-dir"), t("check.jump")));
+    acts.appendChild(h("button", { type: "button", class: "ui-btn ui-btn--ghost ui-btn--sm", onclick: function () { jumpFinding(ctx, r); } }, icon("arrow-left", "ui-i-dir"), t("check.jump")));
     if ((r.rule || r.gate) === "SRC1.missing" && !r.overridden) acts.appendChild(h("button", { type: "button", class: "ui-btn ui-btn--ghost ui-btn--sm", dataset: { csAction: "attest-number" }, onclick: function () { ctx.attestNumber(r); } }, icon("badge-check"), t("check.attest")));
     if (/^D4/.test(r.rule || r.gate)) acts.appendChild(h("button", { type: "button", class: "ui-btn ui-btn--ghost ui-btn--sm", onclick: function () { ctx.go("design"); ctx.setTab("style"); } }, icon("circle-help"), t("style.accent.why")));
     if (c && c.autofix) acts.appendChild(pill(t("check.autofixable"), "info", "wand-sparkles"));
     if (over && !r.overridden && r.sev !== "NOTE") acts.appendChild(h("button", { type: "button", class: "ui-btn ui-btn--ghost ui-btn--sm", onclick: function () { doOverride(r); } }, icon("lock-open"), t("check.override")));
+    acts.appendChild(h("details", { class: "ui-finding-details" },
+      h("summary", {}, t("check.details")),
+      h("div", { class: "ui-finding-report" },
+        h("div", { class: "ui-row" }, ltr(r.rule || r.gate), r.el ? ltr(r.el) : null),
+        description ? h("p", { html: bidi(description) }) : null,
+        fix ? h("p", { html: bidi(fix) }) : null)));
     return h("article", { class: "ui-finding ui-finding--" + r.sev.toLowerCase(), dataset: { gate: r.gate, rule: r.rule || "", sid: r.slide || "" } },
       h("div", { class: "ui-finding-head" },
         pill(t("sev." + r.sev), r.sev === "BLOCK" ? "bad" : r.sev === "FIX" ? "warn" : "mute"),
-        h("code", { class: "ui-finding-gate", dir: "ltr" }, r.rule || r.gate),
-        r.slide ? h("button", { type: "button", class: "ui-finding-slide", onclick: function () { jump(r); } }, t("slide.n", { n: ctx.index(r.slide) + 1 })) : null),
-      h("p", { class: "ui-finding-msg", html: bidi(msgOf(r.msg)) }),
-      fix ? h("p", { class: "ui-finding-fix", html: bidi(fix) }) : null,
+        r.slide ? h("span", { class: "ui-finding-slide" }, t("slide.n", { n: ctx.index(r.slide) + 1 })) : null),
+      h("p", { class: "ui-finding-msg", html: bidi(findingText(r)) }),
       r.overridden ? h("p", { class: "ui-hint" }, icon("lock-open"), t("check.overridden", { reason: r.overridden.reason })) : null,
       acts);
   }
@@ -3579,11 +4004,10 @@ function CheckScreen(ctx) {
   function paintList() {
     clear(list);
     var all = ctx.results();
-    if (ctx.qa.exportBlocks && ctx.qa.exportBlocks.length) all = all.concat(ctx.qa.exportBlocks);
-    var active = all.filter(function (r) { return !r.overridden && filter[r.sev]; });
-    var over = all.filter(function (r) { return r.overridden; });
+    var active = all.filter(function (r) { return !r.overridden && (filter === "all" || filter === r.sev); });
+    var over = filter === "all" ? all.filter(function (r) { return r.overridden; }) : [];
     if (!all.length && !ctx.qa.running) {
-      list.appendChild(h("div", { class: "ui-empty ui-empty--ok" }, icon("shield-check"), h("strong", {}, t("check.empty.title")), h("p", { class: "ui-hint" }, t("check.empty.text"))));
+      if (!ctx.qa.stale && ctx.qa.all) list.appendChild(h("p", { class: "ui-empty ui-empty--ok" }, t("check.empty.text")));
       return;
     }
     active.forEach(function (r) { list.appendChild(findingCard(r)); });
@@ -3606,6 +4030,7 @@ function CheckScreen(ctx) {
   return {
     el: el,
     show: function () {
+      if (ctx.pendingCheckFilter) { filter = ctx.pendingCheckFilter; ctx.pendingCheckFilter = null; }
       paint();
       if ((ctx.qa.stale || !ctx.qa.all) && !ctx.qa.running) { ctx.runTextQa(); ctx.runQa(); }
     },
@@ -3643,7 +4068,7 @@ var SCREENS = [
   { id: "export", icon: "package-open", build: lateScreen("export") },
   { id: "about", icon: "info", build: lateScreen("about") }
 ];
-var MORE_NAV = ["motion", "copy", "about"];
+var NEXT_SCREEN = { script: "design", design: "preview", preview: "motion", motion: "copy", copy: "check", check: "export" };
 
 function applyTheme(mode) {
   var r = document.documentElement;
@@ -3668,6 +4093,12 @@ function initialUiDialect(data) {
 function mountStudio(root, data, opts) {
   if (!data || !data.spec) throw new CS.CSError("E_SCHEMA", "mountStudio needs a spec");
   var startedAt = performance.now();
+  if (!document.querySelector('meta[name="viewport"]')) {
+    var viewport = document.createElement("meta");
+    viewport.name = "viewport";
+    viewport.content = "width=device-width,initial-scale=1,viewport-fit=cover";
+    document.head.appendChild(viewport);
+  }
   captureBoot(root);
   loadUiStrings();
   var saved = local.get("cs-theme", null);
@@ -3680,6 +4111,9 @@ function mountStudio(root, data, opts) {
   var built = {};
   var chrome = {};
   var disposers = [];
+  var pendingInput = false;
+  var topSize = null;
+  var noticeDismissed = local.get("cs-save-hint:" + ctx.spec.id) === "1";
 
   attachRender(ctx);
   attachQa(ctx);
@@ -3705,7 +4139,7 @@ function mountStudio(root, data, opts) {
   /* ---- top bar ---------------------------------------------------------------------------------------------- */
   function buildTop() {
     chrome.title = h("span", { class: "ui-doc-title" });
-    chrome.state = h("span", { class: "ui-doc-state" });
+    chrome.state = h("span", { class: "ui-doc-state", role: "status", "aria-live": "polite" });
     chrome.undo = h("button", { type: "button", class: "ui-btn ui-btn--icon ui-btn--ghost", "aria-label": t("top.undo"), title: t("top.undo"), onclick: function () { ctx.undo(); } }, icon("undo-2", "ui-i-dir"));
     chrome.redo = h("button", { type: "button", class: "ui-btn ui-btn--icon ui-btn--ghost", "aria-label": t("top.redo"), title: t("top.redo"), onclick: function () { ctx.redo(); } }, icon("redo-2", "ui-i-dir"));
     chrome.qa = h("button", { type: "button", class: "ui-qachip", onclick: function () { ctx.go("check"); } });
@@ -3715,23 +4149,36 @@ function mountStudio(root, data, opts) {
       ? h("button", { type: "button", class: "ui-credit", dataset: { csCredit: "", csAction: "open-about" }, onclick: function () { ctx.go("about"); } }, t("about.credit"))
       : null;
     chrome.credit = credit;
+    chrome.notice = h("aside", { class: "ui-save-notice", hidden: true },
+      icon("info"), h("span", { html: bidi(t("save.file-help")) }),
+      h("button", { type: "button", class: "ui-btn ui-btn--icon ui-btn--ghost", "aria-label": t("common.close"), onclick: function () {
+        noticeDismissed = true; local.set("cs-save-hint:" + ctx.spec.id, "1"); chrome.notice.hidden = true;
+      } }, icon("x")));
     return h("header", { class: "ui-top" },
       h("div", { class: "ui-top-in" },
         h("div", { class: "ui-wordmark" }, markSvg(), h("span", { class: "ui-wordmark-text" }, t("app.name"))),
         h("div", { class: "ui-doc" }, chrome.title, chrome.state),
-        h("div", { class: "ui-top-actions" }, chrome.undo, chrome.redo, chrome.qa, chrome.save, chrome.menu)));
+        h("div", { class: "ui-top-actions" }, chrome.undo, chrome.redo, chrome.qa, chrome.save, chrome.menu)),
+      h("div", { class: "ui-toasts", "aria-live": "polite" }));
   }
 
   function openTopMenu() {
     var theme = currentTheme();
     var next = theme === "auto" ? "light" : theme === "light" ? "dark" : "auto";
-    openMenu(chrome.menu, [
+    var phone = window.matchMedia("(max-width: 759px)").matches;
+    var shortcuts = phone ? [
+      { label: t("top.undo"), icon: "undo-2", disabled: !ctx.canUndo(), onSelect: ctx.undo },
+      { label: t("top.redo"), icon: "redo-2", disabled: !ctx.canRedo(), onSelect: ctx.redo },
+      { label: t("nav.preview"), icon: "smartphone", onSelect: function () { ctx.go("preview"); } },
+      { divider: true }
+    ] : [];
+    openMenu(chrome.menu, shortcuts.concat([
       { label: t("menu.theme", { mode: t("theme." + theme) }), hint: t("theme." + next), icon: theme === "dark" ? "moon" : "sun", onSelect: function () { applyTheme(next); } },
       { label: uiDialect === "en" ? t("menu.lang.ar") : t("menu.lang.en"), icon: "languages", onSelect: toggleLanguage },
       { divider: true },
       { label: t("menu.copy-patch"), icon: "copy", action: "copy-patch", onSelect: function () { ctx.copyPatch(); } },
       { label: t("menu.about"), icon: "info", action: "open-about", onSelect: function () { ctx.go("about"); } }
-    ]);
+    ]));
   }
 
   function toggleLanguage() {
@@ -3742,31 +4189,40 @@ function mountStudio(root, data, opts) {
     rebuild();
   }
 
-  var DOC_STATE = { angle: "angle", script: "script", design: "design", ready: "ready", exported: "exported" };
   function paintTop() {
     var topic = (ctx.spec.brief && ctx.spec.brief.topic) || (ctx.brand && ctx.brand.name) || t("app.name");
-    chrome.title.textContent = topic;
+    chrome.title.innerHTML = bidi(topic);
     chrome.title.title = topic;
-    clear(chrome.state);
-    chrome.state.appendChild(document.createTextNode(t("state." + (DOC_STATE[ctx.spec.checkpoint] || "design"))));
-    if (ctx.dirty) chrome.state.appendChild(h("span", { class: "ui-dirty", title: t("top.unsaved") }, t("top.unsaved")));
+    var localTime = ctx.deviceSavedAt();
+    var unsaved = pendingInput || (ctx.dirty && !localTime);
+    var time = localTime || (ctx.spec.meta && ctx.spec.meta.updatedBy === "studio" && ctx.spec.meta.updatedAt);
+    var stateKey = ctx.busy.save ? "save.saving" : !ctx.draftDurable ? "save.no-storage" :
+      unsaved ? (ctx.caps.publish === false || !ctx.writer ? "save.file-unsaved" : "top.unsaved") : localTime ? "save.device-time" : time ? "save.host-time" : "save.original";
+    var state = t(stateKey, { time: time ? new Date(time).toLocaleTimeString(uiLang(), { hour: "2-digit", minute: "2-digit" }) : "" });
+    if (chrome.state.textContent !== state) chrome.state.textContent = state;
+    chrome.state.classList.toggle("is-dirty", unsaved || !ctx.draftDurable);
+    chrome.notice.hidden = noticeDismissed || (ctx.caps.publish !== false && ctx.writer);
     chrome.undo.disabled = !ctx.canUndo();
     chrome.redo.disabled = !ctx.canRedo();
-    var sum = ctx.summary();
+    var sum = ctx.summary(), counts = sum.counts;
     chrome.qa.className = "ui-qachip ui-qachip--" + sum.status;
     clear(chrome.qa);
-    chrome.qa.appendChild(icon(sum.status === "pass" ? "shield-check" : sum.status === "fix" ? "triangle-alert" : "circle-alert"));
-    chrome.qa.appendChild(h("span", {}, sum.status === "pass" ? t("top.qa.pass") : sum.status === "fix" ? t("top.qa.fix", { n: sum.counts.fix + sum.counts.block }) : t("top.qa.block", { n: sum.counts.block })));
-    chrome.qa.title = t("top.qa.open");
-    var canPub = ctx.caps.publish !== false && ctx.writer;
+    chrome.qa.appendChild(icon("shield-check"));
+    chrome.qa.appendChild(h("span", {}, t("nav.check")));
+    // The chip and rail both count the most urgent open severity.
+    var count = counts.block || counts.fix || counts.note;
+    if (count) chrome.qa.appendChild(h("span", { class: "ui-qa-count" }, String(count)));
+    var severity = counts.block ? "BLOCK" : counts.fix ? "FIX" : "NOTE";
+    chrome.qa.title = t("top.qa.open") + (count ? " · " + t("sev." + severity) + " (" + count + ")" : "");
+    chrome.qa.setAttribute("aria-label", chrome.qa.title);
     clear(chrome.save);
-    var saveLabel = canPub ? t("top.save") : t("top.copy-changes");
-    chrome.save.appendChild(icon(canPub ? "save" : "copy"));
-    chrome.save.appendChild(h("span", { class: "ui-btn-label" }, saveLabel));
-    chrome.save.setAttribute("aria-label", saveLabel);
+    chrome.save.appendChild(ctx.busy.save ? h("span", { class: "ui-spinner", "aria-hidden": "true" }) : icon("save"));
+    chrome.save.appendChild(h("span", { class: "ui-btn-label" }, t("top.save")));
+    chrome.save.setAttribute("aria-label", t("top.save"));
     chrome.save.disabled = !!ctx.busy.save;
-    chrome.save.classList.toggle("is-dirty", ctx.dirty);
+    chrome.save.setAttribute("aria-busy", String(!!ctx.busy.save));
     paintNavBadges();
+    paintNext();
   }
 
   /* ---- navigation ------------------------------------------------------------------------------------------- */
@@ -3782,16 +4238,15 @@ function mountStudio(root, data, opts) {
       return b;
     }
     var all = SCREENS.filter(function (s) { return s.id !== "about"; }).map(function (s) { return navBtn(s.id); });
-    chrome.more = h("button", { type: "button", class: "ui-nav-btn ui-nav-more", "aria-haspopup": "menu", "aria-label": t("nav.more"), onclick: function () {
-      openMenu(chrome.more, MORE_NAV.map(function (id) {
-        var def = SCREENS.filter(function (s) { return s.id === id; })[0];
-        return { label: t("nav." + id), icon: def.icon, onSelect: function () { ctx.go(id); } };
-      }), { up: true });
-    } }, icon("ellipsis"), h("span", { class: "ui-nav-label" }, t("nav.more")));
+    chrome.next = h("button", { type: "button", class: "ui-nav-btn ui-next", onclick: function () {
+      ctx.flushActiveField();
+      if (ctx.screen === "script" && !(ctx.spec.approvals && ctx.spec.approvals.script)) ctx.approve("script");
+      else if (NEXT_SCREEN[ctx.screen]) ctx.go(NEXT_SCREEN[ctx.screen]);
+    } }, icon("arrow-right", "ui-i-dir"), h("span", { class: "ui-nav-label" }));
     var aboutBtn = navBtn("about");
     return h("nav", { class: "ui-nav", "aria-label": t("nav.label") },
       h("div", { class: "ui-nav-main" }, all),
-      chrome.more,
+      chrome.next,
       h("div", { class: "ui-nav-foot" }, aboutBtn));
   }
 
@@ -3801,9 +4256,20 @@ function mountStudio(root, data, opts) {
       chrome.navBtns[id].setAttribute("aria-current", on ? "page" : "false");
       if (!on) chrome.navBtns[id].removeAttribute("aria-current");
     });
-    var moreActive = MORE_NAV.indexOf(ctx.screen) >= 0;
-    chrome.more.classList.toggle("is-active", moreActive);
+    paintNext();
     root.setAttribute("data-ui-screen", ctx.screen);
+  }
+
+  function paintNext() {
+    var next = NEXT_SCREEN[ctx.screen];
+    var approve = ctx.screen === "script" && !(ctx.spec.approvals && ctx.spec.approvals.script);
+    chrome.next.hidden = !next;
+    if (!next) return;
+    var label = approve ? t("nav.approve-script") : t("nav.next");
+    chrome.next.querySelector(".ui-nav-label").textContent = label;
+    chrome.next.title = approve ? t("script.approve") : t("nav.next-to", { screen: t("nav." + next) });
+    chrome.next.setAttribute("aria-label", chrome.next.title);
+    chrome.next.setAttribute("data-cs-action", approve ? "approve-script" : "next-screen");
   }
 
   function paintNavBadges() {
@@ -3840,13 +4306,13 @@ function mountStudio(root, data, opts) {
     current = id;
     paintNav();
     s.show();
-    if (!isFirstShow) window.scrollTo(0, 0);
-    isFirstShow = false;
+    window.scrollTo(0, 0);
   }
-  var isFirstShow = true;
 
   /* ---- build / rebuild -------------------------------------------------------------------------------------- */
   function buildShell() {
+    if (current && built[current]) built[current].hide();
+    releaseFrames(root);
     clear(root);
     root.className = "ui-app";
     root.setAttribute("dir", uiDir());
@@ -3856,10 +4322,19 @@ function mountStudio(root, data, opts) {
     ctx.bus.drop("screens");
     var topEl = buildTop();
     chrome.foot = h("footer", { class: "ui-foot" }, chrome.credit || null);
-    chrome.main = h("main", { class: "ui-main", id: "ui-main", tabindex: "-1" }, chrome.foot);
+    chrome.main = h("main", { class: "ui-main", id: "ui-main", tabindex: "-1" }, chrome.notice, chrome.foot);
+    var hint = CS.ui._.firstRunHint ? CS.ui._.firstRunHint(ctx) : null;
+    if (hint) chrome.main.insertBefore(hint, chrome.notice.nextSibling);
     var layer = h("div", { class: "ui-layer" });
     root.appendChild(h("a", { class: "ui-skip", href: "#ui-main", onclick: function (e) { e.preventDefault(); chrome.main.focus(); } }, t("a11y.skip")));
     root.appendChild(topEl);
+    if (typeof ResizeObserver !== "undefined") {
+      if (topSize) topSize.disconnect();
+      topSize = new ResizeObserver(function () {
+        document.documentElement.style.setProperty("--ui-sticky-height", Math.ceil(topEl.getBoundingClientRect().height) + "px");
+      });
+      topSize.observe(topEl);
+    }
     root.appendChild(h("div", { class: "ui-body" }, buildNav(), chrome.main));
     root.appendChild(layer);
     if (ctx.holder) root.appendChild(ctx.holder);
@@ -3875,7 +4350,7 @@ function mountStudio(root, data, opts) {
 
   /* ---- events ----------------------------------------------------------------------------------------------- */
   ctx.bus.on("screen", function (d) { showScreen(d.screen); paintTop(); });
-  ctx.bus.on("spec", function () { paintTop(); });
+  ctx.bus.on("spec", function (d) { if (!d.quiet) pendingInput = false; paintTop(); });
   ctx.bus.on("qa", function () { paintTop(); });
   ctx.bus.on("busy", function () { paintTop(); });
   ctx.bus.on("export", function () { /* export screen repaints itself */ });
@@ -3891,13 +4366,29 @@ function mountStudio(root, data, opts) {
     else if (k === "z" && !editing) { e.preventDefault(); if (e.shiftKey) ctx.redo(); else ctx.undo(); }
     else if (k === "y" && !editing) { e.preventDefault(); ctx.redo(); }
   }
+  function onInput(e) {
+    if (e.target.matches(".ui-field input, .ui-field textarea, [contenteditable=true]")) { pendingInput = true; paintTop(); }
+  }
+  function onBlur() { if (pendingInput) { pendingInput = false; paintTop(); } }
+  function flushOnHide() { ctx.flushActiveField(); }
+  function onVisibility() { if (document.visibilityState === "hidden") flushOnHide(); }
+  root.addEventListener("input", onInput);
+  root.addEventListener("focusout", onBlur);
+  window.addEventListener("pagehide", flushOnHide);
+  document.addEventListener("visibilitychange", onVisibility);
+  disposers.push(function () {
+    root.removeEventListener("input", onInput);
+    root.removeEventListener("focusout", onBlur);
+    window.removeEventListener("pagehide", flushOnHide);
+    document.removeEventListener("visibilitychange", onVisibility);
+  });
   document.addEventListener("keydown", onKey);
   disposers.push(function () { document.removeEventListener("keydown", onKey); });
 
   /* ---- start ------------------------------------------------------------------------------------------------ */
   buildShell();
   var cfgView = data.config && data.config.view;
-  var firstScreen = cfgView === "script" ? "script" : cfgView === "design" ? "design" : (ctx.spec.mode === "fast" || ctx.checkpointRank() >= 2 ? "design" : "script");
+  var firstScreen = cfgView === "design" ? "design" : "script";
   ctx.screen = firstScreen;
   ctx.view = firstScreen === "script" ? "script" : "design";
   showScreen(firstScreen);
@@ -3939,7 +4430,9 @@ function mountStudio(root, data, opts) {
     exportKit: function () { return ctx.exportKit(); },
     destroy: function () {
       disposers.forEach(function (d) { d(); });
+      if (topSize) topSize.disconnect();
       Object.keys(built).forEach(function (id) { built[id].hide(); });
+      releaseFrames(root);
       clear(root);
       if (CS.ui.current === controller) CS.ui.current = null;
     },

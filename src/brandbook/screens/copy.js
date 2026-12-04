@@ -1,6 +1,10 @@
 /* ui/screen-copy.js · the post caption (with the 125-character fold), hashtags, per-slide captions and alt text, each with Copy. */
 
-function charCount(s) { return Array.from(String(s || "")).length; }
+// A native text control cannot contain <bdi>. Keep a Latin title's colon on the same side
+// as the title, and leave the stored caption, counters and copied text free of display marks.
+function captionDisplay(value) { return String(value || "").replace(/([A-Za-z0-9]):(?=\s*[\u0600-\u06ff])/g, "$1:\u200e"); }
+function captionValue(value) { return String(value || "").replace(/:\u200e/g, ":"); }
+function charCount(s) { return Array.from(captionValue(s)).length; }
 
 function ensureLen(arr, n) {
   var out = (arr || []).slice(0, n);
@@ -37,10 +41,10 @@ function CopyScreen(ctx) {
       var key = f[0];
       var id = uid("c");
       var ta = h("textarea", {
-        class: "ui-input ui-text", id: id, rows: f[3], maxlength: f[2], dir: ctx.isEn() ? "ltr" : "rtl", spellcheck: "false", dataset: { field: key },
+        class: "ui-input ui-text", id: id, rows: f[3], maxlength: f[2], dir: "auto", spellcheck: "false", dataset: { field: key },
         "aria-label": t(f[1])
       });
-      ta.value = cp()[key] || "";
+      ta.value = captionDisplay(cp()[key]);
       var meterHost = h("span", {});
       function paint() {
         clear(meterHost);
@@ -49,7 +53,7 @@ function CopyScreen(ctx) {
         else meterHost.appendChild(h("span", { class: "ui-meter ui-meter--ok", dir: "ltr" }, h("span", { class: "ui-meter-n" }, String(n))));
       }
       ta.addEventListener("input", function () { autosize(ta); paint(); });
-      ta.addEventListener("change", function () { var patch = {}; patch[key] = cleanText(ta.value); ctx.setCaption(patch); ctx.runTextQa(); paintFold(); });
+      ta.addEventListener("change", function () { var patch = {}; patch[key] = cleanText(ta.value); ctx.setCaption(patch); ta.value = captionDisplay(patch[key]); ctx.runTextQa(); paintFold(); });
       requestAnimationFrame(function () { autosize(ta); });
       paint();
       return h("div", { class: "ui-field" }, h("div", { class: "ui-field-head" }, h("label", { class: "ui-label", for: id }, t(f[1])), meterHost), ta,
@@ -80,9 +84,9 @@ function CopyScreen(ctx) {
     var fold = p.firstLineMaxChars;
     var head = chars.slice(0, fold).join(""), tail = chars.slice(fold).join("");
     foldView.appendChild(h("div", { class: "ui-label" }, t("copy.fold.title")));
-    foldView.appendChild(h("p", { class: "ui-fold-text", dir: ctx.isEn() ? "ltr" : "rtl" },
-      h("span", { class: "ui-fold-visible" }, head),
-      tail ? [h("span", { class: "ui-fold-mark", title: t("copy.fold.mark") }, t("copy.fold.mark")), h("span", { class: "ui-fold-hidden" }, tail)] : null));
+    foldView.appendChild(h("p", { class: "ui-fold-text", dir: "auto" },
+      h("span", { class: "ui-fold-visible", html: bidi(head) }),
+      tail ? [h("span", { class: "ui-fold-mark", title: t("copy.fold.mark") }, t("copy.fold.mark")), h("span", { class: "ui-fold-hidden", html: bidi(tail) })] : null));
   }
 
   /* ---- hashtags --------------------------------------------------------------------------------------------- */
@@ -131,19 +135,19 @@ function CopyScreen(ctx) {
     ctx.slides().forEach(function (s, i) {
       var f = ctx.slideFrame(s.id, "ui-mini-frame");
       var cap = h("input", {
-        class: "ui-input", type: "text", maxlength: 300, dir: ctx.isEn() ? "ltr" : "rtl", "aria-label": t("copy.per") + " " + (i + 1),
+        class: "ui-input", type: "text", maxlength: 300, dir: "auto", "aria-label": t("copy.per") + " " + (i + 1),
         onchange: function () { var a = ensureLen(cp().perSlide, n); a[i] = cleanText(cap.value); ctx.setCaption({ perSlide: a }); ctx.runTextQa(); paintCap(); }
       });
-      cap.value = per[i] || "";
+      cap.value = captionDisplay(per[i]);
       var capMeter = h("span", {});
       function paintCap() { clear(capMeter); capMeter.appendChild(counter(charCount(cap.value), 0, p.perSlideCaption.maxChars, 0)); }
       cap.addEventListener("input", paintCap);
       paintCap();
       var altEl = h("textarea", {
-        class: "ui-input ui-text", rows: 2, maxlength: 1000, dir: ctx.isEn() ? "ltr" : "rtl", "aria-label": t("copy.alt") + " " + (i + 1),
+        class: "ui-input ui-text", rows: 2, maxlength: 1000, dir: "auto", "aria-label": t("copy.alt") + " " + (i + 1),
         onchange: function () { var a = ensureLen(cp().alt, n); a[i] = cleanText(altEl.value); ctx.setCaption({ alt: a }); ctx.runTextQa(); paintAlt(); }
       });
-      altEl.value = alt[i] || "";
+      altEl.value = captionDisplay(alt[i]);
       var altMeter = h("span", {});
       function paintAlt() { clear(altMeter); altMeter.appendChild(counter(charCount(altEl.value), 0, p.alt.targetMaxChars, p.alt.hardMaxChars)); }
       altEl.addEventListener("input", function () { autosize(altEl); paintAlt(); });
@@ -152,8 +156,8 @@ function CopyScreen(ctx) {
       rows.appendChild(h("article", { class: "ui-persl-row", dataset: { sid: s.id } },
         h("div", { class: "ui-persl-thumb" }, f.frame, h("span", { class: "ui-persl-n", dir: "ltr" }, String(i + 1))),
         h("div", { class: "ui-persl-fields" },
-          h("div", { class: "ui-field" }, h("div", { class: "ui-field-head" }, h("span", { class: "ui-label" }, t("copy.per")), capMeter, copyBtn(function () { return cap.value; }, t("copy.per"))), cap),
-          h("div", { class: "ui-field" }, h("div", { class: "ui-field-head" }, h("span", { class: "ui-label" }, t("copy.alt")), altMeter, copyBtn(function () { return altEl.value; }, t("copy.alt"))), altEl))));
+          h("div", { class: "ui-field" }, h("div", { class: "ui-field-head" }, h("span", { class: "ui-label" }, t("copy.per")), capMeter, copyBtn(function () { return captionValue(cap.value); }, t("copy.per"))), cap),
+          h("div", { class: "ui-field" }, h("div", { class: "ui-field-head" }, h("span", { class: "ui-label" }, t("copy.alt")), altMeter, copyBtn(function () { return captionValue(altEl.value); }, t("copy.alt"))), altEl))));
     });
     return h("div", { class: "ui-card" },
       h("div", { class: "ui-row ui-row--between" }, h("h2", { class: "ui-h2" }, t("copy.persl")),

@@ -9,7 +9,7 @@ function AboutScreen(ctx) {
   var el = h("section", { class: "ui-screen ui-screen--about", dataset: { csScreen: "about" }, "aria-labelledby": "ui-h-about" });
   var built = false;
 
-  function row(label, value) { return h("div", {}, h("dt", {}, label), h("dd", { dir: "ltr" }, value)); }
+  function row(label, value, dir) { return h("div", {}, h("dt", {}, label), h("dd", { dir: dir || "ltr" }, value)); }
 
   function build() {
     clear(el);
@@ -18,7 +18,7 @@ function AboutScreen(ctx) {
 
     var info = h("dl", { class: "ui-facts" }, row(t("legal.version"), CS.version || "cs-1.2.0"));
     if (cfg.buildId) info.appendChild(row(t("legal.build"), cfg.buildId));
-    if (cfg.builtAt) info.appendChild(row(t("legal.built"), fmtDate(cfg.builtAt, uiLang())));
+    if (cfg.builtAt) info.appendChild(row(t("legal.built"), fmtDate(cfg.builtAt, uiLang()), uiDir()));
     var painter = window.__csPainter || null;
     if (painter) info.appendChild(row(t("legal.painter"), painter));
     el.appendChild(h("div", { class: "ui-card ui-about-hero" }, h("div", { class: "ui-about-mark" }, markSvg()), h("div", {}, h("h2", { class: "ui-h2" }, t("app.name")), h("p", { class: "ui-hint" }, t("legal.tagline"))), info));

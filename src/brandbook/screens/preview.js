@@ -25,6 +25,13 @@ function PreviewScreen(ctx) {
   var switcher = segmented(PREVIEW_VIEWS.map(function (v) { return { value: v, label: t("preview." + v) }; }), view, function (v) { view = v; paint(); }, "ui-seg--wide");
   var stale = true;
   var guideSel = null;
+  var active = false, coverFrame = null, coverVisible = true, tileTimer = 0;
+  var playback = coverStage(ctx);
+
+  function refreshCover() {
+    var poster = coverFrame && coverFrame.inner.querySelector(".cs-slide");
+    playback.attach(poster, active && coverVisible);
+  }
 
   el.appendChild(h("header", { class: "ui-screen-head" }, h("h1", { class: "ui-h1", id: "ui-h-preview" }, t("preview.title")), h("p", { class: "ui-lede" }, t("preview.lede"))));
   el.appendChild(switcher);
@@ -44,7 +51,7 @@ function PreviewScreen(ctx) {
       var handle = handleOf(ctx);
       var line = h("p", { class: "ui-cap-text", dir: ctx.isEn() ? "ltr" : "rtl" });
       if (handle) line.appendChild(h("strong", { class: "ui-cap-handle" }, ltr(handle)));
-      line.appendChild(document.createTextNode(" " + (expanded ? full : head)));
+      line.append(" ", h("span", { html: bidi(expanded ? full : head) }));
       if (!expanded && tail) {
         line.appendChild(document.createTextNode("… "));
         line.appendChild(h("button", { type: "button", class: "ui-cap-more", onclick: function () { expanded = true; paint(); } }, t("preview.more")));
@@ -61,21 +68,25 @@ function PreviewScreen(ctx) {
     var dir = filmDirection(ctx);
     var slides = ctx.slides();
     var scroller = h("div", { class: "ui-phone-scroll", dir: dir, tabindex: "0", "aria-label": t("preview.feed.scroll") });
-    slides.forEach(function (s) {
+    slides.forEach(function (s, index) {
       var f = ctx.slideFrame(s.id, "ui-phone-slide");
+      if (index === 0) coverFrame = f;
       scroller.appendChild(h("div", { class: "ui-phone-cell" }, f.frame));
     });
     var dots = h("div", { class: "ui-dots", "aria-hidden": "true" }, slides.map(function () { return h("span", { class: "ui-dot" }); }));
     function paintDots() {
+      if (!active || !body.contains(scroller)) return;
       var w = scroller.clientWidth || 1;
       var i = Math.round(Math.abs(scroller.scrollLeft) / w);
       Array.prototype.forEach.call(dots.children, function (d, k) { d.classList.toggle("is-on", k === i); });
+      coverVisible = i === 0;
+      playback.setVisible(coverVisible);
     }
     scroller.addEventListener("scroll", paintDots, { passive: true });
     requestAnimationFrame(paintDots);
     var phone = h("div", { class: "ui-phone" },
       h("div", { class: "ui-phone-head" }, brandAvatar(ctx), h("div", { class: "ui-phone-who" }, h("strong", {}, handleOf(ctx) ? ltr(handleOf(ctx)) : (ctx.brand && ctx.brand.name) || ""), h("small", {}, t("preview.sponsor")))),
-      scroller, dots,
+      scroller, dots, playback.button,
       h("div", { class: "ui-phone-actions", "aria-hidden": "true" }, icon("heart"), icon("message-circle"), icon("send"), h("span", { class: "ui-grow" }), icon("bookmark")),
       captionPreview());
     return h("div", { class: "ui-preview-center" }, phone,
@@ -104,7 +115,7 @@ function PreviewScreen(ctx) {
     var box = h("div", { class: "ui-tile-box" }, f ? h("div", { class: "ui-tile-slot", style: { width: width + "px" } }, f.frame) : null);
     if (f) {
       // the QA thumbnail test needs a laid-out slide, so wait for the clone to be in the frame
-      setTimeout(function () { runTileTest(f, verdict); }, 120);
+      tileTimer = setTimeout(function () { runTileTest(f, verdict); }, 120);
     }
     return h("div", { class: "ui-preview-center ui-tile-view" },
       h("div", { class: "ui-card" }, h("h2", { class: "ui-h2" }, t("preview.tile.title")), h("p", { class: "ui-lede" }, t("preview.tile.lede", { px: width })), h("div", { class: "ui-tile-row" }, box, verdict)));
@@ -115,7 +126,7 @@ function PreviewScreen(ctx) {
     if (!slideEl) { clear(host); host.appendChild(h("p", { class: "ui-hint" }, t("preview.tile.unavailable"))); return; }
     var res = null;
     try { res = await CS.qa.thumbnail(slideEl); } catch (e) { reportError("qa.thumbnail", e); }
-    if (!host.isConnected) return;
+    if (!active || !body.contains(host)) return;
     clear(host);
     if (!res) { host.appendChild(h("p", { class: "ui-hint" }, t("preview.tile.unavailable"))); return; }
     var kind = res.pass ? "ok" : res.fix ? "warn" : "bad";
@@ -133,34 +144,45 @@ function PreviewScreen(ctx) {
     if (!guideSel || !ctx.slide(guideSel)) guideSel = ctx.slides()[0] && ctx.slides()[0].id;
     var c = ctx.canvas();
     var f = ctx.slideFrame(guideSel, "ui-guide-frame");
-    f.inner.appendChild(guidesLayer(ctx, ctx.guides));
+    if (guideSel === ctx.slides()[0].id) coverFrame = f;
+    var guideLayer = guidesLayer(ctx, ctx.guides);
+    f.inner.appendChild(guideLayer);
     var toggles = h("div", { class: "ui-toggles" },
       [["safe", "guides.safe"], ["crop", "guides.crop"], ["content", "guides.content"], ["keepouts", "guides.keepouts"]].map(function (g) {
-        return switchBox(t(g[1]), ctx.guides[g[0]], function (on) { ctx.guides[g[0]] = on; paint(); });
+        return switchBox(t(g[1]), ctx.guides[g[0]], function (on) {
+          ctx.guides[g[0]] = on;
+          var next = guidesLayer(ctx, ctx.guides);
+          guideLayer.replaceWith(next); guideLayer = next;
+        });
       }));
     var idx = ctx.index(guideSel);
     var nav = makeStageNav(ctx, function (d) { var list = ctx.slides(); guideSel = list[Math.max(0, Math.min(list.length - 1, idx + d))].id; paint(); });
     nav.update(idx, ctx.slides().length);
     return h("div", { class: "ui-guides-view" },
-      h("div", { class: "ui-guides-stage" }, nav.el, h("div", { class: "ui-guides-frame" }, f.frame)),
+      h("div", { class: "ui-guides-stage" }, nav.el, h("div", { class: "ui-guides-frame" }, f.frame), playback.button),
       h("div", { class: "ui-card" }, h("h2", { class: "ui-h2" }, t("guides.title")), h("p", { class: "ui-hint" }, t("guides.lede", { w: c.w, h: c.h })), toggles));
   }
 
   function paint() {
+    clearTimeout(tileTimer);
+    playback.clear(); coverFrame = null; coverVisible = true;
     releaseFrames(body);
     clear(body);
     switcher.setValue(view);
     if (!ctx.slides().length) { body.appendChild(h("p", { class: "ui-empty" }, t("preview.empty"))); return; }
     body.appendChild(view === "feed" ? feed() : view === "grid" ? grid() : view === "tile" ? tile() : guideView());
+    refreshCover();
     stale = false;
   }
 
-  ctx.bus.on("spec", function () { stale = true; if (!el.hidden) paint(); });
-  ctx.bus.on("thumbs", function () { /* frames repaint themselves */ });
+  ctx.bus.on("spec", function () { stale = true; if (active) paint(); });
+  ctx.bus.on("thumbs", function (d) {
+    if (active && coverFrame && (!d.ids || d.ids.indexOf(coverFrame.frame.dataset.sid) >= 0)) refreshCover();
+  });
 
   return {
     el: el,
-    show: function () { if (stale || !body.firstChild) paint(); },
-    hide: function () { releaseFrames(body); stale = true; }
+    show: function () { active = true; if (stale || !body.firstChild) paint(); },
+    hide: function () { active = false; clearTimeout(tileTimer); playback.clear(); coverFrame = null; releaseFrames(body); stale = true; }
   };
 }

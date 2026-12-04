@@ -95,7 +95,8 @@ function bidi(s) {
   LTR_RUN.lastIndex = 0;
   while ((m = LTR_RUN.exec(s))) {
     var run = m[0];
-    var tail = /[._+\-\/:'&]+$/.exec(run);
+    // Keep a Latin title's colon inside its directional isolate.
+    var tail = /[._+\-\/'&]+$/.exec(run);
     if (tail) run = run.slice(0, run.length - tail[0].length);
     if (!run) continue;
     out += esc(s.slice(last, m.index)) + '<bdi dir="ltr">' + esc(run) + "</bdi>";
@@ -220,7 +221,7 @@ function fitFrame(frame) {
 /** A box that shows a 1080-wide slide scaled to its own width. Physical left/top are intentional: the slide is a fixed pixel canvas. */
 function makeFrame(cw, ch, cls) {
   var inner = h("div", { class: "ui-frame-in", style: { width: cw + "px", height: ch + "px" } });
-  var frame = h("div", { class: "ui-frame" + (cls ? " " + cls : ""), dataset: { cw: cw }, style: { aspectRatio: cw + " / " + ch } }, inner);
+  var frame = h("div", { class: "ui-frame" + (cls ? " " + cls : ""), dataset: { cw: cw, failed: t("frame.failed") }, style: { aspectRatio: cw + " / " + ch } }, inner);
   if (frameObserver) frameObserver.observe(frame);
   requestAnimationFrame(function () { fitFrame(frame); });
   return { frame: frame, inner: inner };

@@ -13,7 +13,7 @@ function toast(message, kind, opts) {
   kind = kind || "info";
   opts = opts || {};
   var layer = getLayer();
-  var host = layer.querySelector(".ui-toasts");
+  var host = document.querySelector(".ui-top .ui-toasts") || layer.querySelector(".ui-toasts");
   if (!host) {
     host = h("div", { class: "ui-toasts", "aria-live": "polite" });
     layer.appendChild(host);
@@ -30,7 +30,7 @@ function toast(message, kind, opts) {
     setTimeout(function () { node.remove(); }, 200);
   }
   host.appendChild(node);
-  while (host.children.length > 3) host.firstElementChild.remove();
+  while (host.children.length > 1) host.firstElementChild.remove();
   timer = setTimeout(dismiss, opts.ttl || (kind === "error" ? 9000 : kind === "warn" ? 6500 : 3600));
   return dismiss;
 }
@@ -96,11 +96,11 @@ function askText(opts) {
 }
 
 /** Show text the clipboard refused to take, selected and ready to copy by hand. */
-function showManualCopy(title, text) {
+function showManualCopy(title, text, instruction) {
   var ta = h("textarea", { class: "ui-input ui-code", readonly: true, rows: 7, dir: "ltr", "aria-label": title });
   ta.value = text;
   setTimeout(function () { ta.focus(); ta.select(); }, 40);
-  return dialog({ title: title, body: h("div", { class: "ui-dialog-body" }, h("p", { class: "ui-dialog-text" }, t("common.copy-manual")), ta), actions: [{ label: t("common.close"), value: true, kind: "primary" }] });
+  return dialog({ title: title, body: h("div", { class: "ui-dialog-body" }, h("p", { class: "ui-dialog-text" }, instruction || t("common.copy-manual")), ta), actions: [{ label: t("common.close"), value: true, kind: "primary" }] });
 }
 
 /** Copy and tell the user; fall back to a selectable box when the clipboard is blocked. */
@@ -188,10 +188,14 @@ function field(label, control, hint, id) {
 /** Switch (checkbox styled as a toggle). */
 function switchBox(label, checked, onChange, hint) {
   var id = uid("sw");
-  var input = h("input", { type: "checkbox", id: id, class: "ui-switch-in", checked: !!checked, onchange: function () { onChange(input.checked); } });
+  var state = h("small", { class: "ui-switch-value", "aria-hidden": "true" }, t(checked ? "switch.on" : "switch.off"));
+  var input = h("input", { type: "checkbox", id: id, class: "ui-switch-in", checked: !!checked, onchange: function () {
+    state.textContent = t(input.checked ? "switch.on" : "switch.off");
+    onChange(input.checked);
+  } });
   return h("label", { class: "ui-switch", for: id },
-    input, h("span", { class: "ui-switch-track", "aria-hidden": "true" }, h("span", { class: "ui-switch-thumb" })),
-    h("span", { class: "ui-switch-text" }, h("span", { html: bidi(label) }), hint ? h("small", { class: "ui-hint", html: bidi(hint) }) : null));
+    input, h("span", { class: "ui-switch-text" }, h("span", { html: bidi(label) }), hint ? h("small", { class: "ui-hint", html: bidi(hint) }) : null),
+    h("span", { class: "ui-switch-ctl" }, state, h("span", { class: "ui-switch-track", "aria-hidden": "true" }, h("span", { class: "ui-switch-thumb" }))));
 }
 
 /** Small status pill. kind: ok | warn | bad | info | mute. */

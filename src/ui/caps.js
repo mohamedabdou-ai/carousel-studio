@@ -20,7 +20,7 @@ function useCap(key) {
 
 /** Which capabilities this view can run. Cached; resolves quickly in a viewer and after 10 s elsewhere. */
 function capabilities() {
-  return Promise.all([useCap("downloads"), useCap("assets"), useCap("sample"), useCap("user"), useCap("publish")]).then(function (r) {
+  return Promise.all([useCap("downloads"), useCap("assets"), useCap("sample"), useCap("user"), canPublish()]).then(function (r) {
     return { downloads: !!r[0], assets: !!r[1], sample: !!r[2], user: !!r[3], publish: !!r[4] };
   });
 }

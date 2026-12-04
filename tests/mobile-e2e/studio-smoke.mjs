@@ -43,7 +43,7 @@ let failed = 0;
 const errors = [];
 
 async function scenario(name, viewport, fn) {
-  const context = await browser.newContext({ viewport, hasTouch: viewport.width < 600, locale: "ar" });
+  const context = await browser.newContext({ viewport, hasTouch: viewport.width < 600, isMobile: viewport.width < 600, locale: "ar" });
   if (realEngine) await context.addInitScript({ path: path.join(here, "mock-claude.js") });   // the stub engine carries this block itself
   const page = await context.newPage();
   const seen = [];
@@ -60,7 +60,7 @@ async function scenario(name, viewport, fn) {
   } finally { await context.close(); }
 }
 
-const ready = (page, url) => page.goto(base + url).then(() => page.evaluate(() => sessionStorage.clear())).then(() => page.goto(base + url)).then(() => page.waitForFunction(() => window.__csReady === true));
+const ready = (page, url) => page.goto(base + url).then(() => page.evaluate(() => { sessionStorage.clear(); localStorage.clear(); })).then(() => page.goto(base + url)).then(() => page.waitForFunction(() => window.__csReady === true));
 const spec = (page) => page.evaluate(() => CS.ui.current.getSpec());
 const eq = (a, b, what) => { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`${what}: expected ${JSON.stringify(b)}, got ${JSON.stringify(a)}`); };
 
@@ -94,7 +94,7 @@ await scenario("edit in place, undo, restyle, digits, regenerate", { width: 1280
   await page.click('[data-cs-tab="text"]');
   await page.click('.ui-radio[data-value="arabic-indic"]');
   await page.waitForTimeout(600);
-  eq((await page.locator(".ui-big .cs-counter").innerText()).replace(/ /g, " "), "١ من ٨", "counter digits");
+  eq((await page.locator(".ui-big .cs-counter:not(.ui-cover-animation *)").innerText()).replace(/ /g, " "), "١ من ٨", "counter digits");
   await page.click('[data-cs-tab="slide"]');
   await page.click('[data-cs-action="regenerate"][data-mode="shorter"]');
   await page.waitForSelector(".ui-variant");
@@ -141,15 +141,60 @@ await scenario("save publishes a document that boots again; patch fallback copie
   eq([envelope.carouselStudioPatch, envelope.baseRev], [1, 1], "envelope header");
 });
 
+await scenario("a closed phone tab recovers drafts and keeps a file-mode save local", { width: 390, height: 844 }, async (page, context) => {
+  const url = "/studio.html?mock=noClaude";
+  await ready(page, url);
+  eq(await page.evaluate(() => innerWidth), 390, "device viewport");
+  for (const id of ["script", "design", "motion", "copy", "export"]) {
+    eq(await page.locator('.ui-nav-btn[data-screen="' + id + '"]').isVisible(), true, id + " in phone rail");
+  }
+  await page.click('.ui-nav-btn[data-screen="design"]');
+  await page.click('.ui-preset[data-preset="poster"]');
+  await page.evaluate(() => CS.ui.current._ctx.setMotion({ recipe: "stamp", seconds: 5 }));
+  await page.click('.ui-nav-btn[data-screen="copy"]');
+  await page.fill('textarea[data-field="firstLine"]', "آخر تعديل على الموبايل");
+  await page.close();
+  const again = await context.newPage();
+  await again.goto(base + url);
+  await again.waitForFunction(() => window.__csReady === true);
+  const restored = await spec(again);
+  eq([restored.style.presetId, restored.cover.motion.recipe, restored.captionPack.firstLine],
+    ["poster@1.0", "stamp", "آخر تعديل على الموبايل"], "draft persisted after close");
+  await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin: base });
+  await again.click('[data-cs-action="save"]');
+  await again.waitForFunction(() => CS.ui.current._ctx.deviceSavedAt() && !CS.ui.current._ctx.busy.save);
+  const patch = await again.evaluate(async () => JSON.parse(await navigator.clipboard.readText()));
+  eq([patch.carouselStudioPatch, patch.baseRev], [1, restored.rev], "clipboard is a patch against the file");
+  await again.reload();
+  await again.waitForFunction(() => window.__csReady === true);
+  eq(await again.locator(".ui-doc-state").textContent().then((s) => s.includes("✓")), true, "device save time survives reload");
+});
+
 await scenario("checks, override and kit export", { width: 1280, height: 860 }, async (page) => {
   await ready(page, "/studio.html?mock=");
   await page.evaluate(() => CS.ui.current._ctx.setField("s01", "headline", "سبع كلمات قصيرة في عنوان الغلاف هنا", undefined, {}));
   await page.click('.ui-nav-btn[data-screen="export"]');
-  await page.waitForTimeout(1500);
-  await page.click('[data-cs-action="export-kit"]');
+  const pack = page.locator('[data-cs-action="export-kit"]');
+  eq(await pack.isDisabled(), true, "unapproved pack is disabled");
+  await page.click(".ui-qachip");
+  const finding = page.locator('.ui-finding[data-rule="C1.hero-words"]').first();
+  await finding.waitFor();
+  eq((await finding.innerText()).includes("C1.hero-words"), false, "rule is hidden initially");
+  await finding.locator("summary").click();
+  eq((await finding.innerText()).includes("C1.hero-words"), true, "details disclose rule");
+  await page.click('.ui-nav-btn[data-screen="export"]');
+  await page.click('[data-cs-action="review-overrides"]');
   await page.fill(".ui-dialog input", "مقصود");
-  await page.click(".ui-dialog-actions .ui-btn--danger");
-  await page.waitForSelector(".ui-result", { timeout: realEngine ? 600000 : 20000 });   // the real exporter encodes two MP4 covers
+  await page.click(".ui-dialog-actions .ui-btn--primary");
+  await page.waitForFunction(() => !CS.ui.current._ctx.qa.running && CS.ui.current._ctx.blockers().length === 0);
+  await page.click('.ui-nav-btn[data-screen="script"]');
+  await page.click('[data-cs-action="approve-script"]');
+  await page.waitForFunction(() => CS.ui.current._ctx.screen === "design" && !CS.ui.current._ctx.busy.save);
+  await page.click('[data-cs-action="approve-design"]');
+  await page.waitForFunction(() => CS.ui.current.getSpec().approvals.design && !CS.ui.current._ctx.busy.save);
+  await page.click('.ui-nav-btn[data-screen="export"]');
+  await pack.click();
+  await page.waitForSelector("[data-cs-export-result]", { timeout: realEngine ? 600000 : 20000 });   // the real exporter encodes two MP4 covers
   const saved = await page.evaluate(() => window.__mockLog.filter((x) => x.cap === "downloads.save").map((x) => x.filename));
   eq(saved, ["post-20261022-0001-kit.zip"], "saved files");
   eq(await page.evaluate(() => CS.ui.current.getSpec().checkpoint), "exported", "checkpoint");
@@ -223,7 +268,8 @@ await scenario("Brand Home: book, font pick, approve", { width: 390, height: 844
   });
   eq(await page.evaluate(() => document.querySelectorAll("[data-cs-memory]").length), 2, "two memory cards");
   eq(await page.evaluate(() => document.querySelector("[data-cs-memory]").getAttribute("data-cs-memory")), "post-0002b", "newest first");
-  eq(await page.evaluate(() => /P4/.test(document.querySelector("[data-cs-team-rest]").textContent)), true, "the shared family is to rest");
+  eq(await page.evaluate(() => /العدو/.test(document.querySelector("[data-cs-team-rest]").textContent)), true, "the shared move is to rest");
+  eq(await page.evaluate(() => /P4/.test(document.querySelector("[data-cs-team-rest]").textContent)), false, "no internal family code is shown");
   eq(await page.evaluate(() => document.querySelector("[data-cs-panel]").textContent.includes("2")), true, "the panel's result is shown");
   eq(await page.evaluate(() => document.querySelectorAll("[data-cs-team-cta]").length), 1, "the call-to-action kinds to avoid are named");
 });
@@ -246,6 +292,48 @@ await scenario("the team log: a card under the script summary and under the desi
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   if (overflow > 1) throw new Error("horizontal page scroll of " + overflow + "px");
 });
+
+await scenario("first-run hint: three steps, dismissed once, never again, and no screen is covered", { width: 390, height: 844 }, async (page) => {
+  await ready(page, "/studio.html?mock=");
+  eq(await page.locator("[data-cs-hint=first-run] li").count(), 3, "a first visit shows three steps");
+  const box = await page.locator("[data-cs-hint=first-run]").boundingBox();
+  if (!box || box.height > 420) throw new Error("the hint is inline and short, not a wall: " + JSON.stringify(box));
+  await page.evaluate(() => CS.ui.current._ctx.go("export"));
+  eq(await page.locator("[data-cs-hint=first-run]").isVisible(), false, "the hint belongs to the text and design screens only");
+  await page.evaluate(() => CS.ui.current._ctx.go("script"));
+  await page.locator('[data-cs-action="dismiss-hint"]').click();
+  await page.waitForTimeout(300);
+  eq(await page.locator("[data-cs-hint=first-run]").count(), 0, "dismissed");
+  eq(await page.evaluate(() => document.activeElement && document.activeElement.tagName), "H1", "focus moves to the page heading, not to the body");
+  eq(await page.evaluate(() => /(^|\s)P\d{1,2}(\s|$)|R \d.*J \d/.test(document.querySelector('section[data-cs-screen="script"] .ui-hook').textContent)), false, "the hook row shows no internal code");
+  await page.goto(base + "/studio.html?mock=");
+  await page.waitForFunction(() => window.__csReady === true);
+  eq(await page.locator("[data-cs-hint=first-run]").count(), 0, "remembered on the device after a reload");
+});
+
+for (const [label, viewport] of [["phone", { width: 390, height: 844 }], ["desktop", { width: 1280, height: 860 }]]) {
+  await scenario(`${label}: Tab walks the page in reading order and every stop shows a focus ring`, viewport, async (page) => {
+    await ready(page, "/studio.html?mock=");
+    await page.locator('[data-cs-action="dismiss-hint"]').click();
+    await page.waitForTimeout(300);
+    const positive = await page.evaluate(() => [...document.querySelectorAll("[tabindex]")].filter((e) => +e.getAttribute("tabindex") > 0).length);
+    eq(positive, 0, "no positive tabindex");
+    await page.evaluate(() => { document.activeElement && document.activeElement.blur(); window.scrollTo(0, 0); });
+    const stops = [];
+    for (let i = 0; i < 16; i++) {
+      await page.keyboard.press("Tab");
+      stops.push(await page.evaluate(() => {
+        const el = document.activeElement, all = [...document.querySelectorAll("a[href], button:not([disabled]), input:not([disabled]), select, textarea, summary, [tabindex='0']")].filter((e) => !e.closest("[hidden]"));
+        const s = getComputedStyle(el), r = el.getBoundingClientRect();
+        return { index: all.indexOf(el), ring: s.outlineStyle !== "none" && parseFloat(s.outlineWidth) >= 2, name: (el.getAttribute("aria-label") || el.textContent || "").trim().slice(0, 20), top: r.top };
+      }));
+    }
+    for (let i = 1; i < stops.length; i++) if (stops[i].index <= stops[i - 1].index) throw new Error("Tab went backwards at stop " + i + ": " + JSON.stringify(stops.slice(i - 1, i + 1)));
+    const noRing = stops.filter((x) => !x.ring);
+    if (noRing.length) throw new Error("no visible focus ring on: " + JSON.stringify(noRing));
+    if (!stops[0].name) throw new Error("the first stop has no name");
+  });
+}
 
 await browser.close();
 server.close();

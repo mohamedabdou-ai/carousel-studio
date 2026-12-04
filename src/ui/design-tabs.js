@@ -42,8 +42,9 @@ function StyleTab(ctx) {
       var f = makeFrame(c.w, c.h, "ui-preset-frame is-loading");
       var btn = h("button", {
         type: "button", class: "ui-preset", dataset: { preset: p.id }, "aria-pressed": String(p.id === current),
+        title: msgOf(p.description),
         onclick: function () { ctx.applyPreset(p.id); }
-      }, f.frame, h("span", { class: "ui-preset-name" }, msgOf(p.name), p.id === current ? icon("check") : null), h("span", { class: "ui-preset-desc" }, msgOf(p.description)));
+      }, f.frame, h("span", { class: "ui-preset-name" }, msgOf(p.name), p.id === current ? icon("check") : null));
       grid.appendChild(btn);
       var variant = Object.assign({}, ctx.spec, { style: { presetId: p.id + "@" + p.version, occasionId: ctx.spec.style.occasionId, metaLabel: ctx.spec.style.metaLabel } });
       if (!variant.style.occasionId) delete variant.style.occasionId;
@@ -54,7 +55,7 @@ function StyleTab(ctx) {
         f.frame.classList.remove("is-loading");
       }, function (e) { reportError("preset thumb", e); f.frame.classList.remove("is-loading"); f.frame.classList.add("is-failed"); });
     });
-    return sec(t("style.presets"), t("style.presets.hint"), grid);
+    return sec(t("style.presets"), null, grid, "ui-preset-gallery");
   }
 
   function accentSection() {
@@ -171,12 +172,18 @@ function StyleTab(ctx) {
   }
 
   function build() {
-    clear(el);
+    var open = !!el.querySelector(".ui-style-options[open]");
     releaseFrames(el);
-    [presetGallery(), occasionSection(), accentSection(), fontSection(), cueSection(), metaSection()].forEach(function (s) { if (s) el.appendChild(s); });
-    runExtensions(el, CS.ui._.panels.style, ctx, ctx.slide());
+    clear(el);
+    el.appendChild(presetGallery());
+    var current = ctx.preset();
+    var options = h("details", { class: "ui-details ui-style-options", open: open },
+      h("summary", {}, t("style.options")),
+      current && current.description ? h("p", { class: "ui-preset-desc", html: bidi(msgOf(current.description)) }) : null);
+    [occasionSection(), accentSection(), fontSection(), cueSection(), metaSection()].forEach(function (s) { if (s) options.appendChild(s); });
+    runExtensions(options, CS.ui._.panels.style, ctx, ctx.slide());
+    el.appendChild(options);
   }
-  build();
   return { el: el, refresh: build };
 }
 
@@ -256,21 +263,24 @@ function VisualTab(ctx) {
       ctx.setSlide(s.id, { media: Object.assign({}, s.media, { slot: v }) }, { origin: "form" });
       build();   /* a form edit does not rebuild the tab, but the upload and AI controls depend on the slot */
     }, t("visual.slot"));
+    slotSel.dataset.csImageSetting = "slot";
     el.appendChild(sec(t("visual.title", { n: s.n }), t("visual.hint"), [slotSel]));
     if (media.slot !== "none") {
       var a = media.assetId ? ctx.assets(media.assetId) : null;
       var asset = (ctx.spec.assets || []).filter(function (x) { return x.id === media.assetId; })[0];
       var preview = a && /^image|^data:image/.test(a.mime || a.url) ? h("img", { class: "ui-asset-img", src: a.url, alt: asset && asset.alt ? asset.alt : "" }) : (a ? h("div", { class: "ui-asset-img ui-asset-img--file" }, icon("film"), a.mime || "") : h("div", { class: "ui-asset-img ui-asset-img--empty" }, icon("image"), t("visual.empty")));
-      var controls = h("div", { class: "ui-row ui-row--wrap" },
+      var controls = h("div", { class: "ui-row ui-row--wrap", dataset: { csImageSetting: "asset" } },
         h("button", { type: "button", class: "ui-btn ui-btn--secondary", onclick: function () { fileInput.click(); } }, icon("upload"), a ? t("visual.replace") : t("visual.upload")),
         a ? h("button", { type: "button", class: "ui-btn ui-btn--ghost", onclick: function () { ctx.removeMedia(s.id); } }, icon("trash-2"), t("visual.remove")) : null);
       var box = [preview, controls];
       /* The AI switch is available before the upload too, so a file arrives already flagged as AI-generated. */
-      box.push(switchBox(t("visual.ai"), !!media.ai, function (on) { ctx.setAiFlag(s.id, on); }, t("visual.ai.hint")));
+      var ai = switchBox(t("visual.ai"), !!media.ai, function (on) { ctx.setAiFlag(s.id, on); }, t("visual.ai.hint"));
+      ai.dataset.csImageSetting = "ai";
+      box.push(ai);
       if (a) {
         /* Gate A1.text-check: the person looks at the image and confirms there is no letter and no watermark in it. */
         if (media.ai || (asset && asset.aiGenerated)) {
-          box.push(h("div", { class: "ui-textcheck", dataset: { csTextCheck: media.assetId } },
+          box.push(h("div", { class: "ui-textcheck", dataset: { csTextCheck: media.assetId, csImageSetting: "textcheck" } },
             switchBox(t("visual.textcheck"), ctx.textChecked(media.assetId), function (on) { ctx.setTextChecked(media.assetId, on); }, t("visual.textcheck.hint"))));
         }
         var alt = h("input", {
@@ -285,6 +295,7 @@ function VisualTab(ctx) {
         var calm = selectBox(CALM_ZONES.map(function (v) { return { value: v, label: t("calm." + v) }; }), media.calmZone || "none", function (v) {
           ctx.setSlide(s.id, { media: Object.assign({}, (ctx.slide(s.id) || {}).media, { calmZone: v === "none" ? undefined : v }) }, { origin: "form" });
         }, t("visual.calm"));
+        calm.dataset.csImageSetting = "calm";
         box.push(field(t("visual.calm"), calm, t("visual.calm.hint")));
       }
       el.appendChild(sec(t("visual.asset"), null, box));

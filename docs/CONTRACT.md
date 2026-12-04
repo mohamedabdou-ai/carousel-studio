@@ -421,7 +421,7 @@ One global namespace, `window.CS`, with sub-modules **`CS.core`, `CS.qa`, `CS.pa
   })();
   ```
   Files of one chunk share the IIFE scope. `src/lib` (`order` 0) + `src/core` (`order` 1) form `cs-core.js`. Output is not minified (readable, ≤ 240 KiB per chunk; the build fails above that).
-- **Load order** in every page: `cs-core, cs-qa, cs-paint, cs-motion, cs-hf, cs-mp4, cs-export, cs-ui, cs-brandbook`. A chunk may only *define* things at load time; it calls other chunks only at call time.
+- **Load order** in every page: `cs-core, cs-qa, cs-paint, cs-motion, cs-hf, cs-mp4, cs-export, cs-ui, cs-brandbook, cs-art, cs-visual, cs-qa-visual, cs-visual-ui`. A chunk may only *define* things at load time; it calls other chunks only at call time.
 - **Root utilities** (written by B4 in `src/lib/root.js`, first file of `cs-core.js`):
   ```ts
   CS.version: "cs-1.2.0"
@@ -719,7 +719,7 @@ CS.ui = {
   t(key: string, params?: Record<string, string | number>): string;               // ui-strings lookup, dialect fallback (3.6)
   setUiDialect(d: Dialect): void;
   capabilities(): Promise<{ downloads: boolean; assets: boolean; sample: boolean; user: boolean; publish: boolean }>;
-  CAPABILITY_NAMES: { downloads: "downloads"; assets: "assets"; sample: "sample"; user: "user"; publish: "publish" };   // single place to change after the M0 verification
+  CAPABILITY_NAMES: { downloads: "downloads"; assets: "assets"; sample: "sample"; user: "user"; publish: "artifact" };
   serializeSource(): string;                                                      // credit-free copy of the running Studio page (no [data-cs-credit] nodes, no about.* strings)
   serializeForPublish(spec: Spec): string;                                        // the running page with its cs-spec block replaced by `spec` (credits kept); used by save()
   toast(message: string, kind?: "info" | "ok" | "warn" | "error"): void;
@@ -736,7 +736,7 @@ interface StudioController {
   exportKit(): Promise<SaveResult>;
   destroy(): void;
 }
-type PublishResult = { ok: boolean; mode: "publish" | "patch"; rev: number; conflict?: boolean };
+type PublishResult = { ok: boolean; mode: "publish" | "patch"; rev: number; conflict?: boolean; copied?: boolean; local?: boolean };
 ```
 Studio requirements (summary; B5's task list is the draft §5.3):
 - Screens: **Script** (checkpoint 2), **Design** (checkpoint 3, tabs Style / Text / Visual / Slide), **Preview** (phone feed, profile grid, 130 px tile with «تقدر تقراها؟», 4:5 crop lines, safe zones), **Motion**, **Copy** (125-character fold marker, per-slide captions and alt text, each with Copy), **Check** (BLOCK/FIX/NOTE items jump to their element; «صلّح تلقائياً»; «ليه اللون ده؟»), **Export** («حزمة النشر», single files, «احفظ في الصور», posting guide), **About** (credit + socials, small).
@@ -744,7 +744,8 @@ Studio requirements (summary; B5's task list is the draft §5.3):
 - The page itself obeys the Artifact page contract: a `<title>` of 2–4 words (`كاروسيل ستوديو`), colour tokens on `:root` with a `prefers-color-scheme: dark` variant guarded by `:root:not([data-theme="light"])` and `:root[data-theme="dark"]`, explicit `body` background, scripts only from `cdn.jsdelivr.net/npm/`, layout valid at phone width (16 px side gutters, no horizontal page scroll), `dir="rtl" lang="ar"` on `<html>` (English toggle sets `ltr`).
 - Slides are always laid out at 1080×1440 and scaled with a wrapper `transform: scale()`; the editing surface is the real slide DOM (`contenteditable` on `[data-edit="text"]` slots); on blur: `CS.core.spec.setField` → `render.update` → `qa.runText` for that slide.
 - The Style tab renders **all shipped presets with this post's hook** using `render.slide(…, { mode:"thumb" })`.
-- «حزمة النشر» is disabled while unresolved BLOCK findings exist; overridable gates offer «صدّر رغم ذلك» (logged by `CS.qa.override`).
+- The phone rail opens Script, Design, Motion, Caption and Export. The next action shares that rail. The header opens Check and always shows the save state. Preview is reachable from Design and the phone menu.
+- The pack requires explicit text approval, design approval with a verifying freeze, and a current check with no unresolved BLOCK findings. Export links to each prerequisite. The stage on Design is the design approval surface. A reasoned override uses the existing gate policy.
 
 ### 4.9 Events
 All events go through `CS.emit`; `detail` shapes:
@@ -1254,10 +1255,10 @@ home: <Brand Home URL or ->
 | `<script type="application/json" id="cs-schemas">` | `{brand, spec, preset, occasion, hook, plan, "qa-report"}` |
 | `<script type="application/json" id="cs-fonts-meta">` | `{registry, coverage}` restricted to embedded families |
 | `<style id="cs-fonts">` | `@font-face` rules, base64 TTFs (unmodified) |
-| `<script type="application/json" id="cs-ui-strings">` | `ui-strings.json` (about.* removed when `creditFree`) |
+| `<script type="application/json" id="cs-ui-strings">` | Merged `ui-strings.json`, `ui-strings-visual.json` and `ui-strings-studio.json` (about.* removed when `creditFree`) |
 | `<style id="cs-studio-css">` | `studio.css` |
 | `<script type="text/plain" id="cs-hf-template">` | `templates/cover.hf.html` with every `</` stored as `<\/` (markers `<!--CS:FONTS-->` … are filled, and the escape undone, by `CS.motion.hf.composition`) |
-| `<script id="cs-chunk-<name>">` ×9 | the runtime chunks in load order (`name` = `core qa paint motion hf mp4 export ui brandbook`); the `id` lets `CS.motion.hf.runtimeSource()` and `CS.ui.serializeSource()` read the chunk text |
+| `<script id="cs-chunk-<name>">` ×13 | the runtime chunks in load order (`name` = `core qa paint motion hf mp4 export ui brandbook art visual qa-visual visual-ui`); the `id` lets `CS.motion.hf.runtimeSource()` and `CS.ui.serializeSource()` read the chunk text |
 | `<script>` | one boot script after the chunks: `CS.core.boot().then(function (d) { CS.ui.mountStudio(document.getElementById("cs-app"), d); })` (Brand Home: `mountBrandHome`) |
 `--fonts auto` (default) embeds the families of **all shipped presets** plus the brand's fonts, so restyling needs no network; `--fonts current` embeds only the current preset and brand fonts.
 
@@ -1269,9 +1270,11 @@ home: <Brand Home URL or ->
 5. Guided mode: user reviews the **Script view** (Arabic is reviewed here, never as chat text) → «تمام، صمّم» → the page sets `checkpoint:"design"` and `approvals.script`; fast mode opens in **Design view**.
 
 ### 8.6 Edits coming back
-- **A. Studio save (preferred).** «حفظ» → `CS.core.spec.bump(spec,"studio")` (rev+1), serialise the running page with the new `cs-spec` block (`CS.ui.serializeForPublish(spec)`; unsaved editor state excluded, stashed in `sessionStorage`), publish to the same URL through the self-publish capability. On a version conflict show «Claude عدّل البوست — نرجّع تعديلاتك؟» and re-apply the user's patch on the newer `rev`.
+- **A. Studio save.** «حفظ» snapshots the edited spec, including style and motion, increments its revision and republishes the page through the host’s `artifact.publish` capability. The header shows the saved time after acknowledgement. Edits made during publication remain a draft against the new revision.
+- The browser keeps a per-post recovery patch and its base revision in local storage. Closing and reopening the same page on the same browser restores the draft. Older session-storage drafts are read on upgrade. When browser storage is unavailable, the header explains the limitation. A different base revision requires an explicit recovery decision.
+- **First-run hint.** The first time a Studio opens on a device, an inline, non-modal card shows three steps (read the text, look at the design, export). Dismissing it stores the single flag `cs-hint-done` in local storage and it is never shown again on that device (each published Studio is its own browser origin, so the flag is per published Studio). When storage is blocked it stays closed for the rest of the page. It holds no post content.
 - **B. Claude-side edit.** Claude reads the artifact (Artifact tool, `read`), `extract_spec.py page.html -o spec.json --expect-rev <rev>` (exit 75 on mismatch ⇒ re-read), edits `spec.json`, re-validates, `build_studio.py`, republishes to the **same URL** with the same file path. A publish refused for conflict hands back the live version: re-run extract, merge, publish again — never overwrite.
-- **C. JSON-patch fallback** (when page-side publishing is unavailable): «انسخ التعديلات» copies a `CS.core.patch.envelope` (`{"carouselStudioPatch":1,"specId","baseRev","patch":[{"op":"test","path":"/rev","value":N}, …]}`) which the user pastes in chat; Claude applies it with `extract_spec.py --apply-patch` against its own `spec.json` (exit 75 if `baseRev` ≠ current `rev`).
+- **C. File or read-only view.** «حفظ» saves on this device and provides a revision-checked `carouselStudioPatch` for the creator to paste into their Claude conversation. Clipboard refusal opens a selectable copy box. The saved time is labelled as local, and the file keeps its embedded base revision for subsequent patches. Claude uses `extract_spec.py --apply-patch` against its own spec and reopens the newer page after a revision conflict.
 - `rev` increments on **every** write by any party; `meta.updatedBy` records who.
 
 ### 8.7 Brand Home
