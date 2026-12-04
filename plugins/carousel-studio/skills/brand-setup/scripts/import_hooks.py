@@ -24,7 +24,7 @@
 
 --visibility accepts only brand-private. Exit codes: 0 the pack was installed (rows that stay
 unclassified are listed in `mapping` and in the text output: installed with notes is a success),
-1 some rows are invalid (see mapping), 2 the library is invalid, 64 usage, 65 unreadable input,
+1 nothing was installed because every row is unclassified, or some rows are invalid (see mapping), 2 the library is invalid, 64 usage, 65 unreadable input,
 66 missing file, 73 cannot write.
 """
 
@@ -728,7 +728,9 @@ def main(argv=None):
         print(json.dumps(result, ensure_ascii=False))
     else:
         print(render_text(result, written))
-    return 1 if counts.get("invalid") else 0
+    installed = counts.get("entry", 0) + counts.get("converted", 0)
+    # installed with notes is a success; a run that installed nothing, or dropped an invalid row, is not
+    return 1 if counts.get("invalid") or (counts.get("unclassified") and not installed) else 0
 
 
 if __name__ == "__main__":

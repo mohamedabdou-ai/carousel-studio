@@ -236,8 +236,8 @@ class ImportHooksTests(unittest.TestCase):
         plain = self.dir / "plain.md"
         plain.write_text("| النص |\n|---|\n| احفظ هذا المنشور لوقت الحاجة |\n", encoding="utf-8")
         code, res, err = self.importing("--brand", str(brand), "--family-map", str(self._family_map()), files=[plain])
-        # the single row is unclassified (still exit 0: installed with notes) and the pack hint comes from the brand
-        self.assertEqual(code, 0, err)
+        # the single row stays unclassified and nothing is installed, so this is not a success (exit 1); the pack hint comes from the brand
+        self.assertEqual(code, 1, err)
         self.assertEqual(res["pack"]["slug"], "demo-brand-hooks")
 
     def test_errors(self):
