@@ -152,19 +152,21 @@ def pick_ui_dialect(args, spec, brand, locale_defaults) -> str:
 
 
 def load_ui_strings(root: Path, credit_free: bool) -> dict:
-    """ui-strings.json plus, when the file exists, ui-strings-visual.json (same shape). The two must not define the same key."""
+    """Merge the shipped UI dictionaries. A key has exactly one owner across files."""
     doc = read_json(root / "runtime" / "ui-strings.json")
     strings = dict(doc.get("strings", {}))
-    extra_path = root / VISUAL_STRINGS
-    if extra_path.is_file():
+    for name in (VISUAL_STRINGS, "runtime/ui-strings-studio.json"):
+        extra_path = root / name
+        if not extra_path.is_file():
+            continue
         extra = read_json(extra_path)
         added = extra.get("strings") if isinstance(extra, dict) else None
         if not isinstance(added, dict):
-            raise BuildError("E_SCHEMA", f"{VISUAL_STRINGS} needs a \"strings\" object like ui-strings.json", EX_DATA)
+            raise BuildError("E_SCHEMA", f'{name} needs a "strings" object like ui-strings.json', EX_DATA)
         clash = sorted(key for key in added if key in strings)
         if clash:
             more = f" and {len(clash) - 5} more" if len(clash) > 5 else ""
-            raise BuildError("E_SCHEMA", f"{VISUAL_STRINGS} redefines keys of ui-strings.json: {', '.join(clash[:5])}{more}", EX_INVALID)
+            raise BuildError("E_SCHEMA", f"{name} redefines keys of ui-strings.json: {', '.join(clash[:5])}{more}", EX_INVALID)
         strings.update(added)
     if credit_free:
         strings = {k: v for k, v in strings.items() if not k.startswith("about.")}
@@ -498,9 +500,10 @@ def build_page(args) -> tuple[str, dict]:
         page += "\n"
     if args.standalone:
         lang = "en" if dialect == "en" else "ar"
+        viewport = '<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">'
+        page = page.replace(viewport + "\n", "", 1)
         page = (f'<!doctype html>\n<html lang="{lang}" dir="{"ltr" if lang == "en" else "rtl"}">\n<head><meta charset="utf-8">'
-                '<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">'
-                "<style>body{margin:0}</style></head>\n<body>\n" + page + "</body>\n</html>\n")
+                f"{viewport}<style>body{{margin:0}}</style></head>\n<body>\n" + page + "</body>\n</html>\n")
 
     info = {
         "view": config["view"], "rev": (spec or {}).get("rev"), "fonts": used_fonts, "presets": config["presets"], "buildId": config["buildId"],

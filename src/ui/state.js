@@ -131,6 +131,17 @@ function createCtx(root, data, opts) {
     return next;
   }
 
+  function scriptChanged(prev, next) {
+    if (next.slides === prev.slides) return false;
+    return next.slides.length !== prev.slides.length || next.slides.some(function (slide, i) {
+      var old = prev.slides[i];
+      if (slide === old) return false;
+      if (!old || old.id !== slide.id || old.type !== slide.type) return true;
+      var fields = (FIELDS_BY_TYPE[slide.type] || []).concat(["items"]);
+      return fields.some(function (key) { return !same(old[key], slide[key]); });
+    });
+  }
+
   /**
    * Apply a change. fn(spec) must return a NEW spec. opts: {origin, path, slides: [ids] | "all", layout: false, history: false, quiet: true}.
    * Returns true when the spec changed.
@@ -140,7 +151,13 @@ function createCtx(root, data, opts) {
     var prev = ctx.spec;
     var next = fn(prev);
     if (!next || next === prev || same(prev, next)) return false;
-    if (o.layout !== false) next = invalidateLayout(next);
+    if (o.layout !== false) {
+      next = invalidateLayout(next);
+      if (next.approvals && next.approvals.script && scriptChanged(prev, next)) {
+        next = Object.assign({}, next, { approvals: Object.assign({}, next.approvals), checkpoint: "script" });
+        delete next.approvals.script;
+      }
+    }
     if (o.history !== false) {
       ctx.past.push(prev);
       if (ctx.past.length > HISTORY_LIMIT) ctx.past.shift();
@@ -153,7 +170,7 @@ function createCtx(root, data, opts) {
       var at = Math.min(Math.max(slideIndex(prev, ctx.sel), 0), next.slides.length - 1);
       ctx.sel = next.slides[at] ? next.slides[at].id : null;
     }
-    var detail = { origin: o.origin || "studio", slides: o.slides || "all", path: o.path || "", layout: o.layout !== false, structure: !!o.structure };
+    var detail = { origin: o.origin || "studio", slides: o.slides || "all", path: o.path || "", layout: o.layout !== false, structure: !!o.structure, quiet: !!o.quiet };
     bus.emit("spec", detail);
     guard("emit spec-change", function () { CS.emit("cs:spec-change", { spec: next, path: detail.path, source: "studio" }); });
     return true;

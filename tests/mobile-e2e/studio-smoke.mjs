@@ -43,7 +43,7 @@ let failed = 0;
 const errors = [];
 
 async function scenario(name, viewport, fn) {
-  const context = await browser.newContext({ viewport, hasTouch: viewport.width < 600, locale: "ar" });
+  const context = await browser.newContext({ viewport, hasTouch: viewport.width < 600, isMobile: viewport.width < 600, locale: "ar" });
   if (realEngine) await context.addInitScript({ path: path.join(here, "mock-claude.js") });   // the stub engine carries this block itself
   const page = await context.newPage();
   const seen = [];
@@ -60,7 +60,7 @@ async function scenario(name, viewport, fn) {
   } finally { await context.close(); }
 }
 
-const ready = (page, url) => page.goto(base + url).then(() => page.evaluate(() => sessionStorage.clear())).then(() => page.goto(base + url)).then(() => page.waitForFunction(() => window.__csReady === true));
+const ready = (page, url) => page.goto(base + url).then(() => page.evaluate(() => { sessionStorage.clear(); localStorage.clear(); })).then(() => page.goto(base + url)).then(() => page.waitForFunction(() => window.__csReady === true));
 const spec = (page) => page.evaluate(() => CS.ui.current.getSpec());
 const eq = (a, b, what) => { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`${what}: expected ${JSON.stringify(b)}, got ${JSON.stringify(a)}`); };
 
@@ -94,7 +94,7 @@ await scenario("edit in place, undo, restyle, digits, regenerate", { width: 1280
   await page.click('[data-cs-tab="text"]');
   await page.click('.ui-radio[data-value="arabic-indic"]');
   await page.waitForTimeout(600);
-  eq((await page.locator(".ui-big .cs-counter").innerText()).replace(/ /g, " "), "١ من ٨", "counter digits");
+  eq((await page.locator(".ui-big .cs-counter:not(.ui-cover-animation *)").innerText()).replace(/ /g, " "), "١ من ٨", "counter digits");
   await page.click('[data-cs-tab="slide"]');
   await page.click('[data-cs-action="regenerate"][data-mode="shorter"]');
   await page.waitForSelector(".ui-variant");
@@ -141,15 +141,60 @@ await scenario("save publishes a document that boots again; patch fallback copie
   eq([envelope.carouselStudioPatch, envelope.baseRev], [1, 1], "envelope header");
 });
 
+await scenario("a closed phone tab recovers drafts and keeps a file-mode save local", { width: 390, height: 844 }, async (page, context) => {
+  const url = "/studio.html?mock=noClaude";
+  await ready(page, url);
+  eq(await page.evaluate(() => innerWidth), 390, "device viewport");
+  for (const id of ["script", "design", "motion", "copy", "export"]) {
+    eq(await page.locator('.ui-nav-btn[data-screen="' + id + '"]').isVisible(), true, id + " in phone rail");
+  }
+  await page.click('.ui-nav-btn[data-screen="design"]');
+  await page.click('.ui-preset[data-preset="poster"]');
+  await page.evaluate(() => CS.ui.current._ctx.setMotion({ recipe: "stamp", seconds: 5 }));
+  await page.click('.ui-nav-btn[data-screen="copy"]');
+  await page.fill('textarea[data-field="firstLine"]', "آخر تعديل على الموبايل");
+  await page.close();
+  const again = await context.newPage();
+  await again.goto(base + url);
+  await again.waitForFunction(() => window.__csReady === true);
+  const restored = await spec(again);
+  eq([restored.style.presetId, restored.cover.motion.recipe, restored.captionPack.firstLine],
+    ["poster@1.0", "stamp", "آخر تعديل على الموبايل"], "draft persisted after close");
+  await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin: base });
+  await again.click('[data-cs-action="save"]');
+  await again.waitForFunction(() => CS.ui.current._ctx.deviceSavedAt() && !CS.ui.current._ctx.busy.save);
+  const patch = await again.evaluate(async () => JSON.parse(await navigator.clipboard.readText()));
+  eq([patch.carouselStudioPatch, patch.baseRev], [1, restored.rev], "clipboard is a patch against the file");
+  await again.reload();
+  await again.waitForFunction(() => window.__csReady === true);
+  eq(await again.locator(".ui-doc-state").textContent().then((s) => s.includes("✓")), true, "device save time survives reload");
+});
+
 await scenario("checks, override and kit export", { width: 1280, height: 860 }, async (page) => {
   await ready(page, "/studio.html?mock=");
   await page.evaluate(() => CS.ui.current._ctx.setField("s01", "headline", "سبع كلمات قصيرة في عنوان الغلاف هنا", undefined, {}));
   await page.click('.ui-nav-btn[data-screen="export"]');
-  await page.waitForTimeout(1500);
-  await page.click('[data-cs-action="export-kit"]');
+  const pack = page.locator('[data-cs-action="export-kit"]');
+  eq(await pack.isDisabled(), true, "unapproved pack is disabled");
+  await page.click(".ui-qachip");
+  const finding = page.locator('.ui-finding[data-rule="C1.hero-words"]').first();
+  await finding.waitFor();
+  eq((await finding.innerText()).includes("C1.hero-words"), false, "rule is hidden initially");
+  await finding.locator("summary").click();
+  eq((await finding.innerText()).includes("C1.hero-words"), true, "details disclose rule");
+  await page.click('.ui-nav-btn[data-screen="export"]');
+  await page.click('[data-cs-action="review-overrides"]');
   await page.fill(".ui-dialog input", "مقصود");
-  await page.click(".ui-dialog-actions .ui-btn--danger");
-  await page.waitForSelector(".ui-result", { timeout: realEngine ? 600000 : 20000 });   // the real exporter encodes two MP4 covers
+  await page.click(".ui-dialog-actions .ui-btn--primary");
+  await page.waitForFunction(() => !CS.ui.current._ctx.qa.running && CS.ui.current._ctx.blockers().length === 0);
+  await page.click('.ui-nav-btn[data-screen="script"]');
+  await page.click('[data-cs-action="approve-script"]');
+  await page.waitForFunction(() => CS.ui.current._ctx.screen === "design" && !CS.ui.current._ctx.busy.save);
+  await page.click('[data-cs-action="approve-design"]');
+  await page.waitForFunction(() => CS.ui.current.getSpec().approvals.design && !CS.ui.current._ctx.busy.save);
+  await page.click('.ui-nav-btn[data-screen="export"]');
+  await pack.click();
+  await page.waitForSelector("[data-cs-export-result]", { timeout: realEngine ? 600000 : 20000 });   // the real exporter encodes two MP4 covers
   const saved = await page.evaluate(() => window.__mockLog.filter((x) => x.cap === "downloads.save").map((x) => x.filename));
   eq(saved, ["post-20261022-0001-kit.zip"], "saved files");
   eq(await page.evaluate(() => CS.ui.current.getSpec().checkpoint), "exported", "checkpoint");

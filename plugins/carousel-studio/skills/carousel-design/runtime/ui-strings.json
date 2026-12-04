@@ -198,18 +198,18 @@
    "en": "The design has blocking notes"
   },
   "approve.design.checking": {
-   "eg": "بنفحص التصميم قبل الاعتماد…",
-   "gulf": "نفحص التصميم قبل الاعتماد…",
-   "levant": "نفحص التصميم قبل الاعتماد…",
-   "msa-white": "نفحص التصميم قبل الاعتماد…",
-   "en": "Checking the design before approval…"
+   "eg": "بنراجع التصميم…",
+   "gulf": "نراجع التصميم…",
+   "levant": "عم نراجع التصميم…",
+   "msa-white": "جارٍ مراجعة التصميم…",
+   "en": "Reviewing the design…"
   },
   "approve.design.done": {
-   "eg": "اتعتمد التصميم وثبّتنا السطور. جاهز للتصدير.",
-   "gulf": "اعتُمد التصميم وثبّتنا السطور. جاهز للتصدير.",
-   "levant": "اعتُمد التصميم وثبّتنا السطور. جاهز للتصدير.",
-   "msa-white": "اعتُمد التصميم وثبّتنا السطور. جاهز للتصدير.",
-   "en": "Design approved and the lines are locked. Ready to export."
+   "eg": "اتعتمد التصميم.",
+   "gulf": "تم اعتماد التصميم.",
+   "levant": "تم اعتماد التصميم.",
+   "msa-white": "تم اعتماد التصميم.",
+   "en": "Design approved."
   },
   "approve.design.failed": {
    "eg": "ماقدرناش نثبّت التصميم. جرّب تاني.",
@@ -1203,11 +1203,11 @@
    "en": "Auto-fixable"
   },
   "check.cue.why": {
-   "eg": "ليه الإشارة دي؟",
-   "gulf": "ليش هالإشارة؟",
-   "levant": "ليش هالإشارة؟",
-   "msa-white": "لماذا هذه الإشارة؟",
-   "en": "Why this swipe cue?"
+   "eg": "ليه سهم السحب في الاتجاه ده؟",
+   "gulf": "ليش سهم السحب بهالاتجاه؟",
+   "levant": "ليش سهم السحب بهالاتجاه؟",
+   "msa-white": "لماذا يشير سهم السحب في هذا الاتجاه؟",
+   "en": "Why does the swipe arrow point this way?"
   },
   "check.empty.text": {
    "eg": "النص والتصميم عدّوا القواعد.",
@@ -1217,18 +1217,18 @@
    "en": "The copy and design passed the rules."
   },
   "check.empty.title": {
-   "eg": "مفيش ملاحظات",
-   "gulf": "لا توجد ملاحظات",
-   "levant": "لا توجد ملاحظات",
-   "msa-white": "لا توجد ملاحظات",
-   "en": "No notes"
+   "eg": "الفحص خلص من غير ملاحظات",
+   "gulf": "خلص الفحص بدون ملاحظات",
+   "levant": "خلص الفحص بلا ملاحظات",
+   "msa-white": "اكتمل الفحص دون ملاحظات",
+   "en": "No findings in this check"
   },
   "check.filtered": {
-   "eg": "مفيش ملاحظات في الفلتر ده.",
-   "gulf": "لا ملاحظات في هذا الفلتر.",
-   "levant": "لا ملاحظات في هذا الفلتر.",
-   "msa-white": "لا ملاحظات في هذا الفلتر.",
-   "en": "No notes in this filter."
+   "eg": "مفيش ملاحظات من النوع ده. اختار «الكل» عشان تشوف باقي النتائج.",
+   "gulf": "ما فيه ملاحظات من هالنوع. اختر «الكل» لعرض باقي النتائج.",
+   "levant": "ما في ملاحظات من هالنوع. اختار «الكل» لتشوف باقي النتائج.",
+   "msa-white": "لا توجد ملاحظات من هذا النوع. اختر «الكل» لعرض النتائج الأخرى.",
+   "en": "No findings in this category. Choose All to see the other results."
   },
   "check.jump": {
    "eg": "روح للعنصر",
@@ -1245,11 +1245,11 @@
    "en": "Last full check {time}"
   },
   "check.lede": {
-   "eg": "بنراجع النص والتصميم على قواعد النشر، وقدّام كل ملاحظة اللي المفروض يتعدّل.",
-   "gulf": "نراجع النص والتصميم على قواعد النشر، وتذكر كل ملاحظة ما يجب تعديله.",
-   "levant": "نراجع النص والتصميم على قواعد النشر، وتذكر كل ملاحظة ما يجب تعديله.",
-   "msa-white": "نراجع النص والتصميم على قواعد النشر، وتذكر كل ملاحظة ما يجب تعديله.",
-   "en": "We check the copy and the design against the publishing rules. Every note says what to change."
+   "eg": "راجع اللي محتاج يتصلّح قبل التصدير، وافتح مكانه عشان تعدّله.",
+   "gulf": "راجع اللي يحتاج تعديل قبل التصدير وافتح مكانه.",
+   "levant": "راجع اللي بدّه تعديل قبل التصدير وافتح مكانه.",
+   "msa-white": "راجع ما يحتاج إلى تعديل قبل التصدير وافتح موضعه.",
+   "en": "Review what needs attention and open the part you want to change."
   },
   "check.overridden": {
    "eg": "تجاوز بسبب: {reason}",
@@ -1978,11 +1978,11 @@
    "en": "Highlight"
   },
   "edit.emphasis.hint": {
-   "eg": "ميّز كلمة بلون التمييز (كلمة واحدة بس في كل نص)",
-   "gulf": "ميّز كلمة بلون التمييز (كلمة واحدة فقط في كل نص)",
-   "levant": "ميّز كلمة بلون التمييز (كلمة واحدة فقط في كل نص)",
-   "msa-white": "ميّز كلمة بلون التمييز (كلمة واحدة فقط في كل نص)",
-   "en": "Highlight a word in the accent colour (one word per text)"
+   "eg": "حدّد كلمة أو عبارة من نفس السطر، وبعدها دوس تمييز.",
+   "gulf": "حدّد كلمة أو عبارة من السطر نفسه، ثم اضغط تمييز.",
+   "levant": "حدّد كلمة أو عبارة من نفس السطر، وبعدين اضغط تمييز.",
+   "msa-white": "حدّد كلمة أو عبارة من السطر نفسه، ثم اضغط تمييز.",
+   "en": "Select a word or phrase on one line, then choose Highlight."
   },
   "edit.number.invalid": {
    "eg": "اكتب رقم بالأرقام الإنجليزي، زي 5 أو 12.5",
@@ -2441,11 +2441,11 @@
    "en": "Publishing kit"
   },
   "export.lede": {
-   "eg": "حزمة النشر فيها كل اللي تحتاجه عشان تنشر: الصور والفيديو والكابشن ودليل النشر.",
-   "gulf": "حزمة النشر فيها كل ما تحتاجه للنشر: الصور والفيديو والكابشن ودليل النشر.",
-   "levant": "حزمة النشر فيها كل ما تحتاجه للنشر: الصور والفيديو والكابشن ودليل النشر.",
-   "msa-white": "حزمة النشر فيها كل ما تحتاجه للنشر: الصور والفيديو والكابشن ودليل النشر.",
-   "en": "The publishing kit has everything you need to post: images, video, caption and a posting guide."
+   "eg": "جهّز ملف ZIP فيه الصور والكابشن ودليل النشر، ومعاهم فيديو الغلاف لو اخترته.",
+   "gulf": "جهّز ملف ZIP فيه الصور والكابشن ودليل النشر، ومعها فيديو الغلاف إذا اخترته.",
+   "levant": "جهّز ملف ZIP فيه الصور والكابشن ودليل النشر، ومعها فيديو الغلاف إذا اخترته.",
+   "msa-white": "جهّز ملف ZIP يحتوي على الصور والتعليق ودليل النشر، وفيديو الغلاف إن اخترته.",
+   "en": "Build a ZIP with the images, caption and posting guide. Add the cover video if you want it."
   },
   "export.no-downloads": {
    "eg": "الحفظ مش متاح في العرض ده. افتح الصفحة من Claude عشان تنزّل الملفات.",
@@ -2462,11 +2462,11 @@
    "en": "4:5 copies"
   },
   "export.opt.crop.hint": {
-   "eg": "للجدولة والنشر بالـAPI. Instagram نفسه بيقبل 3:4.",
-   "gulf": "للجدولة والنشر عبر الـAPI. Instagram نفسه يقبل 3:4.",
-   "levant": "للجدولة والنشر عبر الـAPI. Instagram نفسه يقبل 3:4.",
-   "msa-white": "للجدولة والنشر عبر الـAPI. Instagram نفسه يقبل 3:4.",
-   "en": "For schedulers and API publishing. Instagram itself accepts 3:4."
+   "eg": "نسخ مقصوصة لأدوات الجدولة اللي بتطلب مقاس 4:5.",
+   "gulf": "نسخ مقصوصة لأدوات الجدولة اللي تحتاج مقاس 4:5.",
+   "levant": "نسخ مقصوصة لأدوات الجدولة اللي بتطلب مقاس 4:5.",
+   "msa-white": "نسخ مقصوصة لأدوات الجدولة التي تتطلب مقاس 4:5.",
+   "en": "Cropped copies for scheduling tools that require 4:5."
   },
   "export.opt.pdf": {
    "eg": "ملف PDF",
@@ -2497,11 +2497,11 @@
    "en": "Cover video"
   },
   "export.opt.video.hint": {
-   "eg": "الغلاف بيتحول لفيديو بحركته.",
-   "gulf": "يتحول الغلاف إلى فيديو بحركته.",
-   "levant": "يتحول الغلاف إلى فيديو بحركته.",
-   "msa-white": "يتحول الغلاف إلى فيديو بحركته.",
-   "en": "The cover becomes a video with its motion."
+   "eg": "فيديو الغلاف محتاج إنترنت أول مرة عشان نحمّل أداة الفيديو. صور البوست ونصّه بيفضلوا على جهازك.",
+   "gulf": "فيديو الغلاف يحتاج إنترنت أول مرة لتحميل أداة الفيديو. صورك ونصّك يظلون على جهازك.",
+   "levant": "فيديو الغلاف بدّه إنترنت أول مرة لتنزيل أداة الفيديو. صور البوست ونصّه بيضلّوا على جهازك.",
+   "msa-white": "يحتاج تصدير الفيديو إلى الإنترنت لتحميل أداة الفيديو أول مرة. تبقى صور المنشور ونصّه على جهازك.",
+   "en": "The first video export needs internet access to load the video library. Your post stays on your device."
   },
   "export.opt.video.no": {
    "eg": "جهازك مابيدعمش تصدير الفيديو. صدّره من الكمبيوتر.",
@@ -2518,11 +2518,11 @@
    "en": "Save to Photos"
   },
   "export.photos.text": {
-   "eg": "بنحفظ الصور والغلاف منفصلين عشان يدخلوا ألبوم الصور.",
-   "gulf": "نحفظ الصور والغلاف منفصلة لتدخل ألبوم الصور.",
-   "levant": "نحفظ الصور والغلاف منفصلة لتدخل ألبوم الصور.",
-   "msa-white": "نحفظ الصور والغلاف منفصلة لتدخل ألبوم الصور.",
-   "en": "We save the images and cover separately so they land in your photo library."
+   "eg": "جهّز الصور، وبعدها اختار «حفظ في الصور» من قائمة المشاركة لو موجودة على موبايلك.",
+   "gulf": "جهّز الصور ثم اختر الحفظ في الصور من قائمة المشاركة إذا كان متاحًا بجهازك.",
+   "levant": "جهّز الصور وبعدها اختار الحفظ بالصور من قائمة المشاركة إذا كان موجود على موبايلك.",
+   "msa-white": "جهّز الصور ثم اختر الحفظ في الصور من قائمة المشاركة إن كان متاحًا على هاتفك.",
+   "en": "Prepare the images, then choose Save to Photos if your phone offers it in the share sheet."
   },
   "export.photos.title": {
    "eg": "احفظ في الصور",
@@ -2539,11 +2539,11 @@
    "en": "Before exporting"
   },
   "export.result": {
-   "eg": "آخر عملية",
-   "gulf": "آخر عملية",
-   "levant": "آخر عملية",
-   "msa-white": "آخر عملية",
-   "en": "Last export"
+   "eg": "آخر محاولة تصدير",
+   "gulf": "آخر محاولة تصدير",
+   "levant": "آخر محاولة تصدير",
+   "msa-white": "آخر محاولة تصدير",
+   "en": "Last export attempt"
   },
   "export.result.declined": {
    "eg": "اتلغى",
@@ -2706,18 +2706,18 @@
    "en": "Some source files could not be made; the rest will be saved."
   },
   "export.step.design": {
-   "eg": "التصميم معتمد",
-   "gulf": "التصميم معتمد",
-   "levant": "التصميم معتمد",
-   "msa-white": "التصميم معتمد",
-   "en": "Design approved"
+   "eg": "اعتماد التصميم",
+   "gulf": "اعتماد التصميم",
+   "levant": "اعتماد التصميم",
+   "msa-white": "اعتماد التصميم",
+   "en": "Design approval"
   },
   "export.step.design.todo": {
-   "eg": "اعتمد التصميم عشان نثبّت السطور.",
-   "gulf": "اعتمد التصميم لنثبّت السطور.",
-   "levant": "اعتمد التصميم لنثبّت السطور.",
-   "msa-white": "اعتمد التصميم لنثبّت السطور.",
-   "en": "Approve the design so we can lock the lines."
+   "eg": "راجع شكل السلايد وحركة الغلاف واعتمد التصميم من شاشته.",
+   "gulf": "راجع شكل السلايد وحركة الغلاف واعتمد التصميم من شاشته.",
+   "levant": "راجع شكل السلايد وحركة الغلاف ووافق عالتصميم من شاشته.",
+   "msa-white": "راجع مظهر الشريحة وحركة الغلاف ثم اعتمد التصميم من شاشته.",
+   "en": "Review the slide and cover motion on the Design screen, then approve the design."
   },
   "export.step.done": {
    "eg": "تمام",
@@ -2809,18 +2809,18 @@
    }
   },
   "export.step.script": {
-   "eg": "النص معتمد",
-   "gulf": "النص معتمد",
-   "levant": "النص معتمد",
-   "msa-white": "النص معتمد",
-   "en": "Script approved"
+   "eg": "اعتماد النص",
+   "gulf": "اعتماد النص",
+   "levant": "موافقة على النص",
+   "msa-white": "اعتماد النص",
+   "en": "Script approval"
   },
   "export.step.script.todo": {
-   "eg": "اعتمد النص الأول.",
-   "gulf": "اعتمد النص أولًا.",
-   "levant": "اعتمد النص أولًا.",
-   "msa-white": "اعتمد النص أولًا.",
-   "en": "Approve the script first."
+   "eg": "راجع النص واعتمده من شاشة النص.",
+   "gulf": "راجع النص واعتمده من شاشة النص.",
+   "levant": "راجع النص ووافق عليه من شاشة النص.",
+   "msa-white": "راجع النص واعتمده من شاشته.",
+   "en": "Review and approve the script on its screen."
   },
   "export.title": {
    "eg": "التصدير",
@@ -3375,32 +3375,32 @@
    "en": "Home of"
   },
   "intent.reach": {
-   "eg": "انتشار",
-   "gulf": "انتشار",
-   "levant": "انتشار",
-   "msa-white": "انتشار",
-   "en": "Reach"
+   "eg": "يوصل لناس جديدة",
+   "gulf": "يوصل لناس جدد",
+   "levant": "يوصل لناس جداد",
+   "msa-white": "الوصول إلى قرّاء جدد",
+   "en": "Reach new readers"
   },
   "intent.save": {
-   "eg": "حفظ",
-   "gulf": "حفظ",
-   "levant": "حفظ",
-   "msa-white": "حفظ",
-   "en": "Saves"
+   "eg": "ناس تحفظه",
+   "gulf": "الناس تحفظه",
+   "levant": "الناس يحفظوه",
+   "msa-white": "أن يحفظه القرّاء",
+   "en": "Readers save it"
   },
   "intent.sell": {
-   "eg": "بيع",
-   "gulf": "بيع",
-   "levant": "بيع",
-   "msa-white": "بيع",
-   "en": "Sales"
+   "eg": "يشجّع الناس تشتري",
+   "gulf": "يشجّع الناس على الشراء",
+   "levant": "يشجّع الناس يشتروا",
+   "msa-white": "تشجيع القرّاء على الشراء",
+   "en": "Encourage people to buy"
   },
   "intent.send": {
-   "eg": "إرسال",
-   "gulf": "إرسال",
-   "levant": "إرسال",
-   "msa-white": "إرسال",
-   "en": "Sends"
+   "eg": "ناس تبعته لغيرها",
+   "gulf": "الناس ترسله لغيرها",
+   "levant": "الناس يبعتوه لغيرهم",
+   "msa-white": "أن يرسله القرّاء إلى غيرهم",
+   "en": "Readers send it to someone"
   },
   "legal.build": {
    "eg": "رقم البناء",
@@ -3494,11 +3494,11 @@
    "en": "Painter"
   },
   "legal.privacy": {
-   "eg": "مفيش حاجة بتخرج من الصفحة غير اللي إنت بتطلبه: تنزيل ملف، أو طلب صياغة من Claude (لصاحب البوست بس). من غير تتبّع ولا إحصاءات. مكتبة الفيديو بتتحمّل من الإنترنت لما تصدّر فيديو بس.",
-   "gulf": "لا يخرج شيء من الصفحة إلا ما تطلبه: تنزيل ملف، أو طلب صياغة من Claude (لصاحب البوست فقط). لا تتبّع ولا إحصاءات. مكتبة الفيديو تُحمَّل من الإنترنت عند تصدير الفيديو فقط.",
-   "levant": "لا يخرج شيء من الصفحة إلا ما تطلبه: تنزيل ملف، أو طلب صياغة من Claude (لصاحب البوست فقط). لا تتبّع ولا إحصاءات. مكتبة الفيديو تُحمَّل من الإنترنت عند تصدير الفيديو فقط.",
-   "msa-white": "لا يخرج شيء من الصفحة إلا ما تطلبه: تنزيل ملف، أو طلب صياغة من Claude (لصاحب البوست فقط). لا تتبّع ولا إحصاءات. مكتبة الفيديو تُحمَّل من الإنترنت عند تصدير الفيديو فقط.",
-   "en": "Nothing leaves the page except what you ask for: a file download, or a rewrite request to Claude (post owner only). No tracking, no analytics. The video library loads from the internet only when you export a video."
+   "eg": "مسودتك بتفضل على جهازك. جوّه Claude، الحفظ بيحدّث صفحة البوست. لما تطلب صياغة جديدة، نص السلايد بيروح لـClaude. تصدير فيديو MP4 بيحمّل مكتبة الفيديو من الإنترنت من غير ما يبعت محتوى البوست. مفيش تتبّع ولا إحصاءات.",
+   "gulf": "مسودتك تبقى على جهازك. داخل Claude، الحفظ يحدّث صفحة المنشور. إذا طلبت صياغة جديدة، يروح نص الشريحة إلى Claude. تصدير فيديو MP4 يحمّل مكتبة الفيديو من الإنترنت من دون إرسال محتوى المنشور. ما فيه تتبّع أو إحصاءات.",
+   "levant": "مسودتك بتظلّ على جهازك. داخل Claude، الحفظ بيحدّث صفحة المنشور. لما تطلب صياغة جديدة، بينرسل نص الشريحة إلى Claude. تصدير فيديو MP4 بينزّل مكتبة الفيديو من الإنترنت من دون إرسال محتوى المنشور. ما في تتبّع أو إحصاءات.",
+   "msa-white": "تبقى المسودة على جهازك. داخل Claude، يحدّث الحفظ صفحة المنشور. عند طلب صياغة جديدة، يُرسل نص الشريحة إلى Claude. يحمّل تصدير فيديو MP4 مكتبة الفيديو من الإنترنت من دون إرسال محتوى المنشور. لا يوجد تتبّع أو إحصاءات.",
+   "en": "Drafts stay on this device. In Claude, saving updates the post’s page. Asking for new wording sends the slide text and its context to Claude. MP4 export loads a video library from the internet without sending post content. There is no tracking or analytics."
   },
   "legal.privacy.title": {
    "eg": "الخصوصية",
@@ -3655,11 +3655,11 @@
    "en": "Digits"
   },
   "meta.intent": {
-   "eg": "الهدف",
-   "gulf": "الهدف",
-   "levant": "الهدف",
-   "msa-white": "الهدف",
-   "en": "Goal"
+   "eg": "هدف البوست",
+   "gulf": "هدف المنشور",
+   "levant": "هدف المنشور",
+   "msa-white": "هدف المنشور",
+   "en": "Post goal"
   },
   "meter.words": {
    "eg": {
@@ -3724,11 +3724,11 @@
    "en": "Story"
   },
   "motion.lede": {
-   "eg": "غلاف السلايد الأول بيتحرك 6 ثواني وبعدها يرجع لنفس شكله، فالمصغّر والجريد بيعرضوا الغلاف النهائي.",
-   "gulf": "غلاف السلايد الأول يتحرك ستّ ثوانٍ ثم يعود إلى شكله، فالمصغّر والجريد يعرضان الغلاف النهائي.",
-   "levant": "غلاف السلايد الأول يتحرك ستّ ثوانٍ ثم يعود إلى شكله، فالمصغّر والجريد يعرضان الغلاف النهائي.",
-   "msa-white": "غلاف السلايد الأول يتحرك ستّ ثوانٍ ثم يعود إلى شكله، فالمصغّر والجريد يعرضان الغلاف النهائي.",
-   "en": "The first slide moves for six seconds and returns to its poster, so the thumbnail and grid show the finished cover."
+   "eg": "اختار حركة للغلاف وشوف إزاي بترجع لصورة البداية.",
+   "gulf": "اختر حركة للغلاف وشوف كيف ترجع لصورة البداية.",
+   "levant": "اختار حركة للغلاف وشوف كيف بترجع لصورة البداية.",
+   "msa-white": "اختر حركة للغلاف وعاين عودتها إلى صورة البداية.",
+   "en": "Choose a motion for the cover and preview its return to the opening image."
   },
   "motion.loop.bad": {
    "eg": "فيه قفزة بين آخر إطار وأول إطار",
@@ -3745,11 +3745,11 @@
    "en": "Checking that the last frame matches the first…"
   },
   "motion.loop.ok": {
-   "eg": "الحلقة سليمة",
-   "gulf": "الحلقة سليمة",
-   "levant": "الحلقة سليمة",
-   "msa-white": "الحلقة سليمة",
-   "en": "The loop is clean"
+   "eg": "الحركة بتتكرر من غير قفزة.",
+   "gulf": "الحركة تتكرر بدون قفزة.",
+   "levant": "الحركة بتتكرر بلا قفزة.",
+   "msa-white": "تتكرر الحركة بسلاسة.",
+   "en": "The motion repeats smoothly."
   },
   "motion.loop.unavailable": {
    "eg": "فحص الحلقة مش متاح هنا.",
@@ -3787,11 +3787,11 @@
    "en": "Play or pause"
   },
   "motion.poster-first": {
-   "eg": "أول إطار وآخر إطار هما الغلاف نفسه، فالحلقة بتتكرر من غير قفزة.",
-   "gulf": "أول إطار وآخر إطار هما الغلاف نفسه، فتتكرر الحلقة بلا قفزة.",
-   "levant": "أول إطار وآخر إطار هما الغلاف نفسه، فتتكرر الحلقة بلا قفزة.",
-   "msa-white": "أول إطار وآخر إطار هما الغلاف نفسه، فتتكرر الحلقة بلا قفزة.",
-   "en": "The first and last frames are the cover itself, so the loop repeats without a jump."
+   "eg": "الحركة بتبدأ وتنتهي بصورة الغلاف اللي بتظهر في الجريد.",
+   "gulf": "تبدأ الحركة وتنتهي بصورة الغلاف اللي تظهر في الشبكة.",
+   "levant": "الحركة بتبدأ وبتنتهي بصورة الغلاف اللي بتظهر بالشبكة.",
+   "msa-white": "تبدأ الحركة وتنتهي بصورة الغلاف التي تظهر في الشبكة.",
+   "en": "The motion starts and ends on the cover image shown in the profile grid."
   },
   "motion.recipes": {
    "eg": "أسلوب الحركة",
@@ -4497,11 +4497,11 @@
    "en": "Claude edited the post"
   },
   "save.conflict.toast": {
-   "eg": "Claude عدّل البوست. حمّلنا نسخته، وتعديلاتك محفوظة وهترجعلك.",
-   "gulf": "عدّل Claude البوست. حمّلنا نسخته، وتعديلاتك محفوظة ومعروضة عليك.",
-   "levant": "عدّل Claude البوست. حمّلنا نسخته، وتعديلاتك محفوظة ومعروضة عليك.",
-   "msa-white": "عدّل Claude البوست. حمّلنا نسخته، وتعديلاتك محفوظة ومعروضة عليك.",
-   "en": "Claude edited the post. We loaded its version and kept your edits for you to re-apply."
+   "eg": "فيه نسخة أحدث. افتحها عشان تراجع تعديلاتك المحفوظة على جهازك.",
+   "gulf": "فيه نسخة أحدث. افتحها لمراجعة تعديلاتك المحفوظة على جهازك.",
+   "levant": "في نسخة أحدث. افتحها لتراجع تعديلاتك المحفوظة ع جهازك.",
+   "msa-white": "توجد نسخة أحدث. افتحها لمراجعة تعديلاتك المحفوظة على الجهاز.",
+   "en": "Open the newer revision to review your changes on this device."
   },
   "save.done": {
    "eg": "تم الحفظ",
@@ -4539,11 +4539,11 @@
    "en": "Add a slide"
   },
   "script.approve": {
-   "eg": "تمام، صمّم",
-   "gulf": "تمام، صمّم",
-   "levant": "تمام، صمّم",
-   "msa-white": "تمام، صمّم",
-   "en": "Looks good, design it"
+   "eg": "اعتمد النص وافتح التصميم",
+   "gulf": "اعتمد النص وافتح التصميم",
+   "levant": "اعتمد النص وافتح التصميم",
+   "msa-white": "اعتمد النص وافتح التصميم",
+   "en": "Approve text and open Design"
   },
   "script.approved": {
    "eg": "النص معتمد",
@@ -4697,18 +4697,18 @@
    "en": "Use it"
   },
   "script.lede": {
-   "eg": "راجع النص سلايد بسلايد قبل التصميم. اللي هنا هو اللي هيتحول لتصميم.",
-   "gulf": "راجع النص سلايدًا بسلايد قبل التصميم. ما تكتبه هنا هو ما سيتحول إلى تصميم.",
-   "levant": "راجع النص سلايدًا بسلايد قبل التصميم. ما تكتبه هنا هو ما سيتحول إلى تصميم.",
-   "msa-white": "راجع النص سلايدًا بسلايد قبل التصميم. ما تكتبه هنا هو ما سيتحول إلى تصميم.",
-   "en": "Read the script slide by slide before design. What you write here is what gets designed."
+   "eg": "راجع كل سلايد وشوف التعديل في المعاينة.",
+   "gulf": "راجع كل شريحة وشاهد تعديلك في المعاينة.",
+   "levant": "راجع كل شريحة وشوف التعديل بالمعاينة.",
+   "msa-white": "راجع كل شريحة وشاهد تعديلك في المعاينة.",
+   "en": "Edit each slide and see how your words fit."
   },
   "script.open-design": {
-   "eg": "صمّم",
-   "gulf": "صمّم",
-   "levant": "صمّم",
-   "msa-white": "صمّم",
-   "en": "Design"
+   "eg": "افتح التصميم",
+   "gulf": "افتح التصميم",
+   "levant": "افتح التصميم",
+   "msa-white": "افتح التصميم",
+   "en": "Open design"
   },
   "script.score.hint": {
    "eg": "تقييم الهوك: قواعد (R) · تقدير (J) · أداء سابق (P)",
@@ -4725,11 +4725,11 @@
    "en": "Script"
   },
   "script.topic": {
-   "eg": "الموضوع",
-   "gulf": "الموضوع",
-   "levant": "الموضوع",
-   "msa-white": "الموضوع",
-   "en": "Topic"
+   "eg": "موضوع البوست",
+   "gulf": "موضوع المنشور",
+   "levant": "موضوع المنشور",
+   "msa-white": "موضوع المنشور",
+   "en": "Post topic"
   },
   "script.words.hint": {
    "eg": "كلمات السلايد والحد المناسب",
@@ -5411,11 +5411,11 @@
    "en": "Swipe test"
   },
   "team.log.title": {
-   "eg": "الفريق قرر إيه؟",
-   "gulf": "ماذا قرر الفريق؟",
-   "levant": "شو قرر الفريق؟",
-   "msa-white": "ماذا قرر الفريق؟",
-   "en": "What the team decided"
+   "eg": "ليه اخترنا ده؟",
+   "gulf": "ليش اخترنا هذا؟",
+   "levant": "ليش اخترنا هيك؟",
+   "msa-white": "لماذا اخترنا ذلك؟",
+   "en": "Why these choices?"
   },
   "team.loved": {
    "eg": "اتحبّ",
@@ -5607,39 +5607,39 @@
    "en": "One digit system across the design. We convert every number when you switch."
   },
   "text.kashida": {
-   "eg": "التطويل",
-   "gulf": "التطويل",
-   "levant": "التطويل",
-   "msa-white": "التطويل",
-   "en": "Kashida"
+   "eg": "مدّ الحروف",
+   "gulf": "مدّ الحروف",
+   "levant": "مدّ الحروف",
+   "msa-white": "مدّ الحروف",
+   "en": "Stretch lettering"
   },
   "text.kashida.hint": {
-   "eg": "ينفع تطويل كلمة واحدة بس في العنوان.",
-   "gulf": "يمكن تطويل كلمة واحدة فقط في العنوان.",
-   "levant": "يمكن تطويل كلمة واحدة فقط في العنوان.",
-   "msa-white": "يمكن تطويل كلمة واحدة فقط في العنوان.",
-   "en": "Only one word of the headline can be stretched."
+   "eg": "اختار كلمة واحدة في العنوان عشان تمدّ حروفها.",
+   "gulf": "اختر كلمة واحدة في العنوان لمدّ حروفها.",
+   "levant": "اختار كلمة واحدة بالعنوان لتمدّ حروفها.",
+   "msa-white": "اختر كلمة واحدة من العنوان لمدّ حروفها.",
+   "en": "Choose one headline word to stretch."
   },
   "text.kashida.none": {
-   "eg": "مفيش كلمة في العنوان تصلح للتطويل.",
-   "gulf": "لا توجد كلمة في العنوان تصلح للتطويل.",
-   "levant": "لا توجد كلمة في العنوان تصلح للتطويل.",
-   "msa-white": "لا توجد كلمة في العنوان تصلح للتطويل.",
-   "en": "No word in the headline is suitable for kashida."
+   "eg": "مفيش كلمة في العنوان ينفع نمدّ حروفها.",
+   "gulf": "ما فيه كلمة في العنوان تصلح لمدّ حروفها.",
+   "levant": "ما في كلمة بالعنوان فينا نمدّ حروفها.",
+   "msa-white": "لا توجد كلمة في العنوان تصلح لمدّ حروفها.",
+   "en": "This headline has no word suitable for stretching."
   },
   "text.kashida.none-pick": {
-   "eg": "بدون تطويل",
-   "gulf": "بدون تطويل",
-   "levant": "بدون تطويل",
-   "msa-white": "بدون تطويل",
-   "en": "No kashida"
+   "eg": "من غير مدّ",
+   "gulf": "بدون مدّ",
+   "levant": "بلا مدّ",
+   "msa-white": "بدون مدّ",
+   "en": "No stretching"
   },
   "text.kashida.off": {
-   "eg": "التطويل متاح في الستايل التراثي بس. غيّر الستايل لو عايزه.",
-   "gulf": "التطويل متاح في الستايل التراثي فقط. غيّر الستايل إن أردته.",
-   "levant": "التطويل متاح في الستايل التراثي فقط. غيّر الستايل إن أردته.",
-   "msa-white": "التطويل متاح في الستايل التراثي فقط. غيّر الستايل إن أردته.",
-   "en": "Kashida is only available in the Heritage style. Change the style if you want it."
+   "eg": "مدّ الحروف متاح في الستايل التراثي.",
+   "gulf": "مدّ الحروف متاح في الستايل التراثي.",
+   "levant": "مدّ الحروف متاح بالستايل التراثي.",
+   "msa-white": "يتاح مدّ الحروف في النمط التراثي.",
+   "en": "The Heritage style supports stretched lettering."
   },
   "text.slide": {
    "eg": "نص السلايد {n}: {type}",
@@ -5740,11 +5740,11 @@
    "en": "Undo"
   },
   "top.unsaved": {
-   "eg": "لسه ما اتحفظش",
-   "gulf": "لم يُحفظ",
-   "levant": "لم يُحفظ",
-   "msa-white": "لم يُحفظ",
-   "en": "Unsaved"
+   "eg": "تعديلات لسه ماتحفظتش",
+   "gulf": "تعديلات ما انحفظت",
+   "levant": "تعديلات لسا ما انحفظت",
+   "msa-white": "تعديلات غير محفوظة",
+   "en": "Unsaved changes"
   },
   "type.checklist": {
    "eg": "قائمة تحقق",
@@ -6146,11 +6146,11 @@
    "en": "File added"
   },
   "visual.calm": {
-   "eg": "المنطقة الهادئة",
-   "gulf": "المنطقة الهادئة",
-   "levant": "المنطقة الهادئة",
-   "msa-white": "المنطقة الهادئة",
-   "en": "Calm zone"
+   "eg": "المكان الفاضي في الصورة",
+   "gulf": "المساحة الفاضية في الصورة",
+   "levant": "المساحة الفاضية بالصورة",
+   "msa-white": "المساحة الفارغة في الصورة",
+   "en": "Open space in the image"
   },
   "visual.calm.hint": {
    "eg": "فين الفراغ في الصورة، عشان النص مايغطيش التفاصيل.",

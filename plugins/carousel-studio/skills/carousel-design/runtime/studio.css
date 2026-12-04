@@ -99,7 +99,7 @@
 }
 
 html, body { background: var(--ui-bg); color: var(--ui-ink); }
-body { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+body { margin: 0; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 
 /* ---- base --------------------------------------------------------------------------------------------------------- */
 .ui-app {
@@ -132,6 +132,16 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
 
 .ui-i { width: 1.15em; height: 1.15em; flex: none; vertical-align: -0.2em; }
 [dir="rtl"] .ui-i-dir { transform: scaleX(-1); }
+
+/* Give the controls their full hit area. Native checkboxes use the full switch label. */
+.ui-app[data-ui-screen] :is(button, select, input:not([type="checkbox"]):not([type="file"]), textarea, summary, a, .ui-switch):not(.cs-slide *) {
+  min-block-size: 44px; min-inline-size: 44px;
+}
+.ui-social, .ui-link, .ui-switch { align-items: center; }
+.ui-app[data-ui-screen] .ui-switch { position: relative; }
+.ui-app[data-ui-screen] .ui-switch-in { inline-size: 44px; block-size: 44px; margin: 0; }
+.ui-switch-value { color: var(--ui-muted); margin-inline-start: auto; white-space: nowrap; font-weight: 600; }
+.ui-switch-in:checked ~ .ui-switch-value { color: var(--ui-accent-text); }
 
 /* ---- boot placeholder ------------------------------------------------------------------------------------------------ */
 .ui-boot { min-height: 60vh; display: grid; place-content: center; justify-items: center; gap: 14px; padding: 48px 16px; color: var(--ui-ink-2); text-align: center; }
@@ -202,7 +212,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
 .ui-nav-badge--bad { background: var(--ui-bad); color: #fff; }
 .ui-nav-badge--warn { background: var(--ui-warn-soft); color: var(--ui-warn); box-shadow: inset 0 0 0 1px var(--ui-warn); }
 .ui-nav-badge--ok { background: var(--ui-ok-soft); color: var(--ui-ok); }
-.ui-nav-btn[data-screen="motion"], .ui-nav-btn[data-screen="copy"], .ui-nav-btn[data-screen="about"] { display: none; }
+.ui-nav-btn[data-screen="preview"], .ui-nav-btn[data-screen="check"], .ui-nav-btn[data-screen="about"] { display: none; }
 
 @media (min-width: 760px) {
   .ui-body { grid-template-columns: 188px minmax(0, 1fr); gap: 28px; padding-block: 24px 40px; }
@@ -214,8 +224,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
   .ui-nav-btn[aria-current="page"]::before { inset-inline: auto; inset-inline-start: -6px; top: 10px; bottom: 10px; width: 3px; height: auto; border-radius: 3px; }
   .ui-nav-label { overflow: visible; }
   .ui-nav-badge { position: static; margin-inline-start: auto; }
-  .ui-nav-more { display: none; }
-  .ui-nav-btn[data-screen="motion"], .ui-nav-btn[data-screen="copy"], .ui-nav-btn[data-screen="about"] { display: flex; }
+  .ui-nav-btn[data-screen="preview"], .ui-nav-btn[data-screen="check"], .ui-nav-btn[data-screen="about"] { display: flex; }
   .ui-nav-foot { display: block; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--ui-line); }
 }
 
@@ -228,6 +237,39 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
   .ui-qachip { display: none; }
   .ui-doc { padding-inline-start: 10px; }
   #cs-app .ui-top-actions .ui-btn:not(.ui-btn--primary) { padding-inline: 8px; }
+}
+
+/* The phone rail has five destinations and one next action. The page header owns save feedback. */
+html { scroll-padding-top: calc(var(--ui-sticky-height, var(--ui-top-h)) + env(safe-area-inset-top, 0px) + 10px); }
+.ui-app[data-ui-screen] [hidden] { display: none !important; }
+.ui-doc-state { white-space: normal; overflow: visible; line-height: 1.45; }
+.ui-doc-state.is-dirty { color: var(--ui-warn); }
+.ui-qa-count { font-variant-numeric: tabular-nums; }
+.ui-next, .ui-next:hover { background: var(--ui-accent); color: var(--ui-accent-ink); }
+.ui-next { font-weight: 700; }
+.ui-next .ui-nav-label { white-space: normal; line-height: 1.2; }
+.ui-save-notice { display: flex; align-items: center; gap: 10px; padding: 5px 14px; background: var(--ui-surface); border: 1px solid var(--ui-line); border-radius: var(--ui-r-2); color: var(--ui-ink-2); font-size: 13.5px; }
+.ui-save-notice > .ui-i { color: var(--ui-accent); }
+.ui-save-notice button { margin-inline-start: auto; flex: none; }
+.ui-app[data-ui-screen]:is([data-ui-screen="copy"], [data-ui-screen="check"], [data-ui-screen="export"]) .ui-main { width: min(100%, 920px); margin-inline: auto; }
+@media (min-width: 760px) {
+  .ui-app[data-ui-screen] .ui-nav { top: calc(var(--ui-sticky-height, var(--ui-top-h)) + env(safe-area-inset-top, 0px) + 16px); }
+  .ui-next { margin-block-start: 12px; }
+}
+@media (max-width: 759px) {
+  .ui-app[data-ui-screen] .ui-top-in { display: grid; grid-template-columns: 28px minmax(0,1fr) auto auto; gap: 0 6px; padding-block: 2px 5px; }
+  .ui-app[data-ui-screen] :is(.ui-doc, .ui-top-actions) { display: contents; }
+  .ui-app[data-ui-screen] .ui-wordmark { grid-area: 1 / 1; }
+  .ui-app[data-ui-screen] :is(input.ui-input, textarea.ui-input, select.ui-select, .ui-mark-mirror) { font-size: 16px; }
+  .ui-app[data-ui-screen] .ui-doc-title { grid-area: 1 / 2 / 2 / 4; font-size: 13px; line-height: 1.4; white-space: normal; overflow-wrap: anywhere; }
+  .ui-app[data-ui-screen] .ui-doc-state { grid-area: 2 / 1 / 3 / 3; font-size: 12px; }
+  .ui-app[data-ui-screen] .ui-top-actions .ui-btn--icon { display: none; }
+  .ui-app[data-ui-screen] .ui-top-actions [aria-haspopup="menu"] { display: inline-flex; grid-area: 1 / 4; justify-self: end; }
+  .ui-app[data-ui-screen] .ui-qachip { display: inline-flex; grid-area: 2 / 3; padding-inline: 9px; }
+  .ui-app[data-ui-screen] .ui-top-actions .ui-btn--primary { grid-area: 2 / 4; width: auto; padding-inline: 10px; }
+  .ui-app[data-ui-screen] .ui-top-actions .ui-btn-label { display: inline; }
+  .ui-next { margin: 5px 3px; min-height: 44px; border-radius: var(--ui-r-2); }
+  html { scroll-padding-bottom: calc(var(--ui-nav-h) + env(safe-area-inset-bottom, 0px) + 8px); }
 }
 
 /* ---- buttons ------------------------------------------------------------------------------------------------------------- */
@@ -347,11 +389,10 @@ textarea.ui-input { min-height: 42px; overflow: hidden; }
 textarea.ui-input:not(.ui-text) { resize: vertical; }
 .ui-text { font-size: 16px; resize: none; }
 .ui-num { font-family: var(--ui-mono); text-align: left; }
-.ui-select { appearance: none; -webkit-appearance: none; padding-inline-end: 34px; background-image: linear-gradient(45deg, transparent 50%, var(--ui-ink-2) 50%), linear-gradient(135deg, var(--ui-ink-2) 50%, transparent 50%); background-position: calc(100% - 18px) 50%, calc(100% - 13px) 50%; background-size: 5px 5px; background-repeat: no-repeat; }
-[dir="rtl"] .ui-select { background-position: 18px 50%, 13px 50%; }
+.ui-select { appearance: auto; padding-inline-end: 8px; }
 .ui-color { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; }
 .ui-file { display: none; }
-.ui-switch { display: flex; gap: 12px; align-items: flex-start; cursor: pointer; }
+.ui-switch { display: flex; gap: 12px; align-items: center; cursor: pointer; }
 .ui-switch-in { position: absolute; opacity: 0; pointer-events: none; }
 .ui-switch-track { flex: none; width: 42px; height: 24px; border-radius: 999px; background: var(--ui-line-2); position: relative; margin-top: 2px; transition: background .15s; }
 .ui-switch-thumb { position: absolute; top: 3px; inset-inline-start: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; box-shadow: var(--ui-shadow-sm); transition: inset-inline-start .15s; }
@@ -715,3 +756,98 @@ textarea.ui-input:not(.ui-text) { resize: vertical; }
 .ui-fontpair-body { font-size: 13px; line-height: 1.6; color: var(--ui-muted); }
 .ui-fontpair-name { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--ui-muted); }
 .ui-fontpair-name em { font-style: normal; font-weight: 700; color: var(--ui-accent); }
+
+/* Feedback occupies a row of the header, clear of the editable stage and keyboard. */
+.ui-top > .ui-toasts { position: static; padding: 0; gap: 0; }
+.ui-top > .ui-toasts .ui-toast { width: 100%; max-width: none; justify-content: center; padding: 1px var(--ui-gutter); border-radius: 0; box-shadow: none; }
+.ui-top > .ui-toasts:empty { display: none; }
+
+/* ---- Studio screen controls ---------------------------------------------------------- */
+.ui-screen--check .ui-chip-btn { min-height: 44px; padding-inline: 12px; }
+.ui-screen--check .ui-chip-btn[aria-pressed="false"] { opacity: 1; }
+.ui-screen--check .ui-finding-slide { color: var(--ui-muted); text-decoration: none; }
+.ui-screen--check .ui-finding-actions .ui-btn { min-height: 44px; }
+.ui-screen--export .ui-step-body { justify-items: start; }
+.ui-screen--export .ui-step-body .ui-btn, .ui-guide-heading .ui-btn { min-height: 44px; }
+.ui-guide-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.ui-blocker-list { display: grid; gap: 4px; padding: 0; }
+.ui-blocker-list .ui-btn { min-height: 44px; height: auto; text-align: start; white-space: normal; color: var(--ui-accent-text); }
+.ui-guide-files bdi, .ui-result bdi { overflow-wrap: anywhere; }
+.ui-screen--copy .is-finding-target, .ui-screen--motion .is-finding-target,
+.ui-screen--script h1.is-finding-target, .ui-screen--export .is-finding-target {
+  outline: 3px solid var(--ui-accent); outline-offset: 3px; scroll-margin-block: 6rem;
+}
+.ui-finding-details { color: var(--ui-muted); font-size: 13px; }
+.ui-finding-details summary { cursor: pointer; min-height: 44px; padding-inline: 8px; align-content: center; }
+.ui-finding-details[open] { flex: 1 0 100%; }
+.ui-finding-report { display: grid; gap: 6px; padding: 12px; border-radius: var(--ui-r-1); background: var(--ui-surface-2); }
+.ui-finding-report bdi { overflow-wrap: anywhere; }
+
+.ui-design { grid-template-columns: minmax(0, 1fr); }
+.ui-design > .ui-stage, .ui-design > .ui-panel, .ui-design > .ui-team { min-width: 0; }
+@media (min-width: 1080px) {
+  .ui-design { grid-template-columns: minmax(0, 1fr) 400px; }
+  .ui-design > .ui-stage { grid-area: 1 / 1; }
+  .ui-design > .ui-panel { grid-area: 1 / 2 / span 2 / 3; }
+  .ui-design > .ui-team { grid-area: 2 / 1; }
+}
+.ui-presets { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.ui-preset { position: relative; padding: 5px; min-width: 0; align-content: start; }
+.ui-preset-name { display: block; text-align: center; padding: 2px; line-height: 1.45; overflow-wrap: anywhere; }
+.ui-preset-name .ui-i { position: absolute; inset-block-start: 8px; inset-inline-start: 8px; padding: 3px; width: 22px; height: 22px; border-radius: 50%; background: var(--ui-accent); color: var(--ui-accent-ink); }
+.ui-preset-desc { margin: 0; }
+.ui-style-options { margin-top: 2px; }
+.ui-style-options > summary { min-height: 44px; align-content: center; }
+.ui-stage > .ui-note[hidden], .ui-stage-guides[hidden], .ui-cover-play[hidden], .ui-fitnotes:empty { display: none; }
+.ui-stage-guides { padding: 8px 12px; background: var(--ui-surface); border-radius: var(--ui-r-2); }
+.ui-stage-approve { justify-content: center; min-height: 44px; }
+.ui-stage > .ui-note { min-width: 0; flex-wrap: wrap; overflow-wrap: anywhere; }
+.ui-stagebar { justify-content: start; gap: 8px; }
+.ui-stage-nav { margin-inline-end: auto; }
+.ui-cover-animation { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.ui-phone { grid-template-columns: minmax(0, 1fr); min-width: 0; }
+.ui-phone > .ui-cover-play { justify-self: center; }
+.ui-cover-play, .ui-stagebar .ui-btn, .ui-tabs .ui-tab, .ui-swatch { min-height: 44px; }
+.ui-stage-nav .ui-btn, .ui-swatch { min-width: 44px; }
+.ui-screen--design .is-finding-target { outline: 3px solid var(--ui-accent); outline-offset: 3px; scroll-margin-block: 1rem; }
+.ui-screen--design .cs-slide .is-finding-target { outline-width: 9px; outline-offset: 8px; }
+.ui-screen--design .ui-fitnotes .ui-note { flex-wrap: wrap; }
+.ui-recipe:disabled { opacity: 1; color: var(--ui-muted); background: var(--ui-surface-2); }
+.ui-motion-left, .ui-motion-right, .ui-guides-stage, .ui-guides-frame { min-width: 0; }
+@media (max-width: 759px) {
+  .ui-design { gap: 14px; }
+  .ui-design .ui-panel-body { padding: 12px; }
+  .ui-stagebar .ui-cover-play { width: 44px; padding-inline: 0; justify-content: center; }
+  .ui-stagebar .ui-cover-play-label, .ui-preset-gallery > .ui-sec-head { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .ui-preset-gallery { padding-block: 0 6px; }
+  .ui-presets { gap: 6px; }
+  .ui-preset-frame { width: min(100%, 66px); justify-self: center; }
+  .ui-preset-name { font-size: 13px; }
+}
+
+/* The real textarea owns typing, the caret, IME, native selection and scrolling.
+ * Its backdrop paints only the accent behind the formatted phrase. */
+.ui-mark-input { position: relative; min-width: 0; background: var(--ui-surface); border-radius: var(--ui-r-2); }
+.ui-mark-input > .ui-text { display: block; margin: 0; box-sizing: border-box; white-space: pre-wrap; overflow-wrap: break-word; font-family: inherit; letter-spacing: normal; }
+.ui-mark-input > textarea.ui-text { position: relative; background: transparent; overflow-y: auto; scrollbar-width: none; }
+.ui-mark-input > textarea.ui-text::-webkit-scrollbar { display: none; }
+.ui-mark-input > .ui-mark-mirror { position: absolute; inset: 0; overflow: hidden; pointer-events: none; color: transparent; background: transparent; border-color: transparent; }
+.ui-mark-mirror mark { color: transparent; background: var(--ui-accent-soft); border-radius: 3px; box-shadow: inset 0 -2px var(--ui-accent); }
+.ui-highlight-btn[aria-pressed="true"] { color: var(--ui-accent); background: var(--ui-accent-soft); box-shadow: inset 0 0 0 1px var(--ui-accent); }
+.ui-mark-hint { margin: 0; }
+.ui-scard-edit { display: grid; grid-template-columns: clamp(78px, 16vw, 146px) minmax(0, 1fr); align-items: start; gap: clamp(12px, 2vw, 24px); }
+.ui-scard-edit > .ui-script-thumb { position: sticky; top: calc(var(--ui-top-h, 68px) + 10px); pointer-events: none; }
+.ui-scard-edit > .ui-scard-body { min-width: 0; }
+.ui-team > summary { min-height: 44px; justify-content: space-between; }
+.ui-team[open] > summary > .ui-i { transform: rotate(180deg); }
+.ui-script-status:empty { display: none; }
+@media (max-width: 519px) {
+  .ui-scard-edit { grid-template-columns: clamp(56px, 18vw, 82px) minmax(0, 1fr); gap: 10px; }
+  .ui-highlight-btn.ui-btn, .ui-bullet-ctl .ui-btn { min-width: 44px; min-height: 44px; }
+  .ui-editbar { flex-wrap: wrap; }
+  .ui-bullet-edit { grid-template-columns: minmax(0, 1fr); }
+  .ui-bullet-ctl { display: flex; flex-flow: row wrap; }
+}
+@media (forced-colors: active) {
+  .ui-mark-mirror mark { forced-color-adjust: none; background: transparent; box-shadow: inset 0 -2px Highlight; }
+}

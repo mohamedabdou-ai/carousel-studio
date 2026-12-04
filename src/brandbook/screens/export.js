@@ -13,186 +13,205 @@ function isTouchDevice() {
   return !!(window.matchMedia && window.matchMedia("(pointer: coarse)").matches);
 }
 
-/** Tiny renderer for the posting guide Markdown: "# title", intro text, "## n. card" sections and "- file" bullets. */
-function renderGuide(md, aiCard) {
-  var wrap = h("div", { class: "ui-guide-cards" });
-  var cur = null, intro = [], title = "", files = h("ul", { class: "ui-guide-files" });
+/** The generated guide has numbered steps followed by a separate list of real file paths. */
+function renderGuide(md, options) {
+  var cards = h("div", { class: "ui-guide-cards" }), files = h("ul", { class: "ui-guide-files" });
+  var cur = null, number = 0, title = "";
   md.split(/\r?\n/).forEach(function (line) {
     var m;
-    if ((m = /^#\s+(.*)$/.exec(line))) title = m[1];
-    else if ((m = /^##\s+(?:(\d+)\.\s*)?(.*)$/.exec(line))) {
-      cur = h("article", { class: "ui-gcard" }, h("span", { class: "ui-gcard-n", dir: "ltr" }, m[1] || ""), h("div", { class: "ui-gcard-body" }, h("h3", { class: "ui-h3" }, m[2])));
-      wrap.appendChild(cur);
-    } else if ((m = /^[-*]\s+(.*)$/.exec(line))) {
-      var isFile = /^`?[\w.\-\/]+\.(png|jpe?g|mp4|txt|md|pdf|json|html|zip)/i.test(m[1]);
-      if (cur && !isFile) cur.lastChild.appendChild(h("p", { class: "ui-gcard-text", html: bidi(m[1]) }));
-      else files.appendChild(h("li", {}, h("code", { dir: "ltr" }, m[1].replace(/`/g, ""))));
-    } else if (line.trim()) {
-      if (cur) cur.lastChild.appendChild(h("p", { class: "ui-gcard-text", html: bidi(line.trim()) })); else intro.push(line.trim());
+    if ((m = /^#\s+(.+)$/.exec(line))) { title = m[1]; return; }
+    if ((m = /^##\s+(\d+)\.\s+(.+)$/.exec(line))) {
+      number = Number(m[1]);
+      cur = h("div", { class: "ui-gcard-body" }, h("h3", { class: "ui-h3" }, number === 2 ? t("export.guide.ratio") : m[2]));
+      cards.appendChild(h("article", { class: "ui-gcard" + (number === 5 ? " ui-gcard--ai" : "") },
+        h("span", { class: "ui-gcard-n", dir: "ltr" }, number === 5 ? icon("sparkles") : m[1]), cur));
+    } else if (/^##\s/.test(line)) {
+      cur = null;
+    } else if ((m = /^- \x60([^\x60]+)\x60\s+—\s+(.+)$/.exec(line))) {
+      files.appendChild(h("li", {}, h("bdi", { dir: "ltr" }, m[1]), " — ", m[2]));
+    } else if (cur && line.trim()) {
+      var text = line.trim();
+      if (number === 1 && (options.single || !options.video)) text = t(options.single ? "export.guide.single" : "export.guide.stills");
+      if (number === 2) text = t("export.guide.original") + (options.crop ? " " + t("export.guide.scheduler") : "");
+      cur.appendChild(h("p", { class: "ui-gcard-text", html: bidi(text) }));
     }
   });
-  if (aiCard && wrap.lastChild) {
-    /* the AI-label card is the last card of the guide text itself (posting-guide.json); it only gets its own look here */
-    wrap.lastChild.classList.add("ui-gcard--ai");
-    var num = wrap.lastChild.querySelector(".ui-gcard-n");
-    if (num) { clear(num); num.appendChild(icon("sparkles")); }
-  }
-  return { title: title, intro: intro.join(" "), cards: wrap, files: files.children.length ? files : null };
+  return { title: title, cards: cards, files: files.children.length ? files : null };
 }
 
 function ExportScreen(ctx) {
   var el = h("section", { class: "ui-screen ui-screen--export", dataset: { csScreen: "export" }, "aria-labelledby": "ui-h-export" });
-  var readyHost = h("div", {});
-  var kitHost = h("div", {});
-  var progressHost = h("div", {});
-  var resultHost = h("div", {});
-  var singlesHost = h("div", {});
-  var guideHost = h("div", {});
-  var noteHost = h("div", {});
-  var stale = true;
-
+  var readyHost = h("div"), kitHost = h("div"), progressHost = h("div"), resultHost = h("div");
+  var singlesHost = h("div"), guideHost = h("div");
+  var progress = null;
   el.appendChild(h("header", { class: "ui-screen-head" }, h("h1", { class: "ui-h1", id: "ui-h-export" }, t("export.title")), h("p", { class: "ui-lede" }, t("export.lede"))));
-  [noteHost, readyHost, kitHost, progressHost, resultHost, singlesHost, guideHost].forEach(function (x) { el.appendChild(x); });
+  [readyHost, kitHost, progressHost, resultHost, singlesHost, guideHost].forEach(function (node) { el.appendChild(node); });
 
-  function verifyOk() {
-    return !!ctx.spec.frozen && guard("freeze.verify", function () { return CS.core.freeze.verify(ctx.spec, ctx.tokens || CS.core.resolve.post(ctx.spec, ctx.brand)).ok; }, true);
+  function button(label, action, hook) {
+    return h("button", { type: "button", class: "ui-btn ui-btn--ghost ui-btn--sm", dataset: { csAction: hook }, onclick: action }, label);
   }
-
-  function step(ok, title, text, action) {
+  function openChecks() { ctx.pendingCheckFilter = "BLOCK"; ctx.go("check", { findings: true }); }
+  function step(ok, title, detail, action) {
     return h("li", { class: "ui-step" + (ok ? " is-ok" : "") },
       h("span", { class: "ui-step-mark", "aria-hidden": "true" }, ok ? icon("check") : null),
-      h("div", { class: "ui-step-body" }, h("strong", {}, title), h("small", {}, text)), action || null);
+      h("div", { class: "ui-step-body" }, h("strong", {}, title), h("small", {}, detail), action || null));
   }
-
-  function paintReady() {
+  function paintReady(state) {
     clear(readyHost);
-    var sum = ctx.summary();
-    var guided = ctx.spec.mode === "guided";
-    var scriptOk = !guided || !!(ctx.spec.approvals && ctx.spec.approvals.script);
-    var designOk = verifyOk();
-    var qaOk = !ctx.blockers().length;
-    var list = h("ol", { class: "ui-steps-list" },
-      guided ? step(scriptOk, t("export.step.script"), scriptOk ? t("export.step.done") : t("export.step.script.todo"), scriptOk ? null : h("button", { type: "button", class: "ui-btn ui-btn--ghost ui-btn--sm", onclick: function () { ctx.go("script"); } }, t("export.step.go"))) : null,
-      step(designOk, t("export.step.design"), designOk ? t("export.step.done") : t("export.step.design.todo"), designOk ? null : h("button", { type: "button", class: "ui-btn ui-btn--ghost ui-btn--sm", dataset: { csAction: "approve-design" }, onclick: function () { ctx.approve("design"); } }, t("design.approve"))),
-      step(qaOk, t("export.step.qa"), qaOk ? (sum.counts.fix ? t("export.step.qa.fix", { n: sum.counts.fix }) : t("export.step.done")) : t("export.step.qa.todo", { n: ctx.blockers().length }),
-        qaOk ? null : h("button", { type: "button", class: "ui-btn ui-btn--ghost ui-btn--sm", onclick: function () { ctx.go("check"); } }, t("export.step.go"))));
-    readyHost.appendChild(h("div", { class: "ui-card" }, h("h2", { class: "ui-h2" }, t("export.ready")), list));
+    var blocks = state.blockers, counts = ctx.summary().counts, notes = counts.fix + counts.note;
+    var checked = !state.pending && !blocks.length;
+    var qaLabel = blocks.length ? t("export.step.qa.todo", { n: blocks.length }) : ctx.qa.failed ? t("check.run.failed") :
+      state.pending ? t("export.reason.checking") : notes ? t("check.status.notes", { n: notes }) : t("check.empty.title");
+    var row = h("ol", { class: "ui-steps-list" },
+      step(state.script, t("export.step.script"), state.script ? t("export.step.done") : t("export.step.script.todo"),
+        state.script ? null : button(t("nav.script"), function () { ctx.go("script"); })),
+      step(state.design, t("export.step.design"), state.design ? t("export.step.done") : t("export.step.design.todo"),
+        state.design ? null : button(t("nav.design"), function () { ctx.go("design"); })),
+      step(checked, t("export.step.qa"), qaLabel, blocks.length ? button(t("export.review-blockers"), openChecks) :
+        ctx.qa.failed ? button(t("check.run"), function () { ctx.runQa(); }) : null));
+    var card = h("div", { class: "ui-card" }, h("h2", { class: "ui-h2" }, t("export.ready")), row);
+    if (blocks.length) {
+      card.appendChild(h("ul", { class: "ui-blocker-list" }, blocks.map(function (r) {
+        var label = (r.slide ? t("slide.n", { n: ctx.index(r.slide) + 1 }) + " · " : "") + ctx.findingText(r);
+        return h("li", {}, button(label, function () { ctx.jumpFinding(r); }));
+      })));
+      if (!state.pending && blocks.every(function (r) { return ctx.isOverridable(r); })) card.appendChild(button(t("export.review-overrides"), reviewOverrides, "review-overrides"));
+    }
+    readyHost.appendChild(card);
   }
 
-  function paintKit() {
-    clear(kitHost);
-    var caps = ctx.exp.capsValue;
-    var videoOk = !caps || (caps.videoEncoder !== false && caps.h264 !== false);
-    var opts = ctx.exp.options;
-    if (!videoOk) opts.video = false;
-    var blockers = ctx.blockers();
-    var hard = ctx.hardBlockers();
-    var running = ctx.exp.running;
-    var exportBtn;
-    if (blockers.length && !hard.length) {
-      exportBtn = h("button", { type: "button", class: "ui-btn ui-btn--danger ui-btn--lg", disabled: running, dataset: { csAction: "export-kit" }, onclick: exportAnyway }, icon("lock-open"), t("export.anyway"));
-    } else {
-      exportBtn = h("button", { type: "button", class: "ui-btn ui-btn--primary ui-btn--lg", disabled: running || blockers.length > 0, dataset: { csAction: "export-kit" }, onclick: function () { ctx.exportKit(); } }, icon("package-open"), t("export.kit.button"));
-    }
-    var files = [["export.kit.f.slides", true], ["export.kit.f.video", opts.video], ["export.kit.f.crop", opts.variants4x5], ["export.kit.f.pdf", opts.pdf], ["export.kit.f.text", true], ["export.kit.f.guide", true]].concat(opts.source ? [["export.kit.f.source", true]] : []);   // the source files are listed only when asked for
-    kitHost.appendChild(h("div", { class: "ui-card ui-card--kit" },
-      h("div", { class: "ui-kit-head" }, h("span", { class: "ui-kit-ico" }, icon("package-open")), h("div", {}, h("h2", { class: "ui-h2" }, t("export.kit.title")), h("p", { class: "ui-hint" }, t("export.kit.lede")))),
-      h("ul", { class: "ui-kit-files" }, files.map(function (f) { return h("li", { class: f[1] ? "" : "is-off" }, icon(f[1] ? "check" : "x"), t(f[0])); })),
-      h("div", { class: "ui-toggles" },
-        switchBox(t("export.opt.video"), opts.video && videoOk, function (on) { opts.video = on; paintKit(); }, videoOk ? t("export.opt.video.hint") : t("export.opt.video.no")),
-        switchBox(t("export.opt.crop"), opts.variants4x5, function (on) { opts.variants4x5 = on; paintKit(); }, t("export.opt.crop.hint")),
-        switchBox(t("export.opt.pdf"), opts.pdf, function (on) { opts.pdf = on; paintKit(); }),
-        switchBox(t("export.opt.source"), opts.source, function (on) { opts.source = on; paintKit(); }, t("export.opt.source.hint"))),
-      blockers.length ? h("p", { class: "ui-note ui-note--" + (hard.length ? "bad" : "warn") }, icon("circle-alert"), h("span", { html: bidi(hard.length ? t("export.blocked.hard", { n: hard.length }) : t("export.blocked.soft", { n: blockers.length })) })) : null,
-      exportBtn));
-    if (isTouchDevice()) {
-      kitHost.appendChild(h("div", { class: "ui-card ui-card--quiet" },
-        h("div", { class: "ui-row ui-row--between" }, h("div", {}, h("strong", {}, t("export.photos.title")), h("p", { class: "ui-hint" }, t("export.photos.text"))),
-          h("button", { type: "button", class: "ui-btn ui-btn--secondary", disabled: running, onclick: function () { ctx.exportFiles("photos"); } }, icon("download"), t("export.photos.button")))));
-    }
-  }
-
-  async function exportAnyway() {
-    var list = ctx.blockers();
-    var reason = await askText({ title: t("export.anyway.title"), text: t("export.anyway.text", { n: list.length }), placeholder: t("check.override.ph"), confirm: t("export.anyway"), danger: true });
-    if (reason === null) return;
-    if (!reason) { toast(t("check.override.need-reason"), "warn"); return; }
-    list.forEach(function (r) { ctx.override(r, reason); });
+  async function reviewOverrides() {
+    var blocks = ctx.blockers();
+    if (!blocks.length || !blocks.every(function (r) { return ctx.isOverridable(r); })) return;
+    var generation = ctx.qa.generation;
+    var reason = await askText({ title: t("check.override.title"), text: t("export.override.hint"), placeholder: t("check.override.ph"), confirm: t("check.override.confirm") });
+    if (reason === null || ctx.qa.generation !== generation) return;
+    if (!reason.trim()) { toast(t("check.override.need-reason"), "warn"); return; }
+    blocks.forEach(function (r) { if (ctx.blockers().includes(r)) ctx.override(r, reason.trim()); });
     await ctx.runQa();
-    if (!ctx.blockers().length) ctx.exportKit(); else paintAll();
+  }
+
+  function paintKit(state) {
+    clear(kitHost);
+    var opts = ctx.exp.options, running = ctx.exp.running;
+    function option(key, label, hint, disabled) {
+      var sw = switchBox(t(label), opts[key], function (on) { ctx.setExportOption(key, on); }, hint ? t(hint) : "");
+      sw.querySelector("input").disabled = !!disabled || running;
+      return sw;
+    }
+    var files = [["export.kit.f.slides", true], ["export.kit.f.video", opts.video], ["export.kit.f.crop", opts.variants4x5], ["export.kit.f.pdf", opts.pdf], ["export.kit.f.text", true], ["export.kit.f.guide", true]];
+    if (opts.source) files.push(["export.kit.f.source", true]);
+    kitHost.appendChild(h("div", { class: "ui-card ui-card--kit" },
+      h("h2", { class: "ui-h2" }, t("export.kit.title")),
+      h("ul", { class: "ui-kit-files" }, files.map(function (f) { return h("li", { class: f[1] ? "" : "is-off" }, icon(f[1] ? "check" : "x"), t(f[0])); })),
+      h("div", { class: "ui-toggles", tabindex: "-1", dataset: { csExportOptions: "" } },
+        option("video", "export.opt.video", state.video ? "export.reason." + state.video : "export.opt.video.hint", !opts.video && !!state.video),
+        option("variants4x5", "export.opt.crop", "export.opt.crop.hint"),
+        option("pdf", "export.opt.pdf"), option("source", "export.opt.source", "export.opt.source.hint")),
+      ctx.spec.cover?.motion?.clip && !opts.video ? h("p", { class: "ui-hint" }, t("export.clip.poster")) : null,
+      h("p", { class: "ui-hint" }, t("export.pack-check")),
+      state.reason ? h("p", { class: "ui-note ui-note--warn", id: "ui-export-reason", dataset: { csExportReason: state.reason } }, icon("circle-alert"), t("export.reason." + state.reason)) : null,
+      h("button", { type: "button", class: "ui-btn ui-btn--primary ui-btn--lg", disabled: running || !state.ok, "aria-describedby": state.reason ? "ui-export-reason" : null, dataset: { csAction: "export-kit" }, onclick: function () { ctx.exportKit(); } }, icon("package-open"), t("export.kit.button")),
+      h("p", { class: "ui-hint", dataset: { csDeliveryMode: state.delivery } }, t("export.delivery." + state.delivery))));
+    if (isTouchDevice() && ctx.exp.capsValue?.webShareFiles) {
+      kitHost.appendChild(h("div", { class: "ui-card ui-card--quiet" }, h("p", { class: "ui-hint" }, t("export.photos.text")),
+        button(t("export.photos.button"), function () { if (!running) ctx.exportFiles("photos"); })));
+    }
   }
 
   function paintProgress() {
-    clear(progressHost);
-    if (!ctx.exp.running) return;
-    var pct = ctx.exp.total ? Math.round(100 * ctx.exp.done / ctx.exp.total) : null;
-    progressHost.appendChild(h("div", { class: "ui-card ui-card--progress", role: "status" },
-      h("div", { class: "ui-row ui-row--between" }, h("strong", {}, ctx.exp.label || t("export.working")), pct !== null ? h("span", { class: "ui-time", dir: "ltr" }, pct + "%") : null),
-      h("div", { class: "ui-progress" + (pct === null ? " is-indeterminate" : "") }, h("span", { style: pct === null ? {} : { width: pct + "%" } })),
-      h("button", { type: "button", class: "ui-btn ui-btn--ghost ui-btn--sm", onclick: function () { ctx.cancelExport(); } }, t("common.cancel"))));
+    if (!ctx.exp.running) { clear(progressHost); progress = null; return; }
+    if (!progress) {
+      var title = h("strong", { role: "status" }), number = h("span", { class: "ui-time" });
+      var fill = h("span"), track = h("div", { class: "ui-progress", role: "progressbar", "aria-label": t("export.working"), "aria-valuemin": "0", "aria-valuemax": "100" }, fill);
+      progress = { title: title, number: number, track: track, fill: fill };
+      progressHost.appendChild(h("div", { class: "ui-card ui-card--progress" }, h("div", { class: "ui-row ui-row--between" }, title, number), track,
+        button(t("common.cancel"), function () { ctx.cancelExport(); })));
+    }
+    var pct = ctx.exp.total ? Math.max(0, Math.min(100, Math.round(100 * ctx.exp.done / ctx.exp.total))) : null;
+    var label = ctx.exp.label || t("export.working");
+    if (progress.title.textContent !== label) progress.title.textContent = label;
+    var locale = uiLang() === "en" ? "en" : ctx.spec.locale?.digits === "arabic-indic" ? "ar-EG" : "ar-EG-u-nu-latn";
+    progress.number.textContent = pct === null ? "" : new Intl.NumberFormat(locale).format(pct) + (uiLang() === "en" ? "%" : "٪");
+    progress.track.classList.toggle("is-indeterminate", pct === null);
+    if (pct === null) progress.track.removeAttribute("aria-valuenow"); else progress.track.setAttribute("aria-valuenow", pct);
+    progress.fill.style.width = pct === null ? "" : pct + "%";
   }
 
   function paintResult() {
     clear(resultHost);
     var last = ctx.exp.last;
     if (!last) return;
-    var card = h("div", { class: "ui-card" }, h("h2", { class: "ui-h2" }, t("export.result")));
+    var card = h("div", { class: "ui-card", role: "status", dataset: { csExportResult: last.reason || last.mode || "done" } }, h("h2", { class: "ui-h2" }, t("export.result")));
+    if (last.reason) {
+      var key = last.reason.indexOf("E_") === 0 ? "export.err." + last.reason : "export.result." + last.reason;
+      card.appendChild(h("p", {}, t(key)));
+      if (last.reason === "ready-to-share") card.appendChild(button(t("export.share-files"), ctx.sharePrepared));
+      if (last.reason === "pack") {
+        if (ctx.qa.fileFindings?.some(function (r) { return r.sev === "BLOCK" && !r.overridden; })) {
+          card.appendChild(button(t("export.review-blockers"), openChecks));
+          card.appendChild(button(t("export.retry-files"), ctx.retryFileChecks));
+        } else {
+          card.appendChild(h("ul", { class: "ui-blocker-list" }, last.blockers.map(function (r) {
+            return h("li", {}, button(ctx.findingText(r), function () { ctx.jumpFinding(r); }));
+          })));
+        }
+      }
+      if (last.reason === "qa-failed") card.appendChild(button(t("check.run"), function () { ctx.go("check"); }));
+      if (last.reason !== "ready-to-share") card.appendChild(button(t("common.close"), function () { ctx.exp.last = null; paintResult(); }));
+    }
     var ul = h("ul", { class: "ui-result" });
-    last.saved.forEach(function (n) { ul.appendChild(h("li", { class: "is-ok" }, icon("circle-check"), h("code", { dir: "ltr" }, n))); });
-    last.declined.forEach(function (n) { ul.appendChild(h("li", { class: "is-mute" }, icon("circle-help"), h("code", { dir: "ltr" }, n), h("small", {}, t("export.result.declined")))); });
-    last.failed.forEach(function (f) { ul.appendChild(h("li", { class: "is-bad" }, icon("circle-alert"), h("code", { dir: "ltr" }, f.name), h("small", {}, f.error))); });
-    last.skipped.forEach(function (s) { ul.appendChild(h("li", { class: "is-warn" }, icon("triangle-alert"), h("code", { dir: "ltr" }, s.path), h("small", {}, s.reason))); });
-    card.appendChild(ul);
+    function fileLine(name, status, cls) { ul.appendChild(h("li", { class: cls }, h("bdi", { dir: "ltr" }, name), h("small", {}, status))); }
+    last.saved.forEach(function (n) { fileLine(n, t(last.mode === "anchor" ? "export.result.requested" : "export.step.done"), "is-ok"); });
+    last.declined.forEach(function (n) { fileLine(n, t("export.result.declined"), "is-mute"); });
+    last.failed.forEach(function (f) { fileLine(f.name, t("export.result.save-failed"), "is-bad"); });
+    last.skipped.forEach(function (s) {
+      var why = /writer could not be loaded/i.test(s.reason) ? "export.err.E_DEP_LOAD" : /H\.264 encoder/i.test(s.reason) ? "export.err.E_ENCODER_UNSUPPORTED" :
+        /external motion/i.test(s.reason) ? "export.reason.external" : /mp4$/i.test(s.path) ? "export.result.video-failed" : "export.result.skipped";
+      fileLine(s.path, t(why), "is-warn");
+    });
+    if (ul.children.length) card.appendChild(ul);
     if (last.saved.length) card.appendChild(h("p", { class: "ui-hint" }, t("export.result.next")));
     resultHost.appendChild(card);
   }
 
-  function paintSingles() {
+  function paintSingles(state) {
     clear(singlesHost);
-    var caps = ctx.exp.capsValue;
-    var running = ctx.exp.running;
     var grid = h("div", { class: "ui-singles" });
     SINGLE_EXPORTS.forEach(function (s) {
-      var noVideo = /^mp4/.test(s[0]) && caps && (caps.videoEncoder === false || caps.h264 === false);
-      var cover = ctx.slides()[0];
-      var off = noVideo || (/^mp4/.test(s[0]) && cover && ctx.spec.cover && ctx.spec.cover.motion && ctx.spec.cover.motion.recipe === "none");
+      var reason = state.delivery === "none" ? "delivery" : /^mp4/.test(s[0]) ? state.video : "";
       grid.appendChild(h("button", {
-        type: "button", class: "ui-single", disabled: running || !!off, title: off ? t("export.single.off") : "", dataset: { kind: s[0] },
+        type: "button", class: "ui-single", disabled: ctx.exp.running || !!reason, title: reason ? t("export.reason." + reason) : "", dataset: { kind: s[0] },
         onclick: function () { ctx.exportFiles(s[0]); }
       }, icon(s[1]), h("span", {}, t(s[2]))));
     });
     singlesHost.appendChild(h("div", { class: "ui-card" }, h("h2", { class: "ui-h2" }, t("export.singles")), h("p", { class: "ui-hint" }, t("export.singles.hint")), grid));
   }
 
-  function paintGuide() {
+  function paintGuide(state) {
     clear(guideHost);
     var md = ctx.postingGuideText();
     if (!md) return;
-    var g = renderGuide(md, ctx.anyAi());
+    var opts = ctx.exp.options;
+    var g = renderGuide(md, { video: opts.video, crop: opts.variants4x5, single: ctx.spec.format === "single" });
     guideHost.appendChild(h("div", { class: "ui-card" },
-      h("div", { class: "ui-row ui-row--between" }, h("h2", { class: "ui-h2" }, g.title || t("export.guide")), h("button", { type: "button", class: "ui-btn ui-btn--ghost ui-btn--sm", onclick: function () { ctx.exportFiles("text:postingGuide"); } }, icon("download"), t("common.save"))),
-      g.intro ? h("p", { class: "ui-hint", html: bidi(g.intro) }) : null, g.cards,
-      g.files ? h("details", { class: "ui-details" }, h("summary", {}, t("export.guide.files")), g.files) : null));
+      h("div", { class: "ui-guide-heading" }, h("h2", { class: "ui-h2" }, g.title || t("export.guide")),
+        h("button", { type: "button", class: "ui-btn ui-btn--ghost ui-btn--sm", disabled: ctx.exp.running || state.delivery === "none", onclick: function () { ctx.exportFiles("text:postingGuide"); } }, icon("download"), t("export.guide.save"))),
+      g.cards, g.files ? h("details", { class: "ui-details" }, h("summary", {}, t("export.guide.files")), g.files) : null));
   }
 
-  function paintNote() {
-    clear(noteHost);
-    if (ctx.caps.downloads === false) noteHost.appendChild(h("p", { class: "ui-note ui-note--warn" }, icon("triangle-alert"), h("span", { html: bidi(t("export.no-downloads")) })));
+  function paint() {
+    var state = ctx.exportReadiness();
+    paintReady(state); paintKit(state); paintProgress(); paintResult(); paintSingles(state); paintGuide(state);
   }
-
-  function paintAll() { paintNote(); paintReady(); paintKit(); paintProgress(); paintResult(); paintSingles(); paintGuide(); stale = false; }
-
-  ctx.bus.on("export", function () { if (el.hidden) return; paintProgress(); paintKit(); paintSingles(); paintResult(); });
-  ctx.bus.on("qa", function () { if (!el.hidden) { paintReady(); paintKit(); } });
-  ctx.bus.on("spec", function (d) { stale = true; if (!el.hidden && d.origin !== "export") { paintReady(); paintKit(); } });
-
+  ctx.bus.on("export", function (d) { if (!el.hidden) { if (d && d.progress) paintProgress(); else paint(); } });
+  function refreshCheck() { if (ctx.qa.stale && !ctx.qa.running && !ctx.qa.failed) ctx.runQa(); }
+  ctx.bus.on("qa", function (d) { if (!el.hidden) { paint(); if (d && d.kind === "done") refreshCheck(); } });
+  ctx.bus.on("caps", function () { if (!el.hidden) paint(); });
+  ctx.bus.on("spec", function () { if (!el.hidden) { paint(); refreshCheck(); } });
   return {
     el: el,
-    show: function () {
-      paintAll();
-      ctx.exportCaps();
-      if (ctx.qa.stale || !ctx.qa.all) ctx.runQa();
-    },
-    hide: function () { stale = true; }
+    show: function () { paint(); ctx.exportCaps(); if (ctx.qa.stale || !ctx.qa.all) ctx.runQa(); },
+    hide: function () {}
   };
 }

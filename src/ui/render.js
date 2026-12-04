@@ -104,9 +104,14 @@ function attachRender(ctx) {
     });
   };
 
-  /** A fresh render of slide `index` that the caller owns (the motion preview animates it, so it must not be shared). */
-  ctx.renderFresh = function (index, mode) {
-    return queue(async function () { return clipPoster(ctx.spec, await CS.core.render.slide(previewSpec(ctx.spec), ctx.brand, index, { mode: mode || "thumb", assets: ctx.assets }), index); });
+  /** A fresh slide owned by the caller. An uncommitted field draft gets its own fit and never enters the shared thumb cache. */
+  ctx.renderFresh = function (index, mode, draft) {
+    return queue(async function () {
+      var spec = draft || ctx.spec;
+      var opts = { mode: mode || "thumb", assets: ctx.assets };
+      if (draft) opts.useFrozen = false;
+      return clipPoster(spec, await CS.core.render.slide(previewSpec(spec), ctx.brand, index, opts), index);
+    });
   };
 
   /** Render a whole deck for one operation (QA, freeze, export-like checks) and always dispose it. */
@@ -196,7 +201,7 @@ var BLOCK_TAGS = { DIV: 1, P: 1, LI: 1, H1: 1, H2: 1, H3: 1 };
 function readSlotText(el) {
   var out = "";
   function walk(node, inKashida) {
-    if (node.nodeType === 3) { out += node.nodeValue; return; }
+    if (node.nodeType === 3) { out += inKashida ? node.nodeValue.replace(/\u0640+/g, "") : node.nodeValue; return; }
     if (node.nodeType !== 1) return;
     var tag = node.tagName;
     if (tag === "BR") { out += "\n"; return; }
@@ -215,7 +220,6 @@ function readSlotText(el) {
   return out
     .replace(/[\u200E\u200F]/g, "")
     .replace(/\u00A0/g, " ")
-    .replace(/\u0640+/g, "")
     .replace(/[ \t\f\v\r]+/g, " ")
     .replace(/ ?\n ?/g, "\n")
     .replace(/\n{3,}/g, "\n\n")

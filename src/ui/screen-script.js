@@ -19,8 +19,8 @@ function placeCover(cover, heroMax, wc) {
 function teamLogCard(spec) {
   var log = ((spec.ext || {}).teamLog || []).filter(function (e) { return e && e.t && hasStr("team.log." + e.k); }).slice(0, 6);
   if (!log.length) return null;
-  return h("details", { class: "ui-card ui-team", open: true, dataset: { csTeamLog: "" } },
-    h("summary", { class: "ui-eyebrow" }, icon("users"), " " + t("team.log.title")),
+  return h("details", { class: "ui-card ui-team", dataset: { csTeamLog: "" } },
+    h("summary", { class: "ui-label" }, t("team.log.title"), icon("chevron-down")),
     h("ul", { class: "ui-team-list" }, log.map(function (e) { return h("li", {}, h("strong", {}, t("team.log." + e.k) + ": "), h("span", { html: bidi(e.t) })); })));
 }
 
@@ -56,28 +56,27 @@ function slideMenu(ctx, anchor, slide) {
 }
 
 function findingLine(ctx, r) {
-  var fix = msgOf(r.fix);
   return h("li", { class: "ui-find ui-find--" + r.sev.toLowerCase() },
     h("span", { class: "ui-find-dot", "aria-hidden": "true" }),
-    h("span", { class: "ui-find-gate" }, r.rule || r.gate),
-    h("span", { class: "ui-find-msg", html: bidi(msgOf(r.msg)) + (fix ? ' <span class="ui-find-fix">' + bidi(fix) + "</span>" : "") }));
+    h("span", { class: "ui-find-msg", html: bidi(ctx.findingText(r)) }));
 }
 
 function ScriptScreen(ctx) {
   var el = h("section", { class: "ui-screen ui-screen--script", dataset: { csScreen: "script" }, "aria-labelledby": "ui-h-script" });
   var summary = h("div", { class: "ui-summary" });
   var list = h("div", { class: "ui-script-list" });
-  var actions = h("div", { class: "ui-actionbar" });
+  var status = h("div", { class: "ui-chips ui-script-status" });
   var cards = {};
   var built = false;
   var stale = true;
+  var draftVersion = 0, draftTimer, draftFrame = null;
 
   el.appendChild(h("header", { class: "ui-screen-head" },
     h("h1", { class: "ui-h1", id: "ui-h-script" }, t("script.title")),
     h("p", { class: "ui-lede" }, t("script.lede"))));
   el.appendChild(summary);
+  el.appendChild(status);
   el.appendChild(list);
-  el.appendChild(actions);
 
   /* ---- summary: topic, chips, hook ------------------------------------------------------------------------- */
   function buildSummary() {
@@ -107,7 +106,7 @@ function ScriptScreen(ctx) {
     var box = h("div", { class: "ui-hook" },
       h("div", { class: "ui-eyebrow" }, t("script.hook")),
       h("div", { class: "ui-hook-main" },
-        h("p", { class: "ui-hook-text", html: bidi(String(hook.cover || hook.text || "").replace(/\n/g, " ")) }),
+        h("p", { class: "ui-hook-text", html: bidi(fieldEmphasis(String(hook.cover || hook.text || "")).plain.replace(/\n/g, " ")) }),
         h("div", { class: "ui-hook-meta" },
           pill(hook.family, "info"),
           sc ? h("span", { class: "ui-score", dir: "ltr", title: t("script.score.hint") }, "R " + (sc.R === undefined ? "–" : sc.R) + " · J " + (sc.J === undefined ? "–" : sc.J) + " · P " + (sc.P === undefined ? "–" : sc.P)) : null)));
@@ -117,7 +116,7 @@ function ScriptScreen(ctx) {
       alts.forEach(function (a) {
         row.appendChild(h("button", {
           type: "button", class: "ui-hook-alt", onclick: function () { swapHook(a); }
-        }, h("span", { class: "ui-hook-alt-text", html: bidi(String(a.cover || a.text || "").replace(/\n/g, " ")) }), pill(a.family, "mute"), h("span", { class: "ui-hook-alt-use" }, t("script.hook.use"))));
+        }, h("span", { class: "ui-hook-alt-text", html: bidi(fieldEmphasis(String(a.cover || a.text || "")).plain.replace(/\n/g, " ")) }), pill(a.family, "mute"), h("span", { class: "ui-hook-alt-use" }, t("script.hook.use"))));
       });
       box.appendChild(row);
     }
@@ -144,6 +143,44 @@ function ScriptScreen(ctx) {
   }
 
   /* ---- cards ------------------------------------------------------------------------------------------------ */
+  function endDraft() {
+    clearTimeout(draftTimer);
+    draftVersion++;
+    if (draftFrame) draftFrame.dataset.live = "1";
+    draftFrame = null;
+  }
+
+  function previewInput(slide, thumb, input) {
+    var field = input.dataset.field;
+    if (!field) return;
+    var index = input.dataset.index === undefined || input.dataset.index === "" ? undefined : Number(input.dataset.index);
+    var value = cleanText(input.draftValue ? input.draftValue() : input.value);
+    // Extension fields use nested paths. The built-in fields share the immutable public spec setter.
+    var paths = { items: ["items", index, "title"], "items-text": ["items", index, "text"],
+      demo: ["demo", "lines", index, "text"], "demo-caption": ["demo", "caption"] };
+    var slideIndex = ctx.index(slide.id);
+    if (slideIndex < 0) return;
+    if (field === "number") {
+      value = value.replace(/[٠-٩]/g, function (d) { return String(d.charCodeAt(0) - 0x660); });
+      if (!/^\d+(?:\.\d+)?$/.test(value)) return;
+    }
+    endDraft();
+    var version = draftVersion;
+    draftFrame = thumb.frame;
+    draftFrame.removeAttribute("data-live");
+    draftTimer = setTimeout(async function () {
+      try {
+        var spec = paths[field] ? setPath(ctx.spec, ["slides", slideIndex].concat(paths[field]), value)
+          : CS.core.spec.setField(ctx.spec, slide.id, field, value, index);
+        var render = await ctx.renderFresh(slideIndex, "thumb", spec);
+        if (version !== draftVersion || el.hidden || !thumb.frame.isConnected) { render.el.remove(); return; }
+        clear(thumb.inner);
+        thumb.inner.appendChild(render.el);
+        thumb.frame.classList.remove("is-loading");
+      } catch (e) { if (version === draftVersion) { endDraft(); reportError("script preview", e); } }
+    }, 120);
+  }
+
   function cardMeta(card, slide) {
     var host = card.querySelector(".ui-scard-meta");
     var findHost = card.querySelector(".ui-find-list");
@@ -170,7 +207,19 @@ function ScriptScreen(ctx) {
         h("button", { type: "button", class: "ui-btn ui-btn--ghost ui-btn--sm", onclick: function () { ctx.select(slide.id); ctx.go("design"); } }, icon("palette"), t("script.open-design")),
         menuBtn)));
     var body = h("div", { class: "ui-scard-body" }, slideEditors(ctx, slide));
-    card.appendChild(body);
+    var thumb = ctx.slideFrame(slide.id, "ui-script-thumb");
+    thumb.frame.setAttribute("role", "img");
+    thumb.frame.setAttribute("aria-label", t("script.thumbnail", { n: i + 1 }));
+    body.addEventListener("input", function (e) { if (!e.isComposing) previewInput(slide, thumb, e.target); });
+    body.addEventListener("compositionend", function (e) { previewInput(slide, thumb, e.target); });
+    body.addEventListener("focusout", function () {
+      // If change committed, the render queue already owns the next thumbnail. A cancelled draft restores the cached slide.
+      if (draftFrame !== thumb.frame) return;
+      endDraft();
+      var saved = ctx.thumbClone(slide.id);
+      if (saved) { clear(thumb.inner); thumb.inner.appendChild(saved); }
+    });
+    card.appendChild(h("div", { class: "ui-scard-edit" }, thumb.frame, body));
     card.appendChild(h("ul", { class: "ui-find-list", hidden: true }));
     cardMeta(card, slide);
     cards[slide.id] = card;
@@ -178,6 +227,7 @@ function ScriptScreen(ctx) {
   }
 
   function buildList() {
+    releaseFrames(list);
     clear(list);
     cards = {};
     ctx.slides().forEach(function (s, i) { list.appendChild(buildCard(s, i)); });
@@ -185,40 +235,35 @@ function ScriptScreen(ctx) {
     list.appendChild(addBtn);
   }
 
-  function buildActions() {
-    clear(actions);
+  function buildStatus() {
+    clear(status);
     var sum = ctx.summary();
     var approved = !!(ctx.spec.approvals && ctx.spec.approvals.script);
-    var fast = ctx.spec.mode === "fast";
-    actions.appendChild(h("div", { class: "ui-actionbar-info" },
+    appendTo(status, [
       approved ? pill(t("script.approved"), "ok", "circle-check") : null,
-      sum.counts.block ? pill(t("script.blocks", { n: sum.counts.block }), "bad", "circle-alert") : sum.counts.fix ? pill(t("script.fixes", { n: sum.counts.fix }), "warn", "triangle-alert") : pill(t("script.clean"), "ok", "shield-check")));
-    actions.appendChild(h("button", {
-      type: "button", class: "ui-btn ui-btn--primary ui-btn--lg", dataset: { csAction: "approve-script" },
-      onclick: function () { ctx.approve("script"); }
-    }, icon("arrow-left", "ui-i-dir"), fast || approved ? t("script.continue") : t("script.approve")));
+      sum.counts.block ? pill(t("script.blocks", { n: sum.counts.block }), "bad", "circle-alert") : sum.counts.fix ? pill(t("script.fixes", { n: sum.counts.fix }), "warn", "triangle-alert") : pill(t("script.clean"), "ok", "shield-check")]);
   }
 
-  function rebuildAll() { buildSummary(); buildList(); buildActions(); built = true; stale = false; }
+  function rebuildAll() { endDraft(); buildSummary(); buildList(); buildStatus(); built = true; stale = false; }
 
   ctx.bus.on("spec", function (d) {
-    if (!built) { stale = true; return; }
+    if (!built || el.hidden) { stale = true; return; }
+    if (d.layout || d.structure) endDraft();
     if (d.origin === "form" && d.slides !== "all" && !d.structure) {
       d.slides.forEach(function (id) { var c = cards[id], s = ctx.slide(id); if (c && s) cardMeta(c, s); });
-      buildActions();
+      buildStatus();
       return;
     }
     if (Array.isArray(d.slides) && !d.slides.length && !d.structure) {
-      if (!el.hidden) { buildSummary(); buildActions(); }
+      buildSummary(); buildStatus();
       return;
     }
-    if (el.hidden) { stale = true; return; }
     rebuildAll();
   });
   ctx.bus.on("qa", function () {
     if (!built || el.hidden) { stale = true; return; }
     ctx.slides().forEach(function (s) { if (cards[s.id]) cardMeta(cards[s.id], s); });
-    buildActions();
+    buildStatus();
   });
 
   return {
@@ -227,6 +272,6 @@ function ScriptScreen(ctx) {
       if (!built || stale) rebuildAll();
       if (ctx.qa.stale) ctx.runTextQa();
     },
-    hide: function () { releaseFrames(el); }
+    hide: endDraft
   };
 }

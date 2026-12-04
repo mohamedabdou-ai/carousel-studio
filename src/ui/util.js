@@ -95,7 +95,8 @@ function bidi(s) {
   LTR_RUN.lastIndex = 0;
   while ((m = LTR_RUN.exec(s))) {
     var run = m[0];
-    var tail = /[._+\-\/:'&]+$/.exec(run);
+    // Keep a Latin title's colon inside its directional isolate.
+    var tail = /[._+\-\/'&]+$/.exec(run);
     if (tail) run = run.slice(0, run.length - tail[0].length);
     if (!run) continue;
     out += esc(s.slice(last, m.index)) + '<bdi dir="ltr">' + esc(run) + "</bdi>";

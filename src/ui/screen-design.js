@@ -48,23 +48,38 @@ function DesignScreen(ctx) {
   var built = false;
   var editGen = 0;
   var pendingRefresh = false;
+  var filmDirty = true, tabDirty = true;
+  var refreshTimer = 0;
+  var active = false;
+  var approving = false;
+  var findingTarget = null;
   var focusedSlot = null;
 
   /* ---- stage ------------------------------------------------------------------------------------------------ */
   var c = ctx.canvas();
   var big = makeFrame(c.w, c.h, "ui-big");
+  big.frame.tabIndex = -1;
+  var playback = CS.ui._.coverStage ? CS.ui._.coverStage(ctx) : null;
+  big.inner.addEventListener("focusin", function () { if (playback) playback.stop(); });
   var guides = null;
   var editbar = h("div", { class: "ui-editbar", hidden: true, role: "toolbar", "aria-label": t("design.editbar") });
   var fitNotes = h("div", { class: "ui-fitnotes", "aria-live": "polite" });
   var stageNav = makeStageNav(ctx, function (d) { step(d); });
-  var guideBtn = h("button", { type: "button", class: "ui-btn ui-btn--ghost ui-btn--sm", "aria-haspopup": "menu", onclick: function () { openGuideMenu(); } }, icon("ruler"), t("design.guides"));
-  var approveHost = h("div", { class: "ui-stage-approve" });
-  var stagebar = h("div", { class: "ui-stagebar" }, stageNav.el, guideBtn, approveHost);
+  var guideBtn = h("button", { type: "button", class: "ui-btn ui-btn--ghost ui-btn--sm", "aria-expanded": "false", onclick: function () {
+    guideOptions.hidden = !guideOptions.hidden;
+    guideBtn.setAttribute("aria-expanded", String(!guideOptions.hidden));
+    if (!guideOptions.hidden) paintGuideOptions();
+  } }, icon("ruler"), t("design.guides"));
+  var guideOptions = h("div", { class: "ui-toggles ui-stage-guides", role: "group", "aria-label": t("design.guides"), hidden: true });
+  var approveHost = h("div", { class: "ui-stage-approve", "aria-live": "polite", dataset: { csDesignApproval: "" } });
+  var stagebar = h("div", { class: "ui-stagebar" }, stageNav.el, guideBtn, playback && playback.button);
   var film = h("div", { class: "ui-film", dataset: { csFilmstrip: "" }, role: "listbox", "aria-label": t("design.film"), tabindex: "-1" });
   var hint = h("p", { class: "ui-hint ui-stage-hint" }, icon("pencil"), t("design.hint"));
 
   var clipNote = CS.export?.mp4?.clip?.picker(ctx, uiLang()) || h("span");
-  var stage = h("div", { class: "ui-stage" }, stagebar, clipNote, h("div", { class: "ui-bigwrap" }, big.frame), editbar, fitNotes, film, hint, teamLogCard(ctx.spec));
+  var clipStatus = h("p", { class: "ui-hint", hidden: true });
+  var stage = h("div", { class: "ui-stage" }, stagebar, guideOptions, h("div", { class: "ui-bigwrap" }, big.frame),
+    editbar, approveHost, film, fitNotes, hint, clipNote, clipStatus);
 
   /* ---- panel ------------------------------------------------------------------------------------------------ */
   var tabs = {};
@@ -78,8 +93,8 @@ function DesignScreen(ctx) {
   });
   var panel = h("aside", { class: "ui-panel" }, tablist, panelBody);
 
-  el.appendChild(h("h1", { class: "ui-sr", id: "ui-h-design" }, t("design.title")));
-  el.appendChild(h("div", { class: "ui-design" }, stage, panel));
+  el.appendChild(h("h1", { class: "ui-h1", id: "ui-h-design" }, t("design.title")));
+  el.appendChild(h("div", { class: "ui-design" }, panel, stage, teamLogCard(ctx.spec)));
 
   function tabFor(name) {
     if (tabs[name]) return tabs[name];
@@ -88,12 +103,14 @@ function DesignScreen(ctx) {
   }
 
   function showTab() {
+    tabDirty = false;
     DESIGN_TABS.forEach(function (n) {
       var b = tablist.querySelector('[data-cs-tab="' + n + '"]');
       b.setAttribute("aria-selected", String(n === ctx.tab));
       b.tabIndex = n === ctx.tab ? 0 : -1;
     });
     var tab = tabFor(ctx.tab);
+    releaseFrames(panelBody);
     clear(panelBody);
     panelBody.setAttribute("aria-labelledby", "ui-tab-" + ctx.tab);
     tab.refresh();
@@ -125,13 +142,13 @@ function DesignScreen(ctx) {
     stageNav.el.setAttribute("title", s ? typeLabel(s.type) : "");
   }
 
-  function openGuideMenu() {
-    var items = [
-      ["safe", "guides.safe"], ["crop", "guides.crop"], ["content", "guides.content"], ["keepouts", "guides.keepouts"]
-    ].map(function (g) {
-      return { label: t(g[1]), icon: ctx.guides[g[0]] ? "check" : "eye", onSelect: function () { ctx.guides[g[0]] = !ctx.guides[g[0]]; paintGuides(); } };
+  function paintGuideOptions() {
+    clear(guideOptions);
+    ["safe", "crop", "content", "keepouts"].forEach(function (key) {
+      guideOptions.appendChild(switchBox(t("guides." + key), ctx.guides[key], function (on) {
+        ctx.guides[key] = on; paintGuides();
+      }));
     });
-    openMenu(guideBtn, items);
   }
 
   function paintGuides() {
@@ -146,19 +163,36 @@ function DesignScreen(ctx) {
     clear(approveHost);
     var s = ctx.spec;
     var frozen = !!s.frozen;
+    var motion = s.cover && s.cover.motion;
+    var movingCover = motion && (motion.clip || motion.recipe !== "none");
     if (frozen) {
       approveHost.appendChild(pill(t("design.approved"), "ok", "lock"));
-      approveHost.appendChild(h("button", { type: "button", class: "ui-btn ui-btn--primary ui-btn--sm", onclick: function () { ctx.go("export"); } }, t("design.to-export"), icon("arrow-left", "ui-i-dir")));
+    } else if (movingCover && ctx.index() > 0) {
+      approveHost.appendChild(h("button", {
+        type: "button", class: "ui-btn ui-btn--secondary", dataset: { csAction: "review-cover" },
+        onclick: function () {
+          ctx.select(ctx.slides()[0].id);
+          big.frame.focus({ preventScroll: true });
+          big.frame.scrollIntoView({ block: "center", inline: "nearest" });
+        }
+      }, icon("eye"), t("design.review-cover")));
     } else {
       approveHost.appendChild(h("button", {
-        type: "button", class: "ui-btn ui-btn--primary ui-btn--sm", dataset: { csAction: "approve-design" },
-        onclick: function () { ctx.approve("design"); }
-      }, icon("lock-open"), t("design.approve")));
+        type: "button", class: "ui-btn ui-btn--primary", dataset: { csAction: "approve-design" }, disabled: approving,
+        "aria-busy": String(approving), onclick: async function () {
+          if (approving) return;
+          approving = true; paintApprove();
+          try { await ctx.approve("design"); }
+          finally { approving = false; paintApprove(); }
+        }
+      }, approving ? h("span", { class: "ui-spinner", "aria-hidden": "true" }) : icon("lock-open"),
+        t(approving ? "approve.design.checking" : movingCover ? "design.approve-motion" : "design.approve")));
     }
   }
 
   /* ---- filmstrip -------------------------------------------------------------------------------------------- */
   function buildFilm() {
+    filmDirty = false;
     releaseFrames(film);
     clear(film);
     var dir = filmDirection(ctx);
@@ -189,7 +223,9 @@ function DesignScreen(ctx) {
 
   function scrollFilmToSelected() {
     var b = film.querySelector('[aria-current="true"]');
-    if (b && b.scrollIntoView) { try { b.scrollIntoView({ block: "nearest", inline: "center" }); } catch (e) { /* older engines */ } }
+    if (!b || !active || !film.clientWidth) return;
+    var box = b.getBoundingClientRect(), strip = film.getBoundingClientRect();
+    if (box.left < strip.left || box.right > strip.right) film.scrollLeft += (box.left + box.right - strip.left - strip.right) / 2;
   }
 
   film.addEventListener("keydown", function (e) {
@@ -210,9 +246,11 @@ function DesignScreen(ctx) {
   }
 
   function commitSlot(slot) {
-    var slide = ctx.slide();
+    var slide = ctx.slide(slot.slideId);
     if (!slide) return false;
-    var text = cleanText(readSlotText(slot.el));
+    var text = slotText(slot.el);
+    if (text === slot.savedText) return false;
+    slot.savedText = text;
     if (CS.vui?.commitFree && slide.free) return CS.vui.commitFree(ctx, slide, slot, text);
     var cur = currentValue(slide, slot.field, slot.index === null ? undefined : slot.index);
     if (text === (cur || "")) return false;
@@ -232,13 +270,56 @@ function DesignScreen(ctx) {
     return s ? fieldLimit(ctx, s, slot.field) : null;
   }
 
+  // The fitter can split one phrase into separate marks across word, bidi and physical-line wrappers.
+  function slotText(node) { return cleanText(readSlotText(node).replace(/==([ \t]+)==/g, "$1")); }
+
+  function inlineSelection(slot) {
+    var node = slot.el, sel = window.getSelection(), live = sel && sel.rangeCount && sel.getRangeAt(0);
+    var range = live && node.contains(live.commonAncestorContainer) ? live : editbar.contains(document.activeElement) && slot.range;
+    var marks = Array.from(node.querySelectorAll("mark.cs-em"));
+    var choice = { action: "hint", marks: marks, parts: [] };
+    if (!range || range.collapsed || !range.toString().trim() || range.cloneContents().querySelector("br, div, p")) return choice;
+    var it = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+    var exact = marks.length > 0;
+    for (var text = it.nextNode(); text; text = it.nextNode()) {
+      var inMark = !!text.parentElement.closest("mark.cs-em"), length = text.length;
+      var from = range.startContainer === text ? range.startOffset : 0;
+      var to = range.endContainer === text ? range.endOffset : length;
+      if (!range.intersectsNode(text) || to <= from) { if (inMark && text.data.trim()) exact = false; continue; }
+      if (inMark && (text.data.slice(0, from).trim() || text.data.slice(to).trim())) exact = false;
+      if (!inMark && text.data.slice(from, to).trim()) exact = false;
+      choice.parts.push({ node: text, from: from, to: to });
+    }
+    if (choice.parts.length) choice.action = exact ? "remove" : marks.length ? "move" : "add";
+    return choice;
+  }
+
+  function applyInlineHighlight(slot, choice) {
+    var parts = choice.parts;
+    choice.marks.forEach(function (m) { while (m.firstChild) m.parentNode.insertBefore(m.firstChild, m); m.remove(); });
+    // Mark text inside each existing layout wrapper; extracting a multi-word range would also move those wrappers.
+    if (choice.action !== "remove") parts.forEach(function (part) {
+      var range = document.createRange();
+      range.setStart(part.node, part.from); range.setEnd(part.node, part.to);
+      var mark = h("mark", { class: "cs-em", dataset: { m: "em" } });
+      range.surroundContents(mark);
+      part.node = mark.firstChild; part.from = 0; part.to = part.node.length;
+    });
+    var selected = document.createRange(), last = parts[parts.length - 1];
+    selected.setStart(parts[0].node, parts[0].from); selected.setEnd(last.node, last.to);
+    slot.el.focus({ preventScroll: true });
+    var sel = window.getSelection();
+    sel.removeAllRanges(); sel.addRange(selected); slot.range = selected.cloneRange();
+    commitSlot(slot);
+    paintEditbar();
+  }
+
   function paintEditbar() {
     clear(editbar);
     if (!focusedSlot) { editbar.hidden = true; return; }
     editbar.hidden = false;
     var slot = focusedSlot;
-    var text = readSlotText(slot.el).replace(/==/g, "");
-    var n = ctx.words(text);
+    var n = ctx.words(slotText(slot.el));
     var lim = slotLimit(slot);
     editbar.appendChild(h("span", { class: "ui-editbar-label" }, t("field." + slot.field)));
     editbar.appendChild(meter(n, lim && lim.soft, lim && lim.hard));
@@ -248,55 +329,65 @@ function DesignScreen(ctx) {
         onclick: function () { commitSlot(slot); ctx.setTab("slide"); ctx.regenerate(ctx.sel, "shorter"); }
       }, icon("sparkles"), t("design.shorten")));
     }
-    editbar.appendChild(h("button", {
-      type: "button", class: "ui-btn ui-btn--ghost ui-btn--xs", title: t("edit.emphasis.hint"),
-      onmousedown: function (e) { e.preventDefault(); },
-      onclick: function () { toggleEmphasisDom(slot.el); commitSlot(slot); }
-    }, icon("highlighter"), t("edit.emphasis")));
-  }
-
-  function toggleEmphasisDom(slotEl) {
-    var marks = slotEl.querySelectorAll("mark.cs-em");
-    if (marks.length) {
-      marks.forEach(function (m) { while (m.firstChild) m.parentNode.insertBefore(m.firstChild, m); m.remove(); });
-      return;
-    }
-    var sel = window.getSelection();
-    if (!sel || !sel.rangeCount) return;
-    try {
-      if (sel.isCollapsed && sel.modify) { sel.modify("move", "backward", "word"); sel.modify("extend", "forward", "word"); }
-    } catch (e) { /* selection.modify unsupported */ }
-    if (sel.isCollapsed) return;
-    var range = sel.getRangeAt(0);
-    if (!slotEl.contains(range.commonAncestorContainer)) return;
-    var mark = document.createElement("mark");
-    mark.className = "cs-em";
-    mark.appendChild(range.extractContents());
-    range.insertNode(mark);
+    if (slot.field === "number" || slot.field.indexOf("free-edit.") === 0) return;
+    var label = h("span");
+    var hint = h("span", { class: "ui-hint ui-mark-hint", role: "status", hidden: true }, t("edit.emphasis.hint"));
+    var button = h("button", {
+      type: "button", class: "ui-btn ui-btn--ghost ui-btn--xs ui-highlight-btn", title: t("edit.emphasis.hint"),
+      onpointerdown: function (e) { e.preventDefault(); },
+      onclick: function () {
+        var choice = inlineSelection(slot);
+        if (choice.action === "hint") { hint.hidden = false; return; }
+        applyInlineHighlight(slot, choice);
+      }
+    }, icon("highlighter"), label);
+    slot.updateHighlight = function () {
+      var choice = inlineSelection(slot);
+      setHighlightButton(button, label, choice.action, !!choice.marks.length);
+      if (choice.action !== "hint") hint.hidden = true;
+    };
+    appendTo(editbar, [button, hint]);
+    slot.updateHighlight();
   }
 
   function bindEditing(render) {
     var slots = listSlots(render.el);
     slots.forEach(function (slot) {
       var node = slot.el;
+      slot.slideId = render.id;
+      slot.savedText = slotText(node);
+      function rememberRange() {
+        var sel = window.getSelection();
+        if (!sel || !sel.rangeCount) return;
+        var range = sel.getRangeAt(0);
+        if (!node.contains(range.commonAncestorContainer)) return;
+        slot.range = range.cloneRange();
+        if (slot.updateHighlight) slot.updateHighlight();
+      }
       node.setAttribute("contenteditable", "true");
       node.setAttribute("spellcheck", "false");
       node.setAttribute("enterkeyhint", "done");
       node.setAttribute("role", "textbox");
       node.setAttribute("aria-label", t("field." + slot.field));
-      node.addEventListener("focus", function () { focusedSlot = slot; paintEditbar(); });
+      node.addEventListener("focus", function () {
+        focusedSlot = slot; paintEditbar();
+        document.addEventListener("selectionchange", rememberRange);
+      });
       node.addEventListener("input", function () { paintEditbar(); });
       node.addEventListener("blur", function () {
+        rememberRange();
+        document.removeEventListener("selectionchange", rememberRange);
         var changed = commitSlot(slot);
         setTimeout(function () {
           var a = document.activeElement;
-          if (!(a && big.inner.contains(a) && a.isContentEditable)) {
+          if (!(a && ((big.inner.contains(a) && a.isContentEditable) || editbar.contains(a)))) {
             focusedSlot = null; paintEditbar();
             if (pendingRefresh && !changed) { pendingRefresh = false; loadEditor(); }
           }
         }, 60);
       });
       node.addEventListener("keydown", function (e) {
+        if (e.isComposing || e.keyCode === 229) return;
         if (e.key === "Enter") {
           e.preventDefault();
           if (slot.field === "headline") document.execCommand("insertLineBreak"); else node.blur();
@@ -327,8 +418,9 @@ function DesignScreen(ctx) {
 
   async function loadEditor() {
     var id = ctx.sel;
-    if (!id || ctx.screen !== "design") { pendingRefresh = true; return; }
+    if (!id || !active || ctx.screen !== "design") { pendingRefresh = true; return; }
     var gen = ++editGen;
+    if (playback) playback.clear();
     big.frame.classList.add("is-loading");
     var r;
     try { r = await ctx.renderEditor(id); }
@@ -339,38 +431,66 @@ function DesignScreen(ctx) {
       reportError("editor render", e);
       return;
     }
-    if (gen !== editGen) return;
+    if (gen !== editGen) { r.el.remove(); return; }
     big.frame.classList.remove("is-loading", "is-failed");
     var old = big.inner.querySelector(".cs-slide");
     if (old) old.remove();
     big.inner.insertBefore(r.el, big.inner.firstChild);
     big.frame.dataset.sid = id;
+    var clipState = r.el.dataset.coverVideo;
+    clipStatus.hidden = !clipState;
+    if (clipState) clipStatus.textContent = t("motion.clip." + (clipState === "attached" ? "preview" : clipState === "failed" ? "failed" : "missing"));
     ctx.editRender = r;
     focusedSlot = null;
     paintEditbar();
+    if (playback && ctx.index() === 0) playback.attach(r.el, true);
     bindEditing(r);
     paintGuides();
     paintFitNotes(r);
-    if (ctx.pendingFocus) { var pf = ctx.pendingFocus; ctx.pendingFocus = null; setTimeout(function () { ctx.focusSlot(pf); }, 60); }
+    if (ctx.pendingFinding || ctx.pendingFocus) {
+      var finding = ctx.pendingFinding || { el: ctx.pendingFocus };
+      ctx.pendingFinding = null; ctx.pendingFocus = null;
+      if (!finding.slide || finding.slide === id) ctx.focusSlot(finding.el || "", finding.rule);
+    }
     if (ctx.markReady) ctx.markReady();
   }
 
-  /** Move the caret into the slot that a QA finding points at (key like "s03.title"). */
-  ctx.focusSlot = function (key) {
-    if (!ctx.editRender) return false;
-    var slots = listSlots(ctx.editRender.el);
-    var hit = slots.filter(function (s) { return s.key === key; })[0] || slots.filter(function (s) { return key.indexOf("." + s.field) >= 0; })[0];
-    if (!hit) return false;
-    hit.el.scrollIntoView({ block: "nearest" });
-    hit.el.focus();
-    hit.el.classList.add("is-pulse");
-    setTimeout(function () { hit.el.classList.remove("is-pulse"); }, 1600);
+  /** A check may identify an editable slot, a painted element, an image setting or the entire slide. */
+  ctx.focusSlot = function (key, rule) {
+    if (!ctx.editRender || !active) return false;
+    if (playback) playback.stop();
+    var slideEl = ctx.editRender.el, target = null;
+    if (/^A1\./.test(rule || "")) {
+      ctx.setTab("visual");
+      var setting = /text-check/.test(rule) ? "textcheck" : /flag/.test(rule) ? "ai" : /calm/.test(rule) ? "calm" : "asset";
+      target = panelBody.querySelector('[data-cs-image-setting="' + setting + '"]') || panelBody.querySelector('[data-cs-image-setting="slot"]') || panelBody;
+    } else {
+      var hit = listSlots(slideEl).find(function (s) { return s.key === key || s.field === key; });
+      target = hit && hit.el;
+      if (!target && key) target = Array.from(slideEl.querySelectorAll("[data-slot-key],[data-slot]")).find(function (n) {
+        return n.dataset.slotKey === key || n.dataset.slot === key;
+      });
+      var owner = /^owner-(\d+)$/.exec(key);
+      if (!target && owner && CS.qav?._rendered?.measure) {
+        target = guard("finding owner", function () {
+          return CS.qav._rendered.measure(slideEl, { platform: ctx.platform, canvasW: c.w, canvasH: c.h }).owners[+owner[1]];
+        }, null);
+      }
+    }
+    target = target || big.frame;
+    if (!target.isContentEditable && !target.hasAttribute("tabindex")) target.tabIndex = -1;
+    target.focus({ preventScroll: true });
+    target.scrollIntoView({ block: "nearest", inline: "nearest" });
+    if (findingTarget) findingTarget.classList.remove("is-finding-target");
+    target.classList.add("is-finding-target"); findingTarget = target;
     return true;
   };
 
   /* ---- events ----------------------------------------------------------------------------------------------- */
   function refreshEditorSoon() {
-    setTimeout(function () {
+    clearTimeout(refreshTimer);
+    refreshTimer = setTimeout(function () {
+      if (!active) return;
       var a = document.activeElement;
       if (a && big.inner.contains(a) && a.isContentEditable) { pendingRefresh = true; return; }
       loadEditor();
@@ -378,20 +498,30 @@ function DesignScreen(ctx) {
   }
 
   ctx.bus.on("select", function () {
+    if (findingTarget) { findingTarget.classList.remove("is-finding-target"); findingTarget = null; }
+    if (!active) { tabDirty = true; return; }
     paintCounter();
+    paintApprove();
     paintFilmSelection();
-    if (built) { if (ctx.screen === "design") loadEditor(); else pendingRefresh = true; if (ctx.tab !== "style") showTab(); }
+    loadEditor();
+    if (ctx.tab !== "style") showTab();
   });
-  ctx.bus.on("tab", function () { if (built) showTab(); });
+  ctx.bus.on("tab", function () { if (active) showTab(); else tabDirty = true; });
   ctx.bus.on("spec", function (d) {
-    if (!built) return;
+    if (!active) {
+      if (d.structure || d.slides === "all") filmDirty = true;
+      tabDirty = true;
+      return;
+    }
     paintCounter();
     paintApprove();
     var selChanged = d.slides === "all" || d.structure || (d.slides && d.slides.indexOf(ctx.sel) >= 0);
     if (d.structure || d.slides === "all") buildFilm();
     if (selChanged && ctx.screen === "design") refreshEditorSoon(); else if (selChanged) pendingRefresh = true;
     if (d.origin !== "form" && d.origin !== "inplace" && !(Array.isArray(d.slides) && !d.slides.length)) showTab();
-    else if (d.origin === "inplace" && ctx.tab === "text") { /* the Text tab edits the same fields: leave it alone while typing */ }
+    else if (d.origin === "inplace" && ctx.tab === "text") {
+      panelBody.querySelectorAll("textarea").forEach(function (input) { if (input.syncStored) input.syncStored(); });
+    }
   });
   ctx.bus.on("thumbs", function () { if (built) { /* frames repaint themselves; refresh the dots */ refreshDots(); } });
   ctx.bus.on("qa", function () { if (built) refreshDots(); });
@@ -411,18 +541,22 @@ function DesignScreen(ctx) {
   return {
     el: el,
     show: function () {
-      if (!built) {
-        built = true;
-        buildFilm();
-        showTab();
-      }
+      active = true;
+      built = true;
+      if (filmDirty) buildFilm();
+      if (tabDirty) showTab();
       paintCounter();
       paintApprove();
+      if (!guideOptions.hidden) paintGuideOptions();
       paintFilmSelection();
       loadEditor();
       pendingRefresh = false;
     },
-    hide: function () { focusedSlot = null; },
+    hide: function () {
+      active = false; editGen++; clearTimeout(refreshTimer); focusedSlot = null;
+      if (playback) playback.clear();
+      if (findingTarget) { findingTarget.classList.remove("is-finding-target"); findingTarget = null; }
+    },
     refreshTab: showTab
   };
 }
