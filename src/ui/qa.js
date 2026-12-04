@@ -186,7 +186,10 @@ function attachQa(ctx) {
   /** Approvals only apply to the content the user actually reviewed. */
   ctx.approve = async function (cp, opts) {
     var spec = ctx.spec, generation = ctx.qa.generation;
+    if (!CS.core.approval) return toast(t("approve.design.failed"), "error");
     if (cp === "script") {
+      var o = CS.core.approval.unpresented(spec);
+      if (o.added.concat(o.caveats, o.decided).length) { toast(t("approve.script.unpresented"), "warn"); return; }
       var blocks = ctx.runTextQa().filter(function (r) { return r.sev === "BLOCK" && !r.overridden; });
       if (blocks.length) {
         var go = await dialog({
@@ -224,6 +227,7 @@ function attachQa(ctx) {
       try {
         frozen = await ctx.withDeck(spec, "export", function (deck) { return CS.core.freeze.capture(deck.slides, spec, deck.tokens); }, false);
       } catch (e) { reportError("freeze.capture", e); toast(t("approve.design.failed"), "error"); return; }
+      await CS.core.approval.hydrate(ctx.spec);
       if (!frozen || generation !== ctx.qa.generation) { toast(t("approve.design.failed"), "warn"); return; }
       ctx.commit(function (sp) {
         return Object.assign({}, sp, {

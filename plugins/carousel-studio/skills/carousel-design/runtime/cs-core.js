@@ -214,7 +214,10 @@ CS.core.format = function format(template, params) {
   function hex8(n) { return ("00000000" + (n >>> 0).toString(16)).slice(-8); }
 
   function fnv1a64(s) {
-    const bytes = utf8Bytes(String(s));
+    return hashBytes(utf8Bytes(String(s)));
+  }
+
+  function hashBytes(bytes) {
     let hi = 0xcbf29ce4, lo = 0x84222325;
     for (let i = 0; i < bytes.length; i++) {
       lo = (lo ^ bytes[i]) >>> 0;
@@ -248,7 +251,7 @@ CS.core.format = function format(template, params) {
     return t;
   }
 
-  core.canon = { canonicalJSON: canonicalJSON, fnv1a64: fnv1a64, hash: hash, brandSnapshot: brandSnapshot, hashable: hashable };
+  core.canon = { canonicalJSON: canonicalJSON, fnv1a64: fnv1a64, hashBytes: hashBytes, hash: hash, brandSnapshot: brandSnapshot, hashable: hashable };
 })();
 
   /* ---- file: patch.js ---- */
@@ -3475,6 +3478,28 @@ CS.core.format = function format(template, params) {
     return chain;
   }
 
+  /** Recover the span count of each approved line. A clitic, punctuation or markup can split one printed word across several .w spans. */
+  function wrapFrozenLines(slotEl, lines) {
+    var squash = function (x) { return x.normalize("NFC").replace(/\s/g, ""); };
+    var done = Array.prototype.filter.call(slotEl.children, function (c) { return c.classList && c.classList.contains("cs-ln"); });
+    // Already wrapped (a second apply): keep the blocks when they are the approved lines, never nest new ones inside.
+    if (done.length) return done.length === lines.length && done.every(function (l, i) { return squash(l.textContent) === squash(lines[i]); }) ? done : null;
+    var words = slotEl.querySelectorAll(".w");
+    function countsFor(normalize) {
+      var counts = [], at = 0;
+      for (var i = 0; i < lines.length; i++) {
+        var wanted = normalize(lines[i]), text = "", start = at;
+        while (at < words.length && text.length < wanted.length) text += normalize(words[at++].textContent);
+        if (!wanted || text !== wanted) return null;
+        counts.push(at - start);
+      }
+      return at === words.length ? counts : null;
+    }
+    // Capture stores rendered glyphs. Verify also accepts punctuation and diacritic edits with the same text skeleton.
+    var counts = countsFor(squash) || countsFor(core.text.skeleton);
+    return counts && wrapLinesBy(slotEl, counts);
+  }
+
   /** Regroups the .w units of a slot into <span class="cs-ln"> blocks of the given sizes (counts of words per line). Wrappers (emphasis, LTR runs) are cloned per line. */
   function wrapLinesBy(slotEl, counts) {
     var all = Array.prototype.slice.call(slotEl.querySelectorAll(".w"));
@@ -3556,7 +3581,7 @@ CS.core.format = function format(template, params) {
 
   core.fit = {
     fitSlide: fitSlide, fitSlot: fitSlot, measureLines: measureLines, wrapLines: wrapLines, floorPx: floorPx,
-    rangeFor: rangeFor, wrapLinesBy: wrapLinesBy, settleLines: settleLines
+    rangeFor: rangeFor, wrapLinesBy: wrapLinesBy, wrapFrozenLines: wrapFrozenLines, settleLines: settleLines
   };
 })();
 
@@ -3621,8 +3646,7 @@ CS.core.format = function format(template, params) {
     slots.forEach(function (s) {
       var lines = frozen.lines && frozen.lines[s.key];
       if (!lines || !lines.length) return;
-      var counts = lines.map(function (l) { return l.split(/[ \u00A0]+/).filter(Boolean).length; });
-      core.fit.wrapLinesBy(s.el, counts);
+      core.fit.wrapFrozenLines(s.el, lines);
     });
   }
 

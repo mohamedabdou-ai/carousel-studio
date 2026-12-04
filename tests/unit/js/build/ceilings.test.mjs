@@ -15,7 +15,7 @@ const ENGINE = "cs-" + JSON.parse(readFileSync(join(REAL_ROOT, "package.json"), 
 const INTERIM = JSON.parse(readFileSync(join(REAL_ROOT, "tools", "build.mjs"), "utf8").match(/const INTERIM_CEILINGS = (\{[^}]*\});/)[1]);
 const UI_TARGET = 201000;
 const CEILINGS = {
-  "cs-core.js": 225000, "cs-qa.js": 200000, "cs-ui.js": INTERIM["cs-ui.js"] ?? UI_TARGET,
+  "cs-core.js": 228500, "cs-approval.js": 24000, "cs-qa.js": 200000, "cs-ui.js": INTERIM["cs-ui.js"] ?? UI_TARGET,
   "cs-visual.js": 190 * KIB, "cs-art.js": 190 * KIB, "cs-visual-ui.js": 190 * KIB, "cs-qa-visual.js": 190 * KIB,
   "cs-brandbook.js": 190 * KIB, "cs-export.js": 190 * KIB, "cs-hf.js": 190 * KIB, "cs-motion.js": 190 * KIB, "cs-mp4.js": 190 * KIB, "cs-paint.js": 190 * KIB
 };
@@ -219,5 +219,5 @@ test("the real tree lists the four Round 3 chunks next to the nine of 1.0", () =
   assert.equal(res.status, 0, res.stderr);
   const names = res.stdout.split("\n").filter(Boolean).map((l) => l.split(/\s+/)[0]);
   assert.ok(names.length >= 13, names.join(" "));
-  for (const n of ["cs-visual.js", "cs-art.js", "cs-visual-ui.js", "cs-qa-visual.js", "cs-core.js", "cs-qa.js", "cs-ui.js", "cs-paint.js", "cs-motion.js", "cs-hf.js", "cs-mp4.js", "cs-export.js", "cs-brandbook.js"]) assert.ok(names.includes(n), n);
+  for (const n of ["cs-visual.js", "cs-art.js", "cs-visual-ui.js", "cs-qa-visual.js", "cs-core.js", "cs-qa.js", "cs-ui.js", "cs-approval.js", "cs-paint.js", "cs-motion.js", "cs-hf.js", "cs-mp4.js", "cs-export.js", "cs-brandbook.js"]) assert.ok(names.includes(n), n);
 });

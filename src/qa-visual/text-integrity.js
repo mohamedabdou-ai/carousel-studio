@@ -36,6 +36,8 @@
       for (var n = e.firstChild; n; n = n.nextSibling) {
         if (n.nodeType === 1) { visit(n, key, figure); continue; }
         if (n.nodeType !== 3 || !Q._rendered.alpha(c.color)) continue;
+        // A space at a soft line break can have no client rect and still separate two words.
+        if (/^[ \t\n\r\f]+$/.test(n.nodeValue)) { append(key, ' '); continue; }
         var range = document.createRange(); range.selectNodeContents(n);
         if (Array.from(range.getClientRects()).some(function (r) { return r.width > 0 && r.height > 0; })) append(key, n.nodeValue);
       }

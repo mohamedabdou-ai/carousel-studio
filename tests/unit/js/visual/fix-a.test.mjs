@@ -75,7 +75,7 @@ test("nine to eighteen calm inner slides never have three equal tones; cap conce
 test("private CLI planning keeps saved designs by default, replans explicitly and persists item icons", () => {
   const dir = mkdtempSync(join(tmpdir(), "cs-fix-a-"));
   try {
-    execFileSync(process.execPath, [join(ROOT, "tools/build.mjs"), "--module", "core", "--module", "visual", "--module", "art", "--out", dir]);
+    execFileSync(process.execPath, [join(ROOT, "tools/build.mjs"), "--module", "core", "--module", "approval", "--module", "visual", "--module", "art", "--out", dir]);
     const runtime = loadPlanner({ runtimeDir: dir }), s = clone(decks[0]);
     const saved = { anchor: { kind: "word", word: "اختبار" }, recipe: "under", tone: "base" };
     s.slides[1].visual = saved;

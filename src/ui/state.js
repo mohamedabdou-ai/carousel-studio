@@ -121,27 +121,6 @@ function createCtx(root, data, opts) {
 
   /* ---- mutation core ---------------------------------------------------------------------------------------- */
 
-  /** Drop the approved layout when something that affects pixels changed (CONTRACT 8.1: ready needs a verifying freeze). */
-  function invalidateLayout(spec) {
-    if (!spec.frozen && !(spec.approvals && spec.approvals.design) && ["ready", "exported"].indexOf(spec.checkpoint) < 0) return spec;
-    var next = Object.assign({}, spec);
-    delete next.frozen;
-    if (next.approvals && next.approvals.design) { next.approvals = Object.assign({}, next.approvals); delete next.approvals.design; }
-    if (next.checkpoint === "ready" || next.checkpoint === "exported") next.checkpoint = "design";
-    return next;
-  }
-
-  function scriptChanged(prev, next) {
-    if (next.slides === prev.slides) return false;
-    return next.slides.length !== prev.slides.length || next.slides.some(function (slide, i) {
-      var old = prev.slides[i];
-      if (slide === old) return false;
-      if (!old || old.id !== slide.id || old.type !== slide.type) return true;
-      var fields = (FIELDS_BY_TYPE[slide.type] || []).concat(["items"]);
-      return fields.some(function (key) { return !same(old[key], slide[key]); });
-    });
-  }
-
   /**
    * Apply a change. fn(spec) must return a NEW spec. opts: {origin, path, slides: [ids] | "all", layout: false, history: false, quiet: true}.
    * Returns true when the spec changed.
@@ -151,13 +130,7 @@ function createCtx(root, data, opts) {
     var prev = ctx.spec;
     var next = fn(prev);
     if (!next || next === prev || same(prev, next)) return false;
-    if (o.layout !== false) {
-      next = invalidateLayout(next);
-      if (next.approvals && next.approvals.script && scriptChanged(prev, next)) {
-        next = Object.assign({}, next, { approvals: Object.assign({}, next.approvals), checkpoint: "script" });
-        delete next.approvals.script;
-      }
-    }
+    next = CS.core.approval.studioEdit(prev, next, ctx.brand, o.origin);
     if (o.history !== false) {
       ctx.past.push(prev);
       if (ctx.past.length > HISTORY_LIMIT) ctx.past.shift();

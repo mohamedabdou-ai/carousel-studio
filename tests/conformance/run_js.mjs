@@ -47,7 +47,7 @@ function loadModules(names, extra = {}) {
   return sandbox.CS;
 }
 
-const CS = loadModules(["lib", "qa", "art", "visual", "qa-visual"], { core: ["spec.js"] });
+const CS = loadModules(["lib", "approval", "qa", "art", "visual", "qa-visual"], { core: ["spec.js"] });
 const waiting = CS.qav && CS.qav.flush ? CS.qav.flush() : 0; /* gates queued by CS.qav.add that found no hook */
 if (waiting) throw new Error(`conformance: ${waiting} qa-visual gate(s) wait for a hook that never came`);
 /* The data blocks of the Studio page (<script type="application/json" id="cs-icon-...">), as the node shim of CS.visual._.block reads them. */

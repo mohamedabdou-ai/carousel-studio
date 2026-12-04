@@ -94,6 +94,26 @@
     } finally { narrower.remove(); }
   });
 
+  test("freeze: approved lines match the rendered text across inline word fragments", function () {
+    var root = document.createElement("article"), slot = document.createElement("div");
+    root.setAttribute("data-cs-slide", "s01");
+    slot.setAttribute("data-slot", "headline"); slot.setAttribute("data-slot-key", "s01.headline");
+    root.appendChild(slot);
+    var html = '<span class="w">عدّل</span> <mark><span class="w">بـ</span><bdi dir="ltr"><span class="w">Claude</span></bdi></mark> <span class="w">رقم</span>&nbsp;<span class="w">2</span>';
+    var lines = ["عدّل", "بـClaude", "رقم\u00a02"];
+    function apply(saved) { CS.core.freeze.apply(root, { lines: { "s01.headline": saved } }); }
+    slot.innerHTML = html;
+    var words = qa(slot, ".w");
+    apply(lines);
+    CST.deepEq(qa(slot, ":scope > .cs-ln").map(function (l) { return l.textContent; }), lines);
+    assert(q(slot, "mark bdi .w") === words[2], "keeps the original word, emphasis and direction");
+    apply(lines);
+    eq(qa(slot, ".cs-ln").length, lines.length, "applying again does not nest line blocks");
+    slot.innerHTML = html;
+    apply(["تبديل", "بـClaude", "رقم\u00a02"]);
+    eq(slot.innerHTML, html, "a different word cannot be replayed");
+  });
+
   test("freeze: apply leaves a slot alone when its words no longer match the frozen lines", async function () {
     await FX.setup();
     var spec = ex(), f = await frozenDeck(spec), broken = JSON.parse(JSON.stringify(f.frozen));

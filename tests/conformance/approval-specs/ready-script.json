@@ -1,0 +1,129 @@
+{
+  "specVersion": 1,
+  "id": "post-20260102-0001",
+  "rev": 9,
+  "mode": "fast",
+  "checkpoint": "design",
+  "brand": {
+    "slug": "demo"
+  },
+  "format": "carousel",
+  "canvas": {
+    "preset": "ig-3x4",
+    "w": 1080,
+    "h": 1440
+  },
+  "locale": {
+    "dialect": "eg",
+    "digits": "western"
+  },
+  "architecture": "news",
+  "hook": {
+    "id": "creator-script",
+    "family": "P12",
+    "text": "خبر اليوم",
+    "cover": "عدّل ملف Google بـClaude"
+  },
+  "style": {
+    "presetId": "poster@1.0"
+  },
+  "slides": [
+    {
+      "id": "s01",
+      "n": 1,
+      "type": "cover",
+      "variant": "top",
+      "headline": "عدّل ==ملف Google== بـClaude",
+      "media": {
+        "slot": "photo",
+        "assetId": "hero"
+      }
+    },
+    {
+      "id": "s02",
+      "n": 2,
+      "type": "item",
+      "variant": "base",
+      "title": "الخطوة الأولى",
+      "body": "افتح الملف",
+      "free": {
+        "html": "<div class=\"f-root\"><h2 data-field=\"title\"></h2><p class=\"f-note\">ملاحظة &amp; مهمة<!-- hidden --></p><span title=\"تلميح نصي\">x</span></div>",
+        "css": ".f-note{color:#c00}"
+      }
+    },
+    {
+      "id": "s03",
+      "n": 3,
+      "type": "proof",
+      "variant": "screenshot",
+      "title": "النتيجة",
+      "media": {
+        "slot": "screenshot",
+        "assetId": "shot",
+        "calmZone": "bottom"
+      }
+    },
+    {
+      "id": "s04",
+      "n": 4,
+      "type": "cta",
+      "title": "جرّب",
+      "cta": {
+        "kind": "save",
+        "text": "احفظ"
+      }
+    }
+  ],
+  "captionPack": {
+    "firstLine": "خبر",
+    "keywordLine": "ملفات",
+    "body": "ملخص.",
+    "cta": "احفظ",
+    "hashtags": [],
+    "perSlide": [
+      "a",
+      "b",
+      "c",
+      "d"
+    ],
+    "alt": [
+      "a",
+      "b",
+      "c",
+      "d"
+    ]
+  },
+  "cover": {
+    "motion": {
+      "recipe": "story",
+      "seconds": 5.5
+    }
+  },
+  "assets": [
+    {
+      "id": "hero",
+      "kind": "image",
+      "ref": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+      "width": 1,
+      "height": 1
+    },
+    {
+      "id": "shot",
+      "kind": "image",
+      "ref": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+      "width": 1,
+      "height": 1,
+      "mirror": false
+    }
+  ],
+  "sources": [],
+  "approvals": {},
+  "ext": {
+    "source": "creator-script",
+    "coverSymbol": "clock",
+    "scriptImport": {
+      "at": "2026-01-02T10:00:00Z",
+      "fingerprint": "0000000000000000"
+    }
+  }
+}

@@ -1,0 +1,268 @@
+"""Claim review through the public post writer, including ownership and disclosure."""
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+
+
+ROOT = Path(__file__).resolve().parents[3]
+SCRIPTS = ROOT / "plugins/carousel-studio/skills/carousel-create/scripts"
+ENV = {**os.environ, "PYTHONIOENCODING": "utf-8", "PYTHONDONTWRITEBYTECODE": "1"}
+
+
+class ClaimTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.post = Path(tmp.name) / "post-20261125-0011"
+        self.post.mkdir()
+        self.path = self.post / "spec.json"
+        self.script = self.post / "script.md"
+        self.script.write_text("1 — Cover\nMy workshop\n2 — Results\nWe saved 37% last month.\n"
+                               "3 — Some context\nI like this workflow.\n4 — Next\nSave the notes.\n", encoding="utf-8")
+        self.build()
+
+    def run_cli(self, script, *args):
+        result = subprocess.run([sys.executable, str(SCRIPTS / script), *map(str, args), "--format", "json"],
+                                capture_output=True, text=True, encoding="utf-8", env=ENV)
+        self.assertTrue(result.stdout.startswith("{"), (result.returncode, result.stdout, result.stderr))
+        return json.loads(result.stdout)
+
+    def build(self):
+        return self.run_cli("script_to_spec.py", "--script", self.script, "--out", self.post, "--no-split", "--dialect", "en")
+
+    def edit(self, *args):
+        return self.run_cli("spec_edit.py", "--spec", self.path, *args)
+
+    def spec(self):
+        return json.loads(self.path.read_text(encoding="utf-8"))
+
+    def test_review_preserves_creator_words_and_resets_when_copy_changes(self):
+        listing = self.edit("claim", "list")
+        candidate = next(c for c in listing["claims"] if "37%" in c["text"])
+        self.assertEqual((candidate["introducedBy"], candidate["review"], candidate["status"]),
+                         ("creator-script", "proposed", "not-checked"))
+        self.assertFalse([r for r in self.spec()["qa"]["results"] if r["gate"] == "SRC1" and r["sev"] == "BLOCK"])
+        words = "Leave it as I wrote it, please."
+        self.edit("claim", "dismiss", "--creator", "--words", words)
+        self.build()
+        claim = next(c for c in self.spec()["claims"] if c["id"] == candidate["id"])
+        self.assertEqual((claim["status"], claim["creatorWords"]), ("creator-word", words))
+        self.script.write_text(self.script.read_text(encoding="utf-8").replace("37%", "46%"), encoding="utf-8")
+        self.build()
+        changed = next(c for c in self.spec()["claims"] if "46%" in c["text"])
+        self.assertEqual(changed["status"], "not-checked")
+        self.assertNotIn("creatorWords", changed)
+
+    def test_new_numbers_nonclaims_caveats_and_rebuild(self):
+        self.edit("text", "s03", "--field", "body", "--text", "Two people joined. We got 40% more saves. Keep the idea handy.")
+        self.edit("caption", "--field", "body", "Membership is free.")
+        self.edit("cover", "--headline", "Your account gets banned")
+        listing = self.edit("claim", "list")
+        by_text = {c["text"]: c for c in listing["claims"]}
+        checks = self.spec()["qa"]["results"]
+        self.assertTrue(any(r["rule"] == "SRC1.team-number" and r["sev"] == "BLOCK" and "40%" in r["msg"]["en"] for r in checks))
+        self.assertEqual(by_text["Two people joined."]["kind"], "count", "a number word with no unit is a count")
+        self.assertFalse(any(r["rule"] == "SRC1.team-number" and "Two people" in r["msg"]["en"] for r in checks), "and never a BLOCK")
+        self.assertTrue(any(r["rule"] == "SRC1.team-claim" and r["el"] == "caption.body" and r["sev"] == "FIX" for r in checks))
+        self.assertTrue(any(r["rule"] == "SRC1.cover-consequence" and "banned" in r["msg"]["en"] for r in checks))
+        self.assertEqual(by_text["Membership is free."]["kind"], "price")
+        self.edit("claim", "source", by_text["Membership is free."]["id"], "--type", "third-party",
+                  "--url", "https://example.test/terms", "--title", "Terms", "--quote", "Basic membership is free.",
+                  "--page-date", "2026-10-11", "--caveat", "Only the basic plan is free.")
+        self.edit("claim", "add", "--where", "s03.body", "--text", "Keep the idea handy.", "--kind", "other")
+        self.edit("claim", "dismiss", by_text["Two people joined."]["id"], "--reason", "count")
+        first = self.edit("claim", "present")
+        self.assertIn("Keep the idea handy.", [a["text"] for a in first["addedMaterial"]])
+        self.assertIn("Only the basic plan is free.", first["caveats"][0]["text"])
+        self.build()
+        second = self.edit("claim", "present")
+        self.assertEqual(second["addedMaterial"], [])
+        checked = next(c for c in self.spec()["claims"] if c["id"] == by_text["Membership is free."]["id"])
+        self.assertEqual(checked["source"]["pageDate"], "2026-10-11")
+        self.assertEqual(checked["status"], "third-party")
+        self.assertIn("Only the basic plan is free.", second["caveats"][0]["text"])
+
+    def test_dialect_markers_and_attribution_reach_the_caption(self):
+        cases = [("العرض ببلاش", "price"), ("بلاش رسوم", "price"), ("الخدمة متوفرة الحين", "availability"),
+                 ("حسب ما قالت الشركة", "attribution"), ("أرخص من البديل", "comparison"),
+                 ("بيبدأ في يناير", "date"), ("يوصل خلال تلات أيام", "number"), ("أوفر بكتير", "comparison"),
+                 ("الخدمة بعدها متاحة", "availability"), ("تكلف عشرين ريال", "price"),
+                 ("Launching in February", "date"), ("The maker says so", "attribution"),
+                 ("It is cheaper than the original", "comparison")]
+        self.edit("caption", "--field", "body", ". ".join(x[0] for x in cases))
+        rows = self.edit("claim", "list")["claims"]
+        for phrase, kind in cases:
+            with self.subTest(phrase=phrase):
+                self.assertTrue(any(c["where"] == "caption.body" and phrase in c["text"] and c["kind"] == kind for c in rows))
+
+    def test_a_post_without_the_record_keeps_the_old_source_rule(self):
+        sys.path.insert(0, str(SCRIPTS))
+        try:
+            from _cs import qa
+        finally:
+            sys.path.remove(str(SCRIPTS))
+        spec = self.spec()
+        self.assertTrue(spec["claims"])
+        blocks = lambda s: [r["rule"] for r in qa.run_text_gates(s) if r["gate"] == "SRC1" and r["sev"] == "BLOCK"]
+        self.assertEqual(blocks(spec), [], "the creator's own figure never blocks")
+        legacy = {k: v for k, v in spec.items() if k != "claims"}
+        self.assertEqual(blocks(legacy), ["SRC1.missing"], "a post made before the record blocks as it always did")
+        for c in spec["claims"]:
+            c["introducedBy"] = "team"
+        self.assertEqual(blocks(spec), ["SRC1.team-number"], "the same figure written by the team is a BLOCK")
+
+    def test_number_words_and_figures_are_gated_the_same_way(self):
+        self.edit("caption", "--field", "body", "Three easy steps. It arrives in three days. 3 easy steps.")
+        rows = {c["text"]: c for c in self.edit("claim", "list")["claims"] if c["where"] == "caption.body"}
+        self.assertEqual(rows["It arrives in three days."]["kind"], "number", "a number word with a unit is a figure")
+        self.assertEqual(rows["Three easy steps."]["kind"], "count")
+        self.assertNotIn("3 easy steps.", rows, "a bare count of items is not proposed")
+        checks = [(r["rule"], r["sev"]) for r in self.spec()["qa"]["results"] if r.get("el") == "caption.body"]
+        self.assertIn(("SRC1.team-number", "BLOCK"), checks)
+        self.assertIn(("SRC1.team-claim", "FIX"), checks)
+
+    def test_a_figure_typed_in_the_studio_keeps_its_button_and_the_old_post_gets_no_new_gate(self):
+        sys.path.insert(0, str(SCRIPTS))
+        try:
+            from _cs import qa
+        finally:
+            sys.path.remove(str(SCRIPTS))
+        spec = self.spec()
+        spec["slides"][2]["body"] = spec["slides"][2]["body"] + " It cut 55% of the time."
+        found = [r["rule"] for r in qa.run_text_gates(spec) if r["gate"] == "SRC1" and r["sev"] == "BLOCK"]
+        self.assertEqual(found, ["SRC1.missing"], "no claim row knows a figure typed after the record was written, so the Studio button still answers it")
+        spec["claims"][0]["text"] = "words nobody wrote any more"
+        self.assertNotIn("SRC1.team-number", [r["rule"] for r in qa.run_text_gates({**spec, "claims": [
+            {**spec["claims"][0], "introducedBy": "team"}]})], "a claim whose words were edited away is not judged")
+        # a team post that predates the record: its figures keep the old rule, nothing else it already said starts gating
+        old = self.spec()
+        old.pop("claims")
+        old["ext"] = {}
+        old["mode"], old["checkpoint"] = "guided", "design"
+        old["captionPack"] = {"firstLine": "x", "keywordLine": "x", "body": "Membership is free. Teams said so.", "cta": "x", "hashtags": []}
+        self.path.write_text(json.dumps(old, ensure_ascii=False), encoding="utf-8")
+        self.edit("claim", "present")
+        gated = [(r["rule"], r["el"]) for r in self.spec()["qa"]["results"] if r["rule"] in ("SRC1.team-claim", "SRC1.team-number")]
+        self.assertEqual(gated, [("SRC1.team-number", "s02.body")], "only the figure, as the old rule did; the free and said lines it already had do not gate")
+
+    def raw(self, *args):
+        return subprocess.run([sys.executable, str(SCRIPTS / "spec_edit.py"), "--spec", str(self.path), *map(str, args), "--format", "json"],
+                              capture_output=True, text=True, encoding="utf-8", env=ENV)
+
+    def test_the_team_cannot_wave_its_own_figure_through(self):
+        self.edit("text", "s03", "--field", "body", "--text", "We got 40% more saves.")
+        figure = next(c for c in self.edit("claim", "list")["claims"] if "40%" in c["text"])
+        self.assertEqual(figure["introducedBy"], "team")
+        refused = self.raw("claim", "attest", figure["id"], "--words", "fine")
+        self.assertNotEqual(refused.returncode, 0)
+        self.assertIn("--creator", refused.stderr)
+        self.assertNotEqual(self.raw("claim", "dismiss", figure["id"], "--reason", "it is only an example").returncode, 0, "free text is not a reason")
+        self.assertNotEqual(self.raw("claim", "dismiss", figure["id"], "--creator", "--reason", "count").returncode, 0, "the creator path needs his words")
+        self.assertTrue([r for r in self.spec()["qa"]["results"] if r["rule"] == "SRC1.team-number"])
+        self.assertIn("Source the figure", next(r["fix"]["en"] for r in self.spec()["qa"]["results"] if r["rule"] == "SRC1.team-number"))
+        # the one team way to set a false positive aside: a fixed reason, recorded, and listed every time
+        self.edit("claim", "dismiss", figure["id"], "--reason", "name")
+        row = next(c for c in self.spec()["claims"] if c["id"] == figure["id"])
+        self.assertEqual((row["review"], row["reason"], row["decidedBy"]), ("dismissed", "name", "team"))
+        self.assertRegex(row["decidedAt"], r"^\d{4}-\d\d-\d\dT")
+        for _ in range(2):
+            self.assertEqual([d["text"] for d in self.edit("claim", "present")["teamDismissed"]], [figure["text"]])
+        # the creator may vouch for anything, a team claim included, only with his words
+        self.edit("text", "s03", "--field", "body", "--text", "We got 55% more saves.")
+        again = next(c for c in self.edit("claim", "list")["claims"] if "55%" in c["text"])
+        self.edit("claim", "attest", again["id"], "--creator", "--words", "I checked it myself")
+        row = next(c for c in self.spec()["claims"] if c["id"] == again["id"])
+        self.assertEqual((row["status"], row["decidedBy"], row["creatorWords"]), ("creator-word", "creator", "I checked it myself"))
+        self.assertFalse([r for r in self.spec()["qa"]["results"] if r["rule"] == "SRC1.team-number"])
+        self.edit("source", "add", "--url", "https://example.test/a", "--slide", "s03")
+
+    def test_the_script_cannot_be_approved_before_the_creator_saw_what_was_added(self):
+        self.edit("caption", "--field", "body", "A brand new caption line.")
+        self.edit("text", "s03", "--field", "body", "I like this workflow. A sentence the team wrote.")
+        refused = self.raw("approve", "script")
+        self.assertNotEqual(refused.returncode, 0)
+        self.assertIn("claim present", refused.stderr)
+        self.assertIn("اعرض للمبدع", refused.stderr)
+        shown = self.edit("claim", "present")
+        self.assertIn("A sentence the team wrote.", [a["text"] for a in shown["addedMaterial"]])
+        self.assertIn("A brand new caption line.", [a["text"] for a in shown["addedMaterial"]])
+        self.raw("approve", "script")
+        self.assertIn("script", self.spec()["approvals"])
+        self.assertEqual(self.edit("claim", "present")["addedMaterial"], [], "listed once")
+        self.edit("text", "s03", "--field", "body", "I like this workflow. Another team sentence.")
+        self.assertEqual(self.raw("approve", "script").returncode, 75, "a later addition reopens it")
+        self.edit("claim", "present")
+        self.edit("claim", "add", "--where", "s03.body", "--text", "Another team sentence.", "--kind", "other")
+        self.edit("claim", "source", next(c["id"] for c in self.spec()["claims"] if c["text"] == "Another team sentence."),
+                  "--type", "official", "--url", "https://example.test/x", "--quote", "q", "--caveat", "Only in some regions.")
+        self.assertNotEqual(self.raw("approve", "script").returncode, 0, "a new caveat reopens it")
+        self.assertIn("Only in some regions.", self.edit("claim", "present")["caveats"][0]["text"])
+        self.raw("approve", "script")
+        self.assertIn("script", self.spec()["approvals"])
+
+    def test_apply_cannot_write_the_trust_keys_and_an_unrelated_ext_patch_keeps_them(self):
+        self.edit("text", "s03", "--field", "body", "--text", "I like this workflow. A team sentence.")
+        self.edit("claim", "present")
+        before = self.spec()["ext"]
+        for key in ("claimsPresented", "scriptImport", "reviewPending", "assetChecks", "source"):
+            patch = self.post / "patch.json"
+            patch.write_text(json.dumps({"post": {"ext": {key: None}}}), encoding="utf-8")
+            refused = self.raw("apply", "--file", patch)
+            self.assertNotEqual(refused.returncode, 0, key)
+            self.assertIn("approve, claim", refused.stderr)
+        patch.write_text(json.dumps({"post": {"ext": {"coverSymbol": "clock"}}}), encoding="utf-8")
+        self.assertIn(self.raw("apply", "--file", patch).returncode, (0, 1, 2))
+        after = self.spec()["ext"]
+        for key in ("claimsPresented", "scriptImport", "source"):
+            self.assertEqual(after[key], before[key], key)
+        self.assertEqual(after["coverSymbol"], "clock")
+        self.assertEqual(self.raw("approve", "script").returncode in (0, 1, 2), True)
+        self.assertIn("script", self.spec()["approvals"])
+
+    def test_a_team_decision_after_the_presentation_reopens_the_gate(self):
+        self.edit("text", "s03", "--field", "body", "--text", "We got 40% more saves.")
+        figure = next(c for c in self.edit("claim", "list")["claims"] if "40%" in c["text"])
+        self.edit("claim", "present")
+        self.raw("approve", "script")
+        self.assertIn("script", self.spec()["approvals"])
+        self.edit("claim", "dismiss", figure["id"], "--reason", "name")
+        self.assertEqual(self.raw("approve", "script").returncode, 75, "a reason given after the presentation is news to the creator")
+        shown = self.edit("claim", "present")
+        self.assertEqual([d["decision"] for d in shown["teamDecisions"]], ["not a claim: a version or product name"])
+        self.raw("approve", "script")
+        self.assertIn("script", self.spec()["approvals"])
+        self.edit("text", "s03", "--field", "body", "--text", "Prices start in 2026.")
+        price = next(c for c in self.edit("claim", "list")["claims"] if "2026" in c["text"])
+        self.edit("claim", "present")
+        self.edit("claim", "source", price["id"], "--type", "official", "--url", "https://example.test/p", "--quote", "q")
+        self.assertEqual(self.raw("approve", "script").returncode, 75, "a source attached later is a decision too, of any kind")
+
+    def test_a_source_needs_an_address(self):
+        self.edit("text", "s03", "--field", "body", "--text", "Prices start in 2026.")
+        price = next(c for c in self.edit("claim", "list")["claims"] if "2026" in c["text"])
+        self.assertNotEqual(self.raw("claim", "source", price["id"], "--type", "third-party", "--quote", "q").returncode, 0)
+        self.assertNotEqual(self.raw("claim", "source", price["id"], "--type", "official", "--title", "T", "--quote", "q").returncode, 0)
+        self.assertEqual(self.raw("claim", "source", price["id"], "--type", "third-party", "--title", "T", "--quote", "q").returncode in (0, 1, 2), True)
+        self.assertEqual(next(c for c in self.spec()["claims"] if c["id"] == price["id"])["status"], "third-party")
+
+    def test_a_proofread_change_and_a_creator_caption_are_not_the_teams(self):
+        self.edit("text", "s02", "--field", "body", "--text", "We saved ٣٧% last month!")
+        shown = self.edit("claim", "present")
+        self.assertEqual([a for a in shown["addedMaterial"] if "saved" in a["text"]], [], "digits and punctuation are folded away")
+        fill = self.post / "fill.json"
+        fill.write_text(json.dumps({"caption": {"firstLine": "x", "keywordLine": "y", "body": "The creator wrote this caption.",
+                                                 "cta": "Save", "hashtags": ["#a"]}, "creatorCaption": True}), encoding="utf-8")
+        self.run_cli("script_to_spec.py", "--spec", self.path, "--fill", fill)
+        self.assertEqual([a for a in self.edit("claim", "present")["addedMaterial"] if "creator wrote" in a["text"]], [])
+        fill.write_text(json.dumps({"caption": {"firstLine": "x", "keywordLine": "y", "body": "The team wrote this caption.",
+                                                 "cta": "Save", "hashtags": ["#a"]}, "creatorCaption": False}), encoding="utf-8")
+        self.run_cli("script_to_spec.py", "--spec", self.path, "--fill", fill)
+        self.assertTrue([a for a in self.edit("claim", "present")["addedMaterial"] if "team wrote" in a["text"]])
+
+
+if __name__ == "__main__":
+    unittest.main()

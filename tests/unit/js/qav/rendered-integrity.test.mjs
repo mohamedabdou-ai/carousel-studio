@@ -116,6 +116,13 @@ test('rendered copy, art floors, contrast and native anchors are deterministic',
       assert.equal((await twice({ slide: { title: 'كلمة جديدة' }, html: content(label('title', '<span>كل</span><bdi dir="rtl">مة</bdi><br>جديـدة')) }, ids)).length, 0);
       assert.equal((await twice({ slide: { title: 'جرّب هذا, الآن?', number: { value: '12500', unit: '%' } }, html: content(label('title', 'جرّب هذا، الآن؟') + label('number', '12,500٪')) }, ids)).length, 0);
     });
+    await t.test('a soft wrap preserves the space between visible words', async () => {
+      const slide = { body: 'دفتر جديد' };
+      const run = last => h.runGates({ slide, html: content(label('body',
+        `<span class="w">دفتر</span> <span class="w">${last}</span>`, 'display:block;width:min-content')) }, ids);
+      assert.deepEqual(Array.from(await run('جديد')), []);
+      assert.deepEqual((await run('')).map(f => [f.rule, f.el, f.sev]), [['C2.text-dropped', 's02.body', 'BLOCK']]);
+    });
     await t.test('hidden and decorative copies do not satisfy or duplicate text', async () => {
       for (const attrs of ['aria-hidden="true"', 'data-decor="1"', 'style="display:none"', 'style="visibility:hidden"', 'style="opacity:0"', 'style="color:transparent"']) {
         const slide = { title: 'نص مطلوب' }, hidden = `<div ${attrs}>${label('art.0', slide.title)}</div>`;

@@ -38,7 +38,8 @@ const COMMENT_OPENER = "<" + "!--";
 // when a release needs the room (1.2.0: the cover fit search, picture variants and the Latin-run text model), never met by squeezing code.
 const DEFAULT_CEILING = 190 * KIB;
 const CHUNK_CEILINGS = {
-  "cs-core.js": 225000,
+  "cs-core.js": 228500,
+  "cs-approval.js": 24000,
   "cs-qa.js": 200000,
   "cs-ui.js": 232 * KIB,
   "cs-visual.js": 190 * KIB,
@@ -119,6 +120,11 @@ function sourceText(dir, name) {
 
 function buildChunk(chunk, modules) {
   const parts = [];
+  if (chunk === "cs-approval.js") {
+    // The fields an approval fingerprint covers; the Python writer reads the same file (src/approval/approval.js).
+    const file = join(DEFAULT_OUT, "../data/approval-inputs.json");
+    if (existsSync(file)) parts.push("const approvalInputs = " + JSON.stringify(JSON.parse(readFileSync(file, "utf8"))) + ";");
+  }
   for (const m of modules) {
     for (const f of m.files) parts.push(`  /* ---- file: ${f} ---- */\n${sourceText(m.dir, f)}`);
   }

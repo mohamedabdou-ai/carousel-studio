@@ -20,7 +20,7 @@ const scratch = path.join(os.tmpdir(), "cs-r3", "U1");
 fs.mkdirSync(scratch, { recursive: true });
 const built = fs.mkdtempSync(path.join(scratch, "unit-"));
 const build = (out) => {
-  const result = spawnSync(process.execPath, ["tools/build.mjs", "--module", "ui", "--module", "brandbook", "--out", out], { cwd: root, encoding: "utf8" });
+  const result = spawnSync(process.execPath, ["tools/build.mjs", "--module", "approval", "--module", "ui", "--module", "brandbook", "--out", out], { cwd: root, encoding: "utf8" });
   assert.equal(result.status, 0, result.stderr || result.stdout);
 };
 build(built);
@@ -76,6 +76,9 @@ function loadChunks(extra = {}) {
   let ui = chunkText("cs-ui.js");
   if (extra.internals) ui = ui.replace(/\}\)\(\);\s*$/, "CS.ui.__test = { slideEditors, SlideTab, VisualTab, CheckScreen, ensureExport, lateScreen, createCtx, attachPersist };\n})();");
   if (extra.toasts) { sandbox.__toasts = extra.toasts; ui = ui.replace(/\}\)\(\);\s*$/, "toast = function (message) { window.__toasts.push(message); };\n})();"); }
+  // The approval code is the real one: the real canon source (read from src/lib, not copied) and the real cs-approval.js chunk, in the page's order.
+  vm.runInContext("(function () { var CS = window.CS;\n" + fs.readFileSync(path.join(root, "src", "lib", "canon.js"), "utf8") + "\n})();", sandbox, { filename: "canon.js" });
+  vm.runInContext(chunkText("cs-approval.js"), sandbox, { filename: "cs-approval.js" });
   vm.runInContext(ui, sandbox, { filename: "cs-ui.js" });
   if (!extra.coreOnly) vm.runInContext(chunkText("cs-brandbook.js"), sandbox, { filename: "cs-brandbook.js" });
   return sandbox;

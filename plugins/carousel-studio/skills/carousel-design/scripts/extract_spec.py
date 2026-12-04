@@ -172,6 +172,21 @@ def apply_envelope(envelope, spec: dict) -> dict:
         meta["updatedAt"] = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
         meta["updatedBy"] = "studio"
         result["meta"] = meta
+    return keep_approvals_true(spec, result)
+
+
+def keep_approvals_true(previous: dict, result: dict) -> dict:
+    """A patch can change the words or the look. An approval stays only while its fingerprint still matches, and a stamp a patch
+    adds without a fingerprint (written by hand, not signed by the Studio) is not an approval."""
+    try:
+        from _cs import approval  # type: ignore
+    except Exception as exc:  # the approval module ships with the plugin; without it nothing can be checked
+        raise ExtractError("E_USAGE", f"cannot check the approvals of the patched spec: {exc}", EX_INVALID)
+    marks, old = result.get("approvals") or {}, previous.get("approvals") or {}
+    for kind in ("script", "design"):
+        if kind in marks and marks[kind] != old.get(kind) and "fingerprint" not in marks[kind]:
+            del marks[kind]
+    approval.reconcile(previous, result)
     return result
 
 
