@@ -985,6 +985,11 @@ function slotWordRects(S, slotName, skipAnchor) {
   return rects;
 }
 
+// The creator reads these, never the pose ids.
+const POSE_LABELS = {
+  "arms-crossed": { ar: "تكتيف الإيدين", en: "arms-crossed" }, presenting: { ar: "الكف المفتوح", en: "open-palm" },
+  pointing: { ar: "التشاوير", en: "pointing" }, thinking: { ar: "التفكير", en: "thinking" }, talking: { ar: "الكلام", en: "talking" }
+};
 function gateD6(rc) {
   const out = rc.out;
   const families = new Set();
@@ -994,7 +999,7 @@ function gateD6(rc) {
       const person = visiblePresenter(S), pose = person?.pose, index = rc.pos[S.id];
       if (pose && lastPerson && index === lastIndex + 1 && (pose === lastPerson.pose ||
           person.img.currentSrc && person.img.currentSrc === lastPerson.img.currentSrc)) {
-        emit(rc, out, "D6.presenter-repeat", { slide: S.id, el: S.id + ".presenter", vars: { pose } });
+        emit(rc, out, "D6.presenter-repeat", { slide: S.id, el: S.id + ".presenter", vars: { pose_ar: POSE_LABELS[pose]?.ar || "الصورة", pose_en: POSE_LABELS[pose]?.en || "same picture" } });
       }
       lastPerson = person; lastIndex = index;
     }

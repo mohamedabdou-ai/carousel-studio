@@ -43,10 +43,28 @@ const english = {
   cta: { title: "Keep this for later", body: "Use it for your next draft.", cta: { kind: "save", text: "Save this guide" } },
 };
 
-export function presenceCatalog(showcase) {
+// A synthetic pose library: the fixture figure in five colours, three with cut-outs for both fade edges and two as framed portraits only.
+const POSES = { presenting: ["#bd5b35", true], pointing: ["#3a7bd5", true], thinking: ["#2f9e6f", false], "arms-crossed": ["#8e5bd5", true], talking: ["#d5a83a", false] };
+function poseAsset(id, color) {
+  const svg = bust.replace("#bd5b35", color);
+  return { id, kind: "image", mime: "image/svg+xml", width: 400, height: 500, alt: "A synthetic presenter pose.",
+    ref: "data:image/svg+xml;base64," + Buffer.from(svg).toString("base64"), aiGenerated: false };
+}
+export function presenceLibrary() {
+  const assets = [], poses = {};
+  for (const [name, [color, cutout]] of Object.entries(POSES)) {
+    const id = "demo-pose-" + name;
+    assets.push(poseAsset(id, color));
+    poses[name] = cutout ? { cutoutByFadeEdge: { left: id, right: id } } : { portraitAssetId: id };
+  }
+  return { assets, presenter: { version: 1, frequency: "every-fitting", poses } };
+}
+
+export function presenceCatalog(showcase, { library = false } = {}) {
   const spec = structuredClone(showcase);
   const en = spec.locale.dialect === "en";
   spec.assets.push(presenter);
+  if (library) spec.assets.push(...presenceLibrary().assets);
   spec.cover.presenter = { assetId: presenter.id, treatment: "cutout" };
   spec.style.metaLabel = en ? "Writing guide" : "دليل الكتابة";
   const sourceLabel = en ? "Illustrative data · Oct 2026" : "بيانات توضيحية · أكتوبر 2026";

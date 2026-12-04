@@ -80,7 +80,10 @@ class PresenterLibraryTests(unittest.TestCase):
 
     def test_busy_brand_exposes_a_retryable_conflict_without_losing_either_update(self):
         before = self.brand.read_bytes()
-        with self.brand.with_name(".brand.lock").open("a+b") as lock:
+        import hashlib
+        import tempfile
+        key = hashlib.sha256(str(self.brand.parent.resolve()).encode("utf-8")).hexdigest()[:20]
+        with (Path(tempfile.gettempdir()) / ("carousel-studio-brand-%s.lock" % key)).open("a+b") as lock:
             if os.name == "nt":
                 import msvcrt
                 lock.seek(0)
@@ -90,14 +93,17 @@ class PresenterLibraryTests(unittest.TestCase):
                 fcntl.flock(lock, fcntl.LOCK_EX)
             blocked = self.cli("pose-frequency", "--frequency", "cover-only")
             self.assertEqual(blocked.returncode, 75, blocked.stderr)
+            self.assertIn("another session", blocked.stderr)
+            self.assertIn("جلسة تانية", blocked.stderr)
             self.assertEqual(self.brand.read_bytes(), before)
         self.assertEqual(self.cli("pose-frequency", "--frequency", "cover-only").returncode, 0)
         self.assertEqual(self.cli("set", "--path", "name", "--value", "Camera Studio").returncode, 0)
         brand = json.loads(self.brand.read_bytes())
         self.assertEqual(brand["name"], "Camera Studio")
         self.assertEqual(brand["visual"]["presenter"]["frequency"], "cover-only")
+        self.assertFalse(self.brand.with_name(".brand.lock").exists(), "no lock file is left in the brand folder")
 
-    @unittest.skipUnless(os.environ.get("CS_CHROME"), "set CS_CHROME for the local Chromium photo integration")
+    @unittest.skipUnless(os.environ.get("CS_CHROME"), "skipped: CS_CHROME is not set; set it to the Chrome executable to run the pose image pipeline")
     def test_single_upload_encodes_two_fades_or_one_frame_and_removes_only_unused_files(self):
         photo = self.root / "upload.png"
         photo.write_bytes(png(0))

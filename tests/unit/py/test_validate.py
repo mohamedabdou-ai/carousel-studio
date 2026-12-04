@@ -73,6 +73,19 @@ class ValidateTests(unittest.TestCase):
         spec["slides"][0]["variant"] = "top"
         self.assertFalse(any(r["path"] == "/cover/motion/recipe" for r in validate.structure_checks(spec, "design")))
 
+    def test_presenter_cover_is_only_accepted_by_a_preset_that_declares_it(self) -> None:
+        spec = self.spec()
+        spec["slides"][0]["variant"] = "presenter"
+        for preset, accepted in (("creator@1.0", False), ("poster@1.0", False), ("presence@1.0", True)):
+            spec["style"] = {"presetId": preset}
+            issues = [r for r in validate.structure_checks(spec, "script") if r["path"] == "/slides/0/variant"]
+            self.assertEqual(not issues, accepted, (preset, issues))
+        spec["style"] = {"presetId": "creator@1.0"}
+        message = [r["message"] for r in validate.structure_checks(spec, "script") if r["path"] == "/slides/0/variant"][0]
+        self.assertIn("غلاف", message)
+        self.assertIn("not offered", message)
+        self.assertIn("top", message)
+
     # ---- schemas -------------------------------------------------------------------------------------------------------
 
     def test_every_brand_fixture_is_valid(self) -> None:

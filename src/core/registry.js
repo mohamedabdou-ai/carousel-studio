@@ -339,7 +339,9 @@
       if (!main || !main.classList.contains("cs-content")) throw err("E_SCHEMA", "Archetype \"" + type + "\" must start with <main class=\"cs-content\">.", { type: type });
       var variants = words(t.getAttribute("data-variants"));
       var def = t.getAttribute("data-default-variant") || variants[0];
-      state.archetypes[type] = { type: type, variants: variants, defaultVariant: def, chrome: words(t.getAttribute("data-chrome")), template: t };
+      var needs = {};
+      words(t.getAttribute("data-variant-needs")).forEach(function (pair) { var kv = pair.split("="); if (kv[1]) needs[kv[0]] = kv[1]; });
+      state.archetypes[type] = { type: type, variants: variants, defaultVariant: def, chrome: words(t.getAttribute("data-chrome")), needs: needs, template: t };
       found++;
     });
     if (css) state.archetypeCss = css.textContent || "";
@@ -359,6 +361,12 @@
     var layout = document.getElementById("cs-archetype-css"), firstDecor = document.querySelector("style[data-cs-decor]");
     if (!layout || !firstDecor || !firstDecor.parentNode) return;
     if (firstDecor.compareDocumentPosition(layout) & 4 /* Node.DOCUMENT_POSITION_FOLLOWING */) firstDecor.parentNode.insertBefore(layout, firstDecor);
+  }
+
+  /** A variant that needs a capability is offered only by a preset that declares it. */
+  function offersVariant(preset, type, variant) {
+    var need = getArchetype(type).needs[variant];
+    return !need || !!(preset.capabilities && preset.capabilities[need]);
   }
 
   function getArchetype(type) {
@@ -413,7 +421,7 @@
     registerPreset: registerPreset, getPreset: getPreset, hasPreset: hasPreset, listPresets: listPresets,
     registerOccasion: registerOccasion, getOccasion: getOccasion, listOccasions: listOccasions,
     registerFonts: registerFonts, fontCss: fontCss, fontHas: fontHas, missingGlyphs: missingGlyphs, hasFont: hasFont, fontEntry: fontEntry, fontIds: fontIds,
-    registerArchetypes: registerArchetypes, getArchetype: getArchetype,
+    registerArchetypes: registerArchetypes, getArchetype: getArchetype, offersVariant: offersVariant,
     registerRules: registerRules, rules: rules,
     archetypeCss: archetypeCss, decorCss: decorCss, decorLocal: decorLocal,
     presetRoles: presetRoles, geometry: geometry

@@ -15,6 +15,15 @@
     return find(CS.visual.free.parse(slide.free.html));
   }
 
+  // The asked-for pose first, then the nearest by meaning.
+  var NEAREST = {
+    presenting: ["presenting", "arms-crossed", "talking", "pointing", "thinking"],
+    pointing: ["pointing", "talking", "presenting", "arms-crossed", "thinking"],
+    thinking: ["thinking", "arms-crossed", "talking", "presenting", "pointing"],
+    "arms-crossed": ["arms-crossed", "thinking", "presenting", "talking", "pointing"],
+    talking: ["talking", "presenting", "pointing", "arms-crossed", "thinking"]
+  };
+
   function candidates(slide, closing, spec, freeId) {
     if (slide.free?.html && !freeId) return [];
     if (["step", "grid", "timeline"].includes(slide.type) || slide.variant === "table" || slide.demo?.lines?.length) return [];
@@ -24,15 +33,21 @@
     var groups = [slide.kicker, slide.headline || slide.title, slide.sub || slide.body, slide.bullets?.length || slide.items?.length || slide.sides?.length,
       slide.number, slide.cta?.text, slide.bridge, slide.media?.assetId];
     if (groups.filter(Boolean).length > 3) return [];
-    if (slide.type === "cover") return ["presenting", "arms-crossed"];
-    if (closing && ["cta", "share", "offer", "summary"].includes(slide.type)) return ["talking"];
-    if (["compare", "myth-fact"].includes(slide.type) || /[؟?]/.test([slide.headline, slide.title, slide.cta?.text].join(" "))) return ["thinking"];
-    if (slide.type === "stat" || slide.number || slide.type === "quote") return ["arms-crossed"];
     var listed = slide.bullets?.length || slide.items?.length, opinion = ["opinion", "hot-take"].includes(spec.contentType) || spec.architecture === "opinion";
-    if (opinion && !listed) return ["arms-crossed"];   // an unnumbered opinion does not point at an imaginary list
-    if (["item", "checklist", "summary"].includes(slide.type) || listed) return ["pointing"];
+    var question = /[؟?]/.test([slide.headline, slide.title, slide.cta?.text].join(" "));
+    if (slide.type === "cover") return NEAREST.presenting;
+    if (["compare", "myth-fact"].includes(slide.type) || question) return NEAREST.thinking;
+    if (closing && ["cta", "share", "offer", "summary"].includes(slide.type)) return NEAREST.talking;
+    if (slide.type === "stat" || slide.number || slide.type === "quote") return NEAREST["arms-crossed"];
+    if (opinion && !listed) return NEAREST["arms-crossed"];
+    if (["item", "checklist", "summary"].includes(slide.type) || listed) return NEAREST.pointing;
     return [];
   }
+
+  // A person dropped at fit time is remembered, so the next slide is not refused a pose that never showed.
+  var dropped = {};
+  function dropKey(spec, slide) { return (spec.id || "") + ":" + slide.id; }
+  function noteDrop(spec, slide, isDropped) { if (isDropped) dropped[dropKey(spec, slide)] = true; else delete dropped[dropKey(spec, slide)]; }
 
   function select(cx, lookup) {
     var lib = cx.brand?.visual?.presenter, edge = cx.dir === "rtl" ? "right" : "left";
@@ -47,21 +62,28 @@
     }
     function choose(slide, index, previous) {
       var cover = slide.type === "cover", last = index === cx.total - 1;
-      if (cover && core.resolve.variantFor(cx.tokens, slide).variant !== "presenter") return null;
+      if (cover && (cx.spec.cover?.motion?.clip || core.resolve.variantFor(cx.tokens, slide).variant !== "presenter")) return null;
       if (cover && explicitCover?.assetId) return image(explicitCover.assetId, explicitCover.assetId, explicitCover.treatment === "cutout" ? "cutout" : "framed");
       if (!lib || lib.version !== 1) return null;
       var authored = cover ? null : freePicture(slide);
       if (!cover && (lib.frequency === "cover-only" || (lib.frequency === "cover-closing" && !last))) return null;
       if (authored && authored !== "presenter") return image(authored, authored, null);
-      for (var key of candidates(slide, last, cx.spec, authored)) {
+      var keys = candidates(slide, last, cx.spec, authored), fits = key => {
         var pose = fromLibrary(key);
-        if (pose && (!previous || previous.key !== key && previous.assetId !== pose.assetId && previous.url !== pose.url)) return pose;
-      }
-      return null;
+        return pose && (!previous || previous.key !== key && previous.assetId !== pose.assetId && !(previous.url && previous.url === pose.url)) ? pose : null;
+      };
+      var exact = keys.length && fits(keys[0]);
+      if (exact) return exact;
+      // fallback: a cut-out first
+      var rest = keys.slice(1).map(fits).filter(Boolean);
+      return rest.find(p => p.treatment === "cutout") || rest[0] || null;
     }
     if (!lib && cx.type !== "cover") return null;
     var previous = null;
-    for (var i = 0; i <= cx.index; i++) previous = choose(i === cx.index ? cx.slide : cx.spec.slides[i], i, previous);
+    for (var i = 0; i <= cx.index; i++) {
+      var slide = i === cx.index ? cx.slide : cx.spec.slides[i];
+      previous = i < cx.index && dropped[dropKey(cx.spec, slide)] ? null : choose(slide, i, previous);
+    }
     return previous;
   }
 
@@ -79,32 +101,14 @@
     if (core.resolve.variantFor(tokens, slide).variant !== "presenter") return false;
     return !!select(core.compose.context(spec, slide, tokens, brand), lookup);
   }
-  // These recipes move text or overlays across the photographed face. Every other recipe stays available.
-  var EXCLUDED = ["story", "map-dots", "drop-clock", "zoom"];
-  function recipes() {
-    var ids = Object.keys(CS.motion?.recipes || {});
-    if (!ids.length) ids = core.registry.getPreset("presence").motion.allowed;
-    if (ids.indexOf("none") < 0) ids = ids.concat("none");
-    var first = ["highlight-sweep", "calm"], rest = ids.filter(id => EXCLUDED.indexOf(id) < 0 && first.indexOf(id) < 0).sort();
-    return first.concat(rest);
-  }
-  function checkMotion(id) {
-    id = (CS.motion?.alias || {})[id] || id;
-    if (id && EXCLUDED.indexOf(id) >= 0) {
-      var ids = recipes();
-      throw new CS.CSError("E_USAGE", 'Motion "' + id + '" covers the face of the presenter. Choose ' + ids.slice(0, -1).join(", ") + " or " + ids[ids.length - 1] + ".");
-    }
-  }
-
+  // A source line only under a sourced figure; never text in the creator's name that he did not write.
   function credit(cx, main) {
-    var s = cx.slide, values = [s.headline, s.sub, s.title, s.body, s.cta?.text, ...(s.bullets || []),
-      ...(s.sides || []).map(x => x.text), ...(s.items || []).flatMap(x => [x.title, x.text, x.value])];
-    if (!s.number?.value && !values.some(x => /[0-9٠-٩۰-۹]/.test(x || ""))) return "";
+    var s = cx.slide, ids = [s.number?.sourceId, ...(s.sourceIds || [])].filter(Boolean), sources = cx.spec.sources || [];
+    if (!ids.length) return "";
     var attribution = s.attribution?.trim(), existing = main.querySelector('[data-slot="attribution"]')?.textContent.trim();
     if (attribution && !existing) return attribution;
-    var ids = [s.number?.sourceId, ...(s.sourceIds || [])], sources = cx.spec.sources || [];
     for (var id of ids) {
-      var source = id && sources.find(x => x.id === id);
+      var source = sources.find(x => x.id === id);
       if (!source?.accessed) continue;
       var name = source.location;
       if (!name && /^https?:\/\//i.test(source.ref || "")) {
@@ -118,5 +122,5 @@
     return "";
   }
 
-  core.presenter = { select, mark, coverSpec, recipes, checkMotion, credit, excluded: EXCLUDED };
+  core.presenter = { select, mark, coverSpec, credit, noteDrop };
 })();

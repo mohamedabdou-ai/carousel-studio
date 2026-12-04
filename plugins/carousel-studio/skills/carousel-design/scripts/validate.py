@@ -197,6 +197,32 @@ def note_checks(spec, checkpoint):
     return out
 
 
+def preset_doc(preset_id):
+    """A preset's own file from the design skill's styles folder: the one place its capabilities and motion rules are declared.
+
+    None when the design skill is not beside this script or the preset is unknown."""
+    if not preset_id or not preset_id.replace("-", "").isalnum():
+        return None
+    file = Path(__file__).resolve().parents[2] / "carousel-design" / "styles" / preset_id / "preset.json"
+    try:
+        return json.loads(file.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+
+
+def presenter_motion():
+    """The recipes a presenter cover does not offer, from the Presence preset: (excluded, offered) or None."""
+    doc = preset_doc("presence")
+    try:
+        motion = doc["motion"]
+    except (TypeError, KeyError):
+        return None
+    excluded = list(motion.get("presenterExcluded") or [])
+    ids = [r for r in motion["allowed"] if r not in excluded]
+    first = [r for r in ("highlight-sweep", "calm") if r in ids]
+    return excluded, first + sorted(r for r in ids if r not in first)
+
+
 def structure_checks(spec, checkpoint, brand=None):
     """Completeness beyond the schema. Returns [{path, message}]; checkpoints are cumulative."""
     out = []
@@ -240,6 +266,13 @@ def structure_checks(spec, checkpoint, brand=None):
         num = s.get("number")
         if isinstance(num, dict) and is_filled(num.get("value")):
             need("/slides/%d/sourceIds" % i, bool(s.get("sourceIds")) or bool(num.get("sourceId")), "the figure %s needs a source" % num.get("value"))
+        if s.get("type") == "cover" and s.get("variant") == "presenter":
+            pid = ((spec.get("style") or {}).get("presetId") or (((brand or {}).get("visual") or {}).get("presetId")) or "").split("@")[0]
+            doc = preset_doc(pid)
+            if doc and not (doc.get("capabilities") or {}).get("presenterCover"):
+                offered = ((doc.get("variants") or {}).get("cover") or ["top"])[0]
+                need("/slides/%d/variant" % i, False,
+                     "غلاف «presenter» مش متاح في ستايل %s؛ استخدم «%s» | The presenter cover is not offered by the %s style; use \"%s\"." % (pid, offered, pid, offered))
         list_field_rules(s, "/slides/%d" % i, need)
         if DEMO_REQUIRED and needs_demo(s):
             need("/slides/%d/demo" % i, has_demo(s), "a %s slide needs a demo (1 to 3 lines)" % s.get("type"))
@@ -269,9 +302,11 @@ def structure_checks(spec, checkpoint, brand=None):
     portrait = ((spec.get("cover") or {}).get("presenter") or {}).get("assetId") or any(poses.get(key) for key in ("presenting", "arms-crossed"))
     if portrait and preset_id.split("@")[0] == "presence" and cover.get("type") == "cover" and (cover.get("variant") or anchor or "presenter") == "presenter":
         motion = (spec.get("cover") or {}).get("motion") or {}
-        if isinstance(motion, dict) and motion.get("recipe"):
-            need("/cover/motion/recipe", motion["recipe"] not in ("story", "map-dots", "drop-clock", "racing-clock", "zoom"),
-                 'Motion "%s" covers the face of the presenter. Choose highlight-sweep, calm, counter, curtain, notify, reorder, split, stamp or none.' % motion["recipe"])
+        rules = presenter_motion()
+        if rules and isinstance(motion, dict) and motion.get("recipe"):
+            excluded, offered = rules
+            need("/cover/motion/recipe", motion["recipe"] not in excluded,
+                 'Motion "%s" covers the face of the presenter. Choose %s or none.' % (motion["recipe"], ", ".join(offered)))
     if guided:
         need("/approvals/script", isinstance((spec.get("approvals") or {}).get("script"), dict), "the script has not been approved")
     if level < 3:

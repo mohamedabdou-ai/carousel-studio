@@ -61,7 +61,7 @@ A slide's `media.slot` is `none`, `icon`, `photo`, `cutout`, `plate`, `screensho
 
 ## 7. Anti-patterns the engine blocks or warns about
 
-**Presence (2.0).** The topic and footer sit at the 4:5-safe edges, clear of both corner overlays. The cover proof fills its frame from the top. A short slide may share its width with one unmirrored creator portrait. Use a full-width layout for steps, tables, dense copy or a missing pose. Keep a maximum of four visual elements and give numbers in the content a visible source and date. `D2.presenter-face` protects the face from overlapping type and panels. `D6.presenter-repeat` flags the same pose on adjacent slides. The pose map and the working free-layout example are in `free-design.md`.
+**Presence (2.0).** The topic and footer sit at the 4:5-safe edges, clear of both corner overlays. The cover proof fills its frame from the top. A short slide may share its width with one unmirrored creator portrait. Use a full-width layout for steps, tables, dense copy or a missing pose. Keep a maximum of four visual elements and give a sourced figure a visible source and date (a count of items needs none). `D2.presenter-face` protects the face from overlapping type and panels. `D6.presenter-repeat` flags the same pose on adjacent slides. The pose map and the working free-layout example are in `free-design.md`.
 
 Tiny headline dwarfed by a mock-up · English-only cover on an Arabic account · truncated copy · a single word alone on the last line · a «لـ» stranded from its Latin word · a number separated from its noun («3000سعرة» glued, «5 / ساعات» split) · overlapping lines · a wall of text on a cover · text touching an edge · a ratio other than the first item's · hamza slips · visible AI watermarks · a re-compressed upload.
 

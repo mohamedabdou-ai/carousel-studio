@@ -44,7 +44,12 @@
     "offer": ["base", "card", "media"], "testimonial": ["base", "photo", "card"],
     "poster": ["top", "photo", "split", "center"], "grid": ["bento"], "timeline": ["rail"]
   },
-  "motion": {"default": "highlight-sweep", "allowed": ["highlight-sweep", "calm"]},
+  "capabilities": {"presenterCover": true},
+  "motion": {
+    "default": "highlight-sweep",
+    "allowed": ["highlight-sweep", "calm", "counter", "stamp", "reorder", "curtain", "notify", "split", "story", "map-dots", "drop-clock", "zoom"],
+    "presenterExcluded": ["story", "map-dots", "drop-clock", "zoom"]
+  },
   "floors": {"hero": 96, "body": 42, "meta": 30, "contrastBody": 4.5, "contrastLarge": 3},
   "art": {
     "container": "app-tile", "stroke": 2.2, "cap": "round", "join": "round",

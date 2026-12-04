@@ -203,6 +203,7 @@
 .cs-slide[data-presenter-layout="side"] > [data-slot="presenter"]{
   position:absolute; z-index:1; inset-inline-end:4%; inset-block-end:15%; inline-size:40%; aspect-ratio:1;
 }
+.cs-slide[data-presenter-layout="side"] > [data-treatment="cutout"]{ inset-inline-end:0; inline-size:48%; inset-block-end:10.5%; }
 .cs-slide[data-presenter-layout="side"] > [data-treatment="framed"]{ inset-inline-end:7%; inline-size:35%; }
 .cs-slide[data-preset="presence"] .cs-source{ order:8; text-align:start; color:var(--cs-ink); }
 .cs-slide[data-variant="photo"] .cs-a-cover,  .cs-slide[data-variant="photo"] .cs-a-poster{ justify-content:flex-end; }
@@ -405,7 +406,7 @@
 </style>
 
 <template data-archetype="cover" data-version="1" data-default-variant="top"
-          data-variants="top center split photo number presenter" data-chrome="handle meta counter swipe savepill">
+          data-variants="top center split photo number presenter" data-variant-needs="presenter=presenterCover" data-chrome="handle meta counter swipe savepill">
   <main class="cs-content cs-a-cover" data-layer="content">
     <div class="cs-slot cs-media-slot" data-slot="logo" data-field="logo" data-kind="logo" data-m="logo" data-optional></div><p   class="cs-slot cs-kicker"   data-slot="kicker"   data-field="kicker"   data-kind="text" data-role="small" data-max-lines="2" data-m="kicker" data-optional data-edit="text"></p>
     <h1  class="cs-slot cs-headline" data-slot="headline" data-field="headline" data-kind="text" data-role="hero"  data-max-lines="3" data-max-lines-by-variant="number:4" data-fit-widen data-m="headline" data-edit="text"></h1>

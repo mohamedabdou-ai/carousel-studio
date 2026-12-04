@@ -34,18 +34,22 @@
     function root(i) { return FX.build(spec, i, { brand: brand }); }
     function pose(i) { return root(i).querySelector("[data-presenter-pose]")?.dataset.presenterPose || null; }
     var actual = spec.slides.map((s, i) => pose(i));
-    CST.deepEq(actual, ["presenting", "pointing", null, "arms-crossed", null, "thinking", null, null, "talking"]);
+    CST.deepEq(actual, ["presenting", "pointing", "presenting", "arms-crossed", null, "thinking", null, null, "thinking"]);   // a repeat of pointing takes the nearest pose; a closing question thinks
     var cover = root(0), host = cover.querySelector("[data-presenter-pose]");
     eq(host.dataset.presenterFace, "0.2,0.1,0.4,0.5");
     eq(host.dataset.asset, "pose-r", "a portrait on the left of RTL copy fades on the right");
     eq(root(1).querySelector("[data-presenter-pose]").dataset.treatment, "framed");
-    assert(!q(cover, ".cs-handle img") && q(root(2), '.cs-handle img[src="/_blob/avatar"]'), "avatar only on slides without the person");
+    assert(!q(cover, ".cs-handle img") && q(root(4), '.cs-handle img[src="/_blob/avatar"]'), "avatar only on slides without the person");
     spec.locale.dialect = "en";
     eq(root(0).querySelector("[data-presenter-pose]").dataset.asset, "pose-l");
     brand.visual.presenter.frequency = "cover-closing";
-    CST.deepEq(spec.slides.map((s, i) => pose(i)), ["presenting", null, null, null, null, null, null, null, "talking"]);
+    CST.deepEq(spec.slides.map((s, i) => pose(i)), ["presenting", null, null, null, null, null, null, null, "thinking"]);
     brand.visual.presenter.frequency = "cover-only";
     eq(pose(8), null);
+    brand.visual.presenter.frequency = "every-fitting";
+    spec.slides[8] = { id: "s09", n: 9, type: "cta", title: "جرب", cta: { kind: "save", text: "احفظ البوست" } };
+    eq(pose(8), "talking", "a closing that is a plain call to action talks");
+    brand.visual.presenter.frequency = "cover-only";
     delete brand.visual.presenter.poses.presenting;
     eq(pose(0), "arms-crossed", "missing presenting pose falls back to the other cover expression");
     brand.visual.presenter.frequency = "every-fitting";
@@ -53,6 +57,18 @@
     spec.slides[4] = {id:"s05",n:5,type:"item",title:"My view",body:"Try a smaller meeting."};
     spec.slides[3].type = "step";
     eq(pose(4),"arms-crossed","an unnumbered opinion does not point at an imaginary list");
+  });
+
+  test("compose: a missing pose gives the nearest one, preferring a cut-out, and the person is not dropped", async function () {
+    await registerPresence();
+    var brand = FX.brand();
+    brand.visual.presenter = { version: 1, poses: { talking: { portraitAssetId: "talk" }, presenting: { cutoutByFadeEdge: { right: "pose-r", left: "pose-l" } } } };
+    var spec = FX.makeSpec([{ type: "rehook", headline: "اليوم" }, { type: "checklist", title: "قائمة", bullets: ["جرب", "احفظ"] }], { preset: "presence", metaLabel: "Studio" });
+    spec.cover = {};
+    spec.assets = ["talk", "pose-r", "pose-l"].map(id => ({ id, kind: "image", mime: "image/png", ref: "asset:" + id }));
+    var host = FX.build(spec, 1, { brand: brand }).querySelector("[data-presenter-pose]");
+    eq(host.dataset.presenterPose, "presenting", "no pointing pose: the cut-out beats the framed talking portrait");
+    eq(host.dataset.treatment, "cutout");
   });
 
   test("compose: Presence chrome fills the crop while clearing Instagram's corner controls", async function () {
@@ -77,6 +93,13 @@
     eq(text(FX.build(spec,0),".cs-source"),"Survey · 15 October 2026");
   });
 
+  test("compose: a count of items and an unsourced figure get no credit line; nothing is written in the creator's name", async function () {
+    await registerPresence();
+    var spec = FX.makeSpec([{type:"checklist",title:"3 commands",bullets:["Open 1 file","Save 2 copies"],attribution:"By the creator"},{type:"stat",title:"Growth",number:{value:"8"}}], {preset:"presence",dialect:"en"});
+    eq(text(FX.build(spec,0),".cs-source"),null);
+    eq(text(FX.build(spec,1),".cs-source"),null);
+  });
+
   test("render: a portrait yields when measured words need the full width", async function () {
     await registerPresence();
     var brand = FX.brand(), spec = FX.makeSpec([{type:"item",title:"Notes",body:"MMMMMMMMMMMMMMMMMM"}],{preset:"presence",dialect:"en"});
@@ -91,6 +114,20 @@
       eq(result.fit.slots["s01.body"].fontPx,base.fit.slots["s01.body"].fontPx);
       eq(q(result.el,".cs-content").offsetWidth,q(base.el,".cs-content").offsetWidth);
     } finally { base.el.remove(); result.el.remove(); }
+  });
+
+  test("render: a person dropped at fit time does not make the next slide refuse the same pose", async function () {
+    await registerPresence();
+    var brand = FX.brand(), spec = FX.makeSpec([{type:"item",title:"Notes",body:"MMMMMMMMMMMMMMMMMM"},{type:"item",title:"More",body:"Short"}],{preset:"presence",dialect:"en"});
+    brand.visual.presenter = {version:1, poses:{pointing:{portraitAssetId:"photo"}}};
+    var ref = "data:image/svg+xml;base64," + btoa('<svg xmlns="http://www.w3.org/2000/svg" width="220" height="220"><circle cx="110" cy="110" r="60"/></svg>');
+    spec.assets = [{id:"photo",kind:"image",mime:"image/svg+xml",aiGenerated:false,ref}];
+    var first = await CS.core.render.slide(spec,brand,0,{mode:"export",useFrozen:false}), second;
+    try {
+      assert(!q(first.el,"[data-presenter-pose]"),"the first slide lost its person at fit time");
+      second = await CS.core.render.slide(spec,brand,1,{mode:"export",useFrozen:false});
+      eq(q(second.el,"[data-presenter-pose]")?.dataset.presenterPose,"pointing","the second slide keeps its pose: nothing repeats on screen");
+    } finally { first.el.remove(); second?.el.remove(); }
   });
 
   test("compose: Presence defaults to its presenter layout and respects explicit cover choices", async function () {

@@ -221,7 +221,7 @@ function recommendMotion(spec, brand) {
   var onPresenter = !!CS.core?.compose?.presenterCover?.(spec, brand || CS.ui?.current?._ctx?.brand);
   var pick = function (recipe, feel, why, metaphor) {
     // A presenter cover keeps the face clear: the recipes that cover it give way to the calm default.
-    if (onPresenter && CS.core.presenter.excluded.indexOf(recipe) >= 0) return pick("highlight-sweep", "calm", WHY.cascade);
+    if (onPresenter && CS.motion.presenter.excluded(recipe)) return pick("highlight-sweep", "calm", WHY.cascade);
     return { recipe: recipe, feel: feel, why: why, metaphor: symbol || metaphor || null, tags: tags };
   };
   if (has("urgency") && found.scores.urgency >= 2) return pick("drop-clock", "story", WHY.clock, "clock");
@@ -1219,7 +1219,7 @@ function buildTimeline(slideEl, opts) {
   opts = opts || {};
   var resolved = resolveRecipe(opts.recipe), recipe = resolved.recipe;
   if (slideEl.dataset?.presenter === "1" && slideEl.dataset.type === "cover" && slideEl.dataset.preset === "presence") {
-    CS.core.presenter.checkMotion(ALIASES[opts.recipe] || opts.recipe);
+    CS.motion.presenter.check(opts.recipe);
   }
   var seconds = clampNum(Number(opts.seconds) || DEFAULT_SECONDS, 5, 6);
   var times = { holdIn: DEFAULT_TIMES.holdIn, resetEnd: DEFAULT_TIMES.resetEnd, settleBy: round3(Math.min(DEFAULT_TIMES.settleBy, seconds - 0.4)) };
@@ -1338,10 +1338,27 @@ function registerRecipe(recipe) {
 
 function metaOf(r) { return { id: r.id, label: r.label, feel: r.feel, ships: r.ships, topics: r.topics.slice(), requires: r.requires.slice() }; }
 
+/* The Presence preset names the recipes that cross a photographed face (motion.presenterExcluded); every other allowed recipe stays available. */
+function presenterRules() {
+  var m = CS.core.registry.getPreset("presence").motion;
+  return { excluded: m.presenterExcluded || [], allowed: m.allowed };
+}
+function presenterRecipes() {
+  var rules = presenterRules(), ids = rules.allowed.filter(function (id) { return rules.excluded.indexOf(id) < 0; });
+  var first = ["highlight-sweep", "calm"].filter(function (id) { return ids.indexOf(id) >= 0; });
+  return first.concat(ids.filter(function (id) { return first.indexOf(id) < 0; }).sort(), "none");
+}
+function presenterExcluded(id) { return presenterRules().excluded.indexOf(ALIASES[id] || id) >= 0; }
+function checkPresenterMotion(id) {
+  if (!id || !presenterExcluded(id)) return;
+  var ids = presenterRecipes();
+  throw new CS.CSError("E_USAGE", 'Motion "' + id + '" covers the face of the presenter. Choose ' + ids.slice(0, -1).join(", ") + " or " + ids[ids.length - 1] + ".");
+}
+
 function listRecipes(opts) {
   var out = [], id, current = CS.ui?.current;
   var spec = opts?.spec || current?.getSpec?.(), brand = opts?.brand || (spec === current?.getSpec?.() ? current?._ctx?.brand : null);
-  var allowed = CS.core?.compose?.presenterCover?.(spec, brand) ? CS.core.presenter.recipes() : null;
+  var allowed = CS.core?.compose?.presenterCover?.(spec, brand) ? presenterRecipes() : null;
   for (id in RECIPE_REGISTRY) {
     if (allowed && !allowed.includes(id)) continue;
     if (!opts?.shippedOnly || isShipped(RECIPE_REGISTRY[id])) out.push(metaOf(RECIPE_REGISTRY[id]));
@@ -1359,6 +1376,7 @@ CS.motion.alias = ALIASES;
 CS.motion.recipes = publicRecipes;
 CS.motion.register = registerRecipe;
 CS.motion.list = listRecipes;
+CS.motion.presenter = { recipes: presenterRecipes, excluded: presenterExcluded, check: checkPresenterMotion };
 CS.motion.recommend = recommendMotion;
 CS.motion.detectTopics = detectTopics;
 CS.motion.build = buildTimeline;

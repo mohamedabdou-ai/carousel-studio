@@ -116,10 +116,7 @@ The `fingerprint` object is exactly the output of `fingerprint.py --format json`
 
 ### 4.4 Visual identity (section 4)
 
-When the active catalog includes `presence` (2.0, currently `CS_ALL_PRESETS=1`), offer creator photos once in their dialect. Skip this offer in the standard 1.2 catalog. The creator can skip the whole offer or send what they already have. One Egyptian example:
-
-> تحب تظهر بصورك في ستايل «حضور»؟ ابعت صورة صغيرة للأفاتار ولحد 5 صور من اللي عندك وإنت مكتّف إيديك، بتعرض حاجة، بتشاور، بتفكّر أو بتتكلم. الصورة الشفافة جاهزة للاستخدام، والعادية تنفع في إطار. ولو حابب نقصّ الخلفية بأداة متوصلة نقدر نعمل ده بإذنك.
-> تحب تظهر فين؟ 1 كل سلايد فيه مكان لصورتك (الافتراضي)، 2 الغلاف والختام، 3 الغلاف بس. وينفع تسيب الصور لبعدين.
+When the active catalog includes `presence` (2.0, currently `CS_ALL_PRESETS=1`), offer the creator photos once, in one message made of `VI-12`, `VI-13` and `VI-14` of the question bank in the creator's dialect. Skip this offer in the standard 1.2 catalog. The creator can skip the whole offer or send what they already have. The two ways to a clean cut-out are a transparent picture they already own or a connected tool that can remove a background (with their permission); without either, the photo appears in a frame. Never require a tool.
 
 Map each supplied gesture to `arms-crossed`, `presenting`, `pointing`, `thinking` or `talking`. Use `avatar` for the small footer portrait. Save each local file with `brand_io.py pose-add` and the choice with `pose-frequency`. Check `pose-list` before asking again. Use the framed original if a cutout tool is absent or the creator prefers the original.
 - **Goal:** colours, fonts, logo, photos, and the references the look is learned from.

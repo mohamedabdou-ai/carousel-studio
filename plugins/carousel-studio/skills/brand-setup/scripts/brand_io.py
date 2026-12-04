@@ -127,8 +127,6 @@ def brand_path(args, slug):
     if not SLUG_RE.match(slug or ""):
         fail("E_USAGE", "invalid slug %r (lowercase letters, digits and hyphens, 2-40 characters)" % slug, EXIT_USAGE)
     p = root_dir(args) / "brands" / slug / "brand.json"
-    if p.resolve() != root_dir(args).resolve() / "brands" / slug / "brand.json":
-        fail("E_USAGE", "the brand directory and profile must stay inside the selected workspace", EXIT_USAGE)
     return p
 
 
@@ -153,11 +151,13 @@ def save_brand(args, brand):
 
 @contextmanager
 def brand_lock(profile):
-    """Serialize brand writers across atomic profile replacements. The OS releases the lock on process exit."""
-    file = profile.with_name(".brand.lock")
-    if file.resolve() != profile.parent.resolve() / file.name:
-        fail("E_USAGE", "the brand lock must be a local file in the brand directory", EXIT_USAGE)
-    profile.parent.mkdir(parents=True, exist_ok=True)
+    """Serialize brand writers across atomic profile replacements. The OS releases the lock on process exit.
+
+    The lock file lives in the temp folder, keyed by the brand's folder, so nothing is left in the creator's brand folder."""
+    import hashlib
+    import tempfile
+    key = hashlib.sha256(str(profile.parent.resolve()).encode("utf-8")).hexdigest()[:20]
+    file = Path(tempfile.gettempdir()) / ("carousel-studio-brand-%s.lock" % key)
     with file.open("a+b") as lock:
         try:
             if os.name == "nt":
@@ -168,7 +168,8 @@ def brand_lock(profile):
                 import fcntl
                 fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except OSError:
-            fail("E_CONFLICT", "another process is updating this brand; retry the command", EXIT_CONFLICT)
+            fail("E_CONFLICT", "this brand is being saved by another session; try again in a moment | "
+                 "البراند ده بيتحفظ دلوقتي من جلسة تانية، جرّب تاني بعد لحظات", EXIT_CONFLICT)
         yield
 
 
@@ -1003,9 +1004,6 @@ def main(argv=None):
     except Fail as exc:
         sys.stderr.write("cs-error: %s: %s\n" % (exc.code, exc))
         return exc.exit_code
-    except (OSError, ValueError) as exc:
-        print("cs-error: E_SCHEMA: %s" % exc, file=sys.stderr)
-        return EXIT_WRITE if isinstance(exc, OSError) else EXIT_DATA
     except Exception as exc:  # pragma: no cover - last-resort guard
         sys.stderr.write("cs-error: E_ABORTED: internal error: %s: %s\n" % (type(exc).__name__, exc))
         return EXIT_INTERNAL

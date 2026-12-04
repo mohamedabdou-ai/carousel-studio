@@ -45,7 +45,7 @@ try {
   for (const id of presets) {
     if (id === "presence" && !flag("spec")) {
       bad += await runPresenceMatrix(studio.page, showcase, {
-        variants: args.includes("--variants"), surfaces: args.includes("--surfaces"),
+        variants: args.includes("--variants"), surfaces: args.includes("--surfaces"), library: args.includes("--poses"),
         sheet: flag("sheet"), report: flag("report"), verbose,
       });
       continue;
@@ -82,7 +82,7 @@ try {
     for (const id of presets) {
       const extra = await studio.page.evaluate((id) => {
         const reg = CS.core.registry, p = reg.getPreset(id), out = {};
-        for (const t of CS.core.constants.SLIDE_TYPES) { const missing = reg.getArchetype(t).variants.filter((v) => (p.variants[t] || []).indexOf(v) < 0); if (missing.length) out[t] = missing; }
+        for (const t of CS.core.constants.SLIDE_TYPES) { const missing = reg.getArchetype(t).variants.filter((v) => (p.variants[t] || []).indexOf(v) < 0 && reg.offersVariant(p, t, v)); if (missing.length) out[t] = missing; }
         return out;
       }, id);
       const rounds = Math.max(0, ...Object.values(extra).map((v) => v.length));

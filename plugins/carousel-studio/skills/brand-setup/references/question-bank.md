@@ -292,6 +292,30 @@ Branch only · 1 yes (colours and fonts exist) · 2 no (use the starter). *Why:*
 - msa-white: هل لديك صور لك أو لمنتجك تريد ظهورها في التصميم؟ ارفع حتى 5 صور، أو قل «لا».
 - en: Any photos of you or your product you want in the designs? Upload up to 5, or say "no".
 
+#### VI-12 · presence poses (only when the catalog has `presence`)
+`visual.presenter.avatarAssetId`, `visual.presenter.poses` · avatar plus up to 5 photos · asked once, in the same message as VI-13 and VI-14. *Why:* the Presence style puts you in the post; you upload once and every post reuses it.
+- eg: تحب تظهر بصورك في ستايل «حضور»؟ ابعت أفاتار صغير ولحد 5 صور: إيدك مكتّفة، بتعرض، بتشاور، بتفكّر أو بتتكلم.
+- gulf: تبي تطلع بصورك في ستايل «حضور»؟ أرسل أفاتار صغير ولين 5 صور: يدينك مكتفة، تعرض، تشير، تفكر أو تتكلم.
+- levant: بدك تظهر بصورك بستايل «حضور»؟ ابعت أفاتار صغير ولحد 5 صور: إيديك مكتّفة، بتعرض، بتشير، بتفكّر أو بتحكي.
+- msa-white: هل تريد الظهور بصورك في ستايل «حضور»؟ أرسل أفاتارًا صغيرًا وحتى 5 صور: ذراعان متقاطعتان، عرض، إشارة، تفكير أو حديث.
+- en: Want to appear in the Presence style? Send a small avatar and up to 5 photos: arms crossed, presenting, pointing, thinking or talking.
+
+#### VI-13 · presence cut-outs (a note, not a question)
+*Why:* a clean cut-out looks best, and no tool is ever required.
+- eg: الصورة الشفافة تتستخدم زي ما هي، والعادية بتظهر في إطار. ولو عندك أداة متوصلة تقص الخلفية، نقصّها بإذنك.
+- gulf: الصورة الشفافة تنستخدم مثل ما هي، والعادية تطلع بإطار. ولو عندك أداة متصلة تقص الخلفية، نقصها بإذنك.
+- levant: الصورة الشفافة بتنستخدم متل ما هي، والعادية بتظهر بإطار. وإذا في أداة متصلة بتقص الخلفية، منقصها بإذنك.
+- msa-white: تُستخدم الصورة الشفافة كما هي، وتظهر العادية داخل إطار. وإن توفرت أداة متصلة تزيل الخلفية، أزلناها بإذنك.
+- en: A transparent photo is used as it is; an ordinary one appears in a frame. If a connected tool can remove backgrounds, we can cut it out with your permission.
+
+#### VI-14 · presence frequency
+`visual.presenter.frequency` · single choice · default 1.
+- eg: تظهر فين؟ 1. كل سلايد مناسب 2. الغلاف والختام 3. الغلاف بس
+- gulf: وين تطلع؟ 1. كل شريحة مناسبة 2. الغلاف والختام 3. الغلاف بس
+- levant: وين بدك تظهر؟ 1. كل سلايد مناسب 2. الغلاف والختام 3. الغلاف بس
+- msa-white: أين تظهر؟ 1. كل شريحة مناسبة 2. الغلاف والختام 3. الغلاف فقط
+- en: Where should you appear? 1. Every fitting slide 2. Cover and closing 3. Cover only
+
 #### VI-06 · your own work (references, kind own)
 `references[]` kind `own` · 3 to 8 screenshots. *Why:* your best work shows the look you already use.
 - eg: ابعت 3 لـ8 سكرين شوت من أحسن كاروسيلات أو بوستات عملتها. هقرا أسلوبها وأقترح عليك الستايل الأقرب.

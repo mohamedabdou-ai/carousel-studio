@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { presenceCatalog } from "./presence-fixture.mjs";
+import { presenceCatalog, presenceLibrary } from "./presence-fixture.mjs";
 
 const textures = ["grain", "none", "ruled", "grid", "dots", "paper", "pattern"];
 const highlights = ["bar", "marker", "underline", "color"];
@@ -44,8 +44,9 @@ async function writeContactSheet(page, file, cases, english) {
   writeOutput(file, Buffer.from(png, "base64"));
 }
 
-export async function runPresenceMatrix(page, showcase, { variants, surfaces, sheet, report, verbose }) {
-  const spec = presenceCatalog(showcase);
+export async function runPresenceMatrix(page, showcase, { variants, surfaces, sheet, report, verbose, library }) {
+  const spec = presenceCatalog(showcase, { library });
+  const poses = library ? presenceLibrary().presenter : null;
   const catalog = await page.evaluate(() => {
     const reg = CS.core.registry, styled = reg.getPreset("presence").variants;
     for (const type of CS.core.constants.SLIDE_TYPES) {
@@ -65,13 +66,14 @@ export async function runPresenceMatrix(page, showcase, { variants, surfaces, sh
       texture: surfaces ? textures[offset % textures.length] : "grain",
       highlight: surfaces ? highlights[offset % highlights.length] : "bar" };
   }));
-  const modes = { dialect: spec.locale.dialect, digits: spec.locale.digits, surfaces };
+  const modes = { dialect: spec.locale.dialect, digits: spec.locale.digits, surfaces, poses: !!library };
   const results = [], findings = [];
   for (const round of new Set(cases.map(c => c.round))) {
     const group = cases.filter(c => c.round === round);
-    const out = await page.evaluate(async ({ spec, group, collectPng, surfaces }) => {
+    const out = await page.evaluate(async ({ spec, group, collectPng, surfaces, poses }) => {
       const brand = JSON.parse(document.getElementById("cs-brand").textContent);
       if (brand.visual) { delete brand.visual.palette; delete brand.visual.fonts; }
+      if (poses) brand.visual.presenter = poses;
       spec.style.presetId = "presence@1.0";
       const plan = CS.visual.autoPreview(spec, brand, CS.core.registry.getPreset("presence"));
       const wanted = new Map(group.map(c => [c.id, c]));
@@ -106,7 +108,7 @@ export async function runPresenceMatrix(page, showcase, { variants, surfaces, sh
         }
         return { results, findings };
       } finally { deck.dispose(); }
-    }, { spec, group, surfaces, collectPng: !!sheet });
+    }, { spec, group, surfaces, poses, collectPng: !!sheet });
     results.push(...out.results);
     for (const f of out.findings) {
       const key = group.find(c => c.id === f.id)?.key || f.id;
@@ -121,6 +123,6 @@ export async function runPresenceMatrix(page, showcase, { variants, surfaces, sh
   if (sheet) await writeContactSheet(page, sheet, results, modes.dialect === "en");
   const entries = results.map(({ thumbnail, ...r }) => r);
   if (report) writeOutput(report, JSON.stringify({ ...modes, types: Object.keys(catalog).length, variants: cases.length, count, entries, findings }, null, 2) + "\n");
-  console.log("presence " + modes.dialect + "/" + modes.digits + " " + results.length + " layouts, " + count.BLOCK + " BLOCK, " + count.FIX + " FIX, " + count.NOTE + " NOTE");
+  console.log("presence " + modes.dialect + "/" + modes.digits + (library ? " +poses " : " ") + results.length + " layouts, " + count.BLOCK + " BLOCK, " + count.FIX + " FIX, " + count.NOTE + " NOTE");
   return count.BLOCK + count.FIX;
 }

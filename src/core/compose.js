@@ -613,9 +613,10 @@
       slideSpec = Object.assign({}, slideSpec, { media: Object.assign({}, slideSpec.media, { slot: "screenshot" }) });
     }
     var cx = makeContext(spec, slideSpec, tokens, brand, opts);
+    if (clipCover && cx.variant === "presenter") cx.variant = (tokens.variants.cover || []).find(function (v) { return v !== "presenter"; }) || "top";   // footage leads; the photograph steps aside
     if (tokens.presetId === "presence") {
       cx.presenter = core.presenter.select(cx, findAsset);
-      if (cx.presenter && cx.type === "cover") core.presenter.checkMotion(spec.cover?.motion?.recipe);
+      if (cx.presenter && cx.type === "cover") CS.motion?.presenter.check(spec.cover?.motion?.recipe);
     }
     var root = el("section", "cs-slide");
     var canvas = spec.canvas || {};

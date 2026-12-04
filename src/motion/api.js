@@ -22,10 +22,27 @@ function registerRecipe(recipe) {
 
 function metaOf(r) { return { id: r.id, label: r.label, feel: r.feel, ships: r.ships, topics: r.topics.slice(), requires: r.requires.slice() }; }
 
+/* The Presence preset names the recipes that cross a photographed face (motion.presenterExcluded); every other allowed recipe stays available. */
+function presenterRules() {
+  var m = CS.core.registry.getPreset("presence").motion;
+  return { excluded: m.presenterExcluded || [], allowed: m.allowed };
+}
+function presenterRecipes() {
+  var rules = presenterRules(), ids = rules.allowed.filter(function (id) { return rules.excluded.indexOf(id) < 0; });
+  var first = ["highlight-sweep", "calm"].filter(function (id) { return ids.indexOf(id) >= 0; });
+  return first.concat(ids.filter(function (id) { return first.indexOf(id) < 0; }).sort(), "none");
+}
+function presenterExcluded(id) { return presenterRules().excluded.indexOf(ALIASES[id] || id) >= 0; }
+function checkPresenterMotion(id) {
+  if (!id || !presenterExcluded(id)) return;
+  var ids = presenterRecipes();
+  throw new CS.CSError("E_USAGE", 'Motion "' + id + '" covers the face of the presenter. Choose ' + ids.slice(0, -1).join(", ") + " or " + ids[ids.length - 1] + ".");
+}
+
 function listRecipes(opts) {
   var out = [], id, current = CS.ui?.current;
   var spec = opts?.spec || current?.getSpec?.(), brand = opts?.brand || (spec === current?.getSpec?.() ? current?._ctx?.brand : null);
-  var allowed = CS.core?.compose?.presenterCover?.(spec, brand) ? CS.core.presenter.recipes() : null;
+  var allowed = CS.core?.compose?.presenterCover?.(spec, brand) ? presenterRecipes() : null;
   for (id in RECIPE_REGISTRY) {
     if (allowed && !allowed.includes(id)) continue;
     if (!opts?.shippedOnly || isShipped(RECIPE_REGISTRY[id])) out.push(metaOf(RECIPE_REGISTRY[id]));
@@ -43,6 +60,7 @@ CS.motion.alias = ALIASES;
 CS.motion.recipes = publicRecipes;
 CS.motion.register = registerRecipe;
 CS.motion.list = listRecipes;
+CS.motion.presenter = { recipes: presenterRecipes, excluded: presenterExcluded, check: checkPresenterMotion };
 CS.motion.recommend = recommendMotion;
 CS.motion.detectTopics = detectTopics;
 CS.motion.build = buildTimeline;

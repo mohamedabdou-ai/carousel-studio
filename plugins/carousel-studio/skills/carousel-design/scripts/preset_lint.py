@@ -1229,8 +1229,27 @@ def archetype_variants(archetypes_file):
     return out
 
 
-def lint_variants_chrome(preset, offered):
+def variant_needs(archetypes_file):
+    """{(type, variant): capability} from data-variant-needs="variant=capability" on the archetype templates."""
+    text = Path(archetypes_file).read_text(encoding="utf-8")
+    out = {}
+    for m in re.finditer(r"<template[^>]*data-archetype=\"([a-z-]+)\"[^>]*>", text):
+        needs = re.search(r"data-variant-needs=\"([^\"]*)\"", m.group(0))
+        for pair in (needs.group(1).split() if needs else []):
+            variant, _, capability = pair.partition("=")
+            out[(m.group(1), variant)] = capability
+    return out
+
+
+def lint_variants_chrome(preset, offered, needs=None):
     findings = []
+    for (typ, variant), capability in (needs or {}).items():
+        styled = variant in ((preset.get("variants") or {}).get(typ) or [])
+        declared = bool((preset.get("capabilities") or {}).get(capability))
+        if styled and not declared:
+            findings.append(Finding("ERROR", "variants.needs", "%s/%s" % (typ, variant), "the %s variant needs the preset to declare capabilities.%s" % (variant, capability)))
+        if declared and not styled:
+            findings.append(Finding("ERROR", "variants.needs", "capabilities.%s" % capability, "the preset declares %s but does not style %s/%s" % (capability, typ, variant)))
     for typ, variants in (preset.get("variants") or {}).items():
         if typ not in offered:
             findings.append(Finding("ERROR", "variants.type", typ, "unknown slide type"))
@@ -1287,7 +1306,7 @@ def lint_preset(pdir, ctx):
     if strict:
         findings += lint_strict(preset)
     if ctx["offered"] is not None:
-        findings += lint_variants_chrome(preset, ctx["offered"])
+        findings += lint_variants_chrome(preset, ctx["offered"], ctx.get("needs"))
     entry = next((p for p in ctx["index"].get("presets", []) if p.get("id") == pid), None)
     if entry is None:
         findings.append(Finding("WARN", "index.entry", pid, "not listed in styles/index.json (run --write-index)"))
@@ -1407,7 +1426,7 @@ def main(argv=None):
         results[Path(args.occasion).name] = lint_occasion(Path(args.occasion), shipped)
     else:
         ctx = {"registry": load_json(fonts / "registry.json", "fonts/registry.json"), "coverage": load_json(fonts / "coverage.json", "fonts/coverage.json"),
-               "offered": archetype_variants(args.archetypes) if Path(args.archetypes).is_file() else None, "index": index, "strict": strict,
+               "offered": archetype_variants(args.archetypes) if Path(args.archetypes).is_file() else None, "needs": variant_needs(args.archetypes) if Path(args.archetypes).is_file() else None, "index": index, "strict": strict,
                "chart_gap": args.chart_gap}
         dirs = sorted(d for d in styles.iterdir() if d.is_dir() and (d / "preset.json").exists()) if args.all else [Path(args.preset)]
         if not dirs:
