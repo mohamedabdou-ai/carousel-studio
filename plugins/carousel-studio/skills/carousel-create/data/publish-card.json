@@ -219,6 +219,41 @@
       "levant": "الموعد: {when} · نسخة الحزمة {rev} (بصمة {fp})",
       "msa-white": "الموعد: {when} · نسخة الحزمة {rev} (بصمة {fp})",
       "en": "When: {when} · kit revision {rev} (fingerprint {fp})"
+    },
+    "routeToolUnnamed": {
+      "eg": "أداة النشر اللي وصلتها (لسه ما اتسمّتش)",
+      "gulf": "أداة النشر اللي وصلتها (لسه ما انسمّت)",
+      "levant": "أداة النشر اللي وصلتها (لسا ما اتسمّت)",
+      "msa-white": "أداة النشر الموصولة (لم تُسمَّ بعد)",
+      "en": "the publishing tool you connected (not named yet)"
+    },
+    "fileCover": {
+      "eg": "الغلاف",
+      "gulf": "الغلاف",
+      "levant": "الغلاف",
+      "msa-white": "الغلاف",
+      "en": "the cover"
+    },
+    "fileVideo": {
+      "eg": "فيديو الغلاف",
+      "gulf": "فيديو الغلاف",
+      "levant": "فيديو الغلاف",
+      "msa-white": "فيديو الغلاف",
+      "en": "the cover video"
+    },
+    "fileSlide": {
+      "eg": "السلايد {n}",
+      "gulf": "السلايد {n}",
+      "levant": "السلايد {n}",
+      "msa-white": "السلايد {n}",
+      "en": "slide {n}"
+    },
+    "filePost": {
+      "eg": "صورة البوست",
+      "gulf": "صورة المنشور",
+      "levant": "صورة المنشور",
+      "msa-white": "صورة المنشور",
+      "en": "the post image"
     }
   },
   "units": {
@@ -232,10 +267,10 @@
   },
   "verdict": {
     "green": {
-      "eg": "الحزمة سليمة: {n} ملف بالترتيب، {size}، والكابشن {chars} حرف.",
-      "gulf": "الحزمة سليمة: {n} ملف بالترتيب، {size}، والكابشن {chars} حرف.",
-      "levant": "الحزمة سليمة: {n} ملف بالترتيب، {size}، والكابشن {chars} حرف.",
-      "msa-white": "الحزمة سليمة: {n} ملفًا بالترتيب، {size}، والوصف {chars} حرفًا.",
+      "eg": "الحزمة سليمة: الملفات ({n}) بالترتيب، {size}، والكابشن {chars} حرف.",
+      "gulf": "الحزمة سليمة: الملفات ({n}) بالترتيب، {size}، والكابشن {chars} حرف.",
+      "levant": "الحزمة سليمة: الملفات ({n}) بالترتيب، {size}، والكابشن {chars} حرف.",
+      "msa-white": "الحزمة سليمة: الملفات ({n}) بالترتيب، {size}، والوصف {chars} حرفًا.",
       "en": "The kit is sound: {n} files in order, {size}, caption {chars} characters."
     },
     "pending": {

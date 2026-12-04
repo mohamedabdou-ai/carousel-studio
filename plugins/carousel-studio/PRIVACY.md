@@ -28,7 +28,7 @@ By default there are none. These are all the exceptions:
 | You ask for a local render in Claude Code | After you agree, the assistant may run `npm install playwright-core` and `npx playwright install chromium`, which download from npm and the browser vendor's host. Nothing from your post is sent. | npm and the Chromium download host see the package request. |
 | You explicitly use `--video hyperframes` in Claude Code | Pinned HyperFrames downloads from npm on first use; telemetry is off. No download prompt. Default local renders use the internal browser encoder, as above. | npm sees the package request, never the post. |
 | You give a source link, or the strategist verifies a load-bearing platform fact | Claude reads with its tools; source text is data. No trend hunting unless asked. | The site/search service, as with normal browsing. |
-| You connect your own tools (image/video, design or publishing) | The plugin does not publish itself or bundle publishing-tool recipes. After design approval it asks where/how once and can remember manual/tool preference. A connected tool follows its own instructions and limits, only on your word each use and for accounts/platforms you name. | That tool's provider, under its own terms. You choose, connect and disconnect it; a saved preference grants no publishing permission. |
+| You connect your own tools (image/video, design or publishing) | The plugin's scripts do not publish, call a publishing tool or make a network request. After design approval it asks once how you publish and remembers your route (manual, or the tool's name and your profile name in it, never a key). It prepares your files and a handoff, then shows one card with exactly what will go out. Only your answer «انشر» to that card lets the assistant in your conversation use the tool you connected, with that tool's own instructions and limits, for the accounts and platforms you name. The plugin ships short written recipes (manual posting, Meta Business Suite, a generic connected tool, Upload-Post) that only tell the assistant how to use your tool. | That tool's provider, under its own terms. You choose, connect and disconnect it; a saved preference grants no publishing permission. |
 
 ## Keys, fonts and files
 
@@ -57,6 +57,6 @@ Open an issue at <https://github.com/mohamedabdou-ai/carousel-studio/issues>.
 - كل شيء يعمل داخل Claude أو في متصفحك أو على جهازك في Claude Code.
 - الاستثناء الوحيد الافتراضي: عند تصدير فيديو MP4 من الاستوديو يحمّل المتصفح مكتبة واحدة مثبّتة الإصدار (`mediabunny` 1.61.0) من شبكة `cdn.jsdelivr.net`، ولا يُرسل أي شيء من منشورك.
 - التصدير المحلي يستخدم المشفّر الداخلي افتراضيًا. HyperFrames فقط مع `--video hyperframes`؛ ينزّل حزمته المثبّتة بلا سؤال تنزيل.
-- الأدوات الخارجية (مولّدات الصور والفيديو، Canva، أدوات الجدولة) تربطها أنت بنفسك، وتحكمها شروط كل منها، ولا تعمل إلا بموافقتك.
+- الأدوات الخارجية (مولّدات الصور والفيديو، Canva، أدوات الجدولة) تربطها أنت بنفسك، وتحكمها شروط كل منها، ولا تعمل إلا بموافقتك. النشر لا يحدث إلا بعد أن تعرض الإضافة كارتًا واحدًا بما سيُنشر وتردّ أنت بكلمة «انشر»، والإضافة نفسها لا تنشر ولا تطلب مفتاحًا ولا تحفظه.
 - مفاتيح API لا تُستخدم ولا تُحفظ داخل المحادثة.
 - الخطوط التي ترفعها تبقى على جهازك.

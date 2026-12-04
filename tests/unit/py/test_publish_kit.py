@@ -506,6 +506,37 @@ class Card(unittest.TestCase):
             for dialect, message in texts.items():
                 self.assertTrue(re.search(r"(هصلّح|هصدّر|هجهّز|هكتب|راجع|قولّي|نحط|هطلّع|نضيف|منحطلو|تؤكد|أكدلي|تأكد|بصلّح|بصدّر|بجهّز|بكتب|بطلّعها|قل لي|قلّي|رح |أصلح|سأ|أجب|Review|I will|Let us|tell me|Tell me)", message), (code, dialect, message))
 
+    def test_a_1_2_0_brand_that_only_says_tool_still_gets_a_card(self):
+        post = Post(self)
+        post.brand["ext"] = {"publish": "tool"}
+        post.green()
+        publish.build_handoff(post.dir, post.spec, post.brand, now=NOW)
+        card = publish.card(post.dir, post.spec, post.brand, "eg", now=NOW)
+        self.assertTrue(card["ok"], card)
+        self.assertIn("لسه ما اتسمّتش", card["text"])
+
+    def test_a_handoff_or_manifest_that_names_a_path_outside_the_folder_is_never_followed(self):
+        post = self.ready()
+        file = post.dir / "publish" / "handoff.json"
+        data = json.loads(file.read_text(encoding="utf-8"))
+        data["files"][0]["path"] = "3x4/../../../outside.txt"
+        file.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+        self.assertEqual(self.codes(post), ["handoff-changed"])
+        again = Post(self)
+        again.green()
+        manifest = json.loads((again.dir / "kit" / "kit-manifest.json").read_text(encoding="utf-8"))
+        manifest["files"]["../../outside.txt"] = {"bytes": 1, "sha256": "0" * 64}
+        (again.dir / "kit" / "kit-manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+        state = publish.kit_state(again.dir, again.spec, again.brand)
+        self.assertEqual(state["state"], "red")
+
+    def test_a_red_kit_names_the_slide_not_the_file_path(self):
+        post = Post(self)
+        manifest = post.seal(tweak=lambda stage, written: (stage / "3x4" / "03.png").write_bytes(png(1000, 1000)))
+        line = publish.verdict_line(manifest, "eg", post.spec)
+        self.assertIn("السلايد 3", line)
+        self.assertNotIn("3x4/", line)
+
     def test_a_long_caption_is_cut_with_a_mark_and_the_full_count_never_silently(self):
         post = Post(self)
         post.spec["captionPack"]["body"] = "كلام " * 220

@@ -55,7 +55,10 @@ On a phone the fastest path is «احفظ في الصور» (share sheet → Sav
 `render.mjs --spec spec.json --out DIR --formats png,jpeg,pdf,zip,qa --variants 3x4,4x5` writes the same tree and runs the export-scope QA (add `source` to `--formats` for the three source files); its exit code is 0 when completed with pass or FIX, 2 for BLOCK, and nonzero for a real failure; add `--strict` to restore FIX = 1. `--video internal` uses the Studio exporter instead of HyperFrames; `--video none` skips the cover video. Details and preflight: `lanes.md`.
 
 ## 6. What to say after exporting
-Three lines in the user's dialect: where the files are, whether anything was skipped or is still a FIX, and the first posting step. Do not repeat the file list; point to `posting-guide.md`. If the post uses AI imagery, add the AI-label step. Add no credit or promotional line.
+In the Claude Code lane, export with `publish_kit.py export` (it runs `render.mjs`): the creator reads the one verdict line it prints, then where the files are, whether anything was skipped or is still a FIX, and the first posting step, in the user's dialect. Do not repeat the file list; point to `posting-guide.md`. If the post uses AI imagery, add the AI-label step. Add no credit or promotional line.
+
+## 6a. One kit per revision, checked (`publish-flow.md`)
+`publish_kit.py export` writes `<post>/kit/` only after checking it; the previous kit moves to `<post>/kit-archive/` with its `publish/` folder, and there is never a `kit.1` beside the current one. The kit is bound to the post's script and design fingerprints: after the words or the look change, the manifest says `stale` and every later step refuses it. The check covers the kit's own files (count and order of slides, pixel sizes, alpha, JPEG limits, the MP4 decoded and judged by `check_video.mjs`, caption length, hashtag count, alt text present, files nobody wrote); red or waiting-for-alt means the kit is not handed over. The final alt text is written after the last export from the slides as exported and kept beside the post (`alt-final.json`); `alt-text.txt` inside the kit stays the caption pack's draft and is not what gets posted. A kit made by the Studio in the browser is not checked this way: the Studio shows no kit verdict yet (see `CONTRACT.md` 8.10).
 
 ## 7. Troubleshooting
 | Symptom | Cause and fix |

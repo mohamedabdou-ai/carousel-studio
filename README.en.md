@@ -193,7 +193,7 @@ Never. Every Arabic letter is set in real fonts by the engine. Image tools, if y
 
 <details><summary><b>Does it post to Instagram for me?</b></summary>
 
-The plugin prepares files and does not publish itself. After approval it asks once where and how you want to post: manually or with your connected tool. It remembers the preference, follows that tool's own instructions and limits, and requires your word each use for the accounts and platforms you name.
+The plugin prepares one checked kit per revision and does not publish itself. After approval it asks once how you post (by hand, or through a tool you connected and your profile name in it) and remembers your route. Before anything goes out it shows one card with exactly what will be posted, and only your «انشر» (publish) sends it, every time; the assistant then drives your tool by a short written recipe for the accounts and platforms you named. Afterwards it compares the live post with the kit and records its address. The plugin never asks for, stores or passes a key or token.
 
 </details>
 

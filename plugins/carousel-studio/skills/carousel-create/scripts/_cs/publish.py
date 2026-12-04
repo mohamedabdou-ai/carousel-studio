@@ -263,7 +263,7 @@ def alt_check(post_dir, spec, fps) -> dict:
     return _check("alt", "ok") if state == "ok" else _check("alt-" + state, "pending")
 
 
-def run_checks(kit: Path, spec: dict, *, variants, video: bool, formats, written, post_dir, fps, spec_file=None, video_gate=None, previous=None) -> tuple[list, dict]:
+def run_checks(kit: Path, spec: dict, *, variants, video: bool, formats, written, post_dir, fps, spec_file=None, video_gate=None) -> tuple[list, dict]:
     """The check on a kit folder. Returns ``(checks, files)``; ``files`` holds the size and hash of every file for the manifest."""
     limits, checks, files = platform()["platform"], [], {}
     caption_limit, tag_limit = limits["caption"]["maxChars"], limits["hashtags"]["max"]
@@ -282,7 +282,7 @@ def run_checks(kit: Path, spec: dict, *, variants, video: bool, formats, written
             checks.append(_check("slides-count", "red", want=len(want), have=len(have), variant=variant))
         elif have != want:
             checks.append(_check("slides-order", "red", variant=variant))
-    total = len([w for w in wanted if w["variant"] == variants[0] and (w["kind"] == "mp4" or not (video and w["slide"] == 0))]) if variants else 0
+    total = len(spec.get("slides") or [])                         # a cover video replaces the still cover: one posted item per slide
     if total > limits["carousel"]["maxItems"] and spec.get("format") != "single":
         checks.append(_check("too-many", "red", n=total, max=limits["carousel"]["maxItems"]))
     # sizes, formats, alpha, integrity, limits
@@ -315,10 +315,6 @@ def run_checks(kit: Path, spec: dict, *, variants, video: bool, formats, written
             if files[rel]["bytes"] == 0 or (kit / rel).read_bytes()[4:8] != b"ftyp":
                 checks.append(_check("video-bad", "red", why="damaged", file=rel))
                 continue
-            cached = next((c for c in (previous or []) if c.get("id") == "video" and c.get("file") == rel and c.get("sha256") == files[rel]["sha256"]), None)
-            if cached:
-                checks.append(cached)
-                continue
             poster = kit / ("%s/01-cover.%s" % (variant, "png" if variant == "3x4" else "jpg"))
             verdict = gate(kit / rel, poster, spec_file, "%dx%d" % _canvas(variant))
             entry = {"id": "video", "file": rel, "sha256": files[rel]["sha256"], "gate": verdict.get("status")}
@@ -339,7 +335,7 @@ def run_checks(kit: Path, spec: dict, *, variants, video: bool, formats, written
     else:
         body = caption_file.read_text(encoding="utf-8")
         chars = count_chars(body.rstrip("\n"))
-        tags = re.findall(r"(?<!\S)#\S+", body)
+        tags = re.findall(r"(?<!\S)#(?=\S*[^\W\d])\S+", body)            # a hashtag has a letter in it: «#1» is a number
         if chars > caption_limit:
             checks.append(_check("caption-long", "red", chars=chars, max=caption_limit))
         if len(tags) > tag_limit:
@@ -378,6 +374,19 @@ def verdict_of(checks: list) -> str:
     return "pending" if any(c["state"] == "pending" for c in checks) else "green"
 
 
+def file_label(path: str, dialect: str, spec=None) -> str:
+    """A file as the creator knows it: «الغلاف» and «السلايد 3», not ``3x4/03.png``. Other files keep their own name."""
+    name = path.rsplit("/", 1)[-1]
+    stem = name.rsplit(".", 1)[0]
+    if name.endswith(".mp4"):
+        return say("labels", "fileVideo", dialect)
+    if stem == "01-cover":
+        return say("labels", "fileCover", dialect)
+    if stem.isdigit():
+        return say("labels", "fileSlide", dialect, n=_num(int(stem), spec))
+    return say("labels", "filePost", dialect) if stem == "post" else path
+
+
 def explain(check: dict, dialect: str, spec=None) -> str:
     """One check as a plain sentence for the creator (no rule id, no file code)."""
     cid, params = check["id"], dict(check.get("params") or {})
@@ -392,13 +401,13 @@ def explain(check: dict, dialect: str, spec=None) -> str:
     if cid in ("slides-count", "too-many"):
         return say("checks", cid, dialect, **{k: _num(v, spec) for k, v in params.items() if k in ("want", "have", "n", "max")})
     if cid == "slide-size":
-        return say("checks", cid, dialect, file=params["file"], w=_num(params["w"], spec), h=_num(params["h"], spec), ew=_num(params["ew"], spec), eh=_num(params["eh"], spec))
+        return say("checks", cid, dialect, file=file_label(params["file"], dialect, spec), w=_num(params["w"], spec), h=_num(params["h"], spec), ew=_num(params["ew"], spec), eh=_num(params["eh"], spec))
     if cid in ("caption-long", "hashtags-many"):
         return say("checks", cid, dialect, **{k: _num(v, spec) for k, v in params.items()})
     if cid == "file-big":
-        return say("checks", cid, dialect, file=params["file"], mb=_num(params["mb"], spec))
+        return say("checks", cid, dialect, file=file_label(params["file"], dialect, spec), mb=_num(params["mb"], spec))
     if cid in ("file-broken", "slide-alpha", "foreign-file", "changed-file"):
-        return say("checks", cid, dialect, file=params["file"])
+        return say("checks", cid, dialect, file=file_label(params["file"], dialect, spec))
     if cid in _strings()["checks"]:
         return say("checks", cid, dialect)
     return cid
@@ -504,8 +513,8 @@ def kit_state(post_dir, spec: dict, brand=None, *, now=None) -> dict:
     reasons = []
     known = manifest.get("files") or {}
     for rel, info in known.items():
-        full = pp["kit"] / rel
-        if not full.is_file() or full.stat().st_size != info["bytes"] or sha256_file(full) != info["sha256"]:
+        full = _inside(pp["kit"], rel)
+        if full is None or not full.is_file() or full.stat().st_size != info["bytes"] or sha256_file(full) != info["sha256"]:
             reasons.append(_check("changed-file", "red", file=rel))
     on_disk = {p.relative_to(pp["kit"]).as_posix() for p in pp["kit"].rglob("*") if p.is_file() and p.name != MANIFEST}
     reasons += [_check("foreign-file", "red", file=rel) for rel in sorted(on_disk - set(known))]
@@ -589,9 +598,7 @@ def _kind_of(path: str) -> str:
     return "video" if path.endswith(".mp4") else "image"
 
 
-def _schedule(at, tz, now, mode):
-    if mode != "scheduled":
-        return {"mode": "now"}
+def _schedule(at, tz, now):
     if not at or not tz:
         raise CSError("E_USAGE", "a scheduled post needs the time and its time zone, for example --at 2026-12-06T20:30:00+02:00 --timezone Africa/Cairo")
     if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_+\-]*(/[A-Za-z0-9_+\-]+){0,2}", tz):
@@ -607,7 +614,7 @@ def _schedule(at, tz, now, mode):
     return {"mode": "scheduled", "at": at, "timezone": tz}
 
 
-def build_handoff(post_dir, spec: dict, brand, *, now=None, first_comment=None, schedule_at=None, timezone_name=None, scheduled=None, platforms=None) -> dict:
+def build_handoff(post_dir, spec: dict, brand, *, now=None, first_comment=None, schedule_at=None, timezone_name=None, platforms=None) -> dict:
     """The ``publish/`` folder and ``handoff.json``. The kit must be current and green; everything is copied from it and hashed."""
     pp = post_paths(post_dir)
     state = kit_state(post_dir, spec, brand, now=now)
@@ -646,7 +653,7 @@ def build_handoff(post_dir, spec: dict, brand, *, now=None, first_comment=None, 
     pack = spec.get("captionPack") or {}
     keyword = ((pack.get("asset") or {}).get("keyword")) if any((s.get("cta") or {}).get("kind") == "keyword-dm" for s in spec.get("slides") or []) else None
     carried = (previous or {}).get("schedule") if previous and (previous.get("kit") or {}).get("designFingerprint") == manifest["fingerprints"]["design"] else None
-    schedule = _schedule(schedule_at, timezone_name, now, "scheduled" if (scheduled or schedule_at) else (carried or {}).get("mode")) if (scheduled or schedule_at) else (carried or {"mode": "now"})
+    schedule = _schedule(schedule_at, timezone_name, now) if schedule_at else (carried or {"mode": "now"})
     comment = first_comment if first_comment is not None else ((previous or {}).get("firstComment") or {}).get("text")
     chosen = route_for_handoff(brand)
     handoff = {
@@ -693,18 +700,30 @@ def load_handoff(post_dir):
         return None
 
 
+def _inside(base: Path, rel: str):
+    """``base/rel`` when it stays inside ``base``, else None: a path read from a file on disk is never trusted to leave the post's folder."""
+    try:
+        full = (base / rel).resolve()
+        return full if full.is_relative_to(base.resolve()) else None
+    except (OSError, ValueError):
+        return None
+
+
 def handoff_problem(post_dir, handoff, manifest) -> tuple[str, dict] | None:
     """None when the publish files are exactly what the current kit holds, else ``(refusal code, params)``."""
+    from . import schema
     if handoff is None:
         return "handoff-missing", {}
+    if schema.validate_named("handoff", handoff):
+        return "handoff-changed", {"file": "handoff.json"}
     if handoff.get("kit", {}).get("scriptFingerprint") != manifest["fingerprints"]["script"] or handoff["kit"].get("designFingerprint") != manifest["fingerprints"]["design"] \
             or handoff["kit"].get("exportedAt") != manifest.get("exportedAt"):
         return "handoff-old", {}
     pp = post_paths(post_dir)
     for rows in [handoff.get("files") or []] + list((handoff.get("alternates") or {}).values()):
         for row in rows:
-            full, kit_info = pp["publish"] / row["path"], (manifest.get("files") or {}).get(row["path"])
-            if not full.is_file() or sha256_file(full) != row["sha256"] or not kit_info or kit_info["sha256"] != row["sha256"]:
+            full, kit_info = _inside(pp["publish"], row["path"]), (manifest.get("files") or {}).get(row["path"])
+            if full is None or not full.is_file() or sha256_file(full) != row["sha256"] or not kit_info or kit_info["sha256"] != row["sha256"]:
                 return "handoff-changed", {"file": row["path"]}
     caption = pp["publish"] / "caption.txt"
     if not caption.is_file() or folded(caption.read_text(encoding="utf-8")) != folded(handoff["caption"]["text"]):
@@ -750,6 +769,8 @@ def _route_line(route, dialect):
         return say("labels", "routeManual", dialect)
     if route["kind"] == "manual":
         return say("labels", "routeManual", dialect)
+    if not route.get("tool"):
+        return say("labels", "routeToolUnnamed", dialect)           # a 1.2.0 brand: the creator said "tool" and never named it
     if route.get("profile"):
         return say("labels", "routeTool", dialect, tool=route["tool"], profile=route["profile"])
     return say("labels", "routeToolNoProfile", dialect, tool=route["tool"])

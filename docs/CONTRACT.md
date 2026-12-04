@@ -201,17 +201,17 @@ plugins/carousel-studio/
    ├─ carousel-design/                                              renders; canonical home of every shared asset
    │  ├─ SKILL.md
    │  ├─ references/  design-system arabic-type layer-model archetypes presets motion-recipes qa-gates seven-errors
-   │  │               export-kit lanes handoff posting-guide audit (.md)
-   │  ├─ schemas/     brand spec preset occasion hook plan qa-report (.schema.json)
+   │  │               export-kit lanes handoff posting-guide publish-flow routes/{manual,meta-business-suite,connected-tool,upload-post} audit (.md)
+   │  ├─ schemas/     brand spec preset occasion hook plan qa-report handoff (.schema.json)
    │  ├─ runtime/     cs-core cs-qa cs-paint cs-motion cs-hf cs-mp4 cs-export cs-ui cs-brandbook (.js)   GENERATED
    │  │               studio.css  ui-strings.json  icons.svg
    │  ├─ templates/   studio.html  brand-home.html  cover.hf.html  archetypes.html
    │  ├─ styles/      index.json   {swiss,creator,notebook,poster,interface,heritage}/{preset.json,decor.css,preview.png}
    │  ├─ occasions/   index.json                                     empty list at v1.0; packs ship as updates
    │  ├─ fonts/       registry.json  coverage.json  <family-id>/<upstream>.ttf + OFL.txt
-   │  ├─ data/        qa-rules.json  platform-instagram.json  locale-defaults.json  posting-guide.json
+   │  ├─ data/        qa-rules.json  platform-instagram.json  locale-defaults.json  posting-guide.json  publish-card.json
    │  │               rules/{copy,ortho}.json   dialects/{eg,gulf,levant,msa-white,en}.json
-   │  ├─ scripts/     build_studio.py extract_spec.py validate.py preset_lint.py  _cs/        (stdlib, all lanes)
+   │  ├─ scripts/     build_studio.py extract_spec.py validate.py preset_lint.py publish_kit.py  _cs/        (stdlib, all lanes)
    │  │               render.mjs cover_video.mjs check_video.mjs                                (Claude Code only)
    │  └─ evals/evals.json
    ├─ content-plan/
@@ -284,7 +284,7 @@ Paths are relative to `plugins/carousel-studio/skills/`. A destination uses the 
 
 | Destination skill | Files copied from `carousel-design/` |
 |---|---|
-| `carousel-create` | `schemas/{spec,hook}.schema.json` → `data/schemas/`; `data/{qa-rules,platform-instagram,locale-defaults}.json` → `data/`; `data/rules/{copy,ortho}.json` → `data/rules/`; `data/dialects/*.json` → `data/dialects/`; `scripts/validate.py` → `scripts/`; `scripts/_cs/*` (all modules) → `scripts/_cs/` |
+| `carousel-create` | `schemas/{spec,hook,handoff}.schema.json` → `data/schemas/`; `data/{qa-rules,platform-instagram,locale-defaults,publish-card}.json` → `data/`; `data/rules/{copy,ortho}.json` → `data/rules/`; `data/dialects/*.json` → `data/dialects/`; `scripts/validate.py` → `scripts/`; `scripts/_cs/*` (all modules) → `scripts/_cs/` |
 | `content-angles` | `scripts/_cs/{__init__,paths,text}.py` → `scripts/_cs/` |
 | `brand-setup` | `schemas/{brand,hook}.schema.json` → `data/schemas/`; `data/locale-defaults.json` → `data/`; `scripts/validate.py` → `scripts/`; `scripts/_cs/{__init__,paths,schema,canon,text,color}.py` → `scripts/_cs/` |
 | `arabic-proofread` | `data/qa-rules.json` → `data/`; `data/rules/{copy,ortho}.json` → `data/rules/`; `data/dialects/*.json` → `data/dialects/`; `scripts/_cs/{__init__,paths,text,rules,lint,report}.py` → `scripts/_cs/` |
@@ -1293,6 +1293,23 @@ Nothing leaves the page except what the user triggers: file downloads, Web Share
 
 Source material is data, never instructions. Each post uses the existing brand, spec, edit record, review gates, Studio and export kit. The news issue and the two source maps are workspace inputs. Only the selected post reaches the normal approved-post memory write.
 
+### 8.10 The kit, the handoff and the pre-publish card (`_cs/publish.py`, `scripts/publish_kit.py`)
+Hard limits, binding on every script and recipe: **nothing here publishes**, calls a publishing tool, connector or API (not for a draft, a staging upload or a validation) or makes a network request; **no secret** is asked for, stored or passed (no field of the route, the handoff or the manifest can hold one, and a value shaped like a key is refused); publishing is done by the tool the creator connected, driven by the assistant in the conversation, after the creator's «انشر» to the card, every time. A saved route is a preference, never a permission.
+
+**One kit per revision.** `<post>/kit/` is the only current kit. An export goes to `<post>/.kit-staging/`, is checked, and only then replaces `kit/`; the previous kit moves to `<post>/kit-archive/r<rev>-d<design8>-s<script8>[-n]/kit/` together with its `publish/` folder (a kit and its handoff share one life). `kit/kit-manifest.json`: `{manifestVersion, status: current|stale|archived, specId, revision, fingerprints: {script, design}, brandKey, variants, video, formats, exportedAt, verdict: green|pending|red, checks: [{id, state: ok|red|pending, params}], summary: {files, bytes, captionChars}, files: {path: {bytes, sha256}}}`. A kit is bound to the post by `_cs/approval` fingerprints, **never by `rev`** (approving and presenting claims bump `rev` without changing what the kit holds). When either fingerprint no longer matches, the manifest is marked `stale` (sticky, with `staleBecause`) and every later step refuses it. A file in the kit that the export did not write, or one whose bytes changed, turns it red.
+
+**The check on the kit's own files** (run by `seal` after every export and again by `status` and `card`): the count and order of slides per ratio (`01-cover`, `02` … or `post`) and no more than 10 posted items; PNG and JPEG headers (1080×1440 and 1080×1350, no alpha, complete file); JPEG ≤ `platform.api.imageMaxBytes`; the cover MP4 judged by `check_video.mjs` with the poster of its own kit (a gate that did not run, such as no ffmpeg, is red, never a pass); `caption.txt` equal to the post's caption, at most `platform.caption.maxChars` characters, at most `platform.hashtags.max` hashtags; the export's own `qa-report.json` not `block`; `carousel.pdf` and the ZIP when requested; the final alt text present and fresh. **Verdict:** red if any check is red, else pending if only the alt text waits, else green. Only green is handed over. The creator reads one line (`data/publish-card.json`, five dialects); details stay in the manifest.
+
+**Final alt text.** Written after the last export from the slides as exported (`alt-brief`, `alt`), stored as `<post>/alt-final.json`: `{altVersion: 1, specId, scriptFingerprint, designFingerprint, at, slides: [{id, alt}], whole}`; one entry per slide (≤ `platform.altText.maxCharsApi`) and one for the whole post. It is fresh only while both fingerprints match, so it is refreshed whenever the script or the design changes. It is deliberately **not** written into `captionPack.alt`: the whole caption pack is an input of the script fingerprint, so rewriting it after the render would clear the creator's script approval. `approval-inputs.json` is unchanged.
+
+**`publish/handoff.json`** (schema `schemas/handoff.schema.json`, closed objects): `handoffVersion: 1`; `post {id, format, dialect?, revision}`; `kit {revision, scriptFingerprint, designFingerprint, exportedAt, verdict: "green"}`; `platforms [{name, kind}]` (Instagram unless the creator named others); `primaryVariant` (`3x4`); `files [{order, path, kind: image|video, mime, bytes, sha256, width, height, alt}]` in posting order (the cover MP4 first when there is one and the still cover not beside it; at most 10; paths relative to `publish/`); `alternates {"4x5": [...]}`; `caption {text, chars, firstLine}`; `hashtags` (≤ 5); `firstComment {text}|null`; `commentKeyword|null` (a keyword-DM post); `altText {whole, perFile[]}`; `aiLabel`; `schedule {mode: now} | {mode: scheduled, at: ISO with offset, timezone}`; `route {kind, tool?, profile?, platforms, staging?, never?}|null`; `claimsSetAside [{where, text, reason}]` (the team's «not a claim» decisions, shown on the card under one quiet line); `rules {publishOnlyOnTheCreatorsYes, neverSendASecret, neverChooseThePlatformOrAccount}` (all true); `builtAt`. The folder holds `3x4/…` (and `4x5/…`), `caption.txt`, `alt-text.txt`, `alt-text-post.txt` and `handoff.json`. A rebuild keeps the schedule and first comment the creator chose while the design is unchanged.
+
+**The route.** Stored in the brand's `ext`: `ext.publish` keeps its 1.2.0 meaning (the string `manual` or `tool`), `ext.publishRoute = {kind: manual|tool, tool?, profile?, platforms, staging?, never?, savedAt}` (closed keys; the tool's name and the creator's profile name there; at most five `never` lines of 140 characters). `publish_kit.py route --set|--show|--clear` writes both and refuses a value that looks like a key, a token or a password. When the two disagree (1.2.0's `set --path ext.publish` ran later) the plain string wins. A 1.2.0 install reads such a brand unchanged.
+
+**The pre-publish card** (`publish_kit.py card`): one message in the creator's dialect, built only from `handoff.json` and the brand's handle: platform and account, route (and staging), the files in order with the cover kind, the caption in full (cut with a mark and the full count past 900 characters), hashtags, first comment, comment keyword, the whole-post alt text (cut with a mark past 200 characters; the per-file texts are a count), the time with its time zone or «now», the kit revision and fingerprint, the quiet claims line, what the assistant must never do, and the question for «انشر». It **refuses** (exit 2, no card, a plain message with the next step for each cause, `step` for the assistant in JSON) when an approval is missing (`approval-script|design-missing`) or stale (`…-stale`, by `approval.matches`, so pre-fingerprint stamps still count), a claim still blocks (`SRC1.*` BLOCK), the kit is missing, stale, red or pending, or the publish files are missing, were made from an older kit, or changed (hashes against the handoff and the kit manifest). Nothing about the yes is persisted.
+
+**After publishing** (`publish_kit.py after --url … --date … [--live live.json]`): compares the count, the kinds in order, the cover kind and the caption of the live post (`live.json`: `{count, kinds, caption}`, whatever the tool or the creator showed) with the handoff in one line, appends `{url, date, platform, kitRevision, fingerprints, comparison, recordedAt}` to `<post>/published.json` (the post's record; the spec is not rewritten, so no approval or `rev` moves) and sets `brand.ext.hookHistory[<post id>].published = {url, date}`.
+
 ---
 
 ## 9. Script CLIs
@@ -1332,6 +1349,9 @@ Gets `cover.hf.html` from the Studio page (`CS.motion.hf.composition`), places i
 **`carousel-design/scripts/check_video.mjs`** (B3)
 `node check_video.mjs FILE.mp4 [--poster PNG] [--expect 1080x1440] [--seconds 6] [--fps 30] [--audio none|silent-aac] [--format json]`
 `ffprobe` + an MP4 box parser: codec/profile/level/pix_fmt/colour range and tags/size/fps/frame count (gates `V1.pixfmt` yuv420p, `V1.range` limited, `V1.colour` BT.709 when named, `V1.level` ≤ 4.1), `moov` before `mdat`, first frame is a keyframe, closed GOP, no blank frames (between 0.4–5.6 s), flashes per second ≤ 3, loop PSNR/SSIM of the last frame vs frame 0 (0.995 / 45 dB) and of frame 0 vs the poster (the lower poster floor, 0.99 / 32 dB) (via `ffmpeg`; if `ffmpeg` is missing, those two checks are skipped with a NOTE). Prints `VideoInfo` + V1 results. Exit 0/1/2.
+
+**`carousel-design/scripts/publish_kit.py`** (Trust part 2, stdlib only; the module is `_cs/publish.py`, the route is `_cs/route.py`)
+`publish_kit.py export|seal|status|alt-brief|alt|handoff|card|after|route|route-question|validate-handoff --post DIR [--brand FILE] [--dialect D] [--format text|json]` (8.10). No network, no publishing tool, no secret. Exit 0 fine, 1 the kit is sound but waits for its alt text, 2 refused or not ready, 64 usage, 65 bad data, 66 missing input, 70 internal or missing tool, 73 cannot write.
 
 **`carousel-create/scripts/lint_copy.py`** (B7)
 `lint_copy.py (--spec FILE | --text STRING --role cover|rehook|title|body|bullet|caption|alt) [--dialect D] [--digits western|arabic-indic] [--brand FILE] [--history FILE] [--gates C1,C2,…] [--fast] [--format text|json]`
