@@ -669,7 +669,7 @@ textarea.ui-input:not(.ui-text) { resize: vertical; }
 .ui-checkbanner-title { font-family: var(--ui-display); font-size: var(--ui-fs-section); }
 .ui-checkbanner-actions { display: flex; gap: var(--ui-s-2); flex-wrap: wrap; }
 .ui-findings { display: grid; gap: var(--ui-s-3); max-width: 920px; }
-.ui-finding { display: grid; gap: var(--ui-s-2); padding: var(--ui-s-4) var(--ui-s-4); background: var(--ui-surface); border: 1px solid var(--ui-line); border-radius: var(--ui-r-2); position: relative; overflow: hidden; --ui-sev: var(--ui-line-2); }
+.ui-finding { display: grid; gap: var(--ui-s-2); padding: var(--ui-s-4) var(--ui-s-4); background: var(--ui-surface); border: 1px solid var(--ui-line); border-radius: var(--ui-r-2); position: relative; overflow: hidden; --ui-sev: transparent; }
 .ui-finding::before { content: ""; position: absolute; inset-block: 0; inset-inline-start: 0; width: 4px; background: var(--ui-sev); }
 .ui-finding--block { --ui-sev: var(--ui-bad); }
 .ui-finding--fix { --ui-sev: var(--ui-warn); }
