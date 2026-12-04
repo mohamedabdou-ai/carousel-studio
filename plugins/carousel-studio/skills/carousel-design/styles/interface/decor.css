@@ -45,6 +45,14 @@
   background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='968' height='114' viewBox='0 0 968 114'%3E%3Crect width='968' height='114' fill='{{bg}}'/%3E%3Crect y='112' width='968' height='2' fill='{{inkMuted}}' fill-opacity='.22'/%3E%3Ccircle cx='924' cy='57' r='9' fill='{{inkMuted}}' fill-opacity='.5'/%3E%3Ccircle cx='892' cy='57' r='9' fill='{{inkMuted}}' fill-opacity='.5'/%3E%3Ccircle cx='860' cy='57' r='9' fill='{{inkMuted}}' fill-opacity='.5'/%3E%3C/svg%3E") 0 0 / 100% 114px no-repeat var(--cs-surface);
 }
 
+/* tone slides (invert, field): the window is dark or coloured, so the title bar is a pale veil on it, not the light desktop colour */
+.cs-slide[data-preset="interface"][data-preset="interface"]:is([data-tone="invert"], [data-tone="field"]) .cs-decor::after {
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='968' height='114' viewBox='0 0 968 114'%3E%3Crect width='968' height='114' fill='%23FFFFFF' fill-opacity='0'/%3E%3Crect y='112' width='968' height='2' fill='%23FFFFFF' fill-opacity='.28'/%3E%3Ccircle cx='44' cy='57' r='9' fill='%23FFFFFF' fill-opacity='.55'/%3E%3Ccircle cx='76' cy='57' r='9' fill='%23FFFFFF' fill-opacity='.55'/%3E%3Ccircle cx='108' cy='57' r='9' fill='%23FFFFFF' fill-opacity='.55'/%3E%3C/svg%3E") 0 0 / 100% 114px no-repeat var(--cs-surface);
+}
+.cs-slide[data-preset="interface"][data-preset="interface"][data-dialect="en"]:is([data-tone="invert"], [data-tone="field"]) .cs-decor::after {
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='968' height='114' viewBox='0 0 968 114'%3E%3Crect width='968' height='114' fill='%23FFFFFF' fill-opacity='0'/%3E%3Crect y='112' width='968' height='2' fill='%23FFFFFF' fill-opacity='.28'/%3E%3Ccircle cx='924' cy='57' r='9' fill='%23FFFFFF' fill-opacity='.55'/%3E%3Ccircle cx='892' cy='57' r='9' fill='%23FFFFFF' fill-opacity='.55'/%3E%3Ccircle cx='860' cy='57' r='9' fill='%23FFFFFF' fill-opacity='.55'/%3E%3C/svg%3E") 0 0 / 100% 114px no-repeat var(--cs-surface);
+}
+
 /* ---------- Type colour ---------- */
 .cs-slide[data-preset="interface"] .cs-headline,
 .cs-slide[data-preset="interface"] .cs-title {
@@ -125,7 +133,7 @@
 }
 /* the oversized ghost numeral is ornament behind the copy: a faint tone, so the copy laid over it keeps its own contrast */
 .cs-slide[data-preset="interface"][data-variant="ghost-number"] .cs-ord {
-  color: color-mix(in srgb, var(--cs-ink) 14%, var(--cs-bg));
+  color: var(--cs-line);
 }
 .cs-slide[data-preset="interface"][data-numbering="plain"] .cs-ord {
   color: var(--cs-ink);
@@ -138,7 +146,7 @@
   background: none;
   border: 0;
   border-radius: 0;
-  color: color-mix(in srgb, var(--cs-ink) 14%, var(--cs-bg));
+  color: var(--cs-line);
 }
 .cs-slide[data-preset="interface"][data-variant="ghost-number"][data-type][data-numbering] .cs-ord::before,
 .cs-slide[data-preset="interface"][data-variant="ghost-number"][data-type][data-numbering] .cs-ord::after {
