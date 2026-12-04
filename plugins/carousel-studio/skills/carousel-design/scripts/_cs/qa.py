@@ -432,6 +432,11 @@ def keyword_words(value):
     return " ".join(re.findall(r"[^\W_]+", strip(value or "").casefold().replace("ـ", "")))
 
 
+def keyword_stem(word):
+    """The word without its definite article: the keyword «هوك» is a topic word of a topic that says «الهوك»."""
+    return word[2:] if word.startswith("ال") and len(word) > 4 else word
+
+
 def keyword_checks(ctx, out, slide):
     asset = (ctx.spec.get("captionPack") or {}).get("asset") or {}
     keyword, promise = (keyword_words(asset.get(k)) for k in ("keyword", "description"))
@@ -441,7 +446,7 @@ def keyword_checks(ctx, out, slide):
     settings = (ctx.brand or {}).get("ext") or {}
     if ctx.active("C4.keyword-promise", slide) and not (
             settings.get("commentAutoReply") is True and keyword and " " not in keyword and
-            keyword in keyword_words(topic).split() and " " + keyword + " " in slide_copy and
+            keyword_stem(keyword) in [keyword_stem(t) for t in keyword_words(topic).split()] and " " + keyword + " " in slide_copy and
             promise and promise != keyword and " " + promise + " " in slide_copy):
         emit(ctx, out, "C4.keyword-promise", slide=slide["id"], el=slide["id"] + ".cta")
     details = settings.get("hookHistory") or {}
