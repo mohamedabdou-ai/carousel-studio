@@ -426,6 +426,19 @@ class TextGateTests(unittest.TestCase):
             found = cs.qa.run_text_gates(spec, history=[{"cta": "save"}], gates=["C7"])
             self.assertIn(("C7.cta-repeat", "FIX"), {(r["rule"], r["sev"]) for r in found})
 
+    def test_the_comment_keyword_is_a_topic_word_even_with_the_definite_article(self) -> None:
+        # the clean keyword deck says «الهوك» in its topic and slides, and its keyword is «هوك»
+        spec = json.loads((FIXTURES / "auto" / "eg.json").read_text(encoding="utf-8"))[2]
+        brand = load("brand.eg.creator.json")
+        self.assertIs(brand["ext"]["commentAutoReply"], True)
+        rules = lambda: {r["rule"] for r in cs.qa.run_text_gates(spec, brand, gates=["C4"])}
+        self.assertNotIn("C4.keyword-promise", rules())
+        brand["ext"]["commentAutoReply"] = False
+        self.assertIn("C4.keyword-promise", rules())
+        brand["ext"]["commentAutoReply"] = True
+        spec["captionPack"]["asset"]["keyword"] = "ورشة"
+        self.assertIn("C4.keyword-promise", rules(), "a keyword that is not a topic word is still flagged")
+
     def test_clean_decks_pass(self) -> None:
         brand = load("brand.eg.creator.json")
         for name in ("spec.eg.8slides.json", "spec.gulf.9slides.json", "spec.levant.10slides.json"):
