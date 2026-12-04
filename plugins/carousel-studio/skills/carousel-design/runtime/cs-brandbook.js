@@ -20,6 +20,33 @@ var toast = U.toast, dialog = U.dialog, askText = U.askText, openMenu = U.openMe
 var pill = U.pill, segmented = U.segmented, switchBox = U.switchBox, ltr = U.ltr, markSvg = U.markSvg;
 var makeFrame = U.makeFrame, releaseFrames = U.releaseFrames, filmDirection = U.filmDirection, guidesLayer = U.guidesLayer, makeStageNav = U.makeStageNav;
 
+  /* ---- file: firstrun.js ---- */
+/* brandbook/firstrun.js · the first-run hint: three short steps, shown until the creator dismisses it, remembered on this device. */
+
+var FIRST_RUN_KEY = "cs-hint-done";
+var firstRunClosed = false;   // storage can be blocked: the hint still stays closed for the rest of this page
+
+function FirstRunHint(ctx) {
+  var store = CS.ui._.local;
+  if (firstRunClosed || store.get(FIRST_RUN_KEY, "") === "1") return null;
+  var steps = ["hint.1", "hint.2", "hint.3"];
+  var el = h("aside", { class: "ui-firstrun", role: "region", "aria-label": t("hint.title"), dataset: { csHint: "first-run" } });
+  function close() {
+    firstRunClosed = true;
+    store.set(FIRST_RUN_KEY, "1");
+    el.className += " is-out";
+    setTimeout(function () { if (el.remove) el.remove(); }, 180);
+  }
+  el.appendChild(h("div", { class: "ui-firstrun-head" },
+    h("h2", { class: "ui-h3" }, t("hint.title")),
+    h("button", { type: "button", class: "ui-btn ui-btn--icon ui-btn--ghost", "aria-label": t("common.close"), onclick: close }, icon("x"))));
+  el.appendChild(h("ol", { class: "ui-firstrun-steps" }, steps.map(function (s, i) {
+    return h("li", {}, h("span", { class: "ui-firstrun-n", "aria-hidden": "true", dir: "ltr" }, String(i + 1)), h("span", { html: bidi(t(s)) }));
+  })));
+  el.appendChild(h("button", { type: "button", class: "ui-btn ui-btn--secondary", dataset: { csAction: "dismiss-hint" }, onclick: close }, t("hint.done")));
+  return el;
+}
+
   /* ---- file: css.js ---- */
 /* brandbook/css.js · styles of the Brand Book. They live with the book so the printable copy can reuse them.
  * Colours come only from the --bb-* tokens that mountBook sets from the brand palette. */
@@ -2011,6 +2038,7 @@ function AboutScreen(ctx) {
 
 CS.ui.brandBook = { mount: mountBook };
 CS.ui.mountBrandHome = mountBrandHome;
+CS.ui._.firstRunHint = FirstRunHint;
 Object.assign(CS.ui._.screens, { preview: PreviewScreen, motion: MotionScreen, copy: CopyScreen, export: ExportScreen, about: AboutScreen });
 
 // The Script screen can choose an alternate again after a save. Carry its scored record

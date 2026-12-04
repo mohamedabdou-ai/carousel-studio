@@ -226,7 +226,7 @@ function fitFrame(frame) {
 /** A box that shows a 1080-wide slide scaled to its own width. Physical left/top are intentional: the slide is a fixed pixel canvas. */
 function makeFrame(cw, ch, cls) {
   var inner = h("div", { class: "ui-frame-in", style: { width: cw + "px", height: ch + "px" } });
-  var frame = h("div", { class: "ui-frame" + (cls ? " " + cls : ""), dataset: { cw: cw }, style: { aspectRatio: cw + " / " + ch } }, inner);
+  var frame = h("div", { class: "ui-frame" + (cls ? " " + cls : ""), dataset: { cw: cw, failed: t("frame.failed") }, style: { aspectRatio: cw + " / " + ch } }, inner);
   if (frameObserver) frameObserver.observe(frame);
   requestAnimationFrame(function () { fitFrame(frame); });
   return { frame: frame, inner: inner };
@@ -547,8 +547,8 @@ function switchBox(label, checked, onChange, hint) {
     onChange(input.checked);
   } });
   return h("label", { class: "ui-switch", for: id },
-    input, h("span", { class: "ui-switch-track", "aria-hidden": "true" }, h("span", { class: "ui-switch-thumb" })),
-    h("span", { class: "ui-switch-text" }, h("span", { html: bidi(label) }), hint ? h("small", { class: "ui-hint", html: bidi(hint) }) : null), state);
+    input, h("span", { class: "ui-switch-text" }, h("span", { html: bidi(label) }), hint ? h("small", { class: "ui-hint", html: bidi(hint) }) : null),
+    h("span", { class: "ui-switch-ctl" }, state, h("span", { class: "ui-switch-track", "aria-hidden": "true" }, h("span", { class: "ui-switch-thumb" }))));
 }
 
 /** Small status pill. kind: ok | warn | bad | info | mute. */
@@ -2720,14 +2720,11 @@ function ScriptScreen(ctx) {
 
   function hookBlock() {
     var hook = ctx.spec.hook;
-    var sc = hook.score;
     var box = h("div", { class: "ui-hook" },
       h("div", { class: "ui-eyebrow" }, t("script.hook")),
       h("div", { class: "ui-hook-main" },
         h("p", { class: "ui-hook-text", html: bidi(fieldEmphasis(String(hook.cover || hook.text || "")).plain.replace(/\n/g, " ")) }),
-        h("div", { class: "ui-hook-meta" },
-          pill(hook.family, "info"),
-          sc ? h("span", { class: "ui-score", dir: "ltr", title: t("script.score.hint") }, "R " + (sc.R === undefined ? "–" : sc.R) + " · J " + (sc.J === undefined ? "–" : sc.J) + " · P " + (sc.P === undefined ? "–" : sc.P)) : null)));
+        null));
     var alts = hook.alternates || [];
     if (alts.length) {
       var row = h("div", { class: "ui-hook-alts" }, h("span", { class: "ui-label" }, t("script.hook.alternates")));
@@ -4345,6 +4342,8 @@ function mountStudio(root, data, opts) {
     var topEl = buildTop();
     chrome.foot = h("footer", { class: "ui-foot" }, chrome.credit || null);
     chrome.main = h("main", { class: "ui-main", id: "ui-main", tabindex: "-1" }, chrome.notice, chrome.foot);
+    var hint = CS.ui._.firstRunHint ? CS.ui._.firstRunHint(ctx) : null;
+    if (hint) chrome.main.insertBefore(hint, chrome.notice.nextSibling);
     var layer = h("div", { class: "ui-layer" });
     root.appendChild(h("a", { class: "ui-skip", href: "#ui-main", onclick: function (e) { e.preventDefault(); chrome.main.focus(); } }, t("a11y.skip")));
     root.appendChild(topEl);

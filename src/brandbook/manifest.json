@@ -4,6 +4,7 @@
   "order": 0,
   "files": [
     "shared.js",
+    "firstrun.js",
     "css.js",
     "book.js",
     "printable.js",

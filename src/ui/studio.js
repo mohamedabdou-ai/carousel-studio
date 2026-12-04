@@ -281,6 +281,8 @@ function mountStudio(root, data, opts) {
     var topEl = buildTop();
     chrome.foot = h("footer", { class: "ui-foot" }, chrome.credit || null);
     chrome.main = h("main", { class: "ui-main", id: "ui-main", tabindex: "-1" }, chrome.notice, chrome.foot);
+    var hint = CS.ui._.firstRunHint ? CS.ui._.firstRunHint(ctx) : null;
+    if (hint) chrome.main.insertBefore(hint, chrome.notice.nextSibling);
     var layer = h("div", { class: "ui-layer" });
     root.appendChild(h("a", { class: "ui-skip", href: "#ui-main", onclick: function (e) { e.preventDefault(); chrome.main.focus(); } }, t("a11y.skip")));
     root.appendChild(topEl);

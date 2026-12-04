@@ -102,14 +102,11 @@ function ScriptScreen(ctx) {
 
   function hookBlock() {
     var hook = ctx.spec.hook;
-    var sc = hook.score;
     var box = h("div", { class: "ui-hook" },
       h("div", { class: "ui-eyebrow" }, t("script.hook")),
       h("div", { class: "ui-hook-main" },
         h("p", { class: "ui-hook-text", html: bidi(fieldEmphasis(String(hook.cover || hook.text || "")).plain.replace(/\n/g, " ")) }),
-        h("div", { class: "ui-hook-meta" },
-          pill(hook.family, "info"),
-          sc ? h("span", { class: "ui-score", dir: "ltr", title: t("script.score.hint") }, "R " + (sc.R === undefined ? "–" : sc.R) + " · J " + (sc.J === undefined ? "–" : sc.J) + " · P " + (sc.P === undefined ? "–" : sc.P)) : null)));
+        null));
     var alts = hook.alternates || [];
     if (alts.length) {
       var row = h("div", { class: "ui-hook-alts" }, h("span", { class: "ui-label" }, t("script.hook.alternates")));

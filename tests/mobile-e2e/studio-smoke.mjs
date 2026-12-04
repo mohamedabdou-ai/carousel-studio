@@ -292,6 +292,22 @@ await scenario("the team log: a card under the script summary and under the desi
   if (overflow > 1) throw new Error("horizontal page scroll of " + overflow + "px");
 });
 
+await scenario("first-run hint: three steps, dismissed once, never again, and no screen is covered", { width: 390, height: 844 }, async (page) => {
+  await ready(page, "/studio.html?mock=");
+  eq(await page.locator("[data-cs-hint=first-run] li").count(), 3, "a first visit shows three steps");
+  const box = await page.locator("[data-cs-hint=first-run]").boundingBox();
+  if (!box || box.height > 420) throw new Error("the hint is inline and short, not a wall: " + JSON.stringify(box));
+  await page.evaluate(() => CS.ui.current._ctx.go("export"));
+  eq(await page.locator("[data-cs-hint=first-run]").isVisible(), false, "the hint belongs to the text and design screens only");
+  await page.evaluate(() => CS.ui.current._ctx.go("script"));
+  await page.locator('[data-cs-action="dismiss-hint"]').click();
+  await page.waitForTimeout(300);
+  eq(await page.locator("[data-cs-hint=first-run]").count(), 0, "dismissed");
+  await page.goto(base + "/studio.html?mock=");
+  await page.waitForFunction(() => window.__csReady === true);
+  eq(await page.locator("[data-cs-hint=first-run]").count(), 0, "remembered on the device after a reload");
+});
+
 await browser.close();
 server.close();
 fs.rmSync(out, { recursive: true, force: true });
