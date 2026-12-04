@@ -1,5 +1,5 @@
 """The last stretch of a post: one kit per revision, the check on the kit's own files, the final alt text, the publish/ handoff, the
-pre-publish card and the record after publishing (CONTRACT 8.10).
+pre-publish card and the record after publishing (CONTRACT 8.10). The card is ``publish_card.py``, the record after publishing ``publish_after.py``.
 
 Nothing here talks to a network or to any publishing tool, and nothing here asks for, stores or passes a secret. Publishing is done by a
 tool the creator connected, driven by the assistant in the conversation, on the creator's word each time. This module only prepares the
@@ -29,11 +29,8 @@ KIT, ARCHIVE, STAGING, PUBLISH = "kit", "kit-archive", ".kit-staging", "publish"
 MANIFEST, HANDOFF, ALT_FINAL, PUBLISHED = "kit-manifest.json", "handoff.json", "alt-final.json", "published.json"
 MANIFEST_VERSION = HANDOFF_VERSION = 1
 DEFAULT_FORMATS = ("png", "jpeg", "pdf", "zip", "qa")
-CARD_CAPTION_SHOWN = 900          # characters of the caption the card shows before it says it is cut
-CARD_ALT_SHOWN = 200
 DIALECTS = ("eg", "gulf", "levant", "msa-white", "en")
-PLATFORM_NAMES = {"instagram": "Instagram", "facebook": "Facebook", "threads": "Threads", "tiktok": "TikTok", "youtube": "YouTube", "linkedin": "LinkedIn",
-                  "x": "X", "pinterest": "Pinterest", "bluesky": "Bluesky"}
+NEED_BRAND = "this step also checks the brand's look: pass --brand <brand.json> (or keep the brand in the workspace so it can be found from the post)"
 
 
 # ------------------------------------------------------------------------------------------------ small helpers
@@ -108,10 +105,17 @@ def folded(value: str) -> str:
 
 # ------------------------------------------------------------------------------------------------ fingerprints
 
-def fingerprints(spec: dict, brand, post_dir, *, brand_key=None) -> dict:
-    """What a kit is bound to. ``brand`` may be omitted once a kit exists: the key it was made with is then reused."""
+def need_brand(brand):
+    """The brand's look is part of what a design approval and a kit are bound to, so no step runs without it."""
+    if not brand:
+        raise CSError("E_USAGE", NEED_BRAND)
+    return brand
+
+
+def fingerprints(spec: dict, brand, post_dir) -> dict:
+    """What a kit is bound to: the script, and the design with the brand's look. The brand is required."""
     media = approval.media_digests(spec, post_dir)
-    key = approval.brand_key(brand) if brand else brand_key
+    key = approval.brand_key(need_brand(brand))
     return {"script": approval.fingerprint(spec, "script"),
             "design": approval.fingerprint(spec, "design", None, brand_hash=key, media=media), "brandKey": key}
 
@@ -265,12 +269,13 @@ def alt_check(post_dir, spec, fps) -> dict:
     return _check("alt", "ok") if state == "ok" else _check("alt-" + state, "pending")
 
 
-def run_checks(kit: Path, spec: dict, *, variants, video: bool, formats, written, post_dir, fps, spec_file=None, video_gate=None) -> tuple[list, dict]:
+def run_checks(kit: Path, spec: dict, *, variants, video: bool, formats, written, post_dir, fps, spec_file=None, video_gate=None, video_cache=None) -> tuple[list, dict]:
     """The check on a kit folder. Returns ``(checks, files)``; ``files`` holds the size and hash of every file for the manifest."""
     limits, checks, files = platform()["platform"], [], {}
     caption_limit, tag_limit = limits["caption"]["maxChars"], limits["hashtags"]["max"]
     image_limit = limits["api"]["imageMaxBytes"]
-    on_disk = sorted(p.relative_to(kit).as_posix() for p in kit.rglob("*") if p.is_file() and p.name != MANIFEST)
+    natural = lambda name: [int(t) if t.isdigit() else t for t in re.split("(" + chr(92) + "d+)", name)]
+    on_disk = sorted((p.relative_to(kit).as_posix() for p in kit.rglob("*") if p.is_file() and p.name != MANIFEST), key=natural)
     for rel in on_disk:
         full = kit / rel
         files[rel] = {"bytes": full.stat().st_size, "sha256": sha256_file(full)}
@@ -284,6 +289,10 @@ def run_checks(kit: Path, spec: dict, *, variants, video: bool, formats, written
             checks.append(_check("slides-count", "red", want=len(want), have=len(have), variant=variant))
         elif have != want:
             checks.append(_check("slides-order", "red", variant=variant))
+    if not spec.get("format") == "single":
+        order = _captions_order(kit, spec)
+        if order:
+            checks.append(_check("slides-order", "red", variant="slide-captions.txt"))
     total = len(spec.get("slides") or [])                         # a cover video replaces the still cover: one posted item per slide
     if total > limits["carousel"]["maxItems"] and spec.get("format") != "single":
         checks.append(_check("too-many", "red", n=total, max=limits["carousel"]["maxItems"]))
@@ -304,7 +313,7 @@ def run_checks(kit: Path, spec: dict, *, variants, video: bool, formats, written
             checks.append(_check("slide-size", "red", file=rel, w=info["w"], h=info["h"], ew=row["w"], eh=row["h"]))
         if info.get("alpha"):
             checks.append(_check("slide-alpha", "red", file=rel))
-        if row["kind"] == "jpeg" and files[rel]["bytes"] > image_limit:
+        if row["kind"] in ("jpeg", "png") and files[rel]["bytes"] > image_limit:          # the platform's one published image limit applies to both
             checks.append(_check("file-big", "red", file=rel, mb="%.1f" % (files[rel]["bytes"] / 1_000_000)))
     # the cover video, judged by the existing gate
     if video:
@@ -316,6 +325,10 @@ def run_checks(kit: Path, spec: dict, *, variants, video: bool, formats, written
                 continue
             if files[rel]["bytes"] == 0 or (kit / rel).read_bytes()[4:8] != b"ftyp":
                 checks.append(_check("video-bad", "red", why="damaged", file=rel))
+                continue
+            cached = (video_cache or {}).get(rel)
+            if cached and cached.get("sha256") == files[rel]["sha256"]:
+                checks.append(cached)
                 continue
             poster = kit / ("%s/01-cover.%s" % (variant, "png" if variant == "3x4" else "jpg"))
             verdict = gate(kit / rel, poster, spec_file, "%dx%d" % _canvas(variant))
@@ -362,12 +375,36 @@ def run_checks(kit: Path, spec: dict, *, variants, video: bool, formats, written
             if not ok:
                 checks.append(_check("file-broken", "red", file=rel))
     if written is not None:
-        known = set(written) | set(w["path"] for w in wanted)
+        known = set(written) | set(w["path"] for w in wanted) | {"alt-text-post.txt"}
         for rel in on_disk:
             if rel not in known:
                 checks.append(_check("foreign-file", "red", file=rel))
+    reds = {c["id"] for c in checks if c["state"] == "red"}
+    ran = {"slides-count": {"slides": len(spec.get("slides") or [])}, "slides-order": {}, "slide-size": {}, "slide-alpha": {}, "file-broken": {}, "file-big": {"limit": image_limit},
+           "caption-long": {"max": caption_limit}, "hashtags-many": {"max": tag_limit}, "caption-differs": {}, "qa-block": {}, "foreign-file": {}}
+    for family, params in ran.items():                          # what was checked and passed is listed too, not only what failed
+        if family not in reds and not (family == "foreign-file" and written is None):
+            checks.append(_check(family, "ok", **params))
     checks.append(alt_check(post_dir, spec, fps))
     return checks, files
+
+
+def _captions_order(kit: Path, spec: dict):
+    """True when the exported per-slide captions are not the spec's, in the spec's order (the files carry no other trace of the order)."""
+    pack = (spec.get("captionPack") or {}).get("perSlide") or []
+    file = kit / "slide-captions.txt"
+    if not pack:
+        return False
+    if not file.is_file():
+        return True
+    seen = []
+    for line in file.read_text(encoding="utf-8").splitlines():
+        m = re.match("^" + chr(92) + "s*([0-9٠-٩]+)" + chr(92) + "s*[:：]" + chr(92) + "s*(.*)$", line)
+        if m:
+            seen.append((int(text.convert_digits(m.group(1), "western")), folded(m.group(2))))
+    if [n for n, _ in seen] != sorted(n for n, _ in seen):
+        return True
+    return any(n < 1 or n > len(pack) or t != folded(pack[n - 1]) for n, t in seen)
 
 
 def verdict_of(checks: list) -> str:
@@ -484,13 +521,16 @@ def seal(post_dir, spec: dict, brand, staging, written, *, variants=("3x4", "4x5
     The kit takes its place even when it is red: the older one is in the archive and a red kit is never handed over."""
     pp, staging = post_paths(post_dir), Path(staging)
     fps = fps or fingerprints(spec, brand, post_dir)
+    if alt_state(post_dir, spec, fps) == "ok":                  # the same design and words as the last export: its alt text still stands
+        apply_final_alt(staging, spec, load_alt(post_dir))
     checks, files = run_checks(staging, spec, variants=list(variants), video=video, formats=list(formats), written=written, post_dir=post_dir,
                                fps=fps, spec_file=spec_file, video_gate=video_gate)
+    legacy = archive_legacy(post_dir)
     manifest = {"manifestVersion": MANIFEST_VERSION, "status": "current", "specId": spec.get("id"), "revision": spec.get("rev"),
                 "fingerprints": {"script": fps["script"], "design": fps["design"]}, "brandKey": fps["brandKey"],
                 "variants": list(variants), "video": bool(video), "formats": list(formats), "exportedAt": now or now_iso(),
                 "verdict": verdict_of(checks), "checks": checks, "summary": _summary(spec, files, checks, staging, video),
-                "files": files}
+                "files": files, "legacyArchived": legacy}
     save_manifest(staging, manifest)
     archive_current(post_dir, spec.get("rev"))
     pp["archive"].mkdir(parents=True, exist_ok=True)
@@ -498,13 +538,56 @@ def seal(post_dir, spec: dict, brand, staging, written, *, variants=("3x4", "4x5
     return manifest
 
 
-def kit_state(post_dir, spec: dict, brand=None, *, now=None) -> dict:
+def archive_legacy(post_dir) -> list[str]:
+    """Folders an older tool left beside the kit (``kit.1``, ``kit.2``, ``kit-old`` …) move into the archive, never deleted."""
+    pp, moved = post_paths(post_dir), []
+    for folder in sorted(pp["post"].iterdir()):
+        if folder.is_dir() and folder.name != ARCHIVE and (re.fullmatch("kit" + chr(92) + ".[0-9]+", folder.name) or folder.name.startswith("kit-")):
+            pp["archive"].mkdir(parents=True, exist_ok=True)
+            target, n = pp["archive"] / ("legacy-" + folder.name), 1
+            while target.exists():
+                n += 1
+                target = pp["archive"] / ("legacy-%s-%d" % (folder.name, n))
+            shutil.move(str(folder), str(target))
+            moved.append(folder.name)
+    return moved
+
+
+def alt_lines(record: dict) -> list[str]:
+    return [s["alt"] for s in record["slides"]]
+
+
+def apply_final_alt(kit: Path, spec: dict, record: dict) -> None:
+    """The kit's own ``alt-text.txt`` (one description per line, in slide order, nothing to delete before pasting) and ``alt-text-post.txt`` carry the
+    final alt text, and the ZIP is rebuilt with the same two entries, so a creator who opens the kit never meets the caption pack's draft."""
+    (kit / "alt-text.txt").write_text("\n".join(alt_lines(record)) + "\n", encoding="utf-8", newline="\n")
+    (kit / "alt-text-post.txt").write_text(record["whole"] + "\n", encoding="utf-8", newline="\n")
+    archive = kit / ("%s-kit.zip" % spec.get("id"))
+    if archive.is_file() and zipfile.is_zipfile(archive):
+        replaced = {"carousel-kit/alt-text.txt": (kit / "alt-text.txt").read_bytes(), "carousel-kit/alt-text-post.txt": (kit / "alt-text-post.txt").read_bytes()}
+        temp = archive.with_suffix(".tmp")
+        with zipfile.ZipFile(archive) as old, zipfile.ZipFile(temp, "w") as new:
+            for info in old.infolist():
+                new.writestr(info, replaced.pop(info.filename, None) or old.read(info.filename))
+            for name, body in replaced.items():
+                new.writestr(zipfile.ZipInfo(name, date_time=(2026, 1, 1, 0, 0, 0)), body, compress_type=zipfile.ZIP_DEFLATED)
+        os.replace(str(temp), str(archive))
+
+
+def refresh_files(kit: Path, manifest: dict, names) -> None:
+    for rel in names:
+        full = kit / rel
+        if full.is_file():
+            manifest["files"][rel] = {"bytes": full.stat().st_size, "sha256": sha256_file(full)}
+
+
+def kit_state(post_dir, spec: dict, brand, *, now=None) -> dict:
     """``missing`` | ``stale`` | ``red`` | ``pending`` | ``current``, with the reasons. Marks the manifest stale when the post moved on."""
     pp = post_paths(post_dir)
     manifest = load_manifest(post_dir)
     if manifest is None or manifest.get("status") == "archived":
         return {"state": "missing", "manifest": None, "reasons": []}
-    fps = fingerprints(spec, brand, post_dir, brand_key=manifest.get("brandKey"))
+    fps = fingerprints(spec, brand, post_dir)
     bound = manifest.get("fingerprints") or {}
     changed = [k for k in ("script", "design") if fps[k] != bound.get(k)]
     if changed or manifest.get("status") == "stale":
@@ -532,7 +615,7 @@ def kit_state(post_dir, spec: dict, brand=None, *, now=None) -> dict:
 
 # ------------------------------------------------------------------------------------------------ the final alt text
 
-def alt_brief(post_dir, spec: dict, brand=None) -> dict:
+def alt_brief(post_dir, spec: dict, brand) -> dict:
     """What the role that writes alt text needs: the exported slides in order and the words the post carries (the draft alt included)."""
     pp = post_paths(post_dir)
     manifest = load_manifest(post_dir)
@@ -564,11 +647,17 @@ def record_alt(post_dir, spec: dict, brand, data: dict, *, now=None) -> dict:
         raise CSError("E_SCHEMA", "every slide needs an alt text, and the whole post needs one too (some tools take only one)")
     if any(count_chars(x) > cap for x in cleaned + [whole]):
         raise CSError("E_SCHEMA", "an alt text is over the %d character limit" % cap)
-    fps = fingerprints(spec, brand, post_dir, brand_key=(load_manifest(post_dir) or {}).get("brandKey"))
+    fps = fingerprints(spec, brand, post_dir)
     ids = [s.get("id") for s in spec.get("slides") or []]
     record = {"altVersion": 1, "specId": spec.get("id"), "scriptFingerprint": fps["script"], "designFingerprint": fps["design"],
               "at": now or now_iso(), "slides": [{"id": i, "alt": a} for i, a in zip(ids, cleaned)], "whole": whole}
     paths.write_json(post_paths(post_dir)["alt"], record)
+    manifest = load_manifest(post_dir)
+    if manifest and manifest.get("status") == "current" and (manifest.get("fingerprints") or {}) == {"script": fps["script"], "design": fps["design"]}:
+        kit = post_paths(post_dir)["kit"]
+        apply_final_alt(kit, spec, record)
+        refresh_files(kit, manifest, ("alt-text.txt", "alt-text-post.txt", "%s-kit.zip" % spec.get("id")))
+        save_manifest(kit, manifest)
     return record
 
 
@@ -629,6 +718,8 @@ def build_handoff(post_dir, spec: dict, brand, *, now=None, first_comment=None, 
             previous = read_json(pp["publish"] / HANDOFF)
         except (ValueError, OSError):
             previous = None
+    if first_comment and routes.looks_secret(first_comment, words=False):
+        raise CSError("E_USAGE", "the first comment looks like a key or a token. The plugin never carries a secret: keep it in the tool's own settings")
     alt = load_alt(post_dir)
     video = bool(manifest.get("video"))
     caption = (pp["kit"] / "caption.txt").read_text(encoding="utf-8").rstrip("\n")
@@ -658,6 +749,7 @@ def build_handoff(post_dir, spec: dict, brand, *, now=None, first_comment=None, 
     schedule = _schedule(schedule_at, timezone_name, now) if schedule_at else (carried or {"mode": "now"})
     comment = first_comment if first_comment is not None else ((previous or {}).get("firstComment") or {}).get("text")
     chosen = route_for_handoff(brand)
+    derived = derived_content(spec, brand, alt, caption, chosen)
     handoff = {
         "handoffVersion": HANDOFF_VERSION,
         "post": {"id": spec.get("id"), "format": spec.get("format") or "carousel", "dialect": (spec.get("locale") or {}).get("dialect"), "revision": spec.get("rev")},
@@ -667,29 +759,64 @@ def build_handoff(post_dir, spec: dict, brand, *, now=None, first_comment=None, 
         "primaryVariant": primary,
         "files": lists[primary],
         "alternates": {v: rows for v, rows in lists.items() if v != primary},
-        "caption": {"text": caption, "chars": count_chars(caption), "firstLine": pack.get("firstLine") or ""},
-        "hashtags": list(pack.get("hashtags") or []),
+        "caption": derived["caption"],
+        "hashtags": derived["hashtags"],
         "firstComment": {"text": comment} if comment else None,
-        "commentKeyword": keyword or None,
-        "altText": {"whole": alt["whole"], "perFile": alt_by_slide},
-        "aiLabel": any(bool(a.get("aiGenerated")) for a in spec.get("assets") or []),
+        "commentKeyword": derived["commentKeyword"],
+        "altText": derived["altText"],
+        "aiLabel": derived["aiLabel"],
         "schedule": schedule,
-        "route": chosen,
-        "claimsSetAside": [{"where": c.get("where"), "text": c.get("text"), "reason": c.get("reason")} for c in spec.get("claims") or []
-                           if isinstance(c, dict) and c.get("review") == "dismissed" and c.get("decidedBy") == "team"],
+        "route": derived["route"],
+        "account": derived["account"],
+        "claimsSetAside": derived["claimsSetAside"],
         "rules": {"publishOnlyOnTheCreatorsYes": True, "neverSendASecret": True, "neverChooseThePlatformOrAccount": True},
         "builtAt": now or now_iso(),
     }
     (pp["publish"] / "caption.txt").write_text(caption + "\n", encoding="utf-8", newline="\n")
-    (pp["publish"] / "alt-text.txt").write_text("\n".join("%02d: %s" % (r["order"], r["alt"]) for r in lists[primary]) + "\n", encoding="utf-8", newline="\n")
+    (pp["publish"] / "alt-text.txt").write_text("\n".join(r["alt"] for r in lists[primary]) + "\n", encoding="utf-8", newline="\n")
     (pp["publish"] / "alt-text-post.txt").write_text(alt["whole"] + "\n", encoding="utf-8", newline="\n")
+    handoff["texts"] = {name: sha256_file(pp["publish"] / name) for name in TEXT_FILES}
     paths.write_json(pp["publish"] / HANDOFF, handoff)
     return handoff
 
 
+TEXT_FILES = ("caption.txt", "alt-text.txt", "alt-text-post.txt")
+
+
 def route_for_handoff(brand):
+    """The saved route, filtered on every read: a value an older tool put there that looks like a secret never reaches the card or the handoff."""
     saved = routes.read(brand)
-    return {k: saved[k] for k in routes.KEYS if k in saved and k != "savedAt"} if saved else None
+    if not saved:
+        return None
+    if isinstance((brand.get("ext") or {}).get("publishRoute"), dict):
+        problems = routes.check(saved)
+        if problems:
+            raise CSError("E_USAGE", "the saved route cannot be used (%s): save it again with publish_kit.py route --set" % problems[0])
+    return {k: saved[k] for k in routes.KEYS if k in saved and k != "savedAt"}
+
+
+def derived_content(spec: dict, brand, alt: dict, caption: str, route) -> dict:
+    """Everything the card shows that comes from somewhere else (the post, the brand, the final alt text). The handoff stores it; the card
+    compares it with its source again when it is shown."""
+    pack = spec.get("captionPack") or {}
+    keyword = ((pack.get("asset") or {}).get("keyword")) if any((s.get("cta") or {}).get("kind") == "keyword-dm" for s in spec.get("slides") or []) else None
+    handle = ((brand or {}).get("handle") or "").strip().lstrip("@")
+    return {"caption": {"text": caption, "chars": count_chars(caption), "firstLine": pack.get("firstLine") or ""},
+            "hashtags": list(pack.get("hashtags") or []), "commentKeyword": keyword or None,
+            "altText": {"whole": alt["whole"], "perFile": alt_lines(alt)},
+            "aiLabel": any(bool(a.get("aiGenerated")) for a in spec.get("assets") or []), "route": route,
+            "account": {"handle": handle} if handle else {},
+            "claimsSetAside": [{"where": c.get("where"), "text": c.get("text"), "reason": c.get("reason")} for c in spec.get("claims") or []
+                               if isinstance(c, dict) and c.get("review") == "dismissed" and c.get("decidedBy") == "team"]}
+
+
+def recheck_kit(post_dir, spec: dict, brand, manifest: dict) -> list:
+    """The content checks again, on the files as they are now (the decoded video result is reused while the MP4's bytes are the same)."""
+    pp = post_paths(post_dir)
+    cache = {c["file"]: c for c in manifest.get("checks", []) if c.get("id") == "video"}
+    checks, _ = run_checks(pp["kit"], spec, variants=manifest["variants"], video=bool(manifest.get("video")), formats=manifest.get("formats") or [],
+                           written=list(manifest.get("files") or {}), post_dir=post_dir, fps=fingerprints(spec, brand, post_dir), video_cache=cache)
+    return [c for c in checks if c["state"] == "red"]
 
 
 def load_handoff(post_dir):
@@ -727,46 +854,33 @@ def handoff_problem(post_dir, handoff, manifest) -> tuple[str, dict] | None:
             full, kit_info = _inside(pp["publish"], row["path"]), (manifest.get("files") or {}).get(row["path"])
             if full is None or not full.is_file() or sha256_file(full) != row["sha256"] or not kit_info or kit_info["sha256"] != row["sha256"]:
                 return "handoff-changed", {"file": row["path"]}
-    caption = pp["publish"] / "caption.txt"
-    if not caption.is_file() or folded(caption.read_text(encoding="utf-8")) != folded(handoff["caption"]["text"]):
-        return "handoff-changed", {"file": "caption.txt"}
+    for name, digest in (handoff.get("texts") or {}).items():
+        full = _inside(pp["publish"], name)
+        if full is None or not full.is_file() or sha256_file(full) != digest:
+            return "handoff-changed", {"file": name}
+    if set(handoff.get("texts") or {}) != set(TEXT_FILES):
+        return "handoff-changed", {"file": "handoff.json"}
     return None
 
 
-# ------------------------------------------------------------------------------------------------ the card
-
-def refusals(post_dir, spec: dict, brand, dialect: str, now=None) -> list[dict]:
-    """Every reason the card cannot be shown, each as ``{code, message, step}``: the message is for the creator, the step for the assistant."""
-    out = []
-
-    def add(code, step, **values):
-        out.append({"code": code, "message": say("refusals", code, dialect, **values), "step": step})
-
-    for code in approval_problems(spec, brand, post_dir):
-        kind = code.split("-")[1]
-        add(code, "spec_edit.py --spec <post>/spec.json --brand <brand> approve %s (after the creator says so in chat)" % kind)
-    blocking = blocking_claims(spec, brand)
-    if blocking:
-        add("claim-blocking", "spec_edit.py claim list; source the figure, or the creator vouches for it with claim attest --creator --words", n=_num(len(blocking), spec))
-    state = kit_state(post_dir, spec, brand, now=now)
-    if state["state"] == "missing":
-        add("kit-missing", "publish_kit.py export")
-    elif state["state"] == "stale":
-        add("kit-stale", "publish_kit.py export")
-    elif state["state"] == "red":
-        why = ("; " if dialect == "en" else "؛ ").join(explain(c, dialect, spec) for c in state["reasons"] if c["state"] == "red")
-        add("kit-red", "fix what the manifest lists, then publish_kit.py export", why=why)
-    elif state["state"] == "pending":
-        add("kit-pending", "publish_kit.py alt-brief, write the alt text from the exported slides, then publish_kit.py alt")
-    else:
-        problem = handoff_problem(post_dir, load_handoff(post_dir), state["manifest"])
-        if problem:
-            code, values = problem
-            add(code, "publish_kit.py handoff", **values)
-    return out
+def handoff_differs(post_dir, spec: dict, brand, handoff: dict) -> str | None:
+    """The name of the first thing the handoff shows that no longer matches its source (the brand's route and handle, the final alt text, the post's
+    caption), or None."""
+    try:
+        alt = load_alt(post_dir)
+        caption = (post_paths(post_dir)["kit"] / "caption.txt").read_text(encoding="utf-8").rstrip("\n")
+        now = derived_content(spec, brand, alt, caption, route_for_handoff(brand))
+    except (CSError, OSError, ValueError, KeyError):
+        return "route" if not brand else "alt text"
+    labels = {"route": "route", "account": "account", "altText": "alt text", "caption": "caption", "hashtags": "hashtags", "commentKeyword": "comment keyword",
+              "aiLabel": "AI label", "claimsSetAside": "claims"}
+    for key, label in labels.items():
+        if handoff.get(key) != now[key] and not (key == "account" and handoff.get(key) is None and not now[key]):
+            return label
+    return None
 
 
-def _route_line(route, dialect):
+def route_line(route, dialect):
     if not route:
         return say("labels", "routeManual", dialect)
     if route["kind"] == "manual":
@@ -776,127 +890,3 @@ def _route_line(route, dialect):
     if route.get("profile"):
         return say("labels", "routeTool", dialect, tool=route["tool"], profile=route["profile"])
     return say("labels", "routeToolNoProfile", dialect, tool=route["tool"])
-
-
-def render_card(handoff: dict, dialect: str, spec=None, brand=None) -> dict:
-    """The card, built only from ``handoff.json`` (and the brand's handle for the account line). One message, compact: the slide list
-    and the per-file alt text are counts, the caption is shown in full unless it passes CARD_CAPTION_SHOWN characters, and then the cut
-    is marked and the full count given."""
-    L = lambda key, **v: say("labels", key, dialect, **v)
-    spec_like = {"locale": {"digits": _digits(spec)}}
-    num = lambda v: _num(v, spec_like)
-    files, route = handoff["files"], handoff.get("route")
-    video = bool(files) and files[0]["kind"] == "video"
-    single = handoff["post"]["format"] == "single"
-    unit = say("units", "mb", dialect)
-    handle = ((brand or {}).get("handle") or "").strip()
-    account = ("@" + handle.lstrip("@")) if handle else L("accountNone")
-    staging = ""
-    if route and route["kind"] == "tool" and route.get("staging") is not None:      # shown only when the creator set it
-        staging = L("stagingYes" if route["staging"] else "stagingNo")
-    names = ("، " if dialect != "en" else ", ").join(PLATFORM_NAMES.get(p["name"], p["name"]) for p in handoff.get("platforms") or [{"name": "instagram"}])
-    platform_line = "%s%s %s" % (names, "،" if dialect != "en" else ",", L("kindSingle") if single else L("kindCarousel"))
-    caption = handoff["caption"]
-    body, tags = caption["text"], handoff.get("hashtags") or []
-    lines_of = body.split("\n")
-    if tags and lines_of and lines_of[-1].split() == list(tags):
-        body = "\n".join(lines_of[:-1]).rstrip()                   # the hashtags have their own line below
-    cut = count_chars(body) > CARD_CAPTION_SHOWN
-    if cut:
-        body = body[:CARD_CAPTION_SHOWN].rsplit(" ", 1)[0].rstrip() + "\n" + L("captionCut", shown=num(CARD_CAPTION_SHOWN), chars=num(caption["chars"]))
-    total = sum(f["bytes"] for f in files)
-    lines = [L("title"), "", L("platformAccount", platform=platform_line, account=account),
-             L("routeLine", route=_route_line(route, dialect), staging=staging)]
-    if single:
-        lines.append(L("filesLineSingle", w=num(files[0]["width"]), h=num(files[0]["height"]), mb=_mb(total, spec_like, dialect), unit=unit))
-    else:
-        lines.append(L("filesLine", n=num(len(files)), first=L("firstVideo") if video else L("firstImage"), w=num(files[-1]["width"]), h=num(files[-1]["height"]),
-                       mb=_mb(total, spec_like, dialect), unit=unit))
-    lines += ["", "%s:" % L("caption", chars=num(caption["chars"])), body, ""]
-    lines.append("%s: %s" % (L("hashtags", n=num(len(tags))), " ".join(tags) if tags else L("none")))
-    lines.append("%s: %s" % (L("firstComment"), "«%s»" % handoff["firstComment"]["text"] if handoff.get("firstComment") else L("none")))
-    lines.append("%s: %s" % (L("commentKeyword"), "«%s»" % handoff["commentKeyword"] if handoff.get("commentKeyword") else L("none")))
-    whole = handoff["altText"]["whole"]
-    shown = whole if count_chars(whole) <= CARD_ALT_SHOWN else whole[:CARD_ALT_SHOWN].rsplit(" ", 1)[0].rstrip("،, ") + "…"
-    lines.append("%s: %s" % (L("alt"), L("altValue", chars=num(count_chars(whole)), whole=shown)))
-    schedule = handoff.get("schedule") or {"mode": "now"}
-    when = L("whenNow") if schedule["mode"] == "now" else L("whenAt", at=schedule["at"], tz=schedule["timezone"])
-    lines.append(L("whenLine", when=when, rev=num(handoff["kit"]["revision"]), fp=handoff["kit"]["designFingerprint"][:8]))
-    aside = handoff.get("claimsSetAside") or []
-    tail = []
-    if aside:
-        items = ("، " if dialect != "en" else ", ").join(("«%s»" if dialect != "en" else "\"%s\"") % a["text"] for a in aside[:3])
-        tail.append(L("quietClaims", items=items))
-    never = (route or {}).get("never") or []
-    if never:
-        tail.append(L("never", list=("؛ " if dialect != "en" else "; ").join(never)))
-    lines += [""] + tail + [L("askManual") if (not route or route["kind"] == "manual") else L("ask")]
-    return {"text": "\n".join(lines), "captionChars": caption["chars"], "truncated": cut}
-
-
-def card(post_dir, spec: dict, brand, dialect: str, now=None) -> dict:
-    """``{ok, text, refusals}``. Refuses (``ok`` false, no card text) when an approval is missing or stale, the kit is stale or red,
-    a claim is still blocking, or the publish files are not exactly what the kit holds."""
-    found = refusals(post_dir, spec, brand, dialect, now)
-    if found:
-        return {"ok": False, "text": "\n".join("• " + r["message"] for r in found), "refusals": found}
-    handoff = load_handoff(post_dir)
-    built = render_card(handoff, dialect, spec, brand)
-    return {"ok": True, "text": built["text"], "refusals": [], "truncated": built["truncated"], "captionChars": built["captionChars"],
-            "kitRevision": handoff["kit"]["revision"]}
-
-
-# ------------------------------------------------------------------------------------------------ after publishing
-
-def record_published(post_dir, spec: dict, brand, *, url: str, date: str, live: dict | None = None, now=None, dialect="eg") -> dict:
-    """Compares the live post with the handoff in one line, records the address and date in ``published.json`` (the post's record)
-    and in the brand's hook history. Does not need the kit to be current: publishing may happen long after the last export."""
-    from urllib.parse import urlsplit
-    parts = urlsplit(url or "")
-    if parts.scheme != "https" or not parts.hostname or "@" in parts.netloc or len(url) > 300 or " " in url:
-        raise CSError("E_USAGE", "the address of the live post is a plain https link")
-    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", date or ""):
-        raise CSError("E_USAGE", "the date is written YYYY-MM-DD")
-    handoff = load_handoff(post_dir)
-    if handoff is None:
-        raise CSError("E_CONFLICT", "no publish/handoff.json: the post was not prepared with the kit, so there is nothing to compare or record against")
-    diffs, checked = [], False
-    if live:
-        checked = True
-        kinds, want_kinds = live.get("kinds"), [f["kind"] for f in handoff["files"]]
-        count = live.get("count", len(kinds) if isinstance(kinds, list) else None)
-        if count is not None and count != len(want_kinds):
-            diffs.append(("diffCount", {"live": _num(count, spec), "want": _num(len(want_kinds), spec)}))
-        elif isinstance(kinds, list) and kinds != want_kinds:
-            diffs.append(("diffOrder", {}))
-        if isinstance(kinds, list) and kinds and kinds[0] != want_kinds[0] and ("diffOrder", {}) not in diffs:
-            diffs.append(("diffCover", {}))
-        if live.get("caption") is not None and folded(live["caption"]) != folded(handoff["caption"]["text"]):
-            diffs.append(("diffCaption", {}))
-        if count is None and kinds is None and live.get("caption") is None:
-            checked = False
-    pretty = [say("after", k, dialect, **v) if v else say("after", k, dialect) for k, v in diffs]
-    video = handoff["files"][0]["kind"] == "video"
-    if not checked:
-        line = say("after", "unchecked", dialect)
-    elif diffs:
-        line = say("after", "differs", dialect, what=("، " if dialect != "en" else ", ").join(pretty))
-    else:
-        line = say("after", "match", dialect, n=_num(len(handoff["files"]), spec), cover=say("after", "coverVideo" if video else "coverImage", dialect))
-    pp = post_paths(post_dir)
-    log = read_json(pp["published"]) if pp["published"].is_file() else {"published": []}
-    entry = {"url": url, "date": date, "platform": (handoff["platforms"] or [{"name": "instagram"}])[0]["name"], "kitRevision": handoff["kit"]["revision"],
-             "scriptFingerprint": handoff["kit"]["scriptFingerprint"], "designFingerprint": handoff["kit"]["designFingerprint"],
-             "comparison": {"checked": checked, "differences": [k for k, _ in diffs]}, "recordedAt": now or now_iso()}
-    log["published"] = [e for e in log["published"] if e.get("url") != url] + [entry]
-    paths.write_json(pp["published"], log)
-    history = "no-brand"
-    if brand is not None:
-        detail = ((brand.get("ext") or {}).get("hookHistory") or {}).get(spec["id"])
-        if detail is None:
-            history = "no-entry"
-        else:
-            detail["published"] = {"url": url, "date": date}
-            brand["updatedAt"] = now or now_iso()
-            history = "recorded"
-    return {"line": line, "entry": entry, "hookHistory": history}

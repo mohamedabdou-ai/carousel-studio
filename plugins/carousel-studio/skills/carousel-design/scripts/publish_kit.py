@@ -29,7 +29,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
-from _cs import CSError, paths, publish, route as routes, schema  # noqa: E402
+from _cs import CSError, paths, publish, publish_after, publish_card, route as routes, schema  # noqa: E402
 
 EXIT = {"ok": 0, "fix": 1, "block": 2, "usage": 64, "data": 65, "noinput": 66, "internal": 70, "nowrite": 73}
 
@@ -103,7 +103,8 @@ def report_state(args, state, spec, brand, dialect, extra=None):
             "red": "fix what the manifest lists (kit/kit-manifest.json), then publish_kit.py export", "current": "publish_kit.py handoff, then publish_kit.py card"}[state["state"]]
     data = {"state": state["state"], "verdict": line, "assistantStep": step, "revision": manifest.get("revision"), "fingerprints": manifest.get("fingerprints"),
             "reasons": [{"id": c["id"], "params": c.get("params", {}), "message": publish.explain(c, dialect, spec)} for c in state.get("reasons", [])], **(extra or {})}
-    out(args, data, line + "\nassistant: " + step)
+    notes = data.pop("notes", [])
+    out(args, data, "\n".join([line] + notes + ["assistant: " + step]))
     return STATE_EXIT[state["state"]]
 
 
@@ -126,6 +127,20 @@ def run_render(args, post, spec_file, brand_file, staging):
     return summary
 
 
+def resolve_brand(args, spec, post):
+    """The brand file: the one passed, else the post's own brand found in the workspace by its slug, else a refusal that says what to pass.
+    Every step checks the brand's look, so there is no way to run one without it."""
+    if args.brand:
+        return Path(args.brand).resolve()
+    slug = (spec.get("brand") or {}).get("slug")
+    roots = [paths.workspace_dir()] + ([post.parent.parent.parent] if post.parent.parent.name == "brands" or post.parent.name == "posts" else [])
+    for root in roots:
+        found = Path(root) / "brands" / str(slug) / "brand.json"
+        if slug and found.is_file():
+            return found.resolve()
+    raise CSError("E_USAGE", publish.NEED_BRAND, {"exit": EXIT["usage"]})
+
+
 def run_route(args):
     """Saves, shows or clears the creator's route in the brand's ext space. A route is a preference and holds no secret."""
     if not args.brand:
@@ -146,7 +161,7 @@ def run_route(args):
         route = routes.build(args.kind, args.tool, args.profile, [p for p in (args.platforms or "").split(",") if p.strip()] or None,
                              None if args.staging is None else args.staging == "yes", args.never, publish.now_iso())
         routes.apply(brand, route)
-        message = publish.say("route", "saved", dialect, route=publish._route_line(route, dialect))
+        message = publish.say("route", "saved", dialect, route=publish.route_line(route, dialect))
     brand["updatedAt"] = publish.now_iso()
     problems = schema.validate_named("brand", brand)
     if problems:
@@ -171,8 +186,12 @@ def main(argv=None):
         post = Path(args.post).resolve()
         spec_file = Path(args.spec).resolve() if args.spec else post / "spec.json"
         spec = load(spec_file, "the spec")
-        brand_file = Path(args.brand).resolve() if args.brand else None
-        brand = load(brand_file, "the brand") if brand_file else None
+        if args.command == "validate-handoff":
+            problems = schema.validate_named("handoff", load(post / publish.PUBLISH / publish.HANDOFF, "the handoff"))
+            out(args, {"ok": not problems, "errors": problems}, "OK" if not problems else chr(10).join("%s %s" % (e["path"], e["message"]) for e in problems))
+            return EXIT["ok"] if not problems else EXIT["data"]
+        brand_file = resolve_brand(args, spec, post)
+        brand = load(brand_file, "the brand")
         dialect = publish.dialect_of(spec, brand, args.dialect)
         variants = [v.strip() for v in args.variants.split(",") if v.strip()]
         if args.command == "export":
@@ -190,23 +209,31 @@ def main(argv=None):
                 shutil.rmtree(staging, ignore_errors=True)
                 raise CSError("E_CONFLICT", "the post changed while it was being exported; export it again", {"exit": EXIT["block"]})
             video = bool((summary.get("video") or {}).get("requested")) if isinstance(summary.get("video"), dict) else publish.expects_video(spec, args.video)
-            publish.seal(post, spec, brand, staging, written, variants=variants, video=video, formats=args.formats.split(","),
-                         spec_file=spec_file, fps=before)
-            return report_state(args, publish.kit_state(post, spec, brand), spec, brand, dialect, {"export": {"ok": summary.get("ok"), "exitCode": summary.get("exitCode")}})
+            sealed = publish.seal(post, spec, brand, staging, written, variants=variants, video=video, formats=args.formats.split(","),
+                                  spec_file=spec_file, fps=before)
+            extra = {"export": {"ok": summary.get("ok"), "exitCode": summary.get("exitCode")}, "legacyArchived": sealed.get("legacyArchived", [])}
+            if extra["legacyArchived"]:
+                extra["notes"] = [publish.say("export", "legacy", dialect, n=publish._num(len(extra["legacyArchived"]), spec))]
+            return report_state(args, publish.kit_state(post, spec, brand), spec, brand, dialect, extra)
         if args.command == "seal":
             if not args.source:
                 raise CSError("E_USAGE", "seal needs --from <the folder the export wrote>", {"exit": EXIT["usage"]})
             source = Path(args.source).resolve()
             if not source.is_dir():
                 raise CSError("E_USAGE", "not a folder: %s" % source, {"exit": EXIT["noinput"]})
+            if not source.is_relative_to(post) or source == post:
+                raise CSError("E_USAGE", "seal --from takes a folder inside the post's own folder (the post's kit render output), not %s" % source, {"exit": EXIT["usage"]})
             staging = post / publish.STAGING
             shutil.rmtree(staging, ignore_errors=True)
             shutil.copytree(source, staging)
             summary = load(Path(args.render_json), "the render summary") if args.render_json else None
             written = [f["path"] for f in summary.get("files", [])] if summary else None
             video = publish.expects_video(spec, args.video) and (staging / "3x4" / "01-cover.mp4").exists()
-            publish.seal(post, spec, brand, staging, written, variants=variants, video=video, formats=args.formats.split(","), spec_file=spec_file)
-            return report_state(args, publish.kit_state(post, spec, brand), spec, brand, dialect)
+            sealed = publish.seal(post, spec, brand, staging, written, variants=variants, video=video, formats=args.formats.split(","), spec_file=spec_file)
+            extra = {"legacyArchived": sealed.get("legacyArchived", [])}
+            if extra["legacyArchived"]:
+                extra["notes"] = [publish.say("export", "legacy", dialect, n=publish._num(len(extra["legacyArchived"]), spec))]
+            return report_state(args, publish.kit_state(post, spec, brand), spec, brand, dialect, extra)
         if args.command == "status":
             return report_state(args, publish.kit_state(post, spec, brand), spec, brand, dialect)
         if args.command == "alt-brief":
@@ -228,7 +255,7 @@ def main(argv=None):
                 "publish/handoff.json: %d files in posting order" % len(handoff["files"]))
             return EXIT["ok"]
         if args.command == "card":
-            result = publish.card(post, spec, brand, dialect)
+            result = publish_card.card(post, spec, brand, dialect)
             out(args, result, result["text"])
             return EXIT["ok"] if result["ok"] else EXIT["block"]
         if args.command == "validate-handoff":
@@ -237,7 +264,7 @@ def main(argv=None):
             return EXIT["ok"] if not problems else EXIT["data"]
         if args.command == "after":
             live = load(Path(args.live), "the live post's details") if args.live else None
-            result = publish.record_published(post, spec, brand, url=args.url or "", date=args.date or "", live=live, dialect=dialect)
+            result = publish_after.record_published(post, spec, brand, url=args.url or "", date=args.date or "", live=live, dialect=dialect)
             if brand_file and result["hookHistory"] == "recorded":
                 problems = schema.validate_named("brand", brand)
                 if problems:

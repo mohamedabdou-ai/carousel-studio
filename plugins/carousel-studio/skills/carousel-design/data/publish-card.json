@@ -151,11 +151,11 @@
       "en": "Note: the team set {items} aside as not a claim. Tell me if you disagree."
     },
     "never": {
-      "eg": "المساعد مش هيعمل: {list}",
-      "gulf": "المساعد ما بيسوي: {list}",
-      "levant": "المساعد ما رح يعمل: {list}",
-      "msa-white": "لن يفعل المساعد: {list}",
-      "en": "The assistant will not: {list}"
+      "eg": "حدودك ليا: {list}",
+      "gulf": "حدودك لي: {list}",
+      "levant": "حدودك إلي: {list}",
+      "msa-white": "تعليماتك لي: {list}",
+      "en": "Your own limits for the assistant, as you wrote them: {list}"
     },
     "ask": {
       "eg": "أنشر كده؟ ردّ بكلمة «انشر». أو قولّي إيه اللي يتغيّر.",
@@ -200,11 +200,11 @@
       "en": "File: one image at {w}×{h}, {mb} {unit}"
     },
     "whenLine": {
-      "eg": "الموعد: {when} · نسخة الحزمة {rev} (بصمة {fp})",
-      "gulf": "الموعد: {when} · نسخة الحزمة {rev} (بصمة {fp})",
-      "levant": "الموعد: {when} · نسخة الحزمة {rev} (بصمة {fp})",
-      "msa-white": "الموعد: {when} · نسخة الحزمة {rev} (بصمة {fp})",
-      "en": "When: {when} · kit revision {rev} (fingerprint {fp})"
+      "eg": "الموعد: {when} · الحزمة اتصدّرت {exported}",
+      "gulf": "الموعد: {when} · الحزمة انصدّرت {exported}",
+      "levant": "الموعد: {when} · الحزمة اتصدّرت {exported}",
+      "msa-white": "الموعد: {when} · صُدّرت الحزمة {exported}",
+      "en": "When: {when} · kit exported {exported}"
     },
     "routeToolUnnamed": {
       "eg": "أداة النشر اللي وصلتها (لسه ما اتسمّتش)",
@@ -572,6 +572,13 @@
       "levant": "ملفات النشر معمولة من حزمة قديمة. رح جهّزها مرة تانية من الحزمة الحالية.",
       "msa-white": "ملفات النشر مأخوذة من حزمة قديمة. سأجهزها من جديد من الحزمة الحالية.",
       "en": "The publish files were made from an older kit. I will prepare them again from the current kit."
+    },
+    "handoff-source": {
+      "eg": "{what} اتغيّر بعد ما ملفات النشر اتجهزت. هجهّزها تاني عشان الكارت يطلع بالحاجة الحالية.",
+      "gulf": "{what} تغيّر بعد تجهيز ملفات النشر. بجهّزها مرة ثانية عشان الكرت يطلع بالحالي.",
+      "levant": "{what} تغيّر بعد ما تجهزت ملفات النشر. رح جهّزها مرة تانية ليطلع الكرت بالحالي.",
+      "msa-white": "تغيّر {what} بعد تجهيز ملفات النشر. سأجهزها من جديد لتطابق البطاقة الحالي.",
+      "en": "{what} changed after the publish files were prepared. I will prepare them again so the card shows the current one."
     }
   },
   "route": {
@@ -660,6 +667,80 @@
       "levant": "الكابشن",
       "msa-white": "الوصف المكتوب",
       "en": "the caption"
+    },
+    "noHistory": {
+      "eg": "(البوست ده مش مسجّل في تاريخ الهوكات، فالرابط اتحفظ في ملف البوست بس.)",
+      "gulf": "(هذا المنشور غير مسجّل في تاريخ الهوكات، فانحفظ الرابط في ملف المنشور فقط.)",
+      "levant": "(هاد المنشور مش مسجّل بتاريخ الهوكات، فانحفظ الرابط بملف المنشور بس.)",
+      "msa-white": "(هذا المنشور غير مسجّل في تاريخ الهوكات، فحُفظ الرابط في ملف المنشور فقط.)",
+      "en": "(This post is not in the hook history, so the link is kept in the post's own record only.)"
+    }
+  },
+  "sources": {
+    "route": {
+      "eg": "طريقة النشر المحفوظة",
+      "gulf": "طريقة النشر المحفوظة",
+      "levant": "طريقة النشر المحفوظة",
+      "msa-white": "طريقة النشر المحفوظة",
+      "en": "the saved route"
+    },
+    "account": {
+      "eg": "حساب البراند",
+      "gulf": "حساب البراند",
+      "levant": "حساب البراند",
+      "msa-white": "حساب البراند",
+      "en": "the brand account"
+    },
+    "alt text": {
+      "eg": "وصف الصور",
+      "gulf": "وصف الصور",
+      "levant": "وصف الصور",
+      "msa-white": "وصف الصور",
+      "en": "the alt text"
+    },
+    "caption": {
+      "eg": "الكابشن",
+      "gulf": "الكابشن",
+      "levant": "الكابشن",
+      "msa-white": "الوصف المكتوب",
+      "en": "the caption"
+    },
+    "hashtags": {
+      "eg": "الهاشتاجات",
+      "gulf": "الهاشتاقات",
+      "levant": "الهاشتاغات",
+      "msa-white": "الوسوم",
+      "en": "the hashtags"
+    },
+    "comment keyword": {
+      "eg": "كلمة الكومنت",
+      "gulf": "كلمة التعليق",
+      "levant": "كلمة التعليق",
+      "msa-white": "كلمة التعليق",
+      "en": "the comment keyword"
+    },
+    "AI label": {
+      "eg": "علامة الذكاء الاصطناعي",
+      "gulf": "علامة الذكاء الاصطناعي",
+      "levant": "علامة الذكاء الاصطناعي",
+      "msa-white": "علامة الذكاء الاصطناعي",
+      "en": "the AI label"
+    },
+    "claims": {
+      "eg": "الأرقام اللي الفريق استبعدها",
+      "gulf": "الأرقام اللي الفريق استبعدها",
+      "levant": "الأرقام اللي الفريق استبعدها",
+      "msa-white": "الأرقام التي استبعدها الفريق",
+      "en": "the figures the team set aside"
+    }
+  },
+  "export": {
+    "legacy": {
+      "eg": "لقيت حزم قديمة جنب الحزمة الجديدة ({n}) ونقلتها لمجلد الأرشيف. ما اتمسحش حاجة.",
+      "gulf": "لقيت حزم قديمة جنب الحزمة الجديدة ({n}) ونقلتها لمجلد الأرشيف. ما انمسح شي.",
+      "levant": "لقيت حزم قديمة جنب الحزمة الجديدة ({n}) ونقلتها لمجلد الأرشيف. ما انمحى شي.",
+      "msa-white": "وجدت حزمًا قديمة بجانب الحزمة الجديدة ({n}) ونقلتها إلى مجلد الأرشيف. لم يُحذف شيء.",
+      "en": "I found older kits beside the new one ({n}) and moved them into the archive folder. Nothing was deleted."
     }
   }
 }

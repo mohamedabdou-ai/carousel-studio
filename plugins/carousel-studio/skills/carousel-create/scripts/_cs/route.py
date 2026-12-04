@@ -25,12 +25,23 @@ _LONG_RUN = re.compile(r"[A-Za-z0-9_\-+/=.]{28,}")
 _ASSIGNED = re.compile(r"(?i)\b(?:api[ _-]?key|secret|passw(?:or)?d|token|authorization)\s*[:=]\s*\S{4,}|\bbearer\s+[A-Za-z0-9._~+/=-]{8,}")
 
 
+def _blob(value: str) -> bool:
+    """A long hex run, or a long mixed letters-and-digits run (base64, a key id), as one word: never a name, never a sentence of the creator's."""
+    for word in value.split():
+        w = word.strip(".,;:()[]{}\"'")
+        if re.fullmatch("[A-Fa-f0-9]{16,}", w):
+            return True
+        if len(w) >= 20 and re.fullmatch("[A-Za-z0-9+/=_-]+", w) and re.search("[0-9]", w) and re.search("[A-Za-z]", w):
+            return True
+    return False
+
+
 def looks_secret(value, words: bool = True) -> bool:
     """True for a string shaped like a credential: a known prefix, a credential assigned a value («token=…», «Bearer …»), a long unbroken run of key characters and, for
     names (``words``), a bare credential word. A sentence the creator writes («never ask for my password») is held only to the first three."""
     if not isinstance(value, str):
         return False
-    return bool((words and _SECRET_WORDS.search(value)) or _ASSIGNED.search(value) or _SECRET_PREFIX.search(value) or _LONG_RUN.search(value))
+    return bool((words and _SECRET_WORDS.search(value)) or _ASSIGNED.search(value) or _SECRET_PREFIX.search(value) or _LONG_RUN.search(value) or _blob(value))
 
 
 def _name(label: str, value, required: bool):

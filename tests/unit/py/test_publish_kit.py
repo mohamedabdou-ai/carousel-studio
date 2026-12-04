@@ -30,9 +30,9 @@ NOW = "2026-12-05T10:00:00Z"
 
 
 def setUpModule():
-    global approval, publish, routes, schema, qa, claims
+    global approval, publish, publish_after, publish_card, routes, schema, qa, claims
     support.prepare("carousel-design")
-    from _cs import approval, publish, route as routes, schema, qa, claims  # noqa: F401
+    from _cs import approval, publish, publish_after, publish_card, route as routes, schema, qa, claims  # noqa: F401
 
 
 def tearDownModule():
@@ -100,7 +100,7 @@ class Post:
                 file.write_bytes(b"\x00\x00\x00\x18ftypisom\x00\x00\x02\x00isomiso2" + b"\x00" * 64)
             written.append(row["path"])
         caption = qa.assemble_caption(self.spec) + "\n"
-        extras = {"caption.txt": caption, "hashtags.txt": " ".join(self.spec["captionPack"]["hashtags"]) + "\n", "slide-captions.txt": "01: x\n",
+        extras = {"caption.txt": caption, "hashtags.txt": " ".join(self.spec["captionPack"]["hashtags"]) + "\n", "slide-captions.txt": "".join("%02d: %s\n" % (i + 1, t) for i, t in enumerate(self.spec["captionPack"]["perSlide"])),
                   "alt-text.txt": "01: draft\n", "posting-guide.md": "# guide\n", "qa-report.md": "# report\n",
                   "qa-report.json": json.dumps({"status": "pass", "counts": {"block": 0, "fix": 0, "note": 0}})}
         for name, body in extras.items():
@@ -187,10 +187,22 @@ class KitLifecycle(unittest.TestCase):
         post.spec = original
         self.assertEqual(publish.kit_state(post.dir, post.spec, post.brand)["state"], "stale")
 
-    def test_the_brand_can_be_left_out_later_without_making_the_kit_stale(self):
+    def test_a_step_without_the_brand_is_refused_never_trusting_the_stamped_one(self):
         post = Post(self)
         post.green()
-        self.assertEqual(publish.kit_state(post.dir, post.spec, None)["state"], "current")
+        for call in (lambda: publish.kit_state(post.dir, post.spec, None), lambda: publish_card.card(post.dir, post.spec, None, "eg"),
+                     lambda: publish.build_handoff(post.dir, post.spec, None)):
+            with self.assertRaises(Exception) as ctx:
+                call()
+            self.assertIn("--brand", str(ctx.exception))
+
+    def test_a_changed_brand_look_makes_the_kit_and_the_design_approval_stale(self):
+        post = Post(self)
+        post.green()
+        post.brand["visual"] = {**(post.brand.get("visual") or {}), "marker": "changed"}
+        post.brand["handle"] = "@someone.else"
+        self.assertEqual(publish.kit_state(post.dir, post.spec, post.brand)["state"], "stale")
+        self.assertIn("approval-design-stale", publish.approval_problems(post.spec, post.brand, post.dir))
 
 
 class FileCheck(unittest.TestCase):
@@ -294,7 +306,6 @@ class FileCheck(unittest.TestCase):
     def test_a_kit_changed_by_hand_after_the_export_is_red_not_current(self):
         post = Post(self)
         post.green()
-        (post.dir / "kit" / "3x4" / "02.png").write_bytes(png())
         (post.dir / "kit" / "3x4" / "02.png").write_bytes(png() + b"\x00")
         state = publish.kit_state(post.dir, post.spec, post.brand)
         self.assertEqual(state["state"], "red")
@@ -413,18 +424,21 @@ class Card(unittest.TestCase):
         return post
 
     def codes(self, post, dialect="eg"):
-        return [r["code"] for r in publish.card(post.dir, post.spec, post.brand, dialect, now=NOW)["refusals"]]
+        return [r["code"] for r in publish_card.card(post.dir, post.spec, post.brand, dialect, now=NOW)["refusals"]]
 
     def test_it_appears_when_everything_is_in_order_and_is_built_from_the_handoff(self):
         post = self.ready()
-        card = publish.card(post.dir, post.spec, post.brand, "eg", now=NOW)
+        card = publish_card.card(post.dir, post.spec, post.brand, "eg", now=NOW)
         self.assertTrue(card["ok"], card)
         text = card["text"]
         self.assertIn(post.spec["captionPack"]["firstLine"], text)
         self.assertIn("«انشر»", text)
         self.assertIn(unicodedata.normalize("NFC", post.brand["handle"]), text)
         handoff = json.loads((post.dir / "publish" / "handoff.json").read_text(encoding="utf-8"))
-        self.assertIn(handoff["kit"]["designFingerprint"][:8], text)
+        self.assertNotIn(handoff["kit"]["designFingerprint"][:8], text, "no hash on a creator's card")
+        self.assertNotIn("بصمة", text)
+        self.assertIn("الحزمة اتصدّرت", text)
+        self.assertNotIn("مفيش", text, "rows with nothing to show are left out")
 
     def test_a_missing_or_stale_approval_refuses(self):
         post = self.ready()
@@ -454,7 +468,7 @@ class Card(unittest.TestCase):
         post = Post(self)
         post.seal(tweak=lambda stage, written: (stage / "3x4" / "04.png").unlink())
         post.alt()
-        card = publish.card(post.dir, post.spec, post.brand, "eg", now=NOW)
+        card = publish_card.card(post.dir, post.spec, post.brand, "eg", now=NOW)
         self.assertEqual([r["code"] for r in card["refusals"]], ["kit-red"])
         self.assertNotIn("slides-count", card["text"])
         self.assertIn("عدد الملفات", card["text"])
@@ -496,7 +510,7 @@ class Card(unittest.TestCase):
     def test_a_refusal_never_shows_a_card(self):
         post = self.ready()
         post.spec["approvals"] = {}
-        card = publish.card(post.dir, post.spec, post.brand, "eg", now=NOW)
+        card = publish_card.card(post.dir, post.spec, post.brand, "eg", now=NOW)
         self.assertFalse(card["ok"])
         self.assertNotIn("«انشر»", card["text"])
 
@@ -511,7 +525,7 @@ class Card(unittest.TestCase):
         post.brand["ext"] = {"publish": "tool"}
         post.green()
         publish.build_handoff(post.dir, post.spec, post.brand, now=NOW)
-        card = publish.card(post.dir, post.spec, post.brand, "eg", now=NOW)
+        card = publish_card.card(post.dir, post.spec, post.brand, "eg", now=NOW)
         self.assertTrue(card["ok"], card)
         self.assertIn("لسه ما اتسمّتش", card["text"])
 
@@ -543,7 +557,7 @@ class Card(unittest.TestCase):
         post.sign()
         post.green()
         publish.build_handoff(post.dir, post.spec, post.brand, now=NOW)
-        card = publish.card(post.dir, post.spec, post.brand, "eg", now=NOW)
+        card = publish_card.card(post.dir, post.spec, post.brand, "eg", now=NOW)
         self.assertTrue(card["ok"])
         self.assertTrue(card["truncated"])
         self.assertIn("…", card["text"])
@@ -556,7 +570,7 @@ class Card(unittest.TestCase):
                                 "status": "not-checked", "decidedBy": "team", "reason": "count", "decidedAt": NOW}]
         post.green()
         publish.build_handoff(post.dir, post.spec, post.brand, now=NOW, schedule_at="2026-12-06T20:30:00+02:00", timezone_name="Africa/Cairo")
-        text = publish.card(post.dir, post.spec, post.brand, "eg", now=NOW)["text"]
+        text = publish_card.card(post.dir, post.spec, post.brand, "eg", now=NOW)["text"]
         for needle in ("fake-tool", "fake-profile", "2026-12-06T20:30:00+02:00", "Africa/Cairo", "3 خطوات", "لا تنشر بدون ردي"):
             self.assertIn(needle, text)
 
@@ -578,10 +592,10 @@ class Card(unittest.TestCase):
 
     def test_the_card_for_an_arabic_post_is_arabic_all_the_way(self):
         post = self.ready()
-        text = publish.card(post.dir, post.spec, post.brand, "eg", now=NOW)["text"]
+        text = publish_card.card(post.dir, post.spec, post.brand, "eg", now=NOW)["text"]
         lines = [l for l in text.split("\n") if l and not l.startswith(("#",)) and post.spec["captionPack"]["body"].split("\n")[0] not in l]
         for dialect in ("eg", "gulf", "levant", "msa-white", "en"):
-            self.assertTrue(publish.card(post.dir, post.spec, post.brand, dialect, now=NOW)["ok"])
+            self.assertTrue(publish_card.card(post.dir, post.spec, post.brand, dialect, now=NOW)["ok"])
 
 
 class Route(unittest.TestCase):
@@ -650,7 +664,7 @@ class SinglePostAndPlatforms(unittest.TestCase):
         self.assertEqual(schema.validate_named("handoff", handoff), [])
         self.assertEqual([f["path"] for f in handoff["files"]], ["3x4/post.png"])
         self.assertEqual(handoff["platforms"], [{"name": "instagram", "kind": "single"}])
-        card = publish.card(post.dir, post.spec, post.brand, "eg", now=NOW)
+        card = publish_card.card(post.dir, post.spec, post.brand, "eg", now=NOW)
         self.assertTrue(card["ok"], card)
         self.assertIn("بوست واحد", card["text"])
 
@@ -660,7 +674,7 @@ class SinglePostAndPlatforms(unittest.TestCase):
         post.green()
         handoff = publish.build_handoff(post.dir, post.spec, post.brand, now=NOW)
         self.assertEqual([p["name"] for p in handoff["platforms"]], ["instagram", "facebook"])
-        text = publish.card(post.dir, post.spec, post.brand, "eg", now=NOW)["text"]
+        text = publish_card.card(post.dir, post.spec, post.brand, "eg", now=NOW)["text"]
         self.assertIn("Instagram، Facebook", text)
         self.assertIn("حساب البراند", text)
 
@@ -670,12 +684,12 @@ class SinglePostAndPlatforms(unittest.TestCase):
         self.assertNotIn("staging", post.brand["ext"]["publishRoute"])
         post.green()
         publish.build_handoff(post.dir, post.spec, post.brand, now=NOW)
-        text = publish.card(post.dir, post.spec, post.brand, "eg", now=NOW)["text"]
+        text = publish_card.card(post.dir, post.spec, post.brand, "eg", now=NOW)["text"]
         self.assertNotIn("بيتجهّز", text)
         self.assertNotIn("بينزل على طول", text)
         routes.apply(post.brand, routes.build("tool", "fake-tool", "fake-profile", None, True))
         publish.build_handoff(post.dir, post.spec, post.brand, now=NOW)
-        self.assertIn("بيتجهّز", publish.card(post.dir, post.spec, post.brand, "eg", now=NOW)["text"])
+        self.assertIn("بيتجهّز", publish_card.card(post.dir, post.spec, post.brand, "eg", now=NOW)["text"])
 
     def test_a_sentence_the_creator_writes_may_mention_a_password_but_a_name_may_not(self):
         route = routes.build("tool", "fake-tool", "fake-profile", None, None, ["never ask me for my password or a key"], NOW)
@@ -696,7 +710,7 @@ class AfterPublishing(unittest.TestCase):
         post = self.ready()
         live = {"count": 8, "kinds": ["image"] * 8, "caption": post.spec["captionPack"]["firstLine"] + "\n" + post.spec["captionPack"]["keywordLine"]}
         live["caption"] = self.handoff["caption"]["text"]
-        result = publish.record_published(post.dir, post.spec, post.brand, url="https://www.instagram.com/p/EXAMPLE123/", date="2026-12-06", live=live, now=NOW)
+        result = publish_after.record_published(post.dir, post.spec, post.brand, url="https://www.instagram.com/p/EXAMPLE123/", date="2026-12-06", live=live, now=NOW)
         self.assertEqual(result["hookHistory"], "recorded")
         self.assertIn("طلع زي الحزمة", result["line"])
         record = json.loads((post.dir / "published.json").read_text(encoding="utf-8"))
@@ -706,20 +720,20 @@ class AfterPublishing(unittest.TestCase):
     def test_a_difference_is_named_in_one_line(self):
         post = self.ready()
         live = {"count": 7, "kinds": ["image"] * 7, "caption": "something else"}
-        result = publish.record_published(post.dir, post.spec, post.brand, url="https://www.instagram.com/p/EXAMPLE123/", date="2026-12-06", live=live, now=NOW)
+        result = publish_after.record_published(post.dir, post.spec, post.brand, url="https://www.instagram.com/p/EXAMPLE123/", date="2026-12-06", live=live, now=NOW)
         self.assertIn("مختلف", result["line"])
         self.assertEqual(result["entry"]["comparison"]["differences"], ["diffCount", "diffCaption"])
 
     def test_without_the_live_details_it_says_it_could_not_compare(self):
         post = self.ready()
-        result = publish.record_published(post.dir, post.spec, post.brand, url="https://www.instagram.com/p/EXAMPLE123/", date="2026-12-06", now=NOW)
+        result = publish_after.record_published(post.dir, post.spec, post.brand, url="https://www.instagram.com/p/EXAMPLE123/", date="2026-12-06", now=NOW)
         self.assertFalse(result["entry"]["comparison"]["checked"])
 
     def test_the_address_must_be_a_plain_https_link(self):
         post = self.ready()
         for bad in ("http://x.example/p/1", "https://user:pw@x.example/p/1", "javascript:alert(1)", "not a url"):
             with self.assertRaises(Exception, msg=bad):
-                publish.record_published(post.dir, post.spec, post.brand, url=bad, date="2026-12-06", now=NOW)
+                publish_after.record_published(post.dir, post.spec, post.brand, url=bad, date="2026-12-06", now=NOW)
 
     def test_a_cover_of_another_kind_is_a_difference(self):
         post = Post(self, motion=True)
@@ -728,7 +742,7 @@ class AfterPublishing(unittest.TestCase):
         post.alt()
         handoff = publish.build_handoff(post.dir, post.spec, post.brand, now=NOW)
         live = {"count": 8, "kinds": ["image"] * 8, "caption": handoff["caption"]["text"]}
-        result = publish.record_published(post.dir, post.spec, post.brand, url="https://www.instagram.com/p/EXAMPLE123/", date="2026-12-06", live=live, now=NOW)
+        result = publish_after.record_published(post.dir, post.spec, post.brand, url="https://www.instagram.com/p/EXAMPLE123/", date="2026-12-06", live=live, now=NOW)
         self.assertIn("diffOrder", result["entry"]["comparison"]["differences"])
 
 
@@ -807,12 +821,230 @@ class Cli(unittest.TestCase):
         self.assertNotIn("هتنشر ازاي", self.run_cli("route-question", "--dialect", "en").stdout)
 
 
+class FixRound1(unittest.TestCase):
+    ENV = {**__import__("os").environ, "PYTHONIOENCODING": "utf-8"}
+
+    def ready(self, **kw):
+        post = Post(self, **kw)
+        post.green()
+        publish.build_handoff(post.dir, post.spec, post.brand, now=NOW)
+        return post
+
+    def codes(self, post):
+        return [r["code"] for r in publish_card.card(post.dir, post.spec, post.brand, "eg", now=NOW)["refusals"]]
+
+    # 1 brand
+    def test_the_brand_is_found_from_the_posts_slug_in_the_workspace_or_the_step_refuses_and_says_what_to_pass(self):
+        post = Post(self)
+        post.green()
+        (post.dir / "spec.json").write_text(json.dumps(post.spec, ensure_ascii=False), encoding="utf-8")
+        ws = post.dir.parent / "ws"
+        (ws / "brands" / post.spec["brand"]["slug"]).mkdir(parents=True)
+        (ws / "brands" / post.spec["brand"]["slug"] / "brand.json").write_text(json.dumps(post.brand, ensure_ascii=False), encoding="utf-8")
+        run = lambda env: subprocess.run([sys.executable, str(DESIGN / "publish_kit.py"), "status", "--post", str(post.dir), "--dialect", "eg"], capture_output=True, text=True, encoding="utf-8", env=env)
+        found = run({**self.ENV, "CS_WORKSPACE": str(ws)})
+        self.assertEqual(found.returncode, 0, found.stderr)
+        lost = run({**self.ENV, "CS_WORKSPACE": str(post.dir.parent / "nowhere")})
+        self.assertEqual(lost.returncode, 64)
+        self.assertIn("--brand", lost.stderr)
+
+    # 2 secrets
+    def test_a_route_an_older_tool_wrote_with_a_secret_never_reaches_the_handoff_or_the_card(self):
+        post = Post(self)
+        post.brand["ext"] = {"publish": "tool", "publishRoute": {"kind": "tool", "tool": "t", "profile": "sk-abcdefghijklmnop1234", "platforms": ["instagram"]}}
+        post.green()
+        with self.assertRaises(Exception) as ctx:
+            publish.build_handoff(post.dir, post.spec, post.brand, now=NOW)
+        self.assertIn("route --set", str(ctx.exception))
+
+    def test_hex_and_base64_runs_are_not_names_and_the_never_field_follows_the_same_rule(self):
+        for blob in ("a3f9c2d1e4b5a6978877665544332211", "Zm9vYmFyYmF6cXV4MTIzNDU2Nzg5"):
+            with self.assertRaises(Exception, msg=blob):
+                routes.build("tool", "tool", blob)
+            with self.assertRaises(Exception, msg=blob):
+                routes.build("tool", "tool", "p", never=["use " + blob])
+        self.assertEqual(routes.build("tool", "tool", "pyramedia_markting")["profile"], "pyramedia_markting")
+
+    def test_a_first_comment_and_an_address_that_carry_a_secret_are_refused(self):
+        post = self.ready()
+        with self.assertRaises(Exception):
+            publish.build_handoff(post.dir, post.spec, post.brand, now=NOW, first_comment="token=abcd1234efgh")
+        post.brand["ext"] = {"hookHistory": {post.spec["id"]: {"text": "x"}}}
+        with self.assertRaises(Exception):
+            publish_after.record_published(post.dir, post.spec, post.brand, url="https://www.instagram.com/p/X1/?access_token=abcdefgh12345678", date="2026-12-06", now=NOW)
+        done = publish_after.record_published(post.dir, post.spec, post.brand, url="https://www.instagram.com/p/X1/?igsh=abc", date="2026-12-06", now=NOW)
+        self.assertEqual(done["entry"]["url"], "https://www.instagram.com/p/X1/", "stored without its query")
+
+    # 3 stale route and alt, content checks again
+    def test_the_card_refuses_when_the_route_changed_after_the_handoff_was_built(self):
+        post = self.ready()
+        routes.apply(post.brand, routes.build("tool", "fake-tool", "fake-profile"))
+        self.assertEqual(self.codes(post), ["handoff-source"])
+        publish.build_handoff(post.dir, post.spec, post.brand, now=NOW)
+        self.assertEqual(self.codes(post), [])
+        post.brand["handle"] = "@someone.else"
+        self.assertNotEqual(self.codes(post), [])
+
+    def test_the_card_refuses_when_the_alt_text_changed_or_a_published_text_file_was_edited(self):
+        post = self.ready()
+        (post.dir / "publish" / "alt-text.txt").write_text("edited\n", encoding="utf-8")
+        self.assertEqual(self.codes(post), ["handoff-changed"])
+        again = self.ready()
+        data = {"slides": ["وصف جديد %d" % i for i in range(8)], "whole": "وصف كامل جديد"}
+        publish.record_alt(again.dir, again.spec, again.brand, data, now=NOW)
+        self.assertEqual(self.codes(again), ["handoff-source"])
+
+    def test_the_content_checks_run_again_at_card_time_not_only_the_hashes(self):
+        post = self.ready()
+        kit = post.dir / "kit"
+        (kit / "caption.txt").write_text("نص تاني\n", encoding="utf-8")
+        manifest = json.loads((kit / "kit-manifest.json").read_text(encoding="utf-8"))
+        publish.refresh_files(kit, manifest, ("caption.txt",))            # the hashes now agree with the edited file
+        (kit / "kit-manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+        self.assertEqual(self.codes(post), ["kit-red"])
+
+    # 5 old kit folders
+    def test_old_kit_folders_beside_the_new_kit_are_moved_to_the_archive_and_the_creator_is_told(self):
+        post = Post(self)
+        for name in ("kit.1", "kit.2", "kit-old"):
+            (post.dir / name).mkdir()
+            (post.dir / name / "x.txt").write_text(name, encoding="utf-8")
+        manifest = post.seal()
+        left = sorted(p.name for p in post.dir.iterdir() if p.name.startswith("kit"))
+        self.assertEqual(left, ["kit", "kit-archive"])
+        self.assertEqual(sorted(manifest["legacyArchived"]), ["kit-old", "kit.1", "kit.2"])
+        self.assertTrue((post.dir / "kit-archive" / "legacy-kit.1" / "x.txt").is_file(), "moved, never deleted")
+        self.assertIn("ما اتمسحش", publish.say("export", "legacy", "eg", n="3"))
+
+    # 6 the draft alt text
+    def test_the_kits_own_alt_text_file_and_zip_carry_the_final_alt_text_one_description_per_line(self):
+        post = Post(self)
+        post.seal()
+        post.alt()
+        kit = post.dir / "kit"
+        lines = (kit / "alt-text.txt").read_text(encoding="utf-8").splitlines()
+        self.assertEqual(lines, ["وصف السلايد %d." % (i + 1) for i in range(8)])
+        self.assertFalse(any(re.match(r"^\d+:", l) for l in lines), "no numbering to delete before pasting")
+        self.assertEqual((kit / "alt-text-post.txt").read_text(encoding="utf-8").strip(), "وصف للبوست كله.")
+        self.assertEqual(publish.kit_state(post.dir, post.spec, post.brand)["state"], "current")
+        self.assertTrue((post.dir / "kit" / "kit-manifest.json").is_file())
+
+    def test_the_zip_is_rebuilt_with_the_final_alt_text(self):
+        import zipfile
+        post = Post(self)
+        def tweak(stage, written):
+            with zipfile.ZipFile(stage / ("%s-kit.zip" % post.spec["id"]), "w") as z:
+                z.writestr("carousel-kit/alt-text.txt", "01: draft\n")
+                z.writestr("carousel-kit/caption.txt", "c\n")
+            written.append("%s-kit.zip" % post.spec["id"])
+        stage, written = post.kit_files(tweak=tweak)
+        publish.seal(post.dir, post.spec, post.brand, stage, written, variants=("3x4", "4x5"), video=False, formats=("png", "jpeg", "qa", "zip"), video_gate=ok_gate, now=NOW)
+        post.alt()
+        with zipfile.ZipFile(post.dir / "kit" / ("%s-kit.zip" % post.spec["id"])) as z:
+            self.assertEqual(z.read("carousel-kit/alt-text.txt").decode("utf-8").splitlines()[0], "وصف السلايد 1.")
+            self.assertIn("carousel-kit/alt-text-post.txt", z.namelist())
+            self.assertEqual(z.read("carousel-kit/caption.txt"), b"c\n")
+        self.assertEqual(publish.kit_state(post.dir, post.spec, post.brand)["state"], "current")
+
+    # 7 thinner check
+    def test_a_png_over_the_limit_and_slide_captions_out_of_order_are_red_and_a_green_manifest_lists_what_passed(self):
+        post = Post(self)
+        manifest = post.seal(tweak=lambda stage, written: (stage / "3x4" / "03.png").write_bytes(png() + b"\x00" * 8_100_000))
+        self.assertIn("file-big", {c["id"] for c in manifest["checks"] if c["state"] == "red"})
+        again = Post(self)
+        def tweak(stage, written):
+            lines = (stage / "slide-captions.txt").read_text(encoding="utf-8").splitlines()
+            lines[1], lines[2] = lines[2], lines[1]
+            (stage / "slide-captions.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
+        self.assertIn("slides-order", {c["id"] for c in again.seal(tweak=tweak)["checks"] if c["state"] == "red"})
+        fine = Post(self)
+        ok = {c["id"] for c in fine.seal()["checks"] if c["state"] == "ok"}
+        self.assertTrue({"slides-count", "slides-order", "slide-size", "file-big", "caption-long", "hashtags-many", "qa-block", "foreign-file"} <= ok)
+
+    # 8-11 wording
+    def test_rows_with_nothing_to_show_are_left_out_and_his_limits_carry_his_label(self):
+        post = Post(self)
+        routes.apply(post.brand, routes.build("tool", "fake-tool", "fake-profile", None, None, ["لا تنشر بدون ردي"], NOW))
+        post.green()
+        publish.build_handoff(post.dir, post.spec, post.brand, now=NOW)
+        eg = publish_card.card(post.dir, post.spec, post.brand, "eg", now=NOW)["text"]
+        self.assertNotIn("أول كومنت", eg)
+        self.assertNotIn("كلمة الكومنت", eg)
+        self.assertIn("حدودك ليا: لا تنشر بدون ردي", eg)
+        self.assertNotIn("المساعد مش هيعمل", eg)
+        en = publish_card.card(post.dir, post.spec, post.brand, "en", now=NOW)["text"]
+        self.assertIn("Your own limits for the assistant, as you wrote them: لا تنشر بدون ردي", en)
+
+    def test_the_account_line_comes_from_the_handoff_and_a_missing_hook_history_entry_is_said(self):
+        post = self.ready()
+        text = publish_card.card(post.dir, post.spec, post.brand, "eg", now=NOW)["text"]
+        self.assertIn("@" + post.brand["handle"].lstrip("@"), text)
+        post.brand["ext"] = {}
+        done = publish_after.record_published(post.dir, post.spec, post.brand, url="https://www.instagram.com/p/X1/", date="2026-12-06", now=NOW)
+        self.assertEqual(done["hookHistory"], "no-entry")
+        self.assertIn("مش مسجّل", done["line"])
+
+    # 14, 16 the export path
+    def test_the_export_path_with_a_stub_renderer_and_the_fingerprint_race(self):
+        import publish_kit
+        post = Post(self)
+        (post.dir / "spec.json").write_text(json.dumps(post.spec, ensure_ascii=False), encoding="utf-8")
+        brand = post.dir / "brand.json"
+        brand.write_text(json.dumps(post.brand, ensure_ascii=False), encoding="utf-8")
+        calls = []
+        def stub(race):
+            def run(cmd, **kw):
+                calls.append(cmd)
+                out = Path(cmd[cmd.index("--out") + 1])
+                stage, written = post.kit_files()
+                self.assertEqual(stage, out)
+                if race:
+                    changed = copy.deepcopy(post.spec)
+                    changed["slides"][2]["headline"] = "تغيّر أثناء التصدير"
+                    (post.dir / "spec.json").write_text(json.dumps(changed, ensure_ascii=False), encoding="utf-8")
+                return subprocess.CompletedProcess(cmd, 0, json.dumps({"ok": True, "exitCode": 0, "files": [{"path": w} for w in written], "video": {"requested": False}}) + "\n", "")
+            return run
+        orig_run, orig_which = publish_kit.subprocess.run, publish_kit.shutil.which
+        publish_kit.shutil.which = lambda name: "node"
+        try:
+            publish_kit.subprocess.run = stub(False)
+            code = publish_kit.main(["export", "--post", str(post.dir), "--brand", str(brand), "--video", "none", "--formats", "png,jpeg,qa", "--dialect", "eg"])
+            self.assertIn(code, (0, 1))
+            self.assertTrue(any("render.mjs" in str(c) for c in calls))
+            self.assertEqual(publish.load_manifest(post.dir)["status"], "current")
+            publish_kit.subprocess.run = stub(True)
+            code = publish_kit.main(["export", "--post", str(post.dir), "--brand", str(brand), "--video", "none", "--formats", "png,jpeg,qa"])
+            self.assertEqual(code, 2, "a post that changed during the export is refused")
+            self.assertFalse((post.dir / ".kit-staging").exists())
+        finally:
+            publish_kit.subprocess.run, publish_kit.shutil.which = orig_run, orig_which
+
+    def test_seal_from_takes_only_a_folder_inside_the_posts_own_folder(self):
+        post = Post(self)
+        (post.dir / "spec.json").write_text(json.dumps(post.spec, ensure_ascii=False), encoding="utf-8")
+        brand = post.dir / "brand.json"
+        brand.write_text(json.dumps(post.brand, ensure_ascii=False), encoding="utf-8")
+        outside = post.dir.parent / "elsewhere"
+        outside.mkdir()
+        done = subprocess.run([sys.executable, str(DESIGN / "publish_kit.py"), "seal", "--post", str(post.dir), "--brand", str(brand), "--from", str(outside)],
+                              capture_output=True, text=True, encoding="utf-8", env=self.ENV)
+        self.assertEqual(done.returncode, 64)
+        self.assertIn("inside the post", done.stderr)
+
+
 class NoNetwork(unittest.TestCase):
-    def test_the_new_modules_import_nothing_that_can_reach_a_network(self):
+    def test_the_new_modules_import_nothing_that_can_reach_a_network_and_run_only_two_local_programs(self):
         banned = re.compile(r"(?m)^\s*(?:from|import)\s+(?:urllib\.request|urllib3|http\.client|http\.server|socket|socketserver|requests|httpx|aiohttp|ftplib|smtplib|ssl|websockets?)\b")
-        for file in (DESIGN / "_cs" / "publish.py", DESIGN / "_cs" / "route.py", DESIGN / "publish_kit.py"):
-            if file.is_file():
-                self.assertIsNone(banned.search(file.read_text(encoding="utf-8")), file.name)
+        files = [DESIGN / "_cs" / n for n in ("publish.py", "publish_card.py", "publish_after.py", "route.py")] + [DESIGN / "publish_kit.py"]
+        for file in files:
+            body = file.read_text(encoding="utf-8")
+            self.assertIsNone(banned.search(body), file.name)
+            # the only subprocesses are the local video check (check_video.mjs) and the local renderer (render.mjs)
+            for call in re.findall(r"subprocess\.run\(([^\n]*)", body):
+                self.assertTrue("cmd" in call, (file.name, call))
+        self.assertEqual(len(re.findall(r"subprocess\.run\(", (DESIGN / "_cs" / "publish.py").read_text(encoding="utf-8"))), 1)
+        self.assertIn("check_video.mjs", (DESIGN / "_cs" / "publish.py").read_text(encoding="utf-8"))
+        self.assertIn("render.mjs", (DESIGN / "publish_kit.py").read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":

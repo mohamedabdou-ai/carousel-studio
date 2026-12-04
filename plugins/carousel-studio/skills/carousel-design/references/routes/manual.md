@@ -3,9 +3,9 @@
 For a creator who posts by hand. The plugin never touches the account: you walk the creator through it on the phone, from the `publish/` folder of the post, after the card and the creator's «انشر».
 
 ## Before the steps
-- `publish_kit.py card` has been shown and answered. The files, in order, are in `publish/3x4/` (the video first when there is one, never the still cover beside it) and the words are `publish/caption.txt`, `publish/alt-text.txt` (one line per file, in posting order) and `publish/alt-text-post.txt` (one for the whole post). They are the same bytes the card described.
+- `publish_kit.py card` has been shown and answered. The files, in order, are in `publish/3x4/` (the video first when there is one, never the still cover beside it) and the words are `publish/caption.txt`, `publish/alt-text.txt` (one description per line, in posting order, nothing to delete before pasting) and `publish/alt-text-post.txt` (one for the whole post). They are the same bytes the card described.
 - On a phone: say that the files must be saved to the phone first (the Studio's «احفظ في الصور» or the ZIP). Do not ask for a password, a code or a key; the creator signs in to Instagram themself.
-- **Which alt text:** the one in `publish/` (`alt-text.txt`, `alt-text-post.txt`), written from the final render. The kit's own `alt-text.txt` and the alt step of the kit's `posting-guide.md` still carry the caption pack's earlier draft: do not send the creator to them, and say so if they ask why the guide inside the kit points there.
+- **Which alt text:** the kit's `alt-text.txt` and `alt-text-post.txt` (and the same two in `publish/`) carry the final alt text written from the exported slides, so the alt step of the kit's own guide points at the right file. The ZIP carries the same two.
 
 ## The steps, one message each, in the creator's dialect
 1. New post, then select several files; tap them in the order of the list on the card (cover first). Keep 3:4 if the app offers a crop control or another ratio: Instagram crops every item to the first one's ratio.
