@@ -23,8 +23,13 @@ function registerRecipe(recipe) {
 function metaOf(r) { return { id: r.id, label: r.label, feel: r.feel, ships: r.ships, topics: r.topics.slice(), requires: r.requires.slice() }; }
 
 function listRecipes(opts) {
-  var out = [], id;
-  for (id in RECIPE_REGISTRY) if (!(opts && opts.shippedOnly) || isShipped(RECIPE_REGISTRY[id])) out.push(metaOf(RECIPE_REGISTRY[id]));
+  var out = [], id, current = CS.ui?.current;
+  var spec = opts?.spec || current?.getSpec?.(), brand = opts?.brand || (spec === current?.getSpec?.() ? current?._ctx?.brand : null);
+  var allowed = CS.core?.compose?.presenterCover?.(spec, brand) ? CS.core.presenter.recipes() : null;
+  for (id in RECIPE_REGISTRY) {
+    if (allowed && !allowed.includes(id)) continue;
+    if (!opts?.shippedOnly || isShipped(RECIPE_REGISTRY[id])) out.push(metaOf(RECIPE_REGISTRY[id]));
+  }
   return out;
 }
 

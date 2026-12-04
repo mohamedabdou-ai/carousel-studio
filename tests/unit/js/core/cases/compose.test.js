@@ -14,6 +14,85 @@
     CS.core.registry.registerPreset(preset, decor);
   }
 
+  test("compose: a brand supplies meaningful poses, respects the crop and leaves dense slides full-width", async function () {
+    await registerPresence();
+    var brand = FX.brand();
+    brand.visual.presenter = { version: 1, avatarAssetId: "avatar", poses: {
+      presenting: { cutoutByFadeEdge: { right: "pose-r", left: "pose-l" }, face: { x: .2, y: .1, w: .4, h: .5 } },
+      pointing: { portraitAssetId: "point" }, thinking: { portraitAssetId: "think" },
+      "arms-crossed": { portraitAssetId: "arms" }, talking: { portraitAssetId: "talk" }
+    } };
+    var spec = FX.makeSpec([
+      { type: "cover", headline: "اليوم" }, { type: "checklist", title: "قائمة", bullets: ["جرب", "احفظ"] },
+      { type: "checklist", title: "قائمة", bullets: ["راجع"] }, { type: "stat", title: "الزيادة", number: { value: "8" } },
+      { type: "step", title: "اختر" }, { type: "rehook", headline: "جاهز؟" },
+      { type: "compare", variant: "table", sides: [{ text: "أ" }, { text: "ب" }] },
+      { type: "quote", body: "محتوى طويل ".repeat(40) }, { type: "cta", title: "جرب", cta: { kind: "question", text: "إيه رأيك؟" } }
+    ], { preset: "presence", metaLabel: "Studio" });
+    spec.cover = {};
+    spec.assets = ["avatar", "pose-r", "pose-l", "point", "think", "arms", "talk"].map(id => ({ id, kind: "image", mime: "image/png", ref: "asset:" + id }));
+    function root(i) { return FX.build(spec, i, { brand: brand }); }
+    function pose(i) { return root(i).querySelector("[data-presenter-pose]")?.dataset.presenterPose || null; }
+    var actual = spec.slides.map((s, i) => pose(i));
+    CST.deepEq(actual, ["presenting", "pointing", null, "arms-crossed", null, "thinking", null, null, "talking"]);
+    var cover = root(0), host = cover.querySelector("[data-presenter-pose]");
+    eq(host.dataset.presenterFace, "0.2,0.1,0.4,0.5");
+    eq(host.dataset.asset, "pose-r", "a portrait on the left of RTL copy fades on the right");
+    eq(root(1).querySelector("[data-presenter-pose]").dataset.treatment, "framed");
+    assert(!q(cover, ".cs-handle img") && q(root(2), '.cs-handle img[src="/_blob/avatar"]'), "avatar only on slides without the person");
+    spec.locale.dialect = "en";
+    eq(root(0).querySelector("[data-presenter-pose]").dataset.asset, "pose-l");
+    brand.visual.presenter.frequency = "cover-closing";
+    CST.deepEq(spec.slides.map((s, i) => pose(i)), ["presenting", null, null, null, null, null, null, null, "talking"]);
+    brand.visual.presenter.frequency = "cover-only";
+    eq(pose(8), null);
+    delete brand.visual.presenter.poses.presenting;
+    eq(pose(0), "arms-crossed", "missing presenting pose falls back to the other cover expression");
+    brand.visual.presenter.frequency = "every-fitting";
+    spec.contentType = "opinion";
+    spec.slides[4] = {id:"s05",n:5,type:"item",title:"My view",body:"Try a smaller meeting."};
+    spec.slides[3].type = "step";
+    eq(pose(4),"arms-crossed","an unnumbered opinion does not point at an imaginary list");
+  });
+
+  test("compose: Presence chrome fills the crop while clearing Instagram's corner controls", async function () {
+    await registerPresence();
+    var spec = FX.variantSpec("checklist", "base", { preset: "presence", metaLabel: "Claude × Google Workspace" });
+    var slide = FX.build(spec, 1);
+    document.body.appendChild(slide);
+    try {
+      var root = slide.getBoundingClientRect(), header = q(slide, ".cs-meta").getBoundingClientRect(), footer = q(slide, ".cs-footer").getBoundingClientRect();
+      assert(header.top - root.top >= 45 && header.top - root.top <= 90 && header.right - root.left <= 846, "lockup sits inside the crop between the top overlays");
+      assert(footer.bottom - root.top > 1350 && footer.bottom - root.top <= 1395, "footer uses the crop height");
+      assert(footer.left - root.left >= 174 && footer.right - root.left <= 906, "both lower overlays are clear");
+    } finally { slide.remove(); }
+  });
+
+  test("compose: a Presence number carries its real source and date in the native layout", async function () {
+    await registerPresence();
+    var spec = FX.makeSpec([{type:"stat",title:"Growth",number:{value:"8",sourceId:"study"}}], {preset:"presence",dialect:"en"});
+    spec.sources = [{id:"study",kind:"url",ref:"https://example.org/report",accessed:"2026-10-15"}];
+    eq(text(FX.build(spec,0),".cs-source"),"example.org · 2026-10-15");
+    spec.slides[0].attribution = "Survey · 15 October 2026";
+    eq(text(FX.build(spec,0),".cs-source"),"Survey · 15 October 2026");
+  });
+
+  test("render: a portrait yields when measured words need the full width", async function () {
+    await registerPresence();
+    var brand = FX.brand(), spec = FX.makeSpec([{type:"item",title:"Notes",body:"MMMMMMMMMMMMMMMMMM"}],{preset:"presence",dialect:"en"});
+    brand.visual.presenter = {version:1, avatarAssetId:"avatar", poses:{pointing:{portraitAssetId:"photo"}}};
+    var ref = "data:image/svg+xml;base64," + btoa('<svg xmlns="http://www.w3.org/2000/svg" width="220" height="220"><circle cx="110" cy="110" r="60"/></svg>');
+    spec.assets = ["photo","avatar"].map(id=>({id,kind:"image",mime:"image/svg+xml",aiGenerated:false,ref}));
+    var base = await CS.core.render.slide(spec,FX.brand(),0,{mode:"export",useFrozen:false});
+    var result = await CS.core.render.slide(spec,brand,0,{mode:"export",useFrozen:false});
+    try {
+      assert(!q(result.el,"[data-presenter-pose]"),"a long unbreakable word releases the photo column");
+      assert(q(result.el,".cs-handle img"),"the absent person is represented by the avatar");
+      eq(result.fit.slots["s01.body"].fontPx,base.fit.slots["s01.body"].fontPx);
+      eq(q(result.el,".cs-content").offsetWidth,q(base.el,".cs-content").offsetWidth);
+    } finally { base.el.remove(); result.el.remove(); }
+  });
+
   test("compose: Presence defaults to its presenter layout and respects explicit cover choices", async function () {
     await registerPresence();
     var asset = { id: "pose", kind: "image", ref: "asset:pose", mime: "image/png", aiGenerated: false };
@@ -41,6 +120,22 @@
     }
     spec.style.presetId = "swiss@1.0";
     eq(FX.build(spec, 0).dataset.variant, "top", "older presets retain their shared default anchor");
+  });
+
+  test("compose: a presenter proof window has no letterbox inside its browser frame", async function () {
+    await registerPresence();
+    var spec = FX.makeSpec([{ type: "cover", headline: "اليوم", media: { slot: "screenshot", assetId: "panel" } }], { preset: "presence" });
+    for (var size of [[597, 361], [140, 500], [750, 75]]) {
+      spec.assets = [{ id: "panel", kind: "image", mime: "image/svg+xml", ref: "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="' + size[0] + '" height="' + size[1] + '"><rect width="100%" height="100%"/></svg>') }];
+      var result = await CS.core.render.slide(spec, FX.brand(), 0, { mode: "export", useFrozen: false });
+      try {
+        var img = q(result.el, '[data-presenter-pictures] img'), box = img.getBoundingClientRect(), frame = img.parentElement, css = getComputedStyle(frame);
+        var contentHeight = frame.clientHeight - parseFloat(css.paddingTop) - parseFloat(css.paddingBottom);
+        assert(box.width > 50 && box.height > 25 && Math.abs(box.height - contentHeight) <= 1, "window hugs proof height");
+        var fills = getComputedStyle(img).objectFit === "cover" && getComputedStyle(img).objectPosition.endsWith(" 0%");
+        assert(fills || Math.abs(box.height - box.width * size[1] / size[0]) <= 1.1, "natural aspect ratio or top-filled frame for " + size);
+      } finally { result.el.remove(); }
+    }
   });
 
   test("compose: a presenter cover keeps the portrait still and mirrors the proof window", async function () {
@@ -80,9 +175,11 @@
         assert(q(proof, 'img[src="/_blob/proof"]') && proof.dataset.m === "media", "proof remains ordinary cover media");
         var a = pose.getBoundingClientRect(), b = proof.getBoundingClientRect();
         assert(lang === "eg" ? a.left < b.left : a.right > b.right, "portrait on the reading-end side for " + lang);
+          var edge = el.getBoundingClientRect();
+          assert(a.left - edge.left >= 34 && edge.right - a.right >= 34, "portrait stays inside both grid crop edges");
         assert(a.bottom > b.top && b.bottom > a.top && h.getBoundingClientRect().bottom < a.top, "two adjacent picture regions below the headline");
         var photograph = q(proof, "img").getBoundingClientRect();
-        assert(photograph.width <= b.width && photograph.height <= b.height && getComputedStyle(q(proof, "img")).objectFit === "contain", "the full picture fits inside its frame");
+          assert(photograph.width <= b.width && photograph.height <= b.height, "the proof fits inside its frame");
         eq(qa(h, "mark").length, 1, "one emphasis plate for the entire mixed-script phrase");
         eq(text(h, "mark"), lang === "eg" ? "بـClaude" : "with Claude");
       } finally { el.remove(); }

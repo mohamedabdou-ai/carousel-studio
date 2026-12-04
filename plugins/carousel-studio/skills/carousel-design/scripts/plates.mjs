@@ -16,7 +16,7 @@ import vm from "node:vm";
 import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { EXIT, LaneError, launchChromium, buildStudioPage, serveDirectory } from "./cover_video.mjs";
+import { EXIT, LaneError, launchChromium, buildStudioPage, serveDirectory, presenterInputs } from "./cover_video.mjs";
 import { readPlanSource, savePlanSpec } from "./plan.mjs";
 import { validateManifest, refCap, makeAsset, attachPlate, plateFindings } from "./plates-lib.mjs";
 import { measureSlots, fitImage, preparePose } from "./plates-browser.mjs";
@@ -288,9 +288,10 @@ export async function runPlates(argv, { log = m => process.stderr.write(m + "\n"
   try {
     const previewFile = path.join(work, "spec.json"); fs.writeFileSync(previewFile, JSON.stringify(planned) + "\n", "utf8");
     session = await openPage(o, previewFile, brandFile, work, log);
-    const slides = await measureSlots(session.page, planned, brand);
+    const preview = await presenterInputs(session.page, planned, brand);
+    const slides = await measureSlots(session.page, preview.spec, preview.brand);
     if (o.command === "slots") {
-      await pictureSlots(session.page, planned, brand, slides);
+      await pictureSlots(session.page, preview.spec, preview.brand, slides);
       return { code: 0, result: { ok: true, command: o.command, presetId: spec.style.presetId, slides } };
     }
     if (o.command === "check") {

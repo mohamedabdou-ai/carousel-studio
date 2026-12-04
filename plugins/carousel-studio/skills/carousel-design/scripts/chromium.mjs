@@ -1,0 +1,75 @@
+// Shared offline Chromium launcher for the Studio and brand photo preparation.
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { spawnSync } from "node:child_process";
+import { createRequire } from "node:module";
+import { pathToFileURL } from "node:url";
+
+export const EXIT = { OK: 0, FIX: 1, BLOCK: 2, USAGE: 64, DATA: 65, NOINPUT: 66, INTERNAL: 70, NOWRITE: 73 };
+
+export class LaneError extends Error {
+  constructor(code, message, exit = EXIT.INTERNAL) { super(message); this.code = code; this.exit = exit; }
+}
+
+export function run(cmd, args, opts = {}) {
+  const r = spawnSync(cmd, args, { encoding: "utf8", windowsHide: true, maxBuffer: 256 * 1024 * 1024, ...opts });
+  return { code: r.status, stdout: r.stdout || "", stderr: r.stderr || "", error: r.error };
+}
+
+function globalNodeModules() {
+  const r = run("npm", ["root", "-g"], { shell: process.platform === "win32" });
+  return r.code === 0 ? r.stdout.trim() : "";
+}
+
+/** playwright-core (or playwright) from, in order: this script's resolution, the working directory, CS_PLAYWRIGHT_PATH, the global folder. */
+export async function loadPlaywright() {
+  const names = ["playwright-core", "playwright"];
+  for (const name of names) {
+    try { return await import(name); } catch { /* try the next place */ }
+  }
+  const roots = [process.cwd(), process.env.CS_PLAYWRIGHT_PATH, globalNodeModules() && path.join(globalNodeModules(), "..")].filter(Boolean);
+  for (const root of roots) {
+    for (const name of names) {
+      try { return await import(pathToFileURL(createRequire(path.join(root, "noop.js")).resolve(name)).href); } catch { /* keep looking */ }
+    }
+  }
+  throw new LaneError("E_NO_CAPABILITY", "playwright-core is not installed. Fix: run `npm install playwright-core` in your project folder (the browser it needs is usually already on this machine: set --chromium PATH if not).", EXIT.INTERNAL);
+}
+
+/** Newest Chromium that a previous Playwright install left on this machine (no download is ever started). */
+export function findInstalledChromium() {
+  const bases = [];
+  if (process.env.PLAYWRIGHT_BROWSERS_PATH && process.env.PLAYWRIGHT_BROWSERS_PATH !== "0") bases.push(process.env.PLAYWRIGHT_BROWSERS_PATH);
+  if (process.platform === "win32" && process.env.LOCALAPPDATA) bases.push(path.join(process.env.LOCALAPPDATA, "ms-playwright"));
+  if (process.platform === "darwin") bases.push(path.join(os.homedir(), "Library", "Caches", "ms-playwright"));
+  bases.push(path.join(os.homedir(), ".cache", "ms-playwright"));
+  const tails = ["chrome-win64/chrome.exe", "chrome-win/chrome.exe", "chrome-linux64/chrome", "chrome-linux/chrome",
+    "chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing", "chrome-mac-x64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing",
+    "chrome-mac/Chromium.app/Contents/MacOS/Chromium", "chrome-mac-arm64/Chromium.app/Contents/MacOS/Chromium"];
+  for (const base of bases) {
+    if (!fs.existsSync(base)) continue;
+    const dirs = fs.readdirSync(base).filter((d) => /^chromium-\d+$/.test(d)).sort((a, b) => parseInt(b.split("-")[1], 10) - parseInt(a.split("-")[1], 10));
+    for (const d of dirs) for (const t of tails) { const exe = path.join(base, d, t); if (fs.existsSync(exe)) return exe; }
+  }
+  return null;
+}
+
+/** Launches Chromium: --chromium PATH, then CS_CHROMIUM, then Playwright's own, an installed one, then the system Chrome or Edge. */
+export async function launchChromium({ chromium: exe, headed = false, channelFirst = false } = {}) {
+  const pw = await loadPlaywright();
+  const engine = pw.chromium || (pw.default && pw.default.chromium);
+  const tries = [];
+  const explicit = exe || process.env.CS_CHROMIUM;
+  if (explicit) tries.push({ executablePath: explicit });
+  if (channelFirst) tries.push({ channel: "chrome" }, { channel: "msedge" });
+  tries.push({});
+  const installed = findInstalledChromium();
+  if (installed) tries.push({ executablePath: installed });
+  if (!channelFirst) tries.push({ channel: "chrome" }, { channel: "msedge" });
+  let lastError = null;
+  for (const t of tries) {
+    try { return await engine.launch({ headless: !headed, ...t }); } catch (e) { lastError = e; }
+  }
+  throw new LaneError("E_NO_CAPABILITY", `No Chromium could be started (${String(lastError && lastError.message).split("\n")[0]}). Fix: pass --chromium PATH, or install Chrome.`, EXIT.INTERNAL);
+}

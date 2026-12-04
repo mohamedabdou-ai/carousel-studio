@@ -1350,6 +1350,18 @@ CS.core.format = function format(template, params) {
     var header = { x: g.bands.header.x, y: g.bands.header.y, w: g.bands.header.w, h: g.bands.header.h };
     var footer = { x: g.bands.footer.x, y: g.bands.footer.y + dh, w: g.bands.footer.w, h: g.bands.footer.h };
     var body = { x: g.bodyArea.x, y: g.bodyArea.y, w: g.bodyArea.w, h: g.bodyArea.h + dh };
+    if (opts.presetId === "presence") {
+      // The end items sit between Instagram's corner overlays, so the two bands can use the crop height.
+      var safe = g.safeBox, inset = 3 * g.grid.baselinePx;
+      var band = function (edge, y, height) {
+        var left = g.keepOuts.find(k => k.id === edge + "-left");
+        var right = g.keepOuts.find(k => k.id === edge + "-right");
+        return { x: left.x + left.w, y: y, w: right.x - left.x - left.w, h: height };
+      };
+      var itemHeight = g.bands.footer.itemMaxHeightPx || 49;
+      header = band("top", safe.y + inset, itemHeight);
+      footer = band("bottom", safe.y + safe.h + dh - inset - itemHeight, itemHeight);
+    }
     var plugin = state.rules && state.rules.platform.plugin, pads = plugin && plugin.visual && plugin.visual.zone && plugin.visual.zone.padEnd;
     var key = opts.presetId, ownPad = pads && Object.prototype.hasOwnProperty.call(pads, key);
     var padEnd = opts.padEnd === undefined ? ownPad ? pads[opts.type === "poster" ? "posterType" : key] : 0 : opts.padEnd;
@@ -2168,6 +2180,7 @@ CS.core.format = function format(template, params) {
     if (g.footer.x !== g.content.x) css["--cs-footer-pad-x"] = (g.footer.x - g.content.x) + "px";
     css["--cs-gap"] = "16px"; css["--cs-unit"] = (grid.baselinePx || 8) + "px"; css["--cs-col"] = (grid.columnWidthPx || 59) + "px"; css["--cs-gutter"] = (grid.gutterPx || 16) + "px";
     if (t.presetId === "presence") {
+      css["--cs-header-pad-x"] = g.header.x + "px";
       // Computed sRGB stops also work in the replay painter, including alpha in shadows.
       var mix = core.color.mix, rim = mix(r.accent, r.ink, 0.13);
       var plate = core.color.ensureContrast(r.accent, r.ink, 3.2).hex;
@@ -2679,6 +2692,16 @@ CS.core.format = function format(template, params) {
 
     media: function (node, media, cx) {
       if (!media || !media.slot || media.slot === "none") return false;
+      var freePose;
+      if (cx.tokens.presetId === "presence" && node.classList.contains("cs-presence-pose") && node.hasAttribute("data-picture")) {
+        var picture = node.dataset.picture;
+        if (picture === "presenter") {
+          freePose = cx.presenter;
+          if (!freePose) { node.remove(); return false; }
+          media = Object.assign({}, media, { assetId: freePose.assetId });
+          if (freePose.treatment === "framed") node.classList.add("cs-presence-portrait");
+        } else freePose = { key: picture, treatment: node.classList.contains("cs-presence-portrait") ? "framed" : "cutout" };
+      }
       var kind = media.slot, asset = findAsset(cx, media.assetId);
       if (media.imageOnly && asset && (asset.kind === "video" || !(asset.mime ? /^image\//.test(asset.mime) : /^(image|svg)$/.test(asset.kind)))) asset = null;
       set(node, { "data-media-kind": kind, "data-calm": media.calmZone, "data-ai": media.ai ? 1 : null, "data-asset": media.assetId });
@@ -2700,16 +2723,18 @@ CS.core.format = function format(template, params) {
         if (/^https?:/i.test(asset.url)) img.setAttribute("crossorigin", "anonymous");
         node.appendChild(img);
       }
+      if (freePose) core.presenter.mark(node, freePose);
       return true;
     },
 
     presenter: function (node, _value, cx) {
       if (cx.type !== "cover" || cx.variant !== "presenter") return false;
-      var portrait = cx.spec.cover?.presenter;
-      if (!portrait?.assetId) return false;
-      var treatment = portrait.treatment === "cutout" ? "cutout" : "framed";
+      var portrait = cx.presenter;
+      if (!portrait) return false;
+      var treatment = portrait.treatment;
       if (!FILL.media(node, { slot: treatment === "cutout" ? "cutout" : "photo", assetId: portrait.assetId, imageOnly: true }, cx)) return false;
-      set(node, { "data-kind": "media", "data-treatment": treatment });
+      node.dataset.kind = "media";
+      core.presenter.mark(node, portrait);
       return true;
     },
 
@@ -2823,7 +2848,7 @@ CS.core.format = function format(template, params) {
         var logo = typeof cx.opts.assets === "function" ? cx.opts.assets("logo") : null;
         logoUrl = (logo && logo.url) || (brand.visual && brand.visual.logo && brand.visual.logo.dataUri) || null;
       }
-      var avatarId = presence && cx.spec.style?.footerAvatarAssetId;
+      var avatarId = presence && (cx.spec.style?.footerAvatarAssetId || cx.brand?.visual?.presenter?.avatarAssetId);
       var avatar = avatarId && findAsset(cx, avatarId);
       if (avatar && (avatar.mime ? /^image\//.test(avatar.mime) : /^(image|svg)$/.test(avatar.kind))) logoUrl = avatar.url;
       var inner = "";
@@ -2892,6 +2917,10 @@ CS.core.format = function format(template, params) {
       slideSpec = Object.assign({}, slideSpec, { media: Object.assign({}, slideSpec.media, { slot: "screenshot" }) });
     }
     var cx = makeContext(spec, slideSpec, tokens, brand, opts);
+    if (tokens.presetId === "presence") {
+      cx.presenter = core.presenter.select(cx, findAsset);
+      if (cx.presenter && cx.type === "cover") core.presenter.checkMotion(spec.cover?.motion?.recipe);
+    }
     var root = el("section", "cs-slide");
     var canvas = spec.canvas || {};
     set(root, {
@@ -2919,11 +2948,20 @@ CS.core.format = function format(template, params) {
     vis("begin",cx);
     var bgMedia = !clipCover && ((cx.slide.media && cx.slide.media.slot === "plate") || (cx.variant === "photo" && ["cover", "quote", "poster"].indexOf(cx.type) >= 0));
     if (!main.classList.contains("cs-free")) main.querySelectorAll("[data-slot]").forEach(function (node) {
+      if (cx.presenter && node.dataset.slot === "anchor") { node.remove(); return; }
       var kind = node.getAttribute("data-kind"), field = node.getAttribute("data-field");
       var filled = FILL[kind] ? FILL[kind](node, cx.slide[field], cx) : vis("slot",cx,node);
       if (!filled && node.hasAttribute("data-optional")) node.remove();
     });
     var media = main.querySelector('.cs-media-slot[data-slot="media"]');
+    if (tokens.presetId === "presence" && !main.classList.contains("cs-free")) {
+      var credit = core.presenter.credit(cx, main);
+      if (credit) {
+        var source = set(el("p", "cs-source"), { "data-slot": "source-credit", "data-role": "micro" });
+        source.innerHTML = html(credit, cx, { markup: false, words: false });
+        main.appendChild(source);
+      }
+    }
     if (bgMedia && media && !main.classList.contains("cs-free")) { media.removeAttribute("data-optional"); bg.appendChild(media); }
     if (cx.type === "cover" && cx.variant === "presenter") {
       var pictures = set(el("div"), { "data-presenter-pictures": "" }), portrait = main.querySelector('[data-slot="presenter"]');
@@ -2934,9 +2972,19 @@ CS.core.format = function format(template, params) {
       if (pictures.childElementCount || portrait) main.appendChild(pictures);
     }
 
-    if (tokens.presetId === "presence" && main.querySelector('.cs-presence-pose img, [data-slot="presenter"] img')) {
+    if (cx.presenter && cx.type !== "cover" && !main.classList.contains("cs-free")) {
+      portrait = set(el("div", "cs-media-slot"), { "data-slot": "presenter", "data-kind": "media", "data-optional": "" });
+      if (FILL.media(portrait, { slot: cx.presenter.treatment === "cutout" ? "cutout" : "photo", assetId: cx.presenter.assetId, imageOnly: true }, cx)) {
+        core.presenter.mark(portrait, cx.presenter);
+        if (cx.presenter.treatment === "framed") portrait.classList.add("cs-presence-portrait");
+        root.dataset.presenterLayout = "side";
+      } else portrait = null;
+    }
+    var shown = portrait || main.querySelector(".cs-presence-pose[data-presenter-pose]");
+    if (tokens.presetId === "presence" && shown?.querySelector("img")) {
       root.setAttribute("data-presenter", "1");
-      bar.footer.querySelector(".cs-handle img")?.remove();
+      shown._footerAvatar = bar.footer.querySelector(".cs-handle img");
+      shown._footerAvatar?.remove();
     }
     root.appendChild(bg);
     root.appendChild(decor);
@@ -2991,6 +3039,118 @@ CS.core.format = function format(template, params) {
 
   core.compose = { slide: slide, chrome: chrome, slotKey: slotKey, slots: slots, prepare: prepare, html: html, label: label, context: makeContext };
   core.compose.media = FILL.media;
+  core.compose.presenterCover = function (spec, brand) { return core.presenter.coverSpec(spec, brand, findAsset); };
+})();
+
+  /* ---- file: presenter.js ---- */
+/* Presence reads portraits from the post's local assets. A directional cutout fades toward the copy. */
+(function () {
+  var core = CS.core;
+
+  function freePicture(slide) {
+    if (!slide.free?.html || !CS.visual?.free || !slide.free.html.includes("cs-presence-pose")) return null;
+    function find(node) {
+      if (node.attrs?.["data-picture"] && (node.attrs.class || "").split(/\s+/).includes("cs-presence-pose")) return node.attrs["data-picture"];
+      for (var child of node.children || []) {
+        var picture = find(child);
+        if (picture) return picture;
+      }
+      return null;
+    }
+    return find(CS.visual.free.parse(slide.free.html));
+  }
+
+  function candidates(slide, closing, spec, freeId) {
+    if (slide.free?.html && !freeId) return [];
+    if (["step", "grid", "timeline"].includes(slide.type) || slide.variant === "table" || slide.demo?.lines?.length) return [];
+    if (slide.type !== "cover" && (slide.media?.assetId || (slide.visual?.anchor?.kind && slide.visual.anchor.kind !== "none"))) return [];
+    // A fourth row already needs the person's column. Free layouts with three rows can use their authored widths.
+    if ((slide.bullets || slide.items || []).length > 3 || core.spec.wordCounts(slide).total > (freeId ? 45 : 32)) return [];
+    var groups = [slide.kicker, slide.headline || slide.title, slide.sub || slide.body, slide.bullets?.length || slide.items?.length || slide.sides?.length,
+      slide.number, slide.cta?.text, slide.bridge, slide.media?.assetId];
+    if (groups.filter(Boolean).length > 3) return [];
+    if (slide.type === "cover") return ["presenting", "arms-crossed"];
+    if (closing && ["cta", "share", "offer", "summary"].includes(slide.type)) return ["talking"];
+    if (["compare", "myth-fact"].includes(slide.type) || /[؟?]/.test([slide.headline, slide.title, slide.cta?.text].join(" "))) return ["thinking"];
+    if (slide.type === "stat" || slide.number || slide.type === "quote") return ["arms-crossed"];
+    if (["item", "checklist", "summary"].includes(slide.type) || slide.bullets?.length) return ["pointing"];
+    if (["opinion", "hot-take"].includes(spec.contentType) || spec.architecture === "opinion") return ["arms-crossed"];
+    return [];
+  }
+
+  function select(cx, lookup) {
+    var lib = cx.brand?.visual?.presenter, edge = cx.dir === "rtl" ? "right" : "left";
+    var explicitCover = cx.spec.cover?.presenter;
+    function image(key, id, treatment, face) {
+      var a = id && lookup(cx, id);
+      return a && (a.mime ? /^image\//.test(a.mime) : /^(image|svg)$/.test(a.kind)) ? { key, assetId: id, treatment, face, url: a.url } : null;
+    }
+    function fromLibrary(key) {
+      var pose = lib?.poses?.[key];
+      return pose && (image(key, pose.cutoutByFadeEdge?.[edge], "cutout", pose.face) || image(key, pose.portraitAssetId, "framed", pose.face));
+    }
+    function choose(slide, index, previous) {
+      var cover = slide.type === "cover", last = index === cx.total - 1;
+      if (cover && core.resolve.variantFor(cx.tokens, slide).variant !== "presenter") return null;
+      if (cover && explicitCover?.assetId) return image(explicitCover.assetId, explicitCover.assetId, explicitCover.treatment === "cutout" ? "cutout" : "framed");
+      if (!lib || lib.version !== 1) return null;
+      var authored = cover ? null : freePicture(slide);
+      if (authored && authored !== "presenter") return image(authored, authored, null);
+      if (!cover && (lib.frequency === "cover-only" || (lib.frequency === "cover-closing" && !last))) return null;
+      for (var key of candidates(slide, last, cx.spec, authored)) {
+        var pose = fromLibrary(key);
+        if (pose && (!previous || previous.key !== key && previous.assetId !== pose.assetId && previous.url !== pose.url)) return pose;
+      }
+      return null;
+    }
+    if (!lib && cx.type !== "cover") return null;
+    var previous = null;
+    for (var i = 0; i <= cx.index; i++) previous = choose(i === cx.index ? cx.slide : cx.spec.slides[i], i, previous);
+    return previous;
+  }
+
+  function mark(node, pose) {
+    node.dataset.presenterPose = pose.key;
+    if (pose.treatment) node.dataset.treatment = pose.treatment;
+    if (pose.face) node.dataset.presenterFace = [pose.face.x, pose.face.y, pose.face.w, pose.face.h].join(",");
+  }
+
+  function coverSpec(spec, brand, lookup) {
+    var slide = spec?.slides?.[0];
+    if (slide?.type !== "cover" || (spec.style?.presetId || brand?.visual?.presetId || "").split("@")[0] !== "presence") return false;
+    if (!core.registry.hasPreset("presence")) return false;
+    var tokens = core.resolve.slide(core.resolve.post(spec, brand), slide);
+    if (core.resolve.variantFor(tokens, slide).variant !== "presenter") return false;
+    return !!select(core.compose.context(spec, slide, tokens, brand), lookup);
+  }
+  function recipes() { return core.registry.getPreset("presence").motion.allowed.concat("none"); }
+  function checkMotion(id) {
+    if (id && !recipes().includes(id)) throw new CS.CSError("E_USAGE", 'Motion "' + id + '" is unavailable for a presenter cover. Choose ' + recipes().join(", ") + ".");
+  }
+
+  function credit(cx, main) {
+    var s = cx.slide, values = [s.headline, s.sub, s.title, s.body, s.cta?.text, ...(s.bullets || []),
+      ...(s.sides || []).map(x => x.text), ...(s.items || []).flatMap(x => [x.title, x.text, x.value])];
+    if (!s.number?.value && !values.some(x => /[0-9٠-٩۰-۹]/.test(x || ""))) return "";
+    var attribution = s.attribution?.trim(), existing = main.querySelector('[data-slot="attribution"]')?.textContent.trim();
+    if (attribution && !existing) return attribution;
+    var ids = [s.number?.sourceId, ...(s.sourceIds || [])], sources = cx.spec.sources || [];
+    for (var id of ids) {
+      var source = id && sources.find(x => x.id === id);
+      if (!source?.accessed) continue;
+      var name = source.location;
+      if (!name && /^https?:\/\//i.test(source.ref || "")) {
+        try { name = new URL(source.ref).hostname; } catch (_) { /* no readable source label */ }
+      }
+      if (name) {
+        if (existing?.includes(name) && existing.includes(source.accessed)) return "";
+        return name + " · " + source.accessed;
+      }
+    }
+    return "";
+  }
+
+  core.presenter = { select, mark, coverSpec, recipes, checkMotion, credit };
 })();
 
   /* ---- file: fit.js ---- */
@@ -3747,6 +3907,22 @@ CS.core.format = function format(template, params) {
       report = core.fit.fitSlide(el, tokens, { frozenSizes: spec.frozen.sizes });
     } else {
       report = core.fit.fitSlide(el, tokens);
+    }
+    // Compare the same words at full width. A portrait never buys its column by making type smaller.
+    if (el.dataset.presenterLayout === "side" && (!report.ok || Object.values(report.slots).some(s => s.fontPx < s.maxPx))) {
+      var sizes = frozenOk && mode !== "edit" ? { frozenSizes: spec.frozen.sizes } : {};
+      delete el.dataset.presenterLayout;
+      var wide = core.fit.fitSlide(el, tokens, sizes);
+      if (!report.ok || Object.keys(wide.slots).some(k => wide.slots[k].fontPx > report.slots[k].fontPx)) {
+        var portrait = el.querySelector(":scope > [data-presenter-pose]");
+        if (portrait._footerAvatar) el.querySelector(".cs-handle")?.prepend(portrait._footerAvatar);
+        portrait.remove();
+        delete el.dataset.presenter;
+        report = wide;
+      } else {
+        el.dataset.presenterLayout = "side";
+        report = core.fit.fitSlide(el, tokens, sizes);
+      }
     }
     var v=(tokens.art||el.dataset.free)&&el.dataset.type!=="cover"&&CS.visual;
     if(v?.anchorSync?.(el,{frozen:frozenOk&&spec.frozen}))report=core.fit.fitSlide(el,tokens);

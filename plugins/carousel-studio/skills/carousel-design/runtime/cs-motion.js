@@ -207,7 +207,7 @@ function firstSlide(spec) {
 }
 
 /** The topic -> motion decision (CS.motion.recommend). Order follows CONTRACT 5.7 and the "Motion default" decision. */
-function recommendMotion(spec) {
+function recommendMotion(spec, brand) {
   var symbol = spec && spec.ext && spec.ext.coverSymbol;
   if (symbol && !CS.motion.metaphors[symbol]) throw motionError("E_USAGE", "ext.coverSymbol must be one of: " + Object.keys(CS.motion.metaphors).join(", "));
   var cover = firstSlide(spec) || {}, hook = (spec && spec.hook) || {}, parts = [hook.cover, hook.text, spec && spec.brief && spec.brief.topic,
@@ -219,6 +219,9 @@ function recommendMotion(spec) {
   var numeral = /[0-9]/.test(western.replace(/\b(19|20)[0-9]{2}\b/g, "")) || (spec && spec.slides || []).some(function (s) { return s.type === "stat" || (s.number && s.number.value); });
   var has = function (t) { return tags.indexOf(t) >= 0; };
   var pick = function (recipe, feel, why, metaphor) { return { recipe: recipe, feel: feel, why: why, metaphor: symbol || metaphor || null, tags: tags }; };
+  if (CS.core?.compose?.presenterCover?.(spec, brand || CS.ui?.current?._ctx?.brand)) return pick("highlight-sweep", "calm", {
+    ar: "تضيء الكلمات المهمة وتبقى صورة صاحب الحساب واضحة.", en: "The key words light up while the presenter stays in view."
+  });
   if (has("urgency") && found.scores.urgency >= 2) return pick("drop-clock", "story", WHY.clock, "clock");
   if (has("spread") && found.scores.spread >= 2) return pick("map-dots", "story", WHY.dots, "dots");
   if (arch === "myth-fact" || family === "P4" || (has("decision") && found.scores.decision >= 2)) return pick("stamp", "story", WHY.stamp);
@@ -1213,6 +1216,9 @@ function keepHeroVisible(ctx, plan) {
 function buildTimeline(slideEl, opts) {
   opts = opts || {};
   var resolved = resolveRecipe(opts.recipe), recipe = resolved.recipe;
+  if (slideEl.dataset?.presenter === "1" && slideEl.dataset.type === "cover" && slideEl.dataset.preset === "presence") {
+    CS.core.presenter.checkMotion(ALIASES[opts.recipe] || opts.recipe);
+  }
   var seconds = clampNum(Number(opts.seconds) || DEFAULT_SECONDS, 5, 6);
   var times = { holdIn: DEFAULT_TIMES.holdIn, resetEnd: DEFAULT_TIMES.resetEnd, settleBy: round3(Math.min(DEFAULT_TIMES.settleBy, seconds - 0.4)) };
   var P = new Plan(times), tl;
@@ -1331,8 +1337,13 @@ function registerRecipe(recipe) {
 function metaOf(r) { return { id: r.id, label: r.label, feel: r.feel, ships: r.ships, topics: r.topics.slice(), requires: r.requires.slice() }; }
 
 function listRecipes(opts) {
-  var out = [], id;
-  for (id in RECIPE_REGISTRY) if (!(opts && opts.shippedOnly) || isShipped(RECIPE_REGISTRY[id])) out.push(metaOf(RECIPE_REGISTRY[id]));
+  var out = [], id, current = CS.ui?.current;
+  var spec = opts?.spec || current?.getSpec?.(), brand = opts?.brand || (spec === current?.getSpec?.() ? current?._ctx?.brand : null);
+  var allowed = CS.core?.compose?.presenterCover?.(spec, brand) ? CS.core.presenter.recipes() : null;
+  for (id in RECIPE_REGISTRY) {
+    if (allowed && !allowed.includes(id)) continue;
+    if (!opts?.shippedOnly || isShipped(RECIPE_REGISTRY[id])) out.push(metaOf(RECIPE_REGISTRY[id]));
+  }
   return out;
 }
 

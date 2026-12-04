@@ -70,6 +70,18 @@
     var header = { x: g.bands.header.x, y: g.bands.header.y, w: g.bands.header.w, h: g.bands.header.h };
     var footer = { x: g.bands.footer.x, y: g.bands.footer.y + dh, w: g.bands.footer.w, h: g.bands.footer.h };
     var body = { x: g.bodyArea.x, y: g.bodyArea.y, w: g.bodyArea.w, h: g.bodyArea.h + dh };
+    if (opts.presetId === "presence") {
+      // The end items sit between Instagram's corner overlays, so the two bands can use the crop height.
+      var safe = g.safeBox, inset = 3 * g.grid.baselinePx;
+      var band = function (edge, y, height) {
+        var left = g.keepOuts.find(k => k.id === edge + "-left");
+        var right = g.keepOuts.find(k => k.id === edge + "-right");
+        return { x: left.x + left.w, y: y, w: right.x - left.x - left.w, h: height };
+      };
+      var itemHeight = g.bands.footer.itemMaxHeightPx || 49;
+      header = band("top", safe.y + inset, itemHeight);
+      footer = band("bottom", safe.y + safe.h + dh - inset - itemHeight, itemHeight);
+    }
     var plugin = state.rules && state.rules.platform.plugin, pads = plugin && plugin.visual && plugin.visual.zone && plugin.visual.zone.padEnd;
     var key = opts.presetId, ownPad = pads && Object.prototype.hasOwnProperty.call(pads, key);
     var padEnd = opts.padEnd === undefined ? ownPad ? pads[opts.type === "poster" ? "posterType" : key] : 0 : opts.padEnd;

@@ -426,6 +426,14 @@ def build_page(args) -> tuple[str, dict]:
             pairs.append(("plan", plan))
         validate_docs(pairs)
 
+    warnings: list[str] = []
+    if not home and ((brand or {}).get("visual") or {}).get("presenter"):
+        from presenter_assets import materialize
+        try:
+            warnings.extend(materialize(spec, brand, args.brand))
+        except (OSError, ValueError) as exc:
+            raise BuildError("E_SCHEMA", str(exc), EX_INVALID) from exc
+
     rules = load_rules(root)
     strings_doc = load_ui_strings(root, args.credit_free)
     dialect = pick_ui_dialect(args, spec, brand, rules["locale"])
@@ -438,7 +446,6 @@ def build_page(args) -> tuple[str, dict]:
                          "(references/presets.md lists the stand-ins)", EX_INVALID)
     font_ids = wanted_fonts(args.fonts, spec, brand, presets, order)
     fonts_css, fonts_meta, used_fonts = build_fonts(root, font_ids, check_hash=not args.no_validate)
-    warnings: list[str] = []
     chunks = read_chunks(root, warnings)
     data_blocks = read_data_blocks(root, warnings)
     primitives = load_primitives(root)

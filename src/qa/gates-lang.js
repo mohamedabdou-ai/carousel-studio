@@ -369,13 +369,18 @@ function gateSEN1(ctx, out) {
 
 const slideHasText = (s) => slideFields(s).some((f) => f.field !== "number");
 
-function a1Media(s,spec) {
+function a1Media(s,spec,rendered,presence) {
   const refs=isObj(s.media)&&s.media.slot!=="none"?[[s.media,s.id+".media"]]:[];
   const add=(id,key)=>{if (id&&!refs.some(r=>r[0].assetId===id)) refs.push([{slot:"photo",assetId:id,calmZone:"bottom"},s.id+"."+key]);};
-  if (s.type==="cover") add(spec.cover?.logo?.assetId,"logo");
-  else if (typeof s.free?.html==="string") for (const m of s.free.html.matchAll(/<div\b[^>]*?\sdata-picture\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi)) {
+  if (s.type==="cover") {
+    add(spec.cover?.logo?.assetId,"logo");
+    if (presence && rendered?.querySelector('[data-slot="presenter"] img')) add(rendered.querySelector('[data-slot="presenter"]').dataset.asset,"presenter");
+  }
+  else if (typeof s.free?.html==="string") for (const m of s.free.html.matchAll(/<div\b[^>]*?\sdata-picture\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))[^>]*>/gi)) {
     const id=(m[1] ?? m[2] ?? m[3]).replace(/&#(x[0-9a-f]+|[0-9]+);/gi,(_,n)=>String.fromCodePoint(Math.min(1114111,+("0"+n))));
-    add(id,"picture."+id);
+    if (presence && id === "presenter" && /\bcs-presence-pose\b/.test(m[0])) {
+      add(rendered?.querySelector(".cs-presence-pose[data-asset]")?.dataset.asset,"presenter");
+    } else add(id,"picture."+id);
   }
   return refs;
 }
@@ -383,7 +388,8 @@ function a1Media(s,spec) {
 function gateA1(ctx,out) {
   const assets=new Map((ctx.spec.assets||[]).filter(isObj).map(a=>[a.id,a]));
   const checks=ctx.spec.ext?.[QA.ASSET_CHECKS_KEY]||{};
-  ctx.slides.forEach(s=>a1Media(s,ctx.spec).forEach(([m,el])=>{
+  const presence = (ctx.tokens?.presetId || (ctx.spec.style?.presetId || "").split("@")[0]) === "presence";
+  ctx.slides.forEach(s=>a1Media(s,ctx.spec,ctx.S?.find(r=>r.id===s.id)?.el,presence).forEach(([m,el])=>{
     const a=assets.get(m.assetId),flagged=a?.aiGenerated===true,ai=m.ai===true||flagged;
     const put=r=>active(ctx,"A1."+r,s)&&emit(ctx,out,"A1."+r,{slide:s.id,el,vars:{el,asset:m.assetId}});
     if (m.assetId&&!assets.has(m.assetId)) put("asset-missing");

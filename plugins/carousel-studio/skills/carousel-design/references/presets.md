@@ -6,7 +6,7 @@ Presence (حضور) is gated to 2.0. Internal builds load it with `CS_ALL_PRESET
 
 A preset is **tokens + `decor.css` + variant flags, never a new layout**. Archetype partials own layout, the preset owns colour, type, decoration and the look of every chrome element. How a preset combines with a brand, an occasion and per-post overrides is in `layer-model.md`; the CSS rules are in the contract (section 6.3) and are enforced by `scripts/preset_lint.py`.
 
-## 1. The six at a glance (three ship now)
+## 1. Styles at a glance
 
 | id | Arabic | Look in one line | Palette (bg · surface · ink · accent) | Fonts (display / heading / body / Latin) | Kashida |
 |---|---|---|---|---|---|
@@ -14,10 +14,11 @@ A preset is **tokens + `decor.css` + variant flags, never a new layout**. Archet
 | `creator` | صانع المحتوى | White sticker card on warm paper, hard shadows, yellow marker | `#F6F2EA` `#FFFFFF` `#14120F` `#FFD23F` | Alexandria 800 / Alexandria 700 / Readex Pro 400 / Alexandria 800 | no |
 | `notebook` | دفتر ملاحظات | Ruled paper, blue ink, red pen, double underline, taped notes | `#F6F0DF` `#FFFCF2` `#1D2B5A` `#D8382C` | Playpen Sans Arabic 700 / same / Readex Pro 400 / Readex Pro 600 | no |
 | `poster` | بوستر | Cream sheet in a double frame, deep-green type, rust rules, label tabs | `#F3EBD8` `#FBF6E9` `#1B4332` `#B04A1E` | Noto Kufi Arabic 800 / Noto Kufi Arabic 700 / Alexandria 400 / Alexandria 800 | no |
+| `presence` (2.0) | حضور | Creator portrait beside live copy, glass cards and a brand-coloured glow | `#0B0A0A` `#201D1B` `#FFFFFF` `#E2620E` | Alexandria 800 / Alexandria 800 / Alexandria 500 / Inter 700 | no |
 | `interface` | واجهة | White app window on a light desktop, title bar carries the handle | `#E8ECF3` `#FFFFFF` `#0F172A` `#4F46E5` | Readex Pro 700 / Readex Pro 600 / Readex Pro 400 / Inter 700 | no |
 | `heritage` | تراثي | Deep green gradient, fading Islamic lattice, gold, arch panels | `#133B31` `#1F5A47` `#F7F1E3` `#EEBA66` | Reem Kufi 600 / El Messiri 700 / El Messiri 500 / El Messiri 700 | **yes**, one headline word |
 
-Every text pair is checked against the floors in `preset.json` (body 4.5:1, large 3:1): ink on bg 17.2 / 16.8 / 11.9 / 9.3 / 15.1 / 11.0, muted ink on bg 6.3 / 6.6 / 5.4 / 5.8 / 6.4 / 7.5 (same order), and the text colour the engine puts on an accent fill is at least 4.5:1 on all six. Fonts are only from the OFL set of `fonts/registry.json`; a brand's own font replaces display/heading/body/Latin when `fonts` is bound.
+The preset lint checks the colour pairs against each preset’s floors. Body text needs 4.5:1 and large type needs 3:1. Fonts come from the OFL registry in `fonts/registry.json`. A preset with the `fonts` brand binding can use the brand’s own families.
 
 ## 2. Choosing a preset
 
@@ -191,6 +192,8 @@ The accent follows the brand palette. Alexandria 800 and Inter supply the Arabic
 
 Presence defaults to the engine cover variant `presenter`. An explicit `top` or `center` anchor selects that shared cover. The presenter reads the normal `headline` and `sub`. A literal newline supplies a line break and `==phrase==` the headline plate. Set `cover.presenter` to `{"assetId":"pose-explaining","treatment":"cutout"}` for a prepared transparent pose. Use `framed` for a normal portrait. An optional `slides[0].media` with `slot: "screenshot"` and an image asset ID fills the opposite window.
 
-Inner slides use ordinary free HTML and field bindings. Add `cs-presence-pose` to an empty `data-picture` div to designate the presenter. Add `cs-presence-portrait` for the framed treatment. The preset also supplies `cs-presence-glass`, `cs-presence-plate`, `cs-presence-chip` and `cs-presence-tile`. Free CSS sets their positions and sizes. Keep photo IDs and their data URIs in `spec.assets`.
+The brand can supply an avatar and up to five named photos in `visual.presenter`. Upload them once through brand setup. A transparent photo gets prepared for either side, and an ordinary photo gets an accent frame. The stored frequency chooses every fitting slide, the cover and closing, or just the cover. With no fitting photo, the copy gets the width. Explicit post-local pictures from existing posts still work.
 
-Use `plates.mjs pose --source original.png --out pose.webp --edge right` for a cutout on the physical left. Use `--edge left` for the opposite placement. Omit the edge option for an opaque portrait. The default cover loop is `highlight-sweep` so the emphasis follows the words while the portrait stays visible.
+An authored person slide uses an empty `cs-presence-pose` div with `data-picture="presenter"`. The engine selects the brand pose. `cs-presence-glass`, `cs-presence-plate`, `cs-presence-chip` and `cs-presence-tile` supply the companion surfaces. See `free-design.md` for the pose map and a complete snippet.
+
+Presence also supports the shared slide types and their picture, list, comparison and number variants. It follows the post’s direction and digits. A presenter cover keeps the photograph stationary. Its default motion is `highlight-sweep`. Recipes whose text or overlays cross the face are excluded from the motion choices and rejected with the allowed IDs.

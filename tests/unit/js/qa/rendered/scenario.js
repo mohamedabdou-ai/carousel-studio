@@ -129,6 +129,28 @@
   /* 1 ---------------------------------------------------------- clean deck */
   await runCase("clean", base());
 
+  // Rendered people: use a real image box. Its source is square, including in the narrow top-aligned frame.
+  function personSlide(id, pose, overlay, frameStyle) {
+    var photo = '<div data-presenter-pose="' + pose + '" style="position:absolute;left:0;top:320px;width:300px;height:300px;z-index:2;' +
+      (frameStyle || '') + '"><img width="100" height="100" style="width:100%;height:100%;object-fit:contain;object-position:50% 0%" ' +
+      'src="data:image/svg+xml,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' width=\'100\' height=\'100\'%3E%3Crect width=\'100\' height=\'100\' fill=\'gray\'/%3E%3C/svg%3E"></div>';
+    return makeSlide(id, "item", { free: true, extra: photo.replace("fill=\'gray\'", "fill=\'" + (pose === "talking" ? "tan" : "gray") + "\'") + (overlay || "") });
+  }
+  var front = 'position:absolute;left:105px;top:370px;z-index:3;';
+  var card = '<div class="cs-presence-glass" style="' + front + 'width:80px;height:84px;background:#999"></div>';
+  var faceOpts = {gates: ["D2", "D6"]};
+  await runCase("presenter-card", [personSlide("s01", "thinking", card)], null, null, faceOpts);
+  await runCase("presenter-text", [personSlide("s01", "thinking", '<span data-slot="note" style="' + front + 'font-size:35px">هنا</span>')], null, null, faceOpts);
+  await runCase("presenter-behind", [personSlide("s01", "thinking", card.replace("z-index:3", "z-index:1"))], null, null, faceOpts);
+  await runCase("presenter-clear", [personSlide("s01", "thinking", card.replace("370px", "710px"), "height:500px")], null, null, faceOpts);
+  var offCentre = personSlide("s01", "thinking", card.replace("105px", "4px").replace("80px", "35px"));
+  offCentre.querySelector("[data-presenter-pose]").dataset.presenterFace = "0,0.12,0.19,0.40";
+  await runCase("presenter-custom-face", [offCentre], null, null, faceOpts);
+  var hiddenPerson = personSlide("s02", "thinking", card, "display:none");
+  await runCase("presenter-hidden", [personSlide("s01", "thinking"), hiddenPerson], null, null, faceOpts);
+  await runCase("presenter-rhythm", [personSlide("s01", "thinking"), personSlide("s02", "thinking"),
+    makeSlide("s03", "item"), personSlide("s04", "thinking"), personSlide("s05", "talking")], null, null, faceOpts);
+
   /* 2 ---------------------------------------------------------- layout */
   var huge = makeSlide("s01", "item", { bodyHtml: w(words(400)) });
   await runCase("overflow", [huge]);

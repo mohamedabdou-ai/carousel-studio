@@ -28,7 +28,7 @@ as `python <skill>/scripts/<name>.py`, and never touch the network.
 | 1 Identity | kind (creator, business, client), who, niche, offer, goal (followers, clients, sales; sets the intent mix), handle, real proof points | sections, question-bank |
 | 2 Audience | persona, pains, desires, objections, FAQs, countries; app language decides the swipe cue; digits check | sections, question-bank |
 | 3 Voice | tone, words to use and avoid, 3-10 past captions, Latin terms; fingerprint, 3 rewrites to confirm | `references/voice-fingerprint.md` |
-| 4 Visual | logo, colours, fonts, photos, **references** (own work, inspiration, competitors); preset pick | `references/reference-analysis.md`, `references/identity-starter.md` |
+| 4 Visual | logo, colours, fonts, **references** (own work, inspiration, competitors), preset pick. The 2.0 catalog also offers creator photos for حضور. | `references/sections.md` §4.4, `references/reference-analysis.md`, `references/identity-starter.md` |
 | 5 Strategy | 3-5 pillars (you propose), role models, posts per week, time zone and best hours, intent mix | sections |
 | 6 Tools | detect connected image or video tools by capability, consent mode; never required | sections |
 | Close | Brand Book, user approves, capsule, thank-you line, first carousel offer | `references/brand-book.md` |
@@ -43,6 +43,10 @@ python brand_io.py save-section --slug S --section identity|audience|voice|visua
 python brand_io.py <command> ...
 python brand_io.py remember --slug S --json ENTRY     # the creative team's memory (references/storage.md section 7)
 python brand_io.py memory --slug S                    # what the Creative Director reads at the brief
+python brand_io.py pose-add --slug S --pose presenting --file PHOTO
+python brand_io.py pose-list --slug S --format json
+python brand_io.py pose-remove --slug S --pose presenting
+python brand_io.py pose-frequency --slug S --frequency cover-closing
 python fingerprint.py --file captions.txt --separator "---" --dialect D --format json
 python palette.py --seed "#RRGGBB" --mood bold|calm|warm|cool|earthy|playful|luxury --format json
 python import_hooks.py --in bank.md --in bank.csv --brand brand.json --out hooks.ar.json --format json
@@ -59,6 +63,7 @@ a failing check.
 1. **Lookup first** (`references/storage.md`): attachment, Project file, Brand Home, workspace. Offer onboarding only when nothing is found; «غيّر/عدّل» opens the one section the user names.
 2. **Voice.** Strip contact details from the captions, run `fingerprint.py`, show the user what it found (sentence length, emoji, Latin mix, signature phrases) in plain Arabic, confirm the signatures, write 3 sample lines in that voice and let the user correct them. Re-run after 3 or more new captions.
 3. **Visual with no brand kit.** Mood chip, seed colour, `palette.py`, a font pairing, then the user's own hook in the top 3 presets with 2 palettes each. Render this as a page (Brand Home), not as chat text; in plain chat offer at most 4 numbered options with names and hex codes.
+   **Creator photos for حضور.** Offer the optional library once only when the active preset catalog includes `presence` (the 2.0 internal build enables it with `CS_ALL_PRESETS=1`). The standard 1.2 setup skips this offer. Use §4.4 for the single message. Use the photos supplied, keep their actual gestures, and run `pose-add` once per role. A transparent photo supplies both cutout directions. An ordinary photo works in a frame. Read the saved library on later posts.
 4. **References.** Read each screenshot by vision into the `referenceAnalysis` fields, vote for the nearest preset, warn when a competitor reference is too close to the chosen look, and pre-fill only what the evidence supports; the user confirms every pre-filled answer.
 5. **Hook bank.** Run `import_hooks.py` with the classification CSV if there is one. Review rows marked `heuristic` or `unclassified` with the user in batches of 10, pass the answers back as `--family-map`, then set `hooks.packs` and, only with the user's consent and a connected insights tool, `hooks.familyPriors`. The pack is brand-private and is never exported or published.
 6. **Close.** Build the Brand Book (carousel-design `build_studio.py --brand-home`), let the user adjust and approve, run `brand_io.py approve`, give the capsule for the Project file, print the thank-you line once, then offer the first carousel with 3 angles ready (hand over to `content-angles`).

@@ -60,6 +60,19 @@ class ValidateTests(unittest.TestCase):
     def spec(self) -> dict:
         return json.loads((FIXTURES / "spec.eg.8slides.json").read_text(encoding="utf-8"))
 
+    def test_presenter_cover_rejects_occluding_motion_at_design(self) -> None:
+        spec = self.spec()
+        spec["style"] = {"presetId": "presence@1.0"}
+        spec["cover"]["presenter"] = {"assetId": "photo"}
+        spec["slides"][0]["variant"] = "presenter"
+        for recipe in ("zoom", "map-dots", "story", "drop-clock"):
+            spec["cover"]["motion"]["recipe"] = recipe
+            issues = validate.structure_checks(spec, "design")
+            matching = [r["message"] for r in issues if r["path"] == "/cover/motion/recipe"]
+            self.assertTrue(any("highlight-sweep" in m and "calm" in m for m in matching), (recipe, issues))
+        spec["slides"][0]["variant"] = "top"
+        self.assertFalse(any(r["path"] == "/cover/motion/recipe" for r in validate.structure_checks(spec, "design")))
+
     # ---- schemas -------------------------------------------------------------------------------------------------------
 
     def test_every_brand_fixture_is_valid(self) -> None:

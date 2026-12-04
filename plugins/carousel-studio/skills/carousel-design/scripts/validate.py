@@ -260,6 +260,19 @@ def structure_checks(spec, checkpoint, brand=None):
             need("/captionPack/" + field, isinstance(v, list) and len(v) == len(slides) and all(is_filled(x) for x in v),
                  "captionPack.%s needs one text per slide (%d)" % (field, len(slides)))
     need("/cover/motion", isinstance((spec.get("cover") or {}).get("motion"), dict), "cover.motion is required at checkpoint design")
+    style = spec.get("style") or {}
+    visual = (brand or {}).get("visual") or {}
+    preset_id = style.get("presetId") or visual.get("presetId") or ""
+    cover = slides[0] if slides and isinstance(slides[0], dict) else {}
+    anchor = (cover.get("overrides") or {}).get("layout.coverAnchor") or (style.get("overrides") or {}).get("layout.coverAnchor")
+    poses = (visual.get("presenter") or {}).get("poses") or {}
+    portrait = ((spec.get("cover") or {}).get("presenter") or {}).get("assetId") or any(poses.get(key) for key in ("presenting", "arms-crossed"))
+    if portrait and preset_id.split("@")[0] == "presence" and cover.get("type") == "cover" and (cover.get("variant") or anchor or "presenter") == "presenter":
+        motion = (spec.get("cover") or {}).get("motion") or {}
+        if isinstance(motion, dict) and motion.get("recipe"):
+            allowed = ("highlight-sweep", "calm", "none")
+            need("/cover/motion/recipe", motion["recipe"] in allowed,
+                 'Motion "%s" is unavailable for a presenter cover. Choose %s.' % (motion["recipe"], ", ".join(allowed)))
     if guided:
         need("/approvals/script", isinstance((spec.get("approvals") or {}).get("script"), dict), "the script has not been approved")
     if level < 3:

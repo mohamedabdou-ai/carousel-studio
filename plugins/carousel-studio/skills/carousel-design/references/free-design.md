@@ -217,6 +217,32 @@ Render (`node <skill>/scripts/render.mjs --spec spec.json --brand brand.json --o
 Fix and render again, at most two rounds a slide; then hand that slide to the planner and say so.
 
 ## 10. A picture inside a free slide
+
+### Presence person slide (2.0)
+
+Use the brand’s frequency and choose the pose by the slide’s job. The cover uses `presenting` or `arms-crossed`, a list uses `pointing`, a question or choice uses `thinking`, a figure or opinion uses `arms-crossed`, and the closing slide uses `talking`. Keep steps, tables and dense slides full width. Skip a missing or consecutive pose. Drop the person as soon as the copy needs a smaller type size. Group the slide into at most four elements including the person. Under numbered content put the source and date in live type, using the existing `attribution` field when present. The footer slide counter is chrome.
+
+For a short question slide with `title` and `body`, the reserved picture name resolves to the pose in the brand. A text column with a flexible width gives the copy back its space when the pose is omitted.
+
+```html
+<div class="f-root f-person-row">
+  <div class="f-copy">
+    <h2 data-field="title"></h2>
+    <p data-field="body"></p>
+  </div>
+  <div class="f-person cs-presence-pose" data-picture="presenter" data-fit="contain"></div>
+</div>
+```
+
+```css
+.f-person-row { display:flex; align-items:center; gap:32px; }
+.f-copy { flex:1; min-width:0; }
+.f-person { flex:0 0 35%; height:440px; }
+```
+
+Bind any other approved fields once. Keep the face clear in both reading directions. Rendered QA reports a face overlap as a BLOCK and a repeated pose on adjacent slides as a NOTE.
+
+### Other picture slots
 Use exactly one form for each picture (several independent placeholders are allowed):
 ```html
 <div class="f-picture" data-picture="scene-asset" data-fit="contain"></div>

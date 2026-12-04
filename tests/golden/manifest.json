@@ -151,6 +151,31 @@
     "poster": "8ebc118c5ef07e93",
     "cta": "3a8ae1dd288c7f81"
    }
+  },
+  "presence": {
+   "tokens": "45c05565162656de",
+   "slides": {
+    "cover": "d3cf52f4bba6f0f3",
+    "rehook": "0a0a6648be67ec5b",
+    "item": "aa33728ba0c64911",
+    "step": "dbe7a246fd910c65",
+    "stat": "00478291d46a7c74",
+    "compare": "2831551b22238d47",
+    "myth-fact": "b370ed889aec551d",
+    "quote": "1aaca4dddb764331",
+    "story-beat": "103b7868c74ea2a2",
+    "proof": "5511c9e431e87749",
+    "checklist": "65c36d2dbf66852e",
+    "summary": "e5e08e3d286bc611",
+    "setup": "8e2b1a8566608a83",
+    "grid": "ea8aeb7f602e23eb",
+    "timeline": "ed7e9a8ad4122d14",
+    "testimonial": "23ee24b4cf65bcc9",
+    "offer": "b22b3783e0bc62ee",
+    "share": "4858502c1cedf263",
+    "poster": "c545df4370702feb",
+    "cta": "aafa1ab9f4340790"
+   }
   }
  }
 }
