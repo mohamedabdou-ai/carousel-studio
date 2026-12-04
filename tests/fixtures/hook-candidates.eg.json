@@ -5,7 +5,7 @@
   "brand": "brand.eg.creator.json",
   "candidates": [
     {
-      "id": "P3-MISTAKE-count-cost",
+      "id": "P3-MISTAKE-count-cost", "freeReason": "Independent synthetic draft for the five-gate comparison.",
       "family": "P3",
       "dialect": "eg",
       "text": "5 أخطاء بتموّت الكاروسيل قبل ما حد يسحب للسلايد التانية",
@@ -21,7 +21,7 @@
       }
     },
     {
-      "id": "P1-LIST-number-outcome",
+      "id": "P1-LIST-number-outcome", "freeReason": "Independent synthetic draft for the five-gate comparison.",
       "family": "P1",
       "dialect": "eg",
       "text": "5 حاجات صغيرة بتخلي بوستك يتحفظ",
@@ -37,7 +37,7 @@
       }
     },
     {
-      "id": "F17-REFRAME-relocate",
+      "id": "F17-REFRAME-relocate", "freeReason": "Independent synthetic draft for the five-gate comparison.",
       "family": "F17",
       "dialect": "eg",
       "text": "مشكلتك مش في الألوان، مشكلتك في أول جملة",
@@ -53,7 +53,7 @@
       }
     },
     {
-      "id": "P4-FLIP-people-say",
+      "id": "P4-FLIP-people-say", "freeReason": "Independent synthetic draft for the five-gate comparison.",
       "family": "P4",
       "dialect": "eg",
       "text": "الناس بتقول الكاروسيل لازم يتصمم حلو والحقيقة العكس",
@@ -69,7 +69,7 @@
       }
     },
     {
-      "id": "P14-WITHOUT-no-designer",
+      "id": "P14-WITHOUT-no-designer", "freeReason": "Independent synthetic draft for the five-gate comparison.",
       "family": "P14",
       "dialect": "eg",
       "text": "كاروسيل من غير مصمم وبشكل محترف",
@@ -85,7 +85,7 @@
       }
     },
     {
-      "id": "P6-QUESTION-last-post",
+      "id": "P6-QUESTION-last-post", "freeReason": "Independent synthetic draft for the five-gate comparison.",
       "family": "P6",
       "dialect": "eg",
       "text": "آخر كاروسيل نزّلته، ليه محدش حفظه؟",
@@ -101,7 +101,7 @@
       }
     },
     {
-      "id": "F18-IRONY-hours",
+      "id": "F18-IRONY-hours", "freeReason": "Independent synthetic draft for the five-gate comparison.",
       "family": "F18",
       "dialect": "eg",
       "text": "بتصمم ساعات ومحدش بيقرا؟",
@@ -117,7 +117,7 @@
       }
     },
     {
-      "id": "F19-PRECHECK-before-post",
+      "id": "F19-PRECHECK-before-post", "freeReason": "Independent synthetic draft for the five-gate comparison.",
       "family": "F19",
       "dialect": "eg",
       "text": "قبل ما تنزّل الكاروسيل راجع الغلاف",
@@ -133,7 +133,7 @@
       }
     },
     {
-      "id": "P2-VS-text-amount",
+      "id": "P2-VS-text-amount", "freeReason": "Independent synthetic draft for the five-gate comparison.",
       "family": "P2",
       "dialect": "eg",
       "text": "نص كتير ولا نص قليل؟ جرّبت الاتنين",
@@ -149,7 +149,7 @@
       }
     },
     {
-      "id": "S2-BENEFIT-saved",
+      "id": "S2-BENEFIT-saved", "freeReason": "Independent synthetic draft for the five-gate comparison.",
       "family": "S2",
       "dialect": "eg",
       "text": "كاروسيل يتحفظ من أول مرة",
@@ -165,7 +165,7 @@
       }
     },
     {
-      "id": "F17-REFRAME-not-x-but-y",
+      "id": "F17-REFRAME-not-x-but-y", "freeReason": "Independent synthetic draft for the five-gate comparison.",
       "family": "F17",
       "dialect": "eg",
       "text": "مش الخط اللي بيبيع، ده الوعد",
@@ -181,7 +181,7 @@
       }
     },
     {
-      "id": "F21-STANCE-long-caption",
+      "id": "F21-STANCE-long-caption", "freeReason": "Independent synthetic draft for the five-gate comparison.",
       "family": "F21",
       "dialect": "eg",
       "text": "أنا مع الكابشن الطويل بشرط واحد",
@@ -197,7 +197,7 @@
       }
     },
     {
-      "id": "P3-MISTAKE-with-emoji",
+      "id": "P3-MISTAKE-with-emoji", "freeReason": "Independent synthetic draft for the five-gate comparison.",
       "family": "P3",
       "dialect": "eg",
       "text": "5 أخطاء بتموّت الكاروسيل",
@@ -216,7 +216,7 @@
       }
     },
     {
-      "id": "P7-PROOF-unsourced-percent",
+      "id": "P7-PROOF-unsourced-percent", "freeReason": "Independent synthetic draft for the five-gate comparison.",
       "family": "P7",
       "dialect": "eg",
       "text": "كاروسيل جاب 90% حفظ أكتر",
@@ -232,7 +232,7 @@
       }
     },
     {
-      "id": "P5-SECRET-empty-hype",
+      "id": "P5-SECRET-empty-hype", "freeReason": "Independent synthetic draft for the five-gate comparison.",
       "family": "P5",
       "dialect": "eg",
       "text": "الحقيقة الصادمة عن الكاروسيل",
@@ -248,7 +248,7 @@
       }
     },
     {
-      "id": "P3-MISTAKE-too-long",
+      "id": "P3-MISTAKE-too-long", "freeReason": "Independent synthetic draft for the five-gate comparison.",
       "family": "P3",
       "dialect": "eg",
       "text": "الخطأ القاتل اللي بيعمله كل صانع محتوى مبتدئ على إنستجرام وبيخلي بوستاته مش بتتحفظ",
@@ -264,7 +264,7 @@
       }
     },
     {
-      "id": "P6-QUESTION-gulf-leak",
+      "id": "P6-QUESTION-gulf-leak", "freeReason": "Independent synthetic draft for the five-gate comparison.",
       "family": "P6",
       "dialect": "eg",
       "text": "ابغى اعرف ليش الكاروسيل ما ينحفظ",
@@ -280,7 +280,7 @@
       }
     },
     {
-      "id": "P13-IMAGINE-comment-bait",
+      "id": "P13-IMAGINE-comment-bait", "freeReason": "Independent synthetic draft for the five-gate comparison.",
       "family": "P13",
       "dialect": "eg",
       "text": "اكتب نعم لو عايز الجزء التاني",

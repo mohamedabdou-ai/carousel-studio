@@ -7,11 +7,13 @@ A carousel has **one** ask. It comes after the payoff, it matches what the post 
 |---|---|---|---|
 | `save` | lists, steps, frameworks, prompts, checklists | tie it to a **future moment**: «احفظه لما تيجي تكتب البوست الجاي» | the main save format; allowed for save, sell |
 | `send` | identity, relatable, myth, news, comparisons | name a **recipient and a reason**: «ابعته للي لسه بيدفع اشتراك» | sends weigh most for people who do not follow you yet. A bare «شير» is bait |
-| `keyword-dm` | a real asset exists (template, file, list, prompt pack) | «اكتب «قالب» في الكومنتات وهيوصلك الملف على الخاص فورًا» | only with `captionPack.asset.delivery = "instant"` and a delivery that really is instant (an official-API tool). Otherwise it is a BLOCK. People who comment and get nothing back stop trusting the account |
+| `keyword-dm` | a real asset exists (template, file, list, prompt pack) | «اكتب «الورشة» وهيوصلك جدول المواعيد على الخاص» | only with `captionPack.asset.delivery = "instant"` and a delivery that really is instant (an official-API tool). Otherwise it is a BLOCK. People who comment and get nothing back stop trusting the account |
 | `question` | story, opinion, myth, news | a **specific** question that one line can answer: «أكتر أداة بتدفع عليها وحاسس إنها مش مستاهلة؟» | an open question is allowed; a vote on a word or emoji is not |
 | `follow` | series | «الجزء 2 الخميس» (a reason to come back) | not as a generic «تابعني» |
 
 Allowed by intent: **save** → save, follow, question · **send** → send, question · **reach** → send, follow, question · **sell** → keyword-dm, follow, question, save. A kind outside its row is a FIX (C4.intent).
+
+For a comment keyword, read `brand.ext.commentAutoReply`. With a confirmed auto-reply choose one word from the topic or content slides. Compare it with prior keywords in `brand.ext.hookHistory[postId].keyword`; a repeat is flagged. Put the keyword and the exact deliverable phrase on the CTA slide, and save them as `captionPack.asset.keyword` and `description` with `delivery: "instant"`. For a workshop timetable the slide might say «اكتب «الورشة» وهيوصلك جدول المواعيد». If auto-reply is absent or off, suggest a save or send. For creator copy, ask before changing their ending.
 
 ## Never
 - **Comment bait**: asking for a like, a tag, an emoji or an arbitrary word with nothing delivered («اكتب نعم لو موافق»، «علّق بقلب»، «منشن 3 من أصحابك»). It costs recommendations. C4.bait is a BLOCK. A keyword the reader types to *receive* something real is the only comment prompt that is allowed.

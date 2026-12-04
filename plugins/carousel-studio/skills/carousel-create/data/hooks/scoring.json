@@ -10,7 +10,7 @@
     "similarity": 0.8,
     "familyRepeatWindow": 2,
     "historyWindow": 30,
-    "priorMinN": 5,
+    "priorMinN": 5, "ownPriorMinN": 3,
     "fearStackMin": 2,
     "hypeSingleWordIsHit": false
   },
@@ -32,6 +32,10 @@
     "unknown": 5
   },
   "lines": {"heroLineChars": {"ar": 18, "en": 24}},
-  "selection": {"top": 3, "distinctFamilies": true, "minCandidates": 12, "minFamilies": 4},
+  "selection": {"top": 3, "distinctFamilies": true, "minCandidates": 12, "minFamilies": 4, "lanes": {
+    "guided": {"minCandidates": 12, "minFamilies": 4},
+    "fast": {"minCandidates": 8, "minFamilies": 3},
+    "ready": {"minCandidates": 0, "minFamilies": 0}
+  }},
   "listFamilies": ["P1", "P3", "P11", "P15", "P16"]
 }

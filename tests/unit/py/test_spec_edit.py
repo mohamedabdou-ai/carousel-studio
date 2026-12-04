@@ -83,6 +83,20 @@ class EditorTests(unittest.TestCase):
     def read(self):
         return json.loads(self.spec.read_text(encoding="utf-8"))
 
+    def test_ready_import_records_the_whole_creator_opening_and_keeps_it_on_rebuild(self):
+        spec = self.read()
+        self.assertEqual(spec["hook"]["source"], "creator")
+        for closing in ("Comment shelf for the drawer chart", 'Comment "shelf" and we will send you the drawer chart',
+                        "اكتب كلمة رف عشان يوصلك جدول المقاسات"):
+            self.assertEqual(lane.cta_kinds(closing)[0], "keyword-dm")
+        self.assertEqual(lane.hook_history.cover_key(spec["hook"]["cover"]),
+                         lane.hook_history.cover_key(lane.hook_history.cover_text(spec["slides"][0])))
+        self.edit("cover", "--headline", "موعد الورشة", "--sub", "اختار الوقت")
+        self.parse("--script", str(self.script), "--out", str(self.post), "--no-split")
+        saved = self.read()
+        self.assertEqual(saved["hook"]["source"], "creator")
+        self.assertEqual(lane.hook_history.cover_key(saved["hook"]["cover"]), "موعد الورشة اختار الوقت")
+
     def test_apply_blocks_clip_end_points_before_export(self):
         patch = self.root / "clip.json"
         for start, end in ((1, 1), (2, 1)):
@@ -179,6 +193,7 @@ class EditorTests(unittest.TestCase):
         self.assertEqual(spec["style"]["presetId"], "notebook@1.0")
         self.assertEqual(spec["slides"][0]["headline"], "غلاف معتمد")
         self.assertEqual(spec["hook"]["cover"], "غلاف معتمد")
+        self.assertNotIn("sub", spec["slides"][0])
         self.assertEqual(spec["slides"][1]["title"], "نتيجة الورشة")
         self.assertNotEqual(spec["slides"][1]["type"], "cta")
         self.parse("--spec", str(self.spec), "--fill", str(self.fill))
@@ -249,7 +264,7 @@ class EditorTests(unittest.TestCase):
         changed = self.read()
         self.assertEqual(changed["captionPack"]["firstLine"], "عنوان «وقت منظم»")
         self.assertEqual(changed["captionPack"]["alt"][0], "غلاف: وقت منظم، خطوة واضحة")
-        self.assertEqual(changed["hook"]["cover"], "وقت منظم")
+        self.assertEqual(lane.hook_history.cover_key(changed["hook"]["cover"]), "وقت منظم خطوة واضحة")
         self.parse()
         again = self.read()
         for field in ("slides", "style", "sources", "captionPack", "hook"):

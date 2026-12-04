@@ -181,6 +181,8 @@ def make_finding(ctx: Ctx, check_id: str, slide=None, el=None, vars=None, sev=No
     v = dict(vars or {})
     if v.get("text") is not None:
         v["text"] = snippet(v["text"], 40)
+    if sev is None and (ctx.spec.get("ext") or {}).get("source") == "creator-script":
+        sev = e["def"].get("creatorScriptSev")
     f = {"gate": e["gate"]["id"], "rule": rule or check_id, "sev": sev if sev in SEV_RANK else e["def"]["sev"]}
     if slide:
         f["slide"] = slide
@@ -426,6 +428,30 @@ def _intent_name(k, lang):
     return _INTENT[k][0 if lang == "ar" else 1] if k in _INTENT else k
 
 
+def keyword_words(value):
+    return " ".join(re.findall(r"[^\W_]+", strip(value or "").casefold().replace("ـ", "")))
+
+
+def keyword_checks(ctx, out, slide):
+    asset = (ctx.spec.get("captionPack") or {}).get("asset") or {}
+    keyword, promise = (keyword_words(asset.get(k)) for k in ("keyword", "description"))
+    slide_copy = " " + keyword_words(" ".join([slide.get("title", ""), slide.get("body", ""), slide["cta"].get("text", "")])) + " "
+    topic = " ".join([(ctx.spec.get("brief") or {}).get("topic", "")] +
+                     [t for s in ctx.slides if not s.get("cta") for t in slide_strings(s, False, True)])
+    settings = (ctx.brand or {}).get("ext") or {}
+    if ctx.active("C4.keyword-promise", slide) and not (
+            settings.get("commentAutoReply") is True and keyword and " " not in keyword and
+            keyword in keyword_words(topic).split() and " " + keyword + " " in slide_copy and
+            promise and promise != keyword and " " + promise + " " in slide_copy):
+        emit(ctx, out, "C4.keyword-promise", slide=slide["id"], el=slide["id"] + ".cta")
+    details = settings.get("hookHistory") or {}
+    for row in reversed(ctx.history):
+        old = details.get(row.get("postId"), {})
+        if keyword and keyword_words(old.get("keyword") or row.get("keyword")) == keyword and ctx.active("C4.keyword-repeat", slide):
+            emit(ctx, out, "C4.keyword-repeat", slide=slide["id"], el=slide["id"] + ".cta", vars={"post": row.get("postId")})
+            break
+
+
 def gate_c4(ctx: Ctx, out: list) -> None:
     with_cta = [s for s in ctx.slides if is_obj(s.get("cta"))]
     kinds = list(dict.fromkeys(s["cta"].get("kind") for s in with_cta))
@@ -457,6 +483,9 @@ def gate_c4(ctx: Ctx, out: list) -> None:
             m = first_match(ctx, entries, strip(t["text"]))
             if m:
                 emit(ctx, out, "C4.bait", slide=t["slide"], el=t["el"], vars={"text": m["text"]})
+    for slide in with_cta:
+        if slide["cta"].get("kind") == "keyword-dm":
+            keyword_checks(ctx, out, slide)
     if ctx.active("C4.keyword-asset"):
         kw = next((s for s in with_cta if s["cta"].get("kind") == "keyword-dm"), None)
         asset = (ctx.spec.get("captionPack") or {}).get("asset") if is_obj(ctx.spec.get("captionPack")) else None

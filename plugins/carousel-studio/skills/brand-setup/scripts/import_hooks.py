@@ -16,6 +16,7 @@
 * Sentence templates and bracket templates ([سيناريو]) become slot skeletons ({s1}, {n1}).
 * Spoken or hype families that are lints rather than formulas (POV, PROMISE, LATE) are not
   turned into entries; they are reported in `mapping` with the disposition "lint-only".
+* With --brand, installs hooks/<pack>.json beside the brand and links hooks.packs. --pack names the local pack.
 * Output: a hook-library document (visibility brand-private) validated against
   hook.schema.json. English entries go to a second library written next to --out
   (<name>.en.json). Rows from client sections (headings that mention «عميل», «عملاء» or a client) and
@@ -28,8 +29,10 @@ input, 66 missing file, 73 cannot write.
 
 import argparse
 import csv
+import hashlib
 import json
 import re
+from statistics import median
 import sys
 import unicodedata
 from collections import Counter, OrderedDict
@@ -223,12 +226,15 @@ def read_md_rows(path):
     def cells(line):
         return [clean_cell(c) for c in line.strip().strip("|").split("|")]
 
-    out, section, roles, i = [], "", None, 0
+    out, headings, section, roles, i = [], {}, "", None, 0
     sep = re.compile(r"^\|\s*:?-{3,}")
     while i < len(lines):
         line = lines[i].rstrip()
         if line.startswith("#"):
-            section, roles = re.sub(r"^#+\s*", "", line).strip(), None
+            level = len(line) - len(line.lstrip("#"))
+            headings = {k: v for k, v in headings.items() if k < level}
+            headings[level] = line[level:].strip()
+            section, roles = " / ".join(headings.values()), None
         elif line.startswith("|") and i + 1 < len(lines) and sep.match(lines[i + 1].strip()):
             roles = header_roles(cells(line))
             i += 1
@@ -286,7 +292,12 @@ def classify(row, overrides):
     """Return (kind, code, how): kind is family | lint | convert | none."""
     sid = source_id(row["id"])
     if sid and sid in overrides:
-        return "family", overrides[sid], "family-map"
+        label = overrides[sid]
+        if label in LINT_ONLY:
+            return "lint", label, "family-map"
+        if label == "HOWTO":
+            return "convert", label, "family-map"
+        return "family", CODE_BY_NAME.get(label, label), "family-map"
     csv_row = row.get("csv") or {}
     name = (csv_row.get("family") or "").strip().upper()
     if name:
@@ -386,7 +397,7 @@ def evidence_from_row(csv_row):
     return record
 
 
-def build_entry(row, code, dialect, source_name, serial, notes):
+def build_entry(row, code, dialect, source_name, notes):
     name, ar, en, primary, also, awareness, arch, cta, fam_lints, fam_src = FAMILIES[code]
     csv_row = row.get("csv") or {}
     text = row["text"]
@@ -413,8 +424,11 @@ def build_entry(row, code, dialect, source_name, serial, notes):
     if needs_source and "number-needs-source" not in lints and (figure or "needs_source" in flags):
         lints.append("number-needs-source")
 
-    entry_id = "%s-%s-%s" % (code, name, ("h%s" % sid[1:].lstrip("0").zfill(3)) if sid and sid[0] == "H"
-                                         else ("%s" % sid.lower() if sid else "x%03d" % serial))
+    # Anonymous Markdown rows have no durable ordinal when the creator inserts a row.
+    variant = sid.lower() if sid else "x" + hashlib.sha256((dialect + ":" + fold(text)).encode("utf-8")).hexdigest()[:12]
+    if sid and sid.startswith("H"):
+        variant = "h" + sid[1:].lstrip("0").zfill(3)
+    entry_id = "%s-%s-%s" % (code, name, variant)
     entry = OrderedDict()
     entry["id"] = entry_id
     entry["family"] = code
@@ -490,14 +504,13 @@ def family_priors(entries):
     for family, evs in by_family.items():
         metric = Counter(ev["metric"] for ev in evs).most_common(1)[0][0]
         same = [ev for ev in evs if ev["metric"] == metric]
-        values = sorted(ev["value"] for ev in same)
-        mid = len(values) // 2
-        median = values[mid] if len(values) % 2 else (values[mid - 1] + values[mid]) / 2
-        prior = {"metric": metric, "value": round(median, 2), "n": sum(ev.get("n", 1) for ev in same)}
+        value = median(ev["value"] for ev in same)
+        prior = {"metric": metric, "value": round(value, 2), "n": sum(ev.get("n", 1) for ev in same)}
         baselines = sorted(ev["baseline"] for ev in same if "baseline" in ev)
         if baselines:
-            prior["baseline"] = baselines[len(baselines) // 2]
-        out[family] = prior
+            prior["baseline"] = median(baselines)
+        if prior["n"] >= 3:
+            out[family] = prior
     return out
 
 
@@ -507,10 +520,11 @@ def run(args):
     overrides = {}
     if args.family_map:
         try:
-            overrides = {k.upper(): v.upper() for k, v in paths.read_json(args.family_map).items()}
+            mapping_file = paths.read_json(args.family_map)
+            overrides = {k.upper(): v.upper() for k, v in mapping_file.get("ids", mapping_file).items()}
         except (OSError, ValueError) as exc:
             raise Fail("E_SCHEMA", "cannot read --family-map: %s" % exc, 65)
-        bad = [v for v in overrides.values() if v not in FAMILIES]
+        bad = [v for v in overrides.values() if v not in FAMILIES and v not in CODE_BY_NAME and v not in LINT_ONLY and v != "HOWTO"]
         if bad:
             raise Fail("E_USAGE", "--family-map holds unknown family codes: %s" % ", ".join(sorted(set(bad))), 64)
     brand = None
@@ -544,9 +558,13 @@ def run(args):
     # abstract templates inherit the family of the example they cite
     by_sid = {source_id(r["id"]): r for r in rows if source_id(r["id"])}
     mapping, entries = [], {"ar": [], "en": []}
-    seen_text, serial = {}, 0
+    seen_text = {}
     client_re = re.compile(r"عميل|عملاء|clients?", re.I)
     section_res = [re.compile(re.escape(x), re.I) for x in args.exclude_sections if x.strip()]
+    def private_row(row):
+        section = row.get("section", "")
+        return excluded(source_id(row["id"]), ranges) or client_re.search(section) or any(rx.search(section) for rx in section_res)
+
     for row in rows:
         # when two files disagree the strongest status wins (used > approved > proposed)
         rank = {"proposed": 0, "approved": 1, "used": 2}
@@ -557,8 +575,8 @@ def run(args):
         base = {"id": label, "text": row["text"][:80]}
         if BRACKET_RE.search(row["text"]):
             row["is_template"] = True
-        in_excluded_section = any(rx.search(row.get("section", "")) for rx in section_res)
-        if (not args.include_client) and (excluded(sid, ranges) or client_re.search(row.get("section", "")) or in_excluded_section):
+        example_ids = re.findall(r"\b[A-Za-z]\d{1,4}\b", row.get("example", "").upper())
+        if not args.include_client and (private_row(row) or any(ref in by_sid and private_row(by_sid[ref]) for ref in example_ids)):
             mapping.append({"id": label, "disposition": "client-excluded",
                             "note": "client copy is kept out of the personal hook pack (use --include-client to import it)"})
             continue
@@ -585,8 +603,7 @@ def run(args):
                             "note": "no family matched; assign one with --family-map {id: code}"})
             continue
         dialect = DIALECT_CODES.get((row.get("csv") or {}).get("dialect", "").upper()) or detect_dialect(row["text"], default_dialect)
-        serial += 1
-        entry = build_entry(row, code, dialect, source_name, serial, "client copy" if args.include_client and client_re.search(row.get("section", "")) else "")
+        entry = build_entry(row, code, dialect, source_name, "client copy" if args.include_client and client_re.search(row.get("section", "")) else "")
         errors = schema.validate_named("hook", entry, def_name="entry")
         if errors:
             mapping.append({**base, "disposition": "invalid", "family": code,
@@ -618,6 +635,10 @@ def run(args):
     pack_slug = None
     if brand:
         pack_slug = re.sub(r"[^a-z0-9-]", "-", (brand.get("slug", "brand") + "-hooks").lower())[:40].strip("-")
+    if args.pack:
+        if not brand or not re.fullmatch(r"[a-z0-9][a-z0-9-]{1,39}", args.pack):
+            raise Fail("E_USAGE", "--pack needs a brand and a 2-40 character lowercase pack slug", 64)
+        pack_slug = args.pack
     priors = family_priors([e for lang in entries for e in entries[lang]])
     result = {"ok": True, "visibility": "brand-private", "libraries": libraries, "mapping": mapping,
               "stats": {"rows": len(mapping), "dispositions": dict(counts), "families": dict(families),
@@ -630,6 +651,25 @@ def run(args):
 def write_outputs(args, result):
     """Arabic entries go to --out, English entries to <name>.en.json (or to --out when they are the only ones)."""
     written = []
+    if args.brand and result["libraries"]:
+        brand_file = Path(args.brand)
+        brand = paths.read_json(brand_file)
+        slug = result["pack"]["slug"]
+        hooks = brand.setdefault("hooks", {})
+        hooks["packs"] = list(dict.fromkeys([*(hooks.get("packs") or []), slug]))
+        errors = schema.validate_named("brand", brand)
+        if errors:
+            raise Fail("E_SCHEMA", "cannot link pack to brand: %s" % errors[:2], 2)
+        pack_file = brand_file.parent / "hooks" / (slug + ".json")
+        if args.out and Path(args.out).resolve() in (brand_file.resolve(), pack_file.resolve()):
+            raise Fail("E_USAGE", "--out must be separate from the brand and its linked pack", 64)
+        try:
+            # One atomic file contains all languages, including after a bilingual re-import.
+            paths.write_json(pack_file, {"kind": "hook-pack", "libraries": result["libraries"]})
+            paths.write_json(brand_file, brand)
+        except OSError as exc:
+            raise Fail("E_ABORTED", "cannot install local hook pack: %s" % exc, 73)
+        written.append(str(pack_file))
     if not args.out:
         return written
     out = Path(args.out)
@@ -662,7 +702,8 @@ def main(argv=None):
     ap = Parser(prog="import_hooks.py", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--in", dest="inputs", action="append", required=True, metavar="FILE", help="Markdown or CSV hook bank (repeatable)")
     ap.add_argument("--visibility", default="brand-private")
-    ap.add_argument("--brand", help="brand.json: its dialect fills rows whose dialect cannot be detected")
+    ap.add_argument("--brand", help="brand.json: install and link the pack beside this brand, using its default dialect")
+    ap.add_argument("--pack", help="local pack slug (default: <brand>-hooks); re-import replaces this pack")
     ap.add_argument("--out", help="library file for Arabic entries; English entries go to <name>.en.json")
     ap.add_argument("--family-map", help='JSON {"H123": "F17"} to classify or override rows')
     ap.add_argument("--exclude-ids", default="", help="comma separated id ranges to leave out, e.g. H301-H350")

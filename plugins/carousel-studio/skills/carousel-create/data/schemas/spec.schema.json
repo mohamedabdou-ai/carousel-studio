@@ -1345,6 +1345,12 @@
           "type": "string",
           "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{2,63}$"
         },
+        "source": {"enum": ["pack", "library", "free", "creator"]},
+        "candidateId": {"type": "string", "minLength": 1, "maxLength": 64},
+        "templateId": {"type": "string", "maxLength": 64},
+        "pack": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{1,39}$"},
+        "freeReason": {"type": "string", "minLength": 1, "maxLength": 200},
+        "fitted": {"type": "object", "properties": {"headline": {"type": "string", "maxLength": 240}, "sub": {"type": "string", "maxLength": 240}, "kicker": {"type": "string", "maxLength": 120}}, "required": ["headline"], "additionalProperties": false},
         "family": {
           "$ref": "#/$defs/hookFamily"
         },
@@ -1354,7 +1360,7 @@
         },
         "cover": {
           "type": "string",
-          "maxLength": 160
+          "maxLength": 482
         },
         "score": {
           "$ref": "#/$defs/hookScore"
@@ -1417,6 +1423,12 @@
           "type": "string",
           "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{2,63}$"
         },
+        "source": {"enum": ["pack", "library", "free", "creator"]},
+        "candidateId": {"type": "string", "minLength": 1, "maxLength": 64},
+        "templateId": {"type": "string", "maxLength": 64},
+        "pack": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{1,39}$"},
+        "freeReason": {"type": "string", "minLength": 1, "maxLength": 200},
+        "fitted": {"type": "object", "properties": {"headline": {"type": "string", "maxLength": 240}, "sub": {"type": "string", "maxLength": 240}, "kicker": {"type": "string", "maxLength": 120}}, "required": ["headline"], "additionalProperties": false},
         "family": {
           "$ref": "#/$defs/hookFamily"
         },
