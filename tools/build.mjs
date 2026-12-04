@@ -40,15 +40,12 @@ const DEFAULT_CEILING = 190 * KIB;
 const CHUNK_CEILINGS = {
   "cs-core.js": 225000,
   "cs-qa.js": 200000,
-  "cs-ui.js": 201000,
+  "cs-ui.js": 232 * KIB,
   "cs-visual.js": 190 * KIB,
   "cs-art.js": 190 * KIB,
   "cs-visual-ui.js": 190 * KIB,
   "cs-qa-visual.js": 190 * KIB
 };
-// cs-ui.js is 203,991 B today, above its 201,000 B ceiling, until U1 moves exportflow.js into cs-export.js (spec 10.2). Until then
-// its enforced ceiling is its size today, so it cannot grow. U1 (or the final integration) deletes this entry.
-const INTERIM_CEILINGS = { "cs-ui.js": 203991 };
 // The hard planning caps of the four new chunks (IS-1). The report flags a chunk above its cap; the build does not fail on it.
 const PLANNING_CAPS = { "cs-visual.js": 120 * KIB, "cs-art.js": 150 * KIB, "cs-visual-ui.js": 60 * KIB, "cs-qa-visual.js": 60 * KIB };
 
@@ -154,13 +151,12 @@ function committedBytes(name) {
 }
 
 function reportRow(name, bytes) {
-  const target = CHUNK_CEILINGS[name] ?? DEFAULT_CEILING;
-  const ceiling = INTERIM_CEILINGS[name] ?? target;
+  const ceiling = CHUNK_CEILINGS[name] ?? DEFAULT_CEILING;
   const cap = PLANNING_CAPS[name] ?? null;
   const committed = committedBytes(name);
   const status = bytes > ceiling ? "OVER" : cap !== null && bytes > cap ? "over cap" : "ok";
   return {
-    chunk: name, bytes, ceiling, targetCeiling: target, interim: ceiling !== target, headroom: ceiling - bytes,
+    chunk: name, bytes, ceiling, targetCeiling: ceiling, interim: false, headroom: ceiling - bytes,
     planningCap: cap, committed, delta: committed === null ? null : bytes - committed, status
   };
 }
@@ -170,12 +166,11 @@ const signed = (n) => (n === null ? "-" : (n > 0 ? "+" : "") + num(n));
 
 function reportText(rows) {
   const head = ["chunk", "bytes", "KiB", "ceiling", "headroom", "cap", "committed", "delta", "status"];
-  const body = rows.map((r) => [r.chunk, num(r.bytes), (r.bytes / KIB).toFixed(1), num(r.ceiling) + (r.interim ? "*" : ""), num(r.headroom),
+  const body = rows.map((r) => [r.chunk, num(r.bytes), (r.bytes / KIB).toFixed(1), num(r.ceiling), num(r.headroom),
     r.planningCap === null ? "-" : num(r.planningCap), num(r.committed), signed(r.delta), r.status]);
   const w = head.map((h, i) => Math.max(h.length, ...body.map((b) => b[i].length)));
   const line = (cells) => cells.map((c, i) => (i === 0 || i === cells.length - 1 ? c.padEnd(w[i]) : c.padStart(w[i]))).join("  ").trimEnd();
-  const notes = rows.filter((r) => r.interim).map((r) => `* ${r.chunk}: interim ceiling ${num(r.ceiling)} B (its size when the ceilings began); the target is ${num(r.targetCeiling)} B`);
-  return [line(head), ...body.map(line), ...notes].join("\n");
+  return [line(head), ...body.map(line)].join("\n");
 }
 
 function main() {

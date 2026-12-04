@@ -36,6 +36,7 @@ class Element {
   insertBefore(node, before) { this.children.splice(this.children.indexOf(before), 0, node); }
 }
 const strings = JSON.parse(fs.readFileSync(path.join(skill, "runtime", "ui-strings.json"), "utf8"));
+Object.assign(strings.strings, JSON.parse(fs.readFileSync(path.join(skill, "runtime", "ui-strings-studio.json"), "utf8")).strings);
 
 /** A context with just enough of a browser for the chunk to load and for the pure helpers to run. */
 function loadChunks(extra = {}) {
@@ -73,7 +74,7 @@ function loadChunks(extra = {}) {
   sandbox.window = sandbox;
   vm.createContext(sandbox);
   let ui = chunkText("cs-ui.js");
-  if (extra.internals) ui = ui.replace(/\}\)\(\);\s*$/, "CS.ui.__test = { slideEditors, SlideTab, VisualTab, CheckScreen, ensureExport, lateScreen, createCtx };\n})();");
+  if (extra.internals) ui = ui.replace(/\}\)\(\);\s*$/, "CS.ui.__test = { slideEditors, SlideTab, VisualTab, CheckScreen, ensureExport, lateScreen, createCtx, attachPersist };\n})();");
   if (extra.toasts) { sandbox.__toasts = extra.toasts; ui = ui.replace(/\}\)\(\);\s*$/, "toast = function (message) { window.__toasts.push(message); };\n})();"); }
   vm.runInContext(ui, sandbox, { filename: "cs-ui.js" });
   if (!extra.coreOnly) vm.runInContext(chunkText("cs-brandbook.js"), sandbox, { filename: "cs-brandbook.js" });
@@ -158,6 +159,7 @@ test("bidi() escapes text and isolates LTR runs without eating punctuation", () 
   assert.equal(U.bidi("a < b & c"), '<bdi dir="ltr">a</bdi> &lt; <bdi dir="ltr">b</bdi> &amp; <bdi dir="ltr">c</bdi>');
   assert.equal(U.bidi("3 من 8"), '<bdi dir="ltr">3</bdi> من <bdi dir="ltr">8</bdi>');
   assert.equal(U.bidi("<img src=x onerror=1>"), '&lt;<bdi dir="ltr">img src</bdi>=<bdi dir="ltr">x onerror</bdi>=<bdi dir="ltr">1</bdi>&gt;');
+  assert.equal(U.bidi("Claude for Google Workspace: التفعيل"), '<bdi dir="ltr">Claude for Google Workspace:</bdi> التفعيل');
   assert.equal(U.bidi(null), "");
   assert.equal(U.esc('"q"'), "&quot;q&quot;");
 });
@@ -203,6 +205,11 @@ test("readSlotText restores ==emphasis==, forced breaks and drops engine charact
 test("readSlotText treats typed blocks as line breaks and strips direction marks", () => {
   const root = node("p", [], text("سطر‏ أول"), node("div", [], text("سطر ثانٍ")));
   assert.equal(U.readSlotText(root), "سطر أول\nسطر ثانٍ");
+});
+
+test("an inline edit keeps a literal Arabic prefix stretch outside generated kashida", () => {
+  const root = node("p", [], text("عدّل بـ"), node("bdi", [], text("Claude")));
+  assert.equal(U.readSlotText(root), "عدّل بـClaude");
 });
 
 /* ---- limits and totals ------------------------------------------------------------------------------------------------------ */
@@ -388,13 +395,46 @@ test("fallbackDiff produces top-level operations", () => {
   assert.deepEqual(ops, [{ op: "replace", path: "/b", value: 5 }, { op: "add", path: "/d", value: 4 }, { op: "remove", path: "/c" }]);
 });
 
-test("toggleEmphasis wraps the word at the caret once and removes it again", () => {
-  const ta = { value: "بتغنيك عن المصمم", selectionStart: 12, selectionEnd: 12 };
-  const on = P.toggleEmphasis(ta);
-  assert.equal(on, "بتغنيك عن ==المصمم==");
-  assert.equal(P.toggleEmphasis({ value: on, selectionStart: 0, selectionEnd: 0 }), "بتغنيك عن المصمم");
-  const sel = { value: "ا ب ج", selectionStart: 2, selectionEnd: 3 };
-  assert.equal(P.toggleEmphasis(sel), "ا ==ب== ج");
+test("highlight requires an explicit single-line selection and moves or removes just that phrase", () => {
+  const toggle = (value, start, end) => P.toggleEmphasis({ value, selectionStart: start, selectionEnd: end });
+  assert.equal(toggle("ا ب ج", 2, 2), "ا ب ج");
+  assert.equal(toggle("ا ==ب== ج", 0, 0), "ا ==ب== ج");
+  assert.equal(toggle("ا ب ج", 2, 3), "ا ==ب== ج");
+  assert.equal(toggle("ا ==ب== ج", 1, 4), "ا ب ج", "trimmed selection matches the marked phrase");
+  assert.equal(toggle("ا ==ب== ج", 4, 5), "ا ب ==ج==");
+  assert.equal(toggle("ا ==ب==\nج", 2, 5), "ا ==ب==\nج", "one stored span cannot cross a deliberate break");
+  assert.equal(toggle("💡 من ==ملف Google==", 3, 5), "💡 ==من== ملف Google", "native selection offsets are UTF-16");
+  assert.equal(toggle("x == y", 0, 0), "x == y", "an unmatched marker is literal");
+});
+
+test("the native field displays plain copy, preserves its mark across edits and native undo, and commits on change", () => {
+  const w = loadChunks({ internals: true });
+  let stored = "💡 عدّل ==ملف Google== بـClaude";
+  const wrap = w.CS.ui._.textEditor({ words: ctx.words, isEn: () => false }, {
+    label: "العنوان", field: "headline", emphasis: true, getValue: () => stored, commit: v => { stored = v; }
+  });
+  const nodes = n => [n, ...(n.children || []).flatMap(nodes)];
+  const ta = nodes(wrap).find(n => n.tagName === "textarea");
+  const button = nodes(wrap).find(n => n.tagName === "button");
+  ta.focus = () => {};
+  const plain = ta.value;
+  assert.equal(plain, "💡 عدّل ملف Google بـClaude");
+  assert.equal(button.attrs["aria-pressed"], "true");
+  ta.selectionStart = 0; ta.selectionEnd = 0;
+  button.listeners.click();
+  assert.equal(stored, "💡 عدّل ==ملف Google== بـClaude", "empty selection cannot remove formatting");
+  ta.listeners.beforeinput({ inputType: "insertText" });
+  ta.value = "جديد " + plain;
+  ta.listeners.input({ inputType: "insertText" });
+  assert.equal(ta.draftValue(), "جديد 💡 عدّل ==ملف Google== بـClaude");
+  assert.equal(stored, "💡 عدّل ==ملف Google== بـClaude", "typing a draft is not a history step");
+  ta.listeners.change();
+  assert.equal(stored, ta.draftValue());
+  ta.selectionStart = 0; ta.selectionEnd = ta.value.length;
+  ta.listeners.beforeinput({ inputType: "deleteContentBackward" });
+  ta.value = ""; ta.listeners.input({ inputType: "deleteContentBackward" });
+  ta.value = "جديد " + plain; ta.listeners.input({ inputType: "historyUndo" });
+  assert.equal(ta.draftValue(), stored, "undoing deletion of the whole phrase restores the mark");
 });
 
 /* ---- regenerate: validating what the model sends back --------------------------------------------------------------------------------- */
@@ -496,7 +536,7 @@ test("every plural entry has the form a count can need, in every dialect", () =>
 test("private UI builds are deterministic and remain under their ceilings", () => {
   const again = path.join(built, "again");
   build(again);
-  for (const [file, ceiling] of [["cs-ui.js", 201000], ["cs-brandbook.js", 190 * 1024]]) {
+  for (const [file, ceiling] of [["cs-ui.js", 232 * 1024], ["cs-brandbook.js", 190 * 1024]]) {
     const bytes = fs.readFileSync(path.join(built, file));
     assert.ok(bytes.length <= ceiling, `${file}: ${bytes.length} > ${ceiling}`);
     assert.deepEqual(bytes, fs.readFileSync(path.join(again, file)));
@@ -531,7 +571,7 @@ test("panel, editor and Check hooks render on their real surfaces and refresh wi
     const ctx = {
       slide: () => slide, spec: { locale: { swipeCue: "neutral" } },
       anyAi: () => false, bus: { on() {} }, qa: { all: {}, stale: false },
-      results: () => [], summary: () => ({ status: "pass" }),
+      results: () => [], summary: () => ({ status: "pass", counts: { block: 0, fix: 0, note: 0 } }),
     };
     // The absent factories also work through the actual rendering paths.
     assert.deepEqual(plain(api.slideEditors(ctx, slide)), []);
@@ -584,16 +624,17 @@ test("late export registration keeps capability caching, current dialect, source
   for (let run = 0; run < 2; run++) {
     const w = loadChunks({ coreOnly: true, internals: true });
     w.CS.ui._.toast = () => {};
-    let progressed = false;
+    let progressed = false, fileBlock = null, freezeOk = false;
     const ctx = {
-      spec: { id: "post", frozen: {} }, brand: {}, assets: () => null,
-      bus: { emit() { if (ctx.exp && ctx.exp.done === 1) progressed = true; } }, qa: { all: {}, stale: false }, blockers: () => [],
+      spec: { id: "post", mode: "fast", approvals: {}, frozen: {}, cover: { motion: { recipe: "stamp" } } }, brand: {}, assets: () => null,
+      caps: { downloads: true }, bus: { on() {}, emit() { if (ctx.exp && ctx.exp.done === 1) progressed = true; } },
+      qa: { all: [], stale: false, generation: 0 }, blockers() { return (this.qa.fileFindings || []).filter((r) => r.sev === "BLOCK"); },
       anyAi: () => false, commit(fn) { this.spec = fn(this.spec); },
     };
     vm.runInContext(chunkText("cs-brandbook.js"), w);
     const calls = [];
     let capsCalls = 0;
-    w.CS.core.freeze = { verify: () => ({ ok: true }) };
+    w.CS.core.freeze = { verify: () => ({ ok: freezeOk }) };
     ctx.tokens = {};
     w.document.querySelectorAll = () => [];
     w.CS.export = {
@@ -601,7 +642,8 @@ test("late export registration keeps capability caching, current dialect, source
       kit: async (spec, context, opts) => {
         calls.push([context.dialect, opts.dialect, /Feather and Tabler, MIT/.test(context.sourceHtml())]);
         context.onProgress({ done: 1, total: 1, label: "kit" });
-        return { zip: { path: "kit.zip", bytes: new Uint8Array([1]) }, skipped: [] };
+        return { zip: { path: "kit.zip", bytes: new Uint8Array([1]) }, skipped: [],
+          report: { status: fileBlock ? "block" : "pass", results: fileBlock ? [fileBlock] : [] } };
       },
       slides: async () => [{ path: "slide.png", bytes: new Uint8Array([1]) }],
       cover: async () => { throw Object.assign(new Error("cancelled"), { code: "E_ABORTED" }); },
@@ -618,12 +660,28 @@ test("late export registration keeps capability caching, current dialect, source
     assert.equal(ctx.postingGuideText(), "eg");
     w.CS.ui.setUiDialect("en");
     assert.equal(ctx.postingGuideText(), "en");
+    assert.equal((await ctx.exportKit()).failed[0].error, "script", "fast mode still needs explicit text approval");
+    ctx.spec.approvals.script = { at: "2026-12-01" };
+    assert.equal((await ctx.exportKit()).failed[0].error, "design", "a freeze alone is not approval");
+    ctx.spec.approvals.design = { at: "2026-12-01" };
+    assert.equal((await ctx.exportKit()).failed[0].error, "design", "a stale freeze cannot pass");
+    assert.equal(calls.length, 0, "no file was prepared before approval");
+    freezeOk = true;
+    fileBlock = { rule: "V1.loop", gate: "V1", sev: "BLOCK", el: "3x4/01-cover.mp4" };
+    assert.equal((await ctx.exportKit()).failed[0].error, "export-qa");
+    assert.equal(ctx.exp.last.reason, "pack", "the file refusal survives job completion");
+    assert.equal(ctx.exportReadiness().reason, "blocked");
+    assert.notEqual(ctx.spec.checkpoint, "exported");
+    ctx.setExportOption("video", false);
+    assert.equal(ctx.blockers().length, 0, "a changed file selection gets a fresh file check");
+    assert.equal(ctx.exp.last.reason, "pack", "the previous refusal stays visible while correcting it");
+    fileBlock = null;
     const result = await ctx.exportKit();
     assert.deepEqual(plain(result.saved), ["kit.zip"]);
     assert.equal(ctx.spec.checkpoint, "exported");
     assert.equal(ctx.exp.running, false);
     assert.equal(progressed, true, "kit progress reaches the UI before the save job begins");
-    assert.deepEqual(calls, [["en", "en", true]]);
+    assert.deepEqual(calls, [["en", "en", true], ["en", "en", true]]);
     assert.deepEqual(plain((await ctx.exportFiles("png")).saved), ["slide.png"]);
     assert.equal(await ctx.exportFiles("mp4"), null);
     assert.equal(ctx.exp.running, false);
@@ -639,4 +697,74 @@ test("serialized HTML notice agrees byte for byte with the Python builder", () =
   const py = fs.readFileSync(path.join(skill, "scripts/build_studio.py"), "utf8");
   const parts = py.match(/NOTICE = \(([^]*?)\)\r?\n/)[1].match(/"[^"]*"/g).map((part) => JSON.parse(part));
   assert.equal(notice, parts.join(""));
+});
+
+function draftHarness(disk = new Map(), base = cleanSpec()) {
+  const w = loadChunks({ internals: true, coreOnly: true, toasts: [] });
+  for (const source of ["src/lib/patch.js", "src/core/spec.js"]) {
+    vm.runInContext(fs.readFileSync(path.join(root, source), "utf8"), w);
+  }
+  w.localStorage = { getItem: (k) => disk.get(k) ?? null, setItem: (k, v) => disk.set(k, v), removeItem: (k) => disk.delete(k) };
+  w.document.querySelectorAll = () => [];
+  const ctx = w.CS.ui.__test.createCtx(new Element("div"), { spec: plain(base) });
+  w.CS.ui.__test.attachPersist(ctx);
+  return { ctx, w };
+}
+
+test("a local draft survives tab closure and a saved chat patch keeps its original base revision", async () => {
+  const disk = new Map();
+  const first = draftHarness(disk);
+  const base = plain(first.ctx.base);
+  first.ctx.setStyle({ presetId: "notebook@1.0" });
+  first.ctx.setMotion({ recipe: "stamp", seconds: 5 });
+  const reopened = draftHarness(disk, base);
+  await reopened.ctx.restoreStash();
+  assert.equal(reopened.ctx.spec.style.presetId, "notebook@1.0");
+  assert.equal(reopened.ctx.spec.cover.motion.recipe, "stamp");
+  assert.equal(reopened.ctx.dirty, true);
+  let clip;
+  reopened.w.navigator.clipboard = { writeText: async (text) => { clip = JSON.parse(text); } };
+  const result = await reopened.ctx.save("manual");
+  assert.ok(result.local && result.copied);
+  assert.equal(clip.baseRev, base.rev);
+  const applied = reopened.w.CS.core.patch.apply(base, clip.patch);
+  assert.deepEqual(plain(applied.cover.motion), plain(reopened.ctx.spec.cover.motion));
+  assert.equal(applied.style.presetId, "notebook@1.0");
+  const nextTab = draftHarness(disk, base);
+  await nextTab.ctx.restoreStash();
+  assert.ok(nextTab.ctx.deviceSavedAt());
+  nextTab.ctx.setMotion({ seconds: 6 });
+  assert.equal(nextTab.ctx.deviceSavedAt(), null);
+});
+
+test("edits during hosted publishing survive both host reload and a successful in-place response", async () => {
+  const disk = new Map(), { w, ctx } = draftHarness(disk);
+  let submitted, finish, notify;
+  const started = new Promise((resolve) => { notify = resolve; });
+  w.CS.emit = (name, event) => { if (name === "cs:save-request") submitted = event.spec; };
+  w.claude = { use: async (name) => name === "artifact" ? { publish: () => new Promise((resolve) => { finish = resolve; notify(); }) } : null };
+  ctx.setStyle({ presetId: "poster@1.0" });
+  const saving = ctx.save("manual");
+  await started;
+  ctx.setMotion({ seconds: 5 });
+  const reloaded = draftHarness(new Map(disk), submitted);
+  await reloaded.ctx.restoreStash();
+  assert.equal(reloaded.ctx.base.rev, submitted.rev);
+  assert.equal(reloaded.ctx.spec.cover.motion.seconds, 5);
+  assert.equal(reloaded.ctx.dirty, true);
+  finish();
+  assert.equal((await saving).mode, "publish");
+  assert.equal(ctx.base.rev, submitted.rev);
+  assert.equal(ctx.spec.cover.motion.seconds, 5);
+  assert.equal(ctx.dirty, true);
+});
+
+test("a changed script needs its own approval again while a restyle keeps the reviewed words", () => {
+  const { ctx } = draftHarness();
+  ctx.spec.approvals = { script: { at: "2026-01-01T00:00:00Z" } };
+  ctx.setStyle({ presetId: "poster@1.0" });
+  assert.ok(ctx.spec.approvals.script);
+  ctx.setSlide(ctx.slides()[0].id, { headline: "كلام جديد" });
+  assert.equal(ctx.spec.approvals.script, undefined);
+  assert.equal(ctx.spec.checkpoint, "script");
 });

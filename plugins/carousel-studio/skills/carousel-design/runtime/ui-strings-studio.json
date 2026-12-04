@@ -1,0 +1,684 @@
+{
+ "schemaVersion": 1,
+ "dataVersion": "1.0.0",
+ "strings": {
+  "check.all": {
+   "eg": "الكل",
+   "gulf": "الكل",
+   "levant": "الكل",
+   "msa-white": "الكل",
+   "en": "All"
+  },
+  "check.cue.neutral": {
+   "eg": "ليه مفيش سهم سحب؟",
+   "gulf": "ليش ما فيه سهم للسحب؟",
+   "levant": "ليش ما في سهم للسحب؟",
+   "msa-white": "لماذا لا يظهر سهم للسحب؟",
+   "en": "Why is there no swipe arrow?"
+  },
+  "check.details": {
+   "eg": "تفاصيل",
+   "gulf": "تفاصيل",
+   "levant": "تفاصيل",
+   "msa-white": "تفاصيل",
+   "en": "Details"
+  },
+  "check.filters": {
+   "eg": "اختار الملاحظات اللي عايز تشوفها",
+   "gulf": "اختر الملاحظات اللي تبي تشوفها",
+   "levant": "اختار الملاحظات اللي بدك تشوفها",
+   "msa-white": "تصفية الملاحظات",
+   "en": "Filter findings"
+  },
+  "check.status.notes": {
+   "eg": {
+    "one": "مفيش حاجة مانعة في الفحص ده، وفيه ملاحظة بسيطة.",
+    "two": "مفيش حاجة مانعة في الفحص ده، وفيه ملاحظتين بسيطتين.",
+    "few": "مفيش حاجة مانعة في الفحص ده، وفيه {n} ملاحظات بسيطة.",
+    "many": "مفيش حاجة مانعة في الفحص ده، وفيه {n} ملاحظة بسيطة.",
+    "other": "مفيش حاجة مانعة في الفحص ده، وفيه {n} ملاحظة بسيطة."
+   },
+   "gulf": {
+    "one": "ما فيه شي مانع في هالفحص، وعندك ملاحظة بسيطة.",
+    "two": "ما فيه شي مانع في هالفحص، وعندك ملاحظتين بسيطتين.",
+    "few": "ما فيه شي مانع في هالفحص، وعندك {n} ملاحظات بسيطة.",
+    "many": "ما فيه شي مانع في هالفحص، وعندك {n} ملاحظة بسيطة.",
+    "other": "ما فيه شي مانع في هالفحص، وعندك {n} ملاحظة بسيطة."
+   },
+   "levant": {
+    "one": "ما في شي مانع بهالفحص، وفيه ملاحظة بسيطة.",
+    "two": "ما في شي مانع بهالفحص، وفيه ملاحظتين بسيطتين.",
+    "few": "ما في شي مانع بهالفحص، وفيه {n} ملاحظات بسيطة.",
+    "many": "ما في شي مانع بهالفحص، وفيه {n} ملاحظة بسيطة.",
+    "other": "ما في شي مانع بهالفحص، وفيه {n} ملاحظة بسيطة."
+   },
+   "msa-white": {
+    "one": "لا توجد موانع في هذا الفحص، وتوجد ملاحظة بسيطة.",
+    "two": "لا توجد موانع في هذا الفحص، وتوجد ملاحظتان بسيطتان.",
+    "few": "لا توجد موانع في هذا الفحص، وتوجد {n} ملاحظات بسيطة.",
+    "many": "لا توجد موانع في هذا الفحص، وتوجد {n} ملاحظة بسيطة.",
+    "other": "لا توجد موانع في هذا الفحص، وتوجد {n} ملاحظة بسيطة."
+   },
+   "en": {
+    "one": "This check found one advisory note and no blockers.",
+    "other": "This check found {n} advisory notes and no blockers."
+   }
+  },
+  "design.approve-motion": {
+   "eg": "اعتمد التصميم وحركة الغلاف",
+   "gulf": "اعتمد التصميم وحركة الغلاف",
+   "levant": "اعتمد التصميم وحركة الغلاف",
+   "msa-white": "اعتمد التصميم وحركة الغلاف",
+   "en": "Approve design and cover motion"
+  },
+  "design.review-cover": {
+   "eg": "راجع الغلاف قبل الاعتماد",
+   "gulf": "راجع الغلاف قبل الاعتماد",
+   "levant": "راجع الغلاف قبل الاعتماد",
+   "msa-white": "راجع الغلاف قبل الاعتماد",
+   "en": "Review cover before approval"
+  },
+  "edit.emphasis.long": {
+   "eg": "اختصر النص شوية عشان تضيف التمييز.",
+   "gulf": "اختصر النص قليلاً حتى تضيف التمييز.",
+   "levant": "قصّر النص شوي حتى تضيف التمييز.",
+   "msa-white": "اختصر النص قليلاً حتى تضيف التمييز.",
+   "en": "Shorten this text slightly to make room for the highlight."
+  },
+  "edit.emphasis.move": {
+   "eg": "انقل التمييز",
+   "gulf": "انقل التمييز",
+   "levant": "انقل التمييز",
+   "msa-white": "انقل التمييز",
+   "en": "Move highlight"
+  },
+  "edit.emphasis.remove": {
+   "eg": "شيل التمييز",
+   "gulf": "أزل التمييز",
+   "levant": "شيل التمييز",
+   "msa-white": "أزل التمييز",
+   "en": "Remove highlight"
+  },
+  "export.clip.poster": {
+   "eg": "صورة الغلاف هنا مأخوذة من الفيديو، فتجهيزها محتاج أداة الفيديو واتصال بالإنترنت لتحميلها أول مرة.",
+   "gulf": "صورة الغلاف مأخوذة من المقطع، فتجهيزها يحتاج مكتبة الفيديو واتصالًا لتحميلها أول مرة.",
+   "levant": "صورة الغلاف مأخوذة من الفيديو، وتجهيزها بدّه مكتبة الفيديو واتصال لتحميلها أول مرة.",
+   "msa-white": "تُستخرج صورة الغلاف من الفيديو. يتطلب تجهيزها مكتبة الفيديو واتصالًا بالإنترنت لتحميلها أول مرة.",
+   "en": "This poster comes from the clip. Creating it needs the video library and an internet connection to load it the first time."
+  },
+  "export.delivery.browser": {
+   "eg": "الحزمة هتتنزّل من المتصفح كملف ZIP.",
+   "gulf": "تقدر تنزّل الحزمة من المتصفح كملف ZIP.",
+   "levant": "فيك تنزّل الحزمة من المتصفح كملف ZIP.",
+   "msa-white": "يمكن تنزيل الحزمة من المتصفح كملف ZIP.",
+   "en": "Your browser can download the kit as a ZIP."
+  },
+  "export.delivery.host": {
+   "eg": "الحزمة هتتحمّل من خلال Claude.",
+   "gulf": "تقدر تنزّل الحزمة من خلال Claude.",
+   "levant": "فيك تنزّل الحزمة من خلال Claude.",
+   "msa-white": "يتوفر تنزيل الحزمة عبر Claude.",
+   "en": "Claude can deliver the kit as a download."
+  },
+  "export.delivery.none": {
+   "eg": "التحميل والمشاركة مش متاحين في العرض ده.",
+   "gulf": "التحميل والمشاركة غير متاحين بهالعرض.",
+   "levant": "التنزيل والمشاركة مش متاحين بهالعرض.",
+   "msa-white": "لا يتاح التنزيل أو مشاركة الملفات في هذا العرض.",
+   "en": "This view offers neither downloads nor file sharing."
+  },
+  "export.delivery.pending": {
+   "eg": "بنتحقق من طرق تحميل الملفات على جهازك…",
+   "gulf": "نتحقق من طرق تنزيل الملفات على جهازك…",
+   "levant": "عم نتحقق من طرق تنزيل الملفات على جهازك…",
+   "msa-white": "جارٍ التحقق من طرق تنزيل الملفات على جهازك…",
+   "en": "Checking how this device can deliver files…"
+  },
+  "export.delivery.share": {
+   "eg": "لما الملفات تجهز، تقدر تحفظها من قائمة المشاركة.",
+   "gulf": "إذا جهزت الملفات تقدر تحفظها من قائمة المشاركة.",
+   "levant": "لما تجهز الملفات فيك تحفظها من قائمة المشاركة.",
+   "msa-white": "عندما تصبح الملفات جاهزة يمكنك حفظها من قائمة المشاركة.",
+   "en": "When the files are ready, use the share sheet to save them."
+  },
+  "export.download-requested": {
+   "eg": "طلبنا تنزيل الملفات من المتصفح.",
+   "gulf": "طلبنا تنزيل الملفات من المتصفح.",
+   "levant": "طلبنا تنزيل الملفات من المتصفح.",
+   "msa-white": "أُرسل طلب تنزيل الملفات إلى المتصفح.",
+   "en": "The browser download was requested."
+  },
+  "export.guide.original": {
+   "eg": "للنشر من تطبيق Instagram، اختار الملفات الأصلية من مجلد 3x4 وسيب المقاس 3:4.",
+   "gulf": "للنشر من تطبيق Instagram، اختر الملفات الأصلية من مجلد 3x4 وخلّ المقاس 3:4.",
+   "levant": "للنشر من تطبيق Instagram، اختار الملفات الأصلية من مجلد 3x4 وخلّي المقاس 3:4.",
+   "msa-white": "للنشر من تطبيق Instagram، اختر الملفات الأصلية من مجلد 3x4 وأبقِ المقاس 3:4.",
+   "en": "For posting in the Instagram app, select the originals in the 3x4 folder and keep the 3:4 size."
+  },
+  "export.guide.ratio": {
+   "eg": "اختار الملفات حسب طريقة النشر",
+   "gulf": "اختر الملفات حسب طريقة النشر",
+   "levant": "اختار الملفات حسب طريقة النشر",
+   "msa-white": "اختر الملفات بحسب طريقة النشر",
+   "en": "Choose files for your publishing method"
+  },
+  "export.guide.save": {
+   "eg": "حمّل الدليل",
+   "gulf": "نزّل الدليل",
+   "levant": "نزّل الدليل",
+   "msa-white": "تنزيل الدليل",
+   "en": "Download guide"
+  },
+  "export.guide.scheduler": {
+   "eg": "لو أداة الجدولة بتطلب 4:5، استخدم نسخ مجلد 4x5 بدلها.",
+   "gulf": "إذا أداة الجدولة تطلب 4:5، استخدم نسخ مجلد 4x5.",
+   "levant": "إذا أداة الجدولة بتطلب 4:5، استخدم نسخ مجلد 4x5.",
+   "msa-white": "إن تطلبت أداة الجدولة مقاس 4:5، فاستخدم النسخ الموجودة في مجلد 4x5.",
+   "en": "If your scheduler requires 4:5, select the copies in the 4x5 folder."
+  },
+  "export.guide.single": {
+   "eg": "اختار صورة البوست من مجلد 3x4.",
+   "gulf": "اختر صورة البوست من مجلد 3x4.",
+   "levant": "اختار صورة البوست من مجلد 3x4.",
+   "msa-white": "اختر صورة المنشور من مجلد 3x4.",
+   "en": "Select the post image from the 3x4 folder."
+  },
+  "export.guide.stills": {
+   "eg": "اختار صورة الغلاف 01-cover.png أولًا، وبعدها صور السلايدات بترتيب أرقامها.",
+   "gulf": "اختر صورة الغلاف 01-cover.png أولًا ثم صور السلايدات حسب أرقامها.",
+   "levant": "اختار صورة الغلاف 01-cover.png بالأول وبعدها صور السلايدات حسب أرقامها.",
+   "msa-white": "اختر صورة الغلاف 01-cover.png أولًا، ثم بقية الصور بحسب أرقامها.",
+   "en": "Select 01-cover.png first, then the remaining images in numeric order."
+  },
+  "export.job.archive": {
+   "eg": "بنجمّع الملفات في الحزمة…",
+   "gulf": "نجمع ملفات الحزمة…",
+   "levant": "عم نجمّع الملفات بالحزمة…",
+   "msa-white": "جارٍ جمع ملفات الحزمة…",
+   "en": "Packing the files…"
+  },
+  "export.job.checks": {
+   "eg": "بنفحص الملفات الجاهزة…",
+   "gulf": "نفحص الملفات الجاهزة…",
+   "levant": "عم نفحص الملفات الجاهزة…",
+   "msa-white": "جارٍ فحص الملفات الجاهزة…",
+   "en": "Checking the generated files…"
+  },
+  "export.job.documents": {
+   "eg": "بنجهّز ملفات الحزمة…",
+   "gulf": "نجهّز ملفات الحزمة…",
+   "levant": "عم نجهّز ملفات الحزمة…",
+   "msa-white": "جارٍ تجهيز ملفات الحزمة…",
+   "en": "Preparing the kit files…"
+  },
+  "export.override.hint": {
+   "eg": "اكتب ليه عايز تحتفظ بالاختيار ده. السبب هيتسجّل في تقرير الفحص.",
+   "gulf": "اكتب ليش تبي تحتفظ بهالاختيار. السبب ينحفظ في تقرير الفحص.",
+   "levant": "اكتب ليش بدك تحتفظ بهالخيار. السبب رح يتسجّل بتقرير الفحص.",
+   "msa-white": "اكتب سبب الاحتفاظ بهذه الاختيارات. سيُسجّل السبب في تقرير الفحص.",
+   "en": "Explain why you want to keep these choices. Your reason will be recorded in the check report."
+  },
+  "export.pack-check": {
+   "eg": "بعد تجهيز الملفات هنفحص مقاس الصور واكتمال الحزمة، وفيديو الغلاف لو اخترته، قبل ما يبدأ التحميل.",
+   "gulf": "بعد تجهيز الملفات نفحص مقاس الصور واكتمال الحزمة وفيديو الغلاف إذا اخترته قبل التنزيل.",
+   "levant": "بعد تجهيز الملفات رح نفحص قياس الصور واكتمال الحزمة وفيديو الغلاف إذا اخترته قبل التنزيل.",
+   "msa-white": "بعد تجهيز الملفات نتحقق من مقاسات الصور واكتمال الحزمة وفيديو الغلاف إن اخترته قبل التنزيل.",
+   "en": "After building the files, we check image sizes, kit completeness and any cover video before downloading."
+  },
+  "export.reason.blocked": {
+   "eg": "صلّح الملاحظات اللي فوق عشان تقدر تجهّز الحزمة.",
+   "gulf": "صلّح الملاحظات اللي فوق عشان تقدر تجهّز الحزمة.",
+   "levant": "صلّح الملاحظات اللي فوق حتى تقدر تجهّز الحزمة.",
+   "msa-white": "عالج الملاحظات المانعة أعلاه لتتمكن من تجهيز الحزمة.",
+   "en": "Resolve the blocking findings above to build the kit."
+  },
+  "export.reason.checking": {
+   "eg": "بنراجع جاهزية الحزمة…",
+   "gulf": "نراجع جاهزية الحزمة…",
+   "levant": "عم نراجع جاهزية الحزمة…",
+   "msa-white": "جارٍ التحقق من جاهزية الحزمة…",
+   "en": "Checking whether the kit is ready…"
+  },
+  "export.reason.clip": {
+   "eg": "أرفق ملف فيديو الغلاف من شاشة التصميم عشان نطلع الغلاف وصورته.",
+   "gulf": "أرفق ملف فيديو الغلاف من شاشة التصميم عشان نجهّز الغلاف وصورته.",
+   "levant": "أرفق ملف فيديو الغلاف من شاشة التصميم حتى نجهّز الغلاف وصورته.",
+   "msa-white": "أرفق ملف فيديو الغلاف من شاشة التصميم لإنشاء الغلاف وصورته.",
+   "en": "Attach the original cover clip on the Design screen to create the cover and its poster."
+  },
+  "export.reason.clip-encoder": {
+   "eg": "الجهاز مش قادر يجهّز فيديو الغلاف أو يستخرج صورته. افتح البوست في متصفح بيدعم تصدير الفيديو وأرفق الملف هناك.",
+   "gulf": "الجهاز ما يقدر يجهّز فيديو الغلاف أو يستخرج صورته. افتح البوست بمتصفح يدعم تصدير الفيديو وأرفق الملف هناك.",
+   "levant": "الجهاز ما فيه يجهّز فيديو الغلاف أو يستخرج صورته. افتح البوست بمتصفح بيدعم تصدير الفيديو وأرفق الملف هنيك.",
+   "msa-white": "يتعذر على الجهاز تجهيز فيديو الغلاف أو استخراج صورته. افتح المنشور في متصفح يدعم تصدير الفيديو وأرفق الملف فيه.",
+   "en": "This device cannot encode the clip or extract its poster. Open the post in a browser with video encoding and attach the clip there."
+  },
+  "export.reason.delivery": {
+   "eg": "الصفحة دي مش قادرة تسلّم الملفات. افتحها في نافذة متصفح مستقلة أو في Claude مع تفعيل التحميل.",
+   "gulf": "هالصفحة ما تقدر تسلّم الملفات. افتحها في نافذة متصفح مستقلة أو في Claude مع تفعيل التنزيل.",
+   "levant": "هالصفحة ما فيها تسلّم الملفات. افتحها بنافذة متصفح مستقلة أو ضمن Claude مع تفعيل التنزيل.",
+   "msa-white": "يتعذر تسليم الملفات في هذا العرض. افتح الصفحة في نافذة متصفح مستقلة أو في Claude مع تفعيل التنزيل.",
+   "en": "This view cannot deliver files. Open the page in a full browser window or in Claude with downloads enabled."
+  },
+  "export.reason.design": {
+   "eg": "راجع التصميم واعتمده من شاشة التصميم عشان تجهّز الحزمة.",
+   "gulf": "راجع التصميم واعتمده من شاشة التصميم عشان تجهّز الحزمة.",
+   "levant": "راجع التصميم ووافق عليه من شاشة التصميم حتى تجهّز الحزمة.",
+   "msa-white": "راجع التصميم واعتمده من شاشته لتتمكن من تجهيز الحزمة.",
+   "en": "Review and approve the design on the Design screen to build the kit."
+  },
+  "export.reason.encoder": {
+   "eg": "الجهاز مش قادر يجهّز فيديو الغلاف. جرّب متصفح بيدعم تصدير الفيديو، أو اقفل خيار الفيديو لحزمة صور.",
+   "gulf": "الجهاز ما يقدر يجهّز فيديو الغلاف. جرّب متصفح يدعم تصدير الفيديو أو أوقف الفيديو لحزمة صور.",
+   "levant": "الجهاز ما فيه يجهّز فيديو الغلاف. جرّب متصفح بيدعم تصدير الفيديو أو طفّي الفيديو لحزمة صور.",
+   "msa-white": "يتعذر على الجهاز إنشاء فيديو الغلاف. استخدم متصفحًا يدعم تصدير الفيديو أو عطّل الفيديو لحزمة صور.",
+   "en": "This device cannot encode the cover. Use a browser with video encoding or turn video off for an image kit."
+  },
+  "export.reason.external": {
+   "eg": "الغلاف ده بيتجهّز خارج المتصفح. اقفل خيار الفيديو لحزمة صور، أو اختار حركة من شاشة الحركة.",
+   "gulf": "هالغلاف يجهّز خارج المتصفح. أوقف خيار الفيديو لحزمة صور أو اختر حركة من شاشة الحركة.",
+   "levant": "هالغلاف بيتجهّز برّا المتصفح. طفّي خيار الفيديو لحزمة صور أو اختار حركة من شاشة الحركة.",
+   "msa-white": "يُنشأ هذا الغلاف خارج المتصفح. عطّل الفيديو لحزمة صور أو اختر حركة من شاشة الحركة.",
+   "en": "This cover renders outside the browser. Turn video off for an image kit or choose a motion on the Motion screen."
+  },
+  "export.reason.motion": {
+   "eg": "الفيديو محتاج غلاف متحرك. اختار حركة مناسبة للغلاف أو جهّز الحزمة بالصور بس.",
+   "gulf": "الفيديو يحتاج غلاف متحرك. اختر حركة للغلاف أو جهّز الحزمة بالصور فقط.",
+   "levant": "الفيديو بدّه غلاف متحرك. اختار حركة أو جهّز الحزمة بالصور بس.",
+   "msa-white": "يتطلب الفيديو غلافًا متحركًا. اختر حركة للغلاف أو جهّز الحزمة بالصور فقط.",
+   "en": "Video needs an animated cover. Choose a cover motion or prepare an image-only kit."
+  },
+  "export.reason.qa-failed": {
+   "eg": "الفحص ماكملش. شغّله تاني من شاشة الفحص.",
+   "gulf": "الفحص ما اكتمل. شغّله مرة ثانية من شاشة الفحص.",
+   "levant": "الفحص ما كمل. شغّله مرة تانية من شاشة الفحص.",
+   "msa-white": "لم يكتمل الفحص. شغّله مجددًا من شاشة الفحص.",
+   "en": "The check did not finish. Run it again on the Check screen."
+  },
+  "export.reason.script": {
+   "eg": "اعتمد النص من شاشة النص عشان تقدر تجهّز الحزمة.",
+   "gulf": "اعتمد النص من شاشة النص عشان تقدر تجهّز الحزمة.",
+   "levant": "وافق عالنص من شاشة النص حتى تقدر تجهّز الحزمة.",
+   "msa-white": "اعتمد النص من شاشته لتتمكن من تجهيز الحزمة.",
+   "en": "Approve the script on the Script screen to build the kit."
+  },
+  "export.result.cancelled": {
+   "eg": "ألغيت تجهيز الملفات. تقدر تبدأ تاني في أي وقت.",
+   "gulf": "انلغى تجهيز الملفات. تقدر تبدأ مرة ثانية.",
+   "levant": "انلغى تجهيز الملفات. فيك تبدأ من جديد.",
+   "msa-white": "أُلغي تجهيز الملفات. يمكنك المحاولة مجددًا.",
+   "en": "File preparation was cancelled. You can try again at any time."
+  },
+  "export.result.changed": {
+   "eg": "البوست اتعدّل أثناء التجهيز. راجع آخر نسخة وجهّز الحزمة تاني.",
+   "gulf": "تعدّل البوست أثناء التجهيز. راجع آخر نسخة وجهّز الحزمة مرة ثانية.",
+   "levant": "البوست تغيّر خلال التجهيز. راجع آخر نسخة وجهّز الحزمة من جديد.",
+   "msa-white": "تغير المنشور أثناء تجهيز الملفات. راجع النسخة الأحدث ثم أعد تجهيز الحزمة.",
+   "en": "The post changed while the files were being built. Review the latest version and build the kit again."
+  },
+  "export.result.delivery": {
+   "eg": "الصفحة دي مش قادرة تسلّم الملفات. افتحها في نافذة متصفح مستقلة أو في Claude مع تفعيل التحميل.",
+   "gulf": "هالصفحة ما تقدر تسلّم الملفات. افتحها في نافذة متصفح مستقلة أو في Claude مع تفعيل التنزيل.",
+   "levant": "هالصفحة ما فيها تسلّم الملفات. افتحها بنافذة متصفح مستقلة أو ضمن Claude مع تفعيل التنزيل.",
+   "msa-white": "يتعذر تسليم الملفات في هذا العرض. افتح الصفحة في نافذة متصفح مستقلة أو في Claude مع تفعيل التنزيل.",
+   "en": "This view cannot deliver files. Open the page in a full browser window or in Claude with downloads enabled."
+  },
+  "export.result.error": {
+   "eg": "ماقدرناش نكمّل التصدير. جرّب تاني أو حمّل ملف منفرد.",
+   "gulf": "ما قدرنا نكمل التصدير. جرّب مرة ثانية أو نزّل ملف منفرد.",
+   "levant": "ما قدرنا نكمّل التصدير. جرّب من جديد أو نزّل ملف لحاله.",
+   "msa-white": "تعذّر إكمال التصدير. حاول مجددًا أو نزّل ملفًا منفردًا.",
+   "en": "Export could not finish. Try again or download an individual file."
+  },
+  "export.result.pack": {
+   "eg": "فحص الملفات وقف التصدير. افتح الملاحظات عشان تعرف إيه اللي محتاج يتصلّح. الحزمة لسه ماتحمّلتش.",
+   "gulf": "فحص الملفات وقف التصدير. افتح الملاحظات لمعرفة المطلوب. الحزمة ما تنزّلت.",
+   "levant": "فحص الملفات وقّف التصدير. افتح الملاحظات لتعرف شو لازم يتصلّح. الحزمة بعدها ما تنزّلت.",
+   "msa-white": "أوقف فحص الملفات التصدير. افتح الملاحظات لمعرفة التعديلات المطلوبة. لم تُنزّل الحزمة.",
+   "en": "The file check stopped the export. Open the findings for the required changes. No kit was downloaded."
+  },
+  "export.result.preflight": {
+   "eg": "الحزمة لسه مش جاهزة. كمّل الخطوات اللي فوق.",
+   "gulf": "الحزمة مو جاهزة بعد. كمّل الخطوات اللي فوق.",
+   "levant": "الحزمة بعدها مش جاهزة. كمّل الخطوات اللي فوق.",
+   "msa-white": "الحزمة غير جاهزة بعد. أكمل الخطوات أعلاه.",
+   "en": "The kit is not ready. Complete the steps above."
+  },
+  "export.result.qa-failed": {
+   "eg": "ماقدرناش نكمّل فحص الملفات. جرّب فحص البوست، وبعدها جهّز الحزمة تاني.",
+   "gulf": "ما قدرنا نكمل فحص الملفات. افحص البوست ثم جهّز الحزمة مرة ثانية.",
+   "levant": "ما قدرنا نكمّل فحص الملفات. افحص البوست وبعدها جهّز الحزمة من جديد.",
+   "msa-white": "تعذّر إكمال فحص الملفات. افحص المنشور ثم أعد تجهيز الحزمة.",
+   "en": "The file check could not finish. Check the post, then try building the kit again."
+  },
+  "export.result.ready-to-share": {
+   "eg": "الملفات جاهزة. افتح قائمة المشاركة واختار مكان الحفظ.",
+   "gulf": "الملفات جاهزة. افتح قائمة المشاركة واختر مكان الحفظ.",
+   "levant": "الملفات جاهزة. افتح قائمة المشاركة واختار وين تحفظها.",
+   "msa-white": "الملفات جاهزة. افتح قائمة المشاركة واختر مكان الحفظ.",
+   "en": "Your files are ready. Open the share sheet and choose where to save them."
+  },
+  "export.result.requested": {
+   "eg": "اتطلب تنزيله من المتصفح",
+   "gulf": "تم طلب تنزيله من المتصفح",
+   "levant": "انطلب تنزيله من المتصفح",
+   "msa-white": "طُلب تنزيله من المتصفح",
+   "en": "Download requested"
+  },
+  "export.result.save-failed": {
+   "eg": "الحفظ ماكملش. جرّب تنزيل الملف من نافذة مستقلة.",
+   "gulf": "الحفظ ما اكتمل. جرّب تنزيل الملف من نافذة مستقلة.",
+   "levant": "الحفظ ما كمل. جرّب تنزيل الملف من نافذة مستقلة.",
+   "msa-white": "تعذّر الحفظ. جرّب تنزيل الملف من نافذة متصفح مستقلة.",
+   "en": "Saving failed. Try downloading the file from a full browser window."
+  },
+  "export.result.skipped": {
+   "eg": "الملف ده ماتجهّزش.",
+   "gulf": "هالملف ما تجهّز.",
+   "levant": "هالملف ما تجهّز.",
+   "msa-white": "تعذّر تجهيز هذا الملف.",
+   "en": "This file could not be built."
+  },
+  "export.result.video-failed": {
+   "eg": "الفيديو ماتجهّزش. راجع الغلاف أو جرّب حزمة صور.",
+   "gulf": "الفيديو ما تجهّز. راجع الغلاف أو جرّب حزمة صور.",
+   "levant": "الفيديو ما تجهّز. راجع الغلاف أو جرّب حزمة صور.",
+   "msa-white": "تعذّر تجهيز الفيديو. راجع الغلاف أو جرّب حزمة صور.",
+   "en": "The video could not be built. Review the cover or try an image kit."
+  },
+  "export.retry-files": {
+   "eg": "أعد فحص الملفات وحمّلها لو عدّت",
+   "gulf": "أعد فحص الملفات ونزّلها إذا اجتازت الفحص",
+   "levant": "افحص الملفات من جديد ونزّلها إذا نجحت",
+   "msa-white": "أعد فحص الملفات ونزّلها عند اجتياز الفحص",
+   "en": "Rebuild, recheck and download if clear"
+  },
+  "export.review-blockers": {
+   "eg": "افتح الملاحظات اللي مانعة التصدير",
+   "gulf": "افتح الملاحظات اللي تمنع التصدير",
+   "levant": "افتح الملاحظات اللي مانعة التصدير",
+   "msa-white": "اعرض الملاحظات المانعة للتصدير",
+   "en": "View blocking findings"
+  },
+  "export.review-overrides": {
+   "eg": "احتفظ باختياري وسجّل السبب",
+   "gulf": "احتفظ باختياري وسجّل السبب",
+   "levant": "خلّيني احتفظ بخياري وسجّل السبب",
+   "msa-white": "الاحتفاظ باختياري وتسجيل السبب",
+   "en": "Keep my choice with a reason"
+  },
+  "export.share-files": {
+   "eg": "افتح قائمة المشاركة",
+   "gulf": "افتح قائمة المشاركة",
+   "levant": "افتح قائمة المشاركة",
+   "msa-white": "فتح قائمة المشاركة",
+   "en": "Open share sheet"
+  },
+  "finding.C2.text-dropped": {
+   "eg": "راجع {field}، النص في نسخة التصدير مش مطابق للنص المكتوب.",
+   "gulf": "راجع {field}، النص في نسخة التصدير ما يطابق النص المكتوب.",
+   "levant": "راجع {field}، النص بنسخة التصدير ما بيطابق النص المكتوب.",
+   "msa-white": "راجع {field}، فالنص في نسخة التصدير يختلف عن النص المكتوب.",
+   "en": "Review the {field} text because the export check found a mismatch with the script."
+  },
+  "finding.C2.text-duplicated": {
+   "eg": "جزء من {field} ظاهر مرتين في التصميم.",
+   "gulf": "جزء من {field} ظاهر مرتين في التصميم.",
+   "levant": "جزء من {field} ظاهر مرتين بالتصميم.",
+   "msa-white": "يظهر جزء من {field} مرتين في التصميم.",
+   "en": "Part of {field} appears twice in the design."
+  },
+  "finding.D6.lone-word": {
+   "eg": "آخر سطر في {field} فيه كلمة واحدة.",
+   "gulf": "آخر سطر في {field} فيه كلمة واحدة.",
+   "levant": "آخر سطر في {field} فيه كلمة وحدة.",
+   "msa-white": "في السطر الأخير من {field} كلمة منفردة.",
+   "en": "The last line of {field} contains one word."
+  },
+  "finding.D6.orphan-connector": {
+   "eg": "في {field}، كلمة ربط واقفة لوحدها آخر السطر.",
+   "gulf": "في {field}، كلمة ربط لحالها آخر السطر.",
+   "levant": "في {field}، كلمة ربط لحالها بآخر السطر.",
+   "msa-white": "ينتهي سطر في {field} بكلمة ربط منفردة.",
+   "en": "A connecting word sits alone at the end of a line in {field}."
+  },
+  "finding.D7.no-brand": {
+   "eg": "الألوان والخطوط لسه افتراضية.",
+   "gulf": "الألوان والخطوط افتراضية.",
+   "levant": "الألوان والخطوط بعدها افتراضية.",
+   "msa-white": "تستخدم الشرائح الألوان والخطوط الافتراضية.",
+   "en": "The slides use the default colours and fonts."
+  },
+  "finding.D8.anchor-run": {
+   "eg": "نفس الترتيب والرسم بيتكرروا في سلايدات ورا بعض.",
+   "gulf": "نفس الترتيب والرسم يتكررون في سلايدات متتالية.",
+   "levant": "نفس الترتيب والرسم عم يتكرروا بسلايدات ورا بعض.",
+   "msa-white": "يتكرر الترتيب والرسم في شرائح متتالية.",
+   "en": "Several slides repeat the same layout and visual."
+  },
+  "finding.D9.band": {
+   "eg": "فيه شريط فاضي عريض.",
+   "gulf": "فيه شريط فاضي عريض.",
+   "levant": "في شريط فاضي عريض.",
+   "msa-white": "يوجد شريط فارغ عريض.",
+   "en": "A wide strip is empty."
+  },
+  "finding.D9.container-fill": {
+   "eg": "فيه فراغ كبير جوّه الإطار.",
+   "gulf": "داخل الإطار مساحة فاضية كبيرة.",
+   "levant": "في مساحة فاضية كبيرة جوّا الإطار.",
+   "msa-white": "توجد مساحة فارغة كبيرة داخل الإطار.",
+   "en": "There is extra space inside the panel."
+  },
+  "finding.D9.fill": {
+   "eg": "جزء كبير من السلايد فاضي.",
+   "gulf": "جزء كبير من السلايد فاضي.",
+   "levant": "جزء كبير من السلايد فاضي.",
+   "msa-white": "جزء كبير من الشريحة فارغ.",
+   "en": "Much of the slide is empty."
+  },
+  "finding.D9.plate-calm": {
+   "eg": "جزء كبير من الصورة فاضي.",
+   "gulf": "جزء كبير من الصورة فاضي.",
+   "levant": "جزء كبير من الصورة فاضي.",
+   "msa-white": "جزء كبير من الصورة فارغ.",
+   "en": "A large part of the picture is empty."
+  },
+  "finding.D9.rect": {
+   "eg": "فيه مساحة كبيرة فاضية.",
+   "gulf": "فيه مساحة كبيرة فاضية.",
+   "levant": "في مساحة كبيرة فاضية.",
+   "msa-white": "توجد مساحة فارغة كبيرة.",
+   "en": "A large area is empty."
+  },
+  "finding.V1.loop": {
+   "eg": "فيه قفزة لما فيديو الغلاف يبدأ من الأول.",
+   "gulf": "فيه قفزة لما يتكرر فيديو الغلاف.",
+   "levant": "في قفزة لما يرجع فيديو الغلاف من الأول.",
+   "msa-white": "يقفز فيديو الغلاف عند تكراره.",
+   "en": "The cover jumps when it loops."
+  },
+  "finding.element": {
+   "eg": "الجزء ده",
+   "gulf": "هالجزء",
+   "levant": "هالجزء",
+   "msa-white": "هذا الجزء",
+   "en": "this part"
+  },
+  "finding.file-credit": {
+   "eg": "الملف {file} فيه بيانات تعريف خاصة بالأداة.",
+   "gulf": "الملف {file} فيه بيانات تعريف تخص الأداة.",
+   "levant": "الملف {file} فيه بيانات تعريف عن الأداة.",
+   "msa-white": "يتضمن الملف {file} بيانات تعريف خاصة بالأداة.",
+   "en": "The file {file} contains the tool’s own credits."
+  },
+  "finding.missing-video": {
+   "eg": "فيديو الغلاف {file} ماتجهّزش.",
+   "gulf": "فيديو الغلاف {file} ما تجهّز.",
+   "levant": "فيديو الغلاف {file} ما تجهّز.",
+   "msa-white": "تعذّر تجهيز فيديو الغلاف {file}.",
+   "en": "The cover video {file} is missing."
+  },
+  "finding.video-format": {
+   "eg": "بعض الأجهزة ممكن تواجه مشكلة في تشغيل فيديو الغلاف {file}.",
+   "gulf": "بعض الأجهزة ممكن تواجه مشكلة في تشغيل فيديو الغلاف {file}.",
+   "levant": "بعض الأجهزة ممكن تواجه مشكلة بتشغيل فيديو الغلاف {file}.",
+   "msa-white": "قد يصعب تشغيل فيديو الغلاف {file} على بعض الأجهزة.",
+   "en": "Some devices may have trouble playing the cover video {file}."
+  },
+  "motion.applied": {
+   "eg": "اخترت «{name}» للغلاف.",
+   "gulf": "اخترت «{name}» للغلاف.",
+   "levant": "اخترت «{name}» للغلاف.",
+   "msa-white": "اخترت «{name}» للغلاف.",
+   "en": "Selected “{name}” for the cover."
+  },
+  "motion.clip.failed": {
+   "eg": "معاينة صورة بداية الفيديو مش متاحة للملف ده.",
+   "gulf": "معاينة صورة بداية الفيديو غير متاحة لهذا الملف.",
+   "levant": "معاينة صورة بداية الفيديو مش متاحة لهالملف.",
+   "msa-white": "تعذّرت معاينة صورة بداية الفيديو لهذا الملف.",
+   "en": "The opening image could not be previewed for this video."
+  },
+  "motion.clip.missing": {
+   "eg": "عشان تشوف صورة بداية الفيديو، افتح التصميم واختار ملف فيديو الغلاف من جهازك.",
+   "gulf": "لمعاينة صورة بداية الفيديو، افتح التصميم واختر ملف فيديو الغلاف من جهازك.",
+   "levant": "لتشوف صورة بداية الفيديو، افتح التصميم واختار ملف فيديو الغلاف من جهازك.",
+   "msa-white": "لمعاينة صورة بداية الفيديو، افتح التصميم واختر ملف فيديو الغلاف من جهازك.",
+   "en": "Choose the cover video from your device on the Design screen to see its opening image."
+  },
+  "motion.clip.preview": {
+   "eg": "هنا بتشوف الصورة اللي بيبدأ بيها فيديو الغلاف. الفيديو بيتصدّر من شاشة التصدير.",
+   "gulf": "هنا تشوف صورة بداية الغلاف. تقدر تصدّر الفيديو من شاشة التصدير.",
+   "levant": "هون بتشوف صورة بداية الغلاف. فيك تصدّر الفيديو من شاشة التصدير.",
+   "msa-white": "تعرض المعاينة صورة بداية الغلاف. يمكنك تصدير الفيديو من شاشة التصدير.",
+   "en": "This preview shows the opening image of your clip. Export the video from the Export screen."
+  },
+  "motion.pause-cover": {
+   "eg": "وقّف حركة الغلاف",
+   "gulf": "وقّف حركة الغلاف",
+   "levant": "وقّف حركة الغلاف",
+   "msa-white": "أوقف حركة الغلاف",
+   "en": "Pause cover motion"
+  },
+  "motion.play-cover": {
+   "eg": "شغّل حركة الغلاف",
+   "gulf": "شغّل حركة الغلاف",
+   "levant": "شغّل حركة الغلاف",
+   "msa-white": "شغّل حركة الغلاف",
+   "en": "Play cover motion"
+  },
+  "nav.approve-script": {
+   "eg": "اعتمد النص",
+   "gulf": "اعتمد النص",
+   "levant": "اعتمد النص",
+   "msa-white": "اعتمد النص",
+   "en": "Approve text"
+  },
+  "nav.next": {
+   "eg": "كمّل",
+   "gulf": "كمّل",
+   "levant": "كمّل",
+   "msa-white": "التالي",
+   "en": "Next"
+  },
+  "nav.next-to": {
+   "eg": "كمّل إلى {screen}",
+   "gulf": "انتقل إلى {screen}",
+   "levant": "كمّل إلى {screen}",
+   "msa-white": "انتقل إلى {screen}",
+   "en": "Continue to {screen}"
+  },
+  "save.device-time": {
+   "eg": "اتحفظ على جهازك ✓ {time}",
+   "gulf": "انحفظ على جهازك ✓ {time}",
+   "levant": "انحفظ ع جهازك ✓ {time}",
+   "msa-white": "محفوظ على جهازك ✓ {time}",
+   "en": "Saved on device ✓ {time}"
+  },
+  "save.file-help": {
+   "eg": "التعديلات هنا بتتحفظ على جهازك بس. دوس «حفظ»، وبعدها الصق التعديلات في محادثة Claude عشان يحدّث البوست.",
+   "gulf": "تعديلاتك هنا تنحفظ على جهازك بس. اضغط «حفظ» ثم الصق التعديلات في محادثة Claude عشان يحدّث المنشور.",
+   "levant": "التعديلات هون بتنحفظ على جهازك بس. اضغط «حفظ»، وبعدين الصق التعديلات بمحادثة Claude ليحدّث المنشور.",
+   "msa-white": "يقتصر الحفظ هنا على جهازك. اضغط «حفظ»، ثم الصق التعديلات في محادثة Claude لتحديث المنشور.",
+   "en": "This view saves changes only on your device. Press Save, then paste the changes into your Claude chat to update the post."
+  },
+  "save.file-unsaved": {
+   "eg": "لسه ماتبعتتش لـClaude",
+   "gulf": "ما أرسلتها لـClaude",
+   "levant": "لسا ما انبعتت لـClaude",
+   "msa-white": "لم تُرسل إلى Claude",
+   "en": "Unsaved · not sent to Claude"
+  },
+  "save.host-time": {
+   "eg": "اتحفظ ✓ {time}",
+   "gulf": "تم الحفظ ✓ {time}",
+   "levant": "انحفظ ✓ {time}",
+   "msa-white": "تم الحفظ ✓ {time}",
+   "en": "Saved ✓ {time}"
+  },
+  "save.no-storage": {
+   "eg": "الحفظ على الجهاز مش متاح",
+   "gulf": "الحفظ على الجهاز غير متاح",
+   "levant": "الحفظ عالجهاز مش متاح",
+   "msa-white": "تعذّر الحفظ على الجهاز",
+   "en": "Device storage unavailable"
+  },
+  "save.original": {
+   "eg": "مفيش تعديلات",
+   "gulf": "ما فيه تعديلات",
+   "levant": "ما في تعديلات",
+   "msa-white": "لا توجد تعديلات",
+   "en": "No changes"
+  },
+  "save.paste": {
+   "eg": "التعديلات اتنسخت. الصقها في محادثة Claude.",
+   "gulf": "تم نسخ التعديلات. الصقها في محادثة Claude.",
+   "levant": "اننسخت التعديلات. الصقها بمحادثة Claude.",
+   "msa-white": "نُسخت التعديلات. الصقها في محادثة Claude.",
+   "en": "Changes copied. Paste them into your Claude chat."
+  },
+  "save.paste-manual": {
+   "eg": "حدّد النص وانسخه، وبعدها الصقه في محادثة Claude عشان يحدّث البوست.",
+   "gulf": "حدّد النص وانسخه ثم الصقه في محادثة Claude عشان يحدّث المنشور.",
+   "levant": "حدّد النص وانسخه، وبعدين الصقه بمحادثة Claude ليحدّث المنشور.",
+   "msa-white": "حدّد النص وانسخه، ثم الصقه في محادثة Claude لتحديث المنشور.",
+   "en": "Select and copy the text, then paste it into your Claude chat to update the post."
+  },
+  "save.saving": {
+   "eg": "بيتحفظ…",
+   "gulf": "جارٍ الحفظ…",
+   "levant": "عم ينحفظ…",
+   "msa-white": "جارٍ الحفظ…",
+   "en": "Saving…"
+  },
+  "script.thumbnail": {
+   "eg": "معاينة السلايد {n}",
+   "gulf": "معاينة الشريحة {n}",
+   "levant": "معاينة الشريحة {n}",
+   "msa-white": "معاينة الشريحة {n}",
+   "en": "Preview of slide {n}"
+  },
+  "style.options": {
+   "eg": "ألوان وخطوط وخيارات الستايل",
+   "gulf": "الألوان والخطوط وخيارات الستايل",
+   "levant": "الألوان والخطوط وخيارات الستايل",
+   "msa-white": "الألوان والخطوط وخيارات النمط",
+   "en": "Colors, fonts and style options"
+  },
+  "switch.off": {
+   "eg": "مقفول",
+   "gulf": "موقف",
+   "levant": "مطفي",
+   "msa-white": "متوقف",
+   "en": "Off"
+  },
+  "switch.on": {
+   "eg": "شغّال",
+   "gulf": "مفعّل",
+   "levant": "شغّال",
+   "msa-white": "مفعّل",
+   "en": "On"
+  }
+ }
+}
