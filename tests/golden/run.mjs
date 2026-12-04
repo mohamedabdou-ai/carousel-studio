@@ -15,11 +15,15 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildStudioPage, launchChromium, openStudio } from "../../plugins/carousel-studio/skills/carousel-design/scripts/cover_video.mjs";
+import { presenceCatalog } from "../mobile-e2e/presence-fixture.mjs";
 process.env.CS_ALL_PRESETS = "1";   // the test also covers the presets held back for a later release (ships 1.2)
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const MANIFEST = path.join(ROOT, "tests/golden/manifest.json");
 const update = process.argv.includes("--update");
+const presetArg = process.argv.indexOf("--preset");
+const only = presetArg < 0 ? null : process.argv[presetArg + 1];
+if (presetArg >= 0 && (!only || only.startsWith("-"))) throw new Error("--preset needs a preset ID");
 const sha = (s) => crypto.createHash("sha256").update(s, "utf8").digest("hex").slice(0, 16);
 
 const showcase = JSON.parse(fs.readFileSync(path.join(ROOT, "tools/examples/showcase.spec.json"), "utf8"));
@@ -33,12 +37,13 @@ const studio = await openStudio({ browser, studioFile });
 
 const result = { schemaVersion: 1, engine: null, presets: {} };
 try {
-  const raw = await studio.page.evaluate(async (showcase) => {
+  const raw = await studio.page.evaluate(async ({ showcase, presence, only }) => {
     const brand = JSON.parse(document.getElementById("cs-brand").textContent);
     if (brand.visual) { delete brand.visual.palette; delete brand.visual.fonts; }
     const out = { engine: CS.version, presets: {} };
     for (const p of CS.core.registry.listPresets()) {
-      const spec = JSON.parse(JSON.stringify(showcase));
+      if (only && only !== p.id) continue;
+      const spec = structuredClone(p.id === "presence" ? presence : showcase);
       spec.style.presetId = p.id + "@" + p.version;
       const post = CS.core.resolve.post(spec, brand);
       const slides = {};
@@ -49,7 +54,8 @@ try {
       out.presets[p.id] = { tokens: post.hash || JSON.stringify(post.roles) + JSON.stringify(post.type), slides };
     }
     return out;
-  }, showcase);
+  }, { showcase, presence: presenceCatalog(showcase), only });
+  if (only && !raw.presets[only]) throw new Error("Unknown preset: " + only);
   result.engine = raw.engine;
   for (const [id, p] of Object.entries(raw.presets)) {
     result.presets[id] = { tokens: sha(String(p.tokens)), slides: Object.fromEntries(Object.entries(p.slides).map(([type, html]) => [type, sha(html)])) };
@@ -60,16 +66,17 @@ try {
   fs.rmSync(work, { recursive: true, force: true });
 }
 
-const text = JSON.stringify(result, null, 1) + "\n";
 if (update) {
-  fs.writeFileSync(MANIFEST, text, "utf8");
+  const manifest = only ? JSON.parse(fs.readFileSync(MANIFEST, "utf8")) : result;
+  if (only) manifest.presets[only] = result.presets[only];
+  fs.writeFileSync(MANIFEST, JSON.stringify(manifest, null, 1) + "\n", "utf8");
   console.log(`wrote ${path.relative(ROOT, MANIFEST)}: ${Object.keys(result.presets).length} presets x ${Object.keys(Object.values(result.presets)[0].slides).length} archetypes`);
   process.exit(0);
 }
 if (!fs.existsSync(MANIFEST)) { console.error("tests/golden/manifest.json is missing; run with --update to create it"); process.exit(1); }
 const want = JSON.parse(fs.readFileSync(MANIFEST, "utf8"));
 let bad = 0;
-for (const id of new Set([...Object.keys(want.presets), ...Object.keys(result.presets)])) {
+for (const id of only ? [only] : new Set([...Object.keys(want.presets), ...Object.keys(result.presets)])) {
   const a = want.presets[id], b = result.presets[id], before = bad;
   if (!a || !b) { bad++; console.log(`FAIL ${id}: ${a ? "no longer shipped" : "not in the manifest"}`); continue; }
   if (a.tokens !== b.tokens) { bad++; console.log(`FAIL ${id}: the resolved tokens changed`); }

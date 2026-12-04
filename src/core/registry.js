@@ -70,6 +70,18 @@
     var header = { x: g.bands.header.x, y: g.bands.header.y, w: g.bands.header.w, h: g.bands.header.h };
     var footer = { x: g.bands.footer.x, y: g.bands.footer.y + dh, w: g.bands.footer.w, h: g.bands.footer.h };
     var body = { x: g.bodyArea.x, y: g.bodyArea.y, w: g.bodyArea.w, h: g.bodyArea.h + dh };
+    if (opts.presetId === "presence") {
+      // The end items sit between Instagram's corner overlays, so the two bands can use the crop height.
+      var safe = g.safeBox, inset = 3 * g.grid.baselinePx;
+      var band = function (edge, y, height) {
+        var left = g.keepOuts.find(k => k.id === edge + "-left");
+        var right = g.keepOuts.find(k => k.id === edge + "-right");
+        return { x: left.x + left.w, y: y, w: right.x - left.x - left.w, h: height };
+      };
+      var itemHeight = g.bands.footer.itemMaxHeightPx || 49;
+      header = band("top", safe.y + inset, itemHeight);
+      footer = band("bottom", safe.y + safe.h + dh - inset - itemHeight, itemHeight);
+    }
     var plugin = state.rules && state.rules.platform.plugin, pads = plugin && plugin.visual && plugin.visual.zone && plugin.visual.zone.padEnd;
     var key = opts.presetId, ownPad = pads && Object.prototype.hasOwnProperty.call(pads, key);
     var padEnd = opts.padEnd === undefined ? ownPad ? pads[opts.type === "poster" ? "posterType" : key] : 0 : opts.padEnd;
@@ -327,7 +339,9 @@
       if (!main || !main.classList.contains("cs-content")) throw err("E_SCHEMA", "Archetype \"" + type + "\" must start with <main class=\"cs-content\">.", { type: type });
       var variants = words(t.getAttribute("data-variants"));
       var def = t.getAttribute("data-default-variant") || variants[0];
-      state.archetypes[type] = { type: type, variants: variants, defaultVariant: def, chrome: words(t.getAttribute("data-chrome")), template: t };
+      var needs = {};
+      words(t.getAttribute("data-variant-needs")).forEach(function (pair) { var kv = pair.split("="); if (kv[1]) needs[kv[0]] = kv[1]; });
+      state.archetypes[type] = { type: type, variants: variants, defaultVariant: def, chrome: words(t.getAttribute("data-chrome")), needs: needs, template: t };
       found++;
     });
     if (css) state.archetypeCss = css.textContent || "";
@@ -347,6 +361,12 @@
     var layout = document.getElementById("cs-archetype-css"), firstDecor = document.querySelector("style[data-cs-decor]");
     if (!layout || !firstDecor || !firstDecor.parentNode) return;
     if (firstDecor.compareDocumentPosition(layout) & 4 /* Node.DOCUMENT_POSITION_FOLLOWING */) firstDecor.parentNode.insertBefore(layout, firstDecor);
+  }
+
+  /** A variant that needs a capability is offered only by a preset that declares it. */
+  function offersVariant(preset, type, variant) {
+    var need = getArchetype(type).needs[variant];
+    return !need || !!(preset.capabilities && preset.capabilities[need]);
   }
 
   function getArchetype(type) {
@@ -401,7 +421,7 @@
     registerPreset: registerPreset, getPreset: getPreset, hasPreset: hasPreset, listPresets: listPresets,
     registerOccasion: registerOccasion, getOccasion: getOccasion, listOccasions: listOccasions,
     registerFonts: registerFonts, fontCss: fontCss, fontHas: fontHas, missingGlyphs: missingGlyphs, hasFont: hasFont, fontEntry: fontEntry, fontIds: fontIds,
-    registerArchetypes: registerArchetypes, getArchetype: getArchetype,
+    registerArchetypes: registerArchetypes, getArchetype: getArchetype, offersVariant: offersVariant,
     registerRules: registerRules, rules: rules,
     archetypeCss: archetypeCss, decorCss: decorCss, decorLocal: decorLocal,
     presetRoles: presetRoles, geometry: geometry

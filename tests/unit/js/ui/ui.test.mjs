@@ -858,7 +858,7 @@ test("both dark blocks define every colour token the light theme defines", () =>
 
 test("the Text screen shows no internal hook code, and the Brand Home names a motion recipe instead of its id", () => {
   const src = fs.readFileSync(path.join(root, "src/ui/screen-script.js"), "utf8");
-  const hookBlock = src.slice(src.indexOf("function hookBlock"), src.indexOf("function swapHook"));
+  const hookBlock = src.slice(src.indexOf("function hookBlock"), src.indexOf("/* ---- cards"));
   assert.ok(hookBlock.length > 200 && !/\.family|\.score|pill\(/.test(hookBlock) && !/ui-score|ui-hook-meta/.test(src), "no hook family or score reaches the creator's Text screen");
   assert.ok(!/ui-score|ui-hook-meta/.test(css), "no dead rule for the removed codes");
   const home = fs.readFileSync(path.join(root, "src/brandbook/home.js"), "utf8");
@@ -878,4 +878,280 @@ test("the hint card is named by its heading, control sizes read one token and tr
   assert.ok(/aria-labelledby/.test(hint) && !/"aria-label": t\("hint.title"\)/.test(hint));
   assert.ok(!/min-(height|width|block-size|inline-size):\s*4[024]px/.test(css), "no literal 40/42/44 px control size");
   assert.ok(!/transition:[^;}]*\.\d+s/.test(css), "transitions read the motion tokens");
+});
+
+/* ---- Studio part 2b-1: the phone editor, the looks, the three covers ------------------------------------------------------------------ */
+const ed = loadChunks();
+ed.CS.ui._.loadUiStrings();
+ed.CS.ui.setUiDialect("eg");
+const E = ed.CS.ui._pure;
+const strip = (v) => JSON.parse(JSON.stringify(v));
+
+test("the tools sheet opens and closes by tap, flick, drag and Escape, and a small slip changes nothing", () => {
+  assert.equal(E.sheetNext(false, { type: "toggle" }), true);
+  assert.equal(E.sheetNext(true, { type: "toggle" }), false);
+  assert.equal(E.sheetNext(false, { type: "open" }), true);
+  assert.equal(E.sheetNext(true, { type: "close" }), false);
+  assert.equal(E.sheetNext(false, { type: "drag", dy: -80, vy: -0.1 }), true, "pulled up");
+  assert.equal(E.sheetNext(true, { type: "drag", dy: 80, vy: 0.1 }), false, "pulled down");
+  assert.equal(E.sheetNext(false, { type: "drag", dy: -10, vy: -0.9 }), true, "a short flick up");
+  assert.equal(E.sheetNext(true, { type: "drag", dy: 10, vy: 0.9 }), false, "a short flick down");
+  assert.equal(E.sheetNext(true, { type: "drag", dy: 8, vy: 0.05 }), true, "a slip keeps the state");
+  assert.equal(E.sheetNext(false, { type: "drag", dy: -8, vy: -0.05 }), false);
+  assert.equal(E.sheetNext(true, { type: "nothing" }), true);
+});
+
+test("the keyboard inset comes from the visual viewport and ignores browser-bar changes", () => {
+  assert.equal(E.keyboardInset(844, { height: 844, offsetTop: 0 }), 0);
+  assert.equal(E.keyboardInset(844, { height: 520, offsetTop: 0 }), 324);
+  assert.equal(E.keyboardInset(844, { height: 500, offsetTop: 40 }), 304, "a scrolled visual viewport counts its offset");
+  assert.equal(E.keyboardInset(844, { height: 790, offsetTop: 0 }), 0, "a retracting address bar is not a keyboard");
+  assert.equal(E.keyboardInset(844, null), 0);
+});
+
+test("the save indicator tells its states apart by shape and never by colour alone", () => {
+  const keys = ["save.saving", "top.unsaved", "save.file-unsaved", "save.no-storage", "save.device-time", "save.host-time", "save.original"];
+  const shapes = Object.fromEntries(keys.map((k) => [k, E.saveIndicator(k).shape]));
+  assert.equal(shapes["save.saving"], "spinner");
+  assert.equal(shapes["top.unsaved"], "dot");
+  assert.equal(shapes["save.file-unsaved"], "dot");
+  assert.equal(shapes["save.no-storage"], "slash");
+  assert.equal(shapes["save.device-time"], "check");
+  assert.equal(shapes["save.host-time"], "check");
+  assert.equal(shapes["save.original"], "ring");
+  assert.notEqual(shapes["top.unsaved"], shapes["save.device-time"]);
+  assert.notEqual(shapes["save.original"], shapes["top.unsaved"]);
+});
+
+const preset = (id, extra = {}) => ({ id, version: "1.0", name: { ar: "ن-" + id, en: id[0].toUpperCase() + id.slice(1) }, bestFor: ["x"], description: { ar: "وصف", en: "A look. And more." }, variants: { cover: ["top"] }, ...extra });
+const SEVEN = ["swiss", "creator", "notebook", "poster", "interface", "heritage", "presence"];
+const sevenPresets = () => SEVEN.map((id) => preset(id, id === "presence" ? { variants: { cover: ["presenter", "top"] } } : {}));
+const specWith = (presetId, extra = {}) => ({ style: { presetId: presetId + "@1.0", ...extra }, slides: [{ id: "s01", type: "cover", headline: "ط" }], locale: { dialect: "eg" } });
+
+test("the Style tab lists seven looks in the order creators know, with a plain Arabic one-liner each", () => {
+  const list = E.lookEntries({ presets: sevenPresets(), spec: specWith("creator"), brand: null });
+  assert.deepEqual(strip(list.map((e) => e.id)), ["creator", "notebook", "poster", "swiss", "interface", "heritage", "presence"]);
+  for (const e of list) { assert.ok(e.best && !/^look\.best\./.test(e.best), e.id + " has a one-liner"); assert.ok(!/[A-Za-z]/.test(e.best), e.id + " is Arabic: " + e.best); }
+  assert.deepEqual(strip(list.filter((e) => e.current).map((e) => e.id)), ["creator"], "exactly one look is current");
+  ed.CS.ui.setUiDialect("en");
+  assert.equal(E.lookEntries({ presets: sevenPresets(), spec: specWith("creator"), brand: null })[0].name, "Creator");
+  assert.match(E.lookEntries({ presets: sevenPresets(), spec: specWith("creator"), brand: null })[1].best, /study notes/);
+  ed.CS.ui.setUiDialect("eg");
+});
+
+test("the shipping build shows only the looks it loaded, and an unknown look keeps its own description", () => {
+  const shipping = ["creator", "notebook", "poster"].map((id) => preset(id));
+  assert.deepEqual(strip(E.lookEntries({ presets: shipping, spec: specWith("poster"), brand: null }).map((e) => e.id)), ["creator", "notebook", "poster"]);
+  const odd = E.lookEntries({ presets: [preset("zebra", { description: { ar: "خطوط بيضا وسودا. وكمان حاجات.", en: "Stripes. More." } })], spec: specWith("zebra"), brand: null })[0];
+  assert.equal(odd.best, "خطوط بيضا وسودا.");
+});
+
+test("a look that needs a photo says so in one plain line, until the brand has one", () => {
+  const find = (spec, brand) => E.lookEntries({ presets: sevenPresets(), spec, brand }).find((e) => e.id === "presence");
+  const none = find(specWith("creator"), { visual: {} });
+  assert.equal(none.needs, "photo");
+  assert.match(none.needsText, /صورتك/);
+  assert.equal(find(specWith("creator"), null).needs, "photo");
+  assert.equal(find(specWith("creator"), { visual: { presenter: { version: 1, poses: { thinking: { portraitAssetId: "p-1" } } } } }).needs, null, "a pose library is enough");
+  assert.equal(find(specWith("creator"), { visual: { presenter: { version: 1, avatarAssetId: "p-2" } } }).needs, null);
+  const withPortrait = { ...specWith("creator"), cover: { presenter: { assetId: "pose-1", treatment: "cutout" } } };
+  assert.equal(find(withPortrait, null).needs, null, "a portrait already on the cover is enough");
+  assert.equal(E.lookEntries({ presets: sevenPresets(), spec: specWith("creator"), brand: null }).filter((e) => e.needs).length, 1, "only the look that needs it says so");
+});
+
+const personalBrand = (extra = {}) => ({ ext: { savedLook: { name: "ستايل محمد", presetId: "poster", overrides: { "roles.accent": "#E2620E" }, ...extra } } });
+
+test("a personal look saved in the brand comes first, and the older reference-only look is never one", () => {
+  assert.deepEqual(strip(E.personalLookOf(personalBrand(), () => true)), { id: "personal", kind: "personal", name: "ستايل محمد", presetId: "poster", overrides: { "roles.accent": "#E2620E" } });
+  assert.equal(E.personalLookOf({ ext: { savedLook: { palette: { accent: "#E2620E" }, fonts: { display: "cairo" }, note: "مرجع" } } }, () => true), null, "palette, fonts and a note alone are a reference");
+  assert.equal(E.personalLookOf(personalBrand({ presetId: "nope" }), (id) => id !== "nope"), null, "a base that is not loaded is not offered");
+  assert.equal(E.personalLookOf(personalBrand({ name: "" }), () => true), null);
+  assert.equal(E.personalLookOf(null, () => true), null);
+  const list = E.lookEntries({ presets: sevenPresets(), spec: specWith("creator"), brand: personalBrand() });
+  assert.equal(list.length, 8);
+  assert.equal(list[0].id, "personal");
+  assert.equal(list[0].best, "ستايلك الخاص");
+  assert.equal(list.filter((e) => e.current).length, 1);
+  assert.equal(list[1].current, true, "creator stays current until the personal look is applied");
+  const applied = E.lookEntries({ presets: sevenPresets(), spec: specWith("poster", { overrides: { "roles.accent": "#E2620E" } }), brand: personalBrand() });
+  assert.deepEqual(strip(applied.filter((e) => e.current).map((e) => e.id)), ["personal"], "the personal look is current only with its own values");
+});
+
+test("choosing a look replaces only what the personal look wrote and keeps the creator's own overrides", () => {
+  const personal = E.personalLookOf(personalBrand(), () => true);
+  const own = { "roles.accent": "#E2620E", "type.display.family": "cairo" };
+  const toPersonal = strip(E.styleForLook({ presetId: "creator@1.0", occasionId: "ramadan-2027", overrides: { "type.display.family": "cairo" } }, personal, personal, "1.0"));
+  assert.deepEqual(toPersonal, { presetId: "poster@1.0", occasionId: "ramadan-2027", overrides: own });
+  const away = strip(E.styleForLook({ presetId: "poster@1.0", overrides: own }, { id: "swiss", kind: "preset", presetId: "swiss" }, personal, "1.2"));
+  assert.deepEqual(away, { presetId: "swiss@1.2", overrides: { "type.display.family": "cairo" } }, "the personal accent leaves, the creator's font stays");
+  const plain = strip(E.styleForLook({ presetId: "creator@1.0" }, { id: "swiss", kind: "preset", presetId: "swiss" }, personal, "1.2"));
+  assert.deepEqual(plain, { presetId: "swiss@1.2" }, "no empty overrides object is left behind");
+});
+
+test("a look preview shows the creator's own cover in that look, the personal one with its values", () => {
+  const spec = specWith("creator", { overrides: { "roles.accent": "#111111" }, metaLabel: "م" });
+  const [personal, creator] = E.lookEntries({ presets: sevenPresets(), spec, brand: personalBrand() });
+  assert.deepEqual(strip(E.lookPreviewSpec(spec, creator).style), { presetId: "creator@1.0", metaLabel: "م" });
+  assert.deepEqual(strip(E.lookPreviewSpec(spec, personal).style), { presetId: "poster@1.0", metaLabel: "م", overrides: { "roles.accent": "#E2620E" } });
+});
+
+const hookSpec = () => ({
+  slides: [{ id: "s01", type: "cover", headline: "قديم ==مهم==", sub: "فرعي", kicker: "تمهيد", variant: "top" }, { id: "s02", type: "item", title: "ب" }],
+  hook: {
+    id: "h01", family: "P4", cover: "قديم مهم", source: "library", candidateId: "c1", fitted: { headline: "قديم ==مهم==", sub: "فرعي", kicker: "تمهيد" },
+    alternates: [
+      { id: "h02", family: "P7", cover: "بديل أول", source: "pack", pack: "my-hooks", candidateId: "c2", fitted: { headline: "بديل ==أول==", sub: "سطره" } },
+      { id: "h03", family: "P2", cover: "بديل تاني", source: "free", freeReason: "سؤال", candidateId: "c3", fitted: { headline: "بديل تاني" } }
+    ]
+  }
+});
+
+test("the three covers are the chosen one and the two alternates, in a fixed order that survives a choice", () => {
+  const spec = hookSpec();
+  const list = E.coverCandidates(spec);
+  assert.deepEqual(strip(list.map((c) => [c.id, c.role, c.source])), [["h01", "chosen", "library"], ["h02", "alternate", "pack"], ["h03", "alternate", "free"]]);
+  const order = strip(E.coverOrder(list, null));
+  assert.deepEqual(order, ["h01", "h02", "h03"]);
+  const after = E.coverCandidates(E.coverPreviewSpec(spec, "h02", { heroMax: 6, words: (s) => String(s).split(/\s+/).length }));
+  assert.deepEqual(strip(after.map((c) => c.id)).sort(), ["h01", "h02", "h03"], "the same three covers");
+  assert.equal(after.find((c) => c.role === "chosen").id, "h02");
+  assert.deepEqual(strip(E.coverOrder(after, order)), ["h01", "h02", "h03"], "cards do not move when one is chosen");
+  assert.deepEqual(strip(E.coverOrder(after, ["x", "y", "z"])), ["h02", "h01", "h03"], "a different set starts over, chosen first");
+  assert.deepEqual(strip(E.coverCandidates({ slides: [], hook: { id: "h01", family: "P4", cover: "ك" } }).map((c) => c.id)), ["h01"]);
+  assert.deepEqual(strip(E.coverCandidates({ slides: [] })), []);
+});
+
+test("the preview of a cover is the spec the choice will write: fitted fields, the old cover kept with where it came from", () => {
+  const spec = hookSpec();
+  const next = strip(E.coverPreviewSpec(spec, "h02", { heroMax: 6, words: () => 3 }));
+  assert.equal(next.slides[0].headline, "بديل ==أول==");
+  assert.equal(next.slides[0].sub, "سطره");
+  assert.equal("kicker" in next.slides[0], false, "a field the fitted cover does not have is gone");
+  assert.equal(next.slides[0].variant, "top", "the layout stays");
+  assert.equal(next.hook.id, "h02");
+  assert.equal(next.hook.source, "pack");
+  assert.equal(next.hook.pack, "my-hooks");
+  assert.equal(next.hook.candidateId, "c2");
+  assert.deepEqual(next.hook.alternates.map((a) => [a.id, a.source, a.candidateId]), [["h01", "library", "c1"], ["h03", "free", "c3"]]);
+  assert.equal("alternates" in next.hook.alternates[0], false);
+  assert.equal(next.slides[1].title, "ب", "the other slides are untouched");
+  assert.equal(strip(spec).slides[0].headline, "قديم ==مهم==", "the original spec is not changed");
+});
+
+test("an older alternate without a fitted record is placed with the shared cover rule", () => {
+  const spec = hookSpec();
+  spec.hook.alternates[0] = { id: "h02", family: "P7", cover: "واحد اتنين: ثلاثة أربعة" };
+  const words = (s) => String(s).trim().split(/\s+/).length;
+  const next = strip(E.coverPreviewSpec(spec, "h02", { heroMax: 6, words }));
+  assert.equal(next.hook.id, "h02");
+  assert.equal(next.slides[0].headline, "واحد اتنين", "the first beat is the headline");
+  assert.equal(next.slides[0].sub, "ثلاثة أربعة", "the rest is the sub line");
+  assert.deepEqual(next.hook.alternates.map((a) => a.id), ["h01", "h03"]);
+  assert.equal(next.hook.alternates[0].source, "library", "what the swap knows about the old cover is kept");
+});
+
+const coverCtx = (spec) => {
+  const calls = { commits: [], toasts: [], qa: 0 };
+  const ctx = {
+    spec, plugin: { cover: { heroMaxWords: 6 } }, words: (s) => String(s).trim().split(/\s+/).length,
+    slides: () => ctx.spec.slides,
+    commit(fn, opts) { calls.commits.push(opts); const next = fn(ctx.spec); if (next === ctx.spec) return false; ctx.spec = next; return true; },
+    runTextQa() { calls.qa++; }, undo() {}
+  };
+  ed.CS.ui._.toast = (m, kind, o) => calls.toasts.push([m, kind, !!(o && o.action)]);
+  return { ctx, calls };
+};
+
+test("choosing a cover goes through the one commit path as a hook change, with an undo", () => {
+  const { ctx, calls } = coverCtx(hookSpec());
+  assert.equal(ed.CS.ui._.chooseCover(ctx, "h03"), true);
+  assert.deepEqual(strip(calls.commits[0]), { path: "/hook", slides: ["s01"] });
+  assert.equal(ctx.spec.hook.id, "h03", "the picked id is the hook id, which the hook workflow keys on");
+  assert.equal(calls.qa, 1);
+  assert.deepEqual(calls.toasts[0].slice(1), ["ok", true]);
+  assert.equal(ed.CS.ui._.chooseCover(ctx, "h03"), false, "choosing the chosen cover does nothing");
+  assert.equal(ed.CS.ui._.chooseCover(ctx, "nope"), false);
+  assert.equal(calls.commits.length, 1);
+});
+
+test("the quick row of each tool offers that tool's main choices and runs them through the same actions", () => {
+  const log = [];
+  const slide = { id: "s02", type: "item", variant: undefined, media: { slot: "photo" } };
+  const spec = { ...hookSpec(), slides: [hookSpec().slides[0], slide], style: { presetId: "poster@1.0" }, locale: { dialect: "eg", digits: "western" } };
+  const ctx = {
+    spec, brand: null, sel: "s02", presets: () => sevenPresets(), preset: () => preset("poster", { variants: { item: ["base", "wide"] } }),
+    slide: () => slide, slides: () => spec.slides, index: () => 1,
+    applyLook: (e) => log.push(["look", e.id]), setDigits: (v) => log.push(["digits", v]), setDialect: (v) => log.push(["dialect", v]),
+    setSlide: (id, patch) => log.push(["slide", id, strip(patch)]), focusSlot: (k) => log.push(["focus", k]), attachFile: () => {}
+  };
+  const style = E.quickChoices(ctx, "style");
+  assert.equal(style.length, 7);
+  assert.equal(style.find((c) => c.pressed).key, "look:poster");
+  style[0].run(); assert.deepEqual(log.pop(), ["look", "creator"]);
+  const text = E.quickChoices(ctx, "text");
+  assert.deepEqual(strip(text.map((c) => c.key)).slice(0, 3), ["edit", "digits:western", "digits:arabic-indic"]);
+  assert.equal(text.find((c) => c.key === "digits:western").pressed, true);
+  text.find((c) => c.key === "digits:arabic-indic").run(); assert.deepEqual(log.pop(), ["digits", "arabic-indic"]);
+  const visual = E.quickChoices(ctx, "visual");
+  assert.equal(visual.find((c) => c.pressed).key, "slot:photo");
+  visual.find((c) => c.key === "slot:icon").run(); assert.deepEqual(log.pop(), ["slide", "s02", { media: { slot: "icon" } }]);
+  const slideTool = E.quickChoices(ctx, "slide");
+  assert.deepEqual(strip(slideTool.map((c) => c.key)), ["variant:base", "variant:wide", "move:-1", "move:1", "duplicate"]);
+  assert.equal(slideTool[0].pressed, true);
+  assert.equal(slideTool.find((c) => c.key === "move:1").disabled, true, "the last slide cannot move later");
+  slideTool[1].run(); assert.deepEqual(log.pop(), ["slide", "s02", { variant: "wide" }]);
+  ctx.index = () => 0; ctx.slide = () => spec.slides[0]; ctx.sel = "s01";
+  const cover = E.quickChoices(ctx, "slide");
+  assert.deepEqual(strip(cover.filter((c) => c.kind === "cover").map((c) => c.key)), ["cover:h01", "cover:h02", "cover:h03"], "on the cover the slide tool offers the three covers");
+  assert.equal(cover[0].pressed, true);
+});
+
+test("the new words exist in all five dialects and no look line or cover line shows a code", () => {
+  const keys = Object.keys(strings.strings).filter((k) => /^(sheet|look|covers|quick)\./.test(k) || k === "design.approve.short");
+  assert.ok(keys.length >= 24, "the new keys are there");
+  for (const k of keys) for (const d of ["eg", "gulf", "levant", "msa-white", "en"]) {
+    const v = strings.strings[k][d];
+    assert.ok(typeof v === "string" && v.length > 0, k + " in " + d);
+    assert.ok(!/\b(P\d+|F\d+|S\d+)\b/.test(v), k + " shows a code");
+  }
+  for (const id of ["creator", "notebook", "poster", "swiss", "interface", "heritage", "presence"]) assert.ok(strings.strings["look.best." + id], id);
+});
+
+test("a pinch is not a keyboard: zoom is ignored, and only an editable element counts", () => {
+  assert.equal(E.keyboardInset(844, { height: 422, offsetTop: 0, scale: 2 }), 0, "zoomed in: the visual viewport is half as tall");
+  assert.equal(E.keyboardInset(844, { height: 520, offsetTop: 0, scale: 1 }), 324, "a keyboard at normal zoom");
+  const el = (tag, extra = {}) => ({ tagName: tag, ...extra });
+  assert.equal(E.isEditableEl(el("TEXTAREA")), true);
+  assert.equal(E.isEditableEl(el("INPUT", { type: "text" })), true);
+  assert.equal(E.isEditableEl(el("INPUT", { type: "checkbox" })), false);
+  assert.equal(E.isEditableEl(el("DIV", { isContentEditable: true })), true, "the slide's own text");
+  assert.equal(E.isEditableEl(el("BUTTON")), false);
+  assert.equal(E.isEditableEl(null), false);
+});
+
+test("the cover swap keeps every field of all three covers, in both directions, through the hook workflow's own function", () => {
+  const spec = hookSpec();
+  spec.hook.templateId = "tpl-1"; spec.hook.alternates[0].templateId = "tpl-2"; spec.hook.alternates[1].templateId = "tpl-3";
+  const opts = { heroMax: 6, words: () => 3 };
+  const fields = ["candidateId", "templateId", "source", "pack", "freeReason", "fitted"];
+  const own = (spec0) => Object.fromEntries([spec0.hook, ...spec0.hook.alternates].map((c) => [c.id, strip(Object.fromEntries(fields.filter((k) => c[k] !== undefined).map((k) => [k, c[k]])))]));
+  const first = own(spec);
+  const there = E.swapHookSpec(spec, "h03", opts);
+  assert.deepEqual(own(there), first, "after the swap each cover still has its own record");
+  assert.equal(there.hook.id, "h03");
+  const back = E.swapHookSpec(there, "h01", opts);
+  assert.deepEqual(own(back), first, "and after swapping back");
+  const norm = (hook) => { const h0 = strip(hook); h0.alternates.sort((x, y) => x.id.localeCompare(y.id)); return JSON.stringify(h0, (k, v) => (v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.keys(v).sort().map((x) => [x, v[x]])) : v)); };
+  assert.equal(norm(back.hook), norm(spec.hook), "swapping back restores the same three covers (the workflow may reorder the two alternates)");
+  assert.equal(back.slides[0].headline, spec.slides[0].headline);
+  assert.equal(E.coverPreviewSpec(spec, "h03", opts).hook.id, "h03", "the preview is the same function");
+});
+
+test("a look or cover thumbnail depends on the cover and style only, never on the other slides", () => {
+  const base = { ...specWith("creator"), slides: [{ id: "s01", type: "cover", headline: "ط" }, { id: "s02", type: "item", title: "ب" }], canvas: { w: 1080, h: 1440 } };
+  const edited = { ...base, slides: [base.slides[0], { ...base.slides[1], title: "تعديل" }], rev: 9 };
+  assert.equal(E.thumbKey("look:poster", base), E.thumbKey("look:poster", edited), "an inner edit reuses the thumbnail");
+  const cover = { ...base, slides: [{ ...base.slides[0], headline: "جديد" }, base.slides[1]] };
+  assert.notEqual(E.thumbKey("look:poster", base), E.thumbKey("look:poster", cover), "a cover edit renders again");
+  assert.notEqual(E.thumbKey("look:poster", base), E.thumbKey("look:swiss", base));
 });

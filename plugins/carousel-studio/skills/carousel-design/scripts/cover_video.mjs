@@ -27,31 +27,21 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import http from "node:http";
-import { createRequire } from "node:module";
-import { spawn, spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { EXIT, LaneError, run, launchChromium } from "./chromium.mjs";
+export { EXIT, LaneError, run, loadPlaywright, findInstalledChromium, launchChromium } from "./chromium.mjs";
 import { checkVideo } from "./check_video.mjs";
 
 /** Pinned HyperFrames CLI. 0.8.185 was the newest release on 2026-10-22 and passed the smoke render of this script the same day. */
 export const HYPERFRAMES_VERSION = "0.8.185";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-export const EXIT = { OK: 0, FIX: 1, BLOCK: 2, USAGE: 64, DATA: 65, NOINPUT: 66, INTERNAL: 70, NOWRITE: 73 };
-
-export class LaneError extends Error {
-  constructor(code, message, exit = EXIT.INTERNAL) { super(message); this.code = code; this.exit = exit; }
-}
-
 /* ------------------------------------------------------------------ small utilities */
 
 export function shellQuote(arg) {
   const s = String(arg);
   return process.platform === "win32" ? `"${s.replace(/"/g, '\\"')}"` : `'${s.replace(/'/g, "'\\''")}'`;
-}
-
-export function run(cmd, args, opts = {}) {
-  const r = spawnSync(cmd, args, { encoding: "utf8", windowsHide: true, maxBuffer: 256 * 1024 * 1024, ...opts });
-  return { code: r.status, stdout: r.stdout || "", stderr: r.stderr || "", error: r.error };
 }
 
 export function haveTool(cmd, versionArg = "-version") {
@@ -68,65 +58,6 @@ function readJson(file, what) {
 function checkNode() {
   const major = parseInt(process.versions.node.split(".")[0], 10);
   if (major < 22) throw new LaneError("E_NO_CAPABILITY", `Node.js 22 or newer is required (this is ${process.versions.node}). Install it from nodejs.org`, EXIT.INTERNAL);
-}
-
-/* ------------------------------------------------------------------ Playwright and Chromium */
-
-function globalNodeModules() {
-  const r = run("npm", ["root", "-g"], { shell: process.platform === "win32" });
-  return r.code === 0 ? r.stdout.trim() : "";
-}
-
-/** playwright-core (or playwright) from, in order: this script's resolution, the working directory, CS_PLAYWRIGHT_PATH, the global folder. */
-export async function loadPlaywright() {
-  const names = ["playwright-core", "playwright"];
-  for (const name of names) {
-    try { return await import(name); } catch { /* try the next place */ }
-  }
-  const roots = [process.cwd(), process.env.CS_PLAYWRIGHT_PATH, globalNodeModules() && path.join(globalNodeModules(), "..")].filter(Boolean);
-  for (const root of roots) {
-    for (const name of names) {
-      try { return await import(pathToFileURL(createRequire(path.join(root, "noop.js")).resolve(name)).href); } catch { /* keep looking */ }
-    }
-  }
-  throw new LaneError("E_NO_CAPABILITY", "playwright-core is not installed. Fix: run `npm install playwright-core` in your project folder (the browser it needs is usually already on this machine: set --chromium PATH if not).", EXIT.INTERNAL);
-}
-
-/** Newest Chromium that a previous Playwright install left on this machine (no download is ever started). */
-export function findInstalledChromium() {
-  const bases = [];
-  if (process.env.PLAYWRIGHT_BROWSERS_PATH && process.env.PLAYWRIGHT_BROWSERS_PATH !== "0") bases.push(process.env.PLAYWRIGHT_BROWSERS_PATH);
-  if (process.platform === "win32" && process.env.LOCALAPPDATA) bases.push(path.join(process.env.LOCALAPPDATA, "ms-playwright"));
-  if (process.platform === "darwin") bases.push(path.join(os.homedir(), "Library", "Caches", "ms-playwright"));
-  bases.push(path.join(os.homedir(), ".cache", "ms-playwright"));
-  const tails = ["chrome-win64/chrome.exe", "chrome-win/chrome.exe", "chrome-linux64/chrome", "chrome-linux/chrome",
-    "chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing", "chrome-mac-x64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing",
-    "chrome-mac/Chromium.app/Contents/MacOS/Chromium", "chrome-mac-arm64/Chromium.app/Contents/MacOS/Chromium"];
-  for (const base of bases) {
-    if (!fs.existsSync(base)) continue;
-    const dirs = fs.readdirSync(base).filter((d) => /^chromium-\d+$/.test(d)).sort((a, b) => parseInt(b.split("-")[1], 10) - parseInt(a.split("-")[1], 10));
-    for (const d of dirs) for (const t of tails) { const exe = path.join(base, d, t); if (fs.existsSync(exe)) return exe; }
-  }
-  return null;
-}
-
-/** Launches Chromium: --chromium PATH, then CS_CHROMIUM, then Playwright's own, an installed one, then the system Chrome or Edge. */
-export async function launchChromium({ chromium: exe, headed = false, channelFirst = false } = {}) {
-  const pw = await loadPlaywright();
-  const engine = pw.chromium || (pw.default && pw.default.chromium);
-  const tries = [];
-  const explicit = exe || process.env.CS_CHROMIUM;
-  if (explicit) tries.push({ executablePath: explicit });
-  if (channelFirst) tries.push({ channel: "chrome" }, { channel: "msedge" });
-  tries.push({});
-  const installed = findInstalledChromium();
-  if (installed) tries.push({ executablePath: installed });
-  if (!channelFirst) tries.push({ channel: "chrome" }, { channel: "msedge" });
-  let lastError = null;
-  for (const t of tries) {
-    try { return await engine.launch({ headless: !headed, ...t }); } catch (e) { lastError = e; }
-  }
-  throw new LaneError("E_NO_CAPABILITY", `No Chromium could be started (${String(lastError && lastError.message).split("\n")[0]}). Fix: pass --chromium PATH, or install Chrome.`, EXIT.INTERNAL);
 }
 
 /* ------------------------------------------------------------------ the local server and the Studio page */
@@ -167,6 +98,34 @@ export function buildStudioPage({ specFile, brandFile, outFile }) {
   const r = run(py[0], args);
   if (r.code !== 0) throw new LaneError("E_SCHEMA", `build_studio.py failed (exit ${r.code}): ${(r.stderr || r.stdout).trim().split("\n").slice(-3).join(" | ")}`, r.code === 2 ? EXIT.BLOCK : EXIT.INTERNAL);
   return outFile;
+}
+
+/** Use the builder's portable images even when automation resets the page to the CLI input. */
+export async function presenterInputs(page, spec, brand, { prebuilt, brandFile } = {}) {
+  if (spec.style?.presetId?.split("@")[0] !== "presence" || (!prebuilt && !brand?.visual?.presenter)) return { spec, brand };
+  const archived = await page.evaluate(({ brandId, slug, hash, postId }) => {
+    const read = name => JSON.parse(document.getElementById("cs-" + name)?.textContent || "null");
+    const b = read("brand"), s = read("spec");
+    if (!b?.visual?.presenter || !s) return null;
+    if (brandId ? b.id !== brandId : !slug || b.slug !== slug || s.id !== postId || s.brand?.snapshotHash !== hash) return null;
+    return { brand: b, assets: s.assets || [] };
+  }, { brandId: brand?.id, slug: spec.brand?.slug, hash: spec.brand?.snapshotHash, postId: spec.id });
+  if (!prebuilt) return archived ? { spec: { ...spec, assets: archived.assets }, brand: archived.brand } : { spec, brand };
+  if (!archived) await page.evaluate(() => {
+    // setSpec falls back to the page's own brand. A post that does not match it must not inherit that creator's photos.
+    const node = document.getElementById("cs-brand");
+    try { if (JSON.parse(node?.textContent || "null")?.visual?.presenter) node.textContent = "null"; } catch (_) { /* unreadable brand block: leave it */ }
+  });
+  brand ||= archived?.brand;
+  if (!brand?.visual?.presenter) return { spec, brand };
+  const py = findPython();
+  const r = run(py[0], [...py.slice(1), path.join(HERE, "presenter_assets.py")], {
+    input: JSON.stringify({ spec, brand, brandFile, archivedAssets: archived?.assets.filter(a => a.id?.startsWith("p-")) || [] }),
+  });
+  if (r.code !== 0) throw new LaneError("E_SCHEMA", r.stderr.trim() || "Unable to resolve presenter assets.", EXIT.BLOCK);
+  const resolved = JSON.parse(r.stdout);
+  for (const warning of resolved.warnings) process.stderr.write("cs-warning: " + warning + "\n");
+  return { spec: { ...spec, assets: resolved.assets }, brand: { ...brand, visual: { ...brand.visual, presenter: resolved.presenter } } };
 }
 
 /** Attach only a post-local file. realpath also rejects symlinks/junctions escaping the post folder. No clip download or spec embedding. */
@@ -319,7 +278,8 @@ export async function renderCoverVideo(o) {
       ownBrowser = await launchChromium({ chromium: o.chromium });
       ownStudio = await openStudio({ browser: ownBrowser, studioFile });
       page = ownStudio.page;
-      const spec = readJson(o.specFile, "spec"), brand = o.brandFile ? readJson(o.brandFile, "brand") : undefined;
+      const { spec, brand } = await presenterInputs(page, inputSpec, o.brandFile ? readJson(o.brandFile, "brand") : undefined,
+        { prebuilt: Boolean(o.studioFile), brandFile: o.brandFile });
       await page.evaluate(([s, b]) => window.CS.automation.setSpec(s, b), [spec, brand]);
     }
     if (inputSpec.cover?.motion?.clip) {

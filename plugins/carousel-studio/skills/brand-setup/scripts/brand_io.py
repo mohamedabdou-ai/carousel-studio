@@ -27,6 +27,10 @@ workspace (CS_WORKSPACE or ~/CarouselStudio). Commands:
     learn-hooks    --slug S --file FILE   local CSV/JSON saves-per-view medians
     memory         --slug S       what the Creative Director reads at the brief: recent posts, what to rest (family, move, recipe, preset,
                    intent), the call-to-action kinds to avoid, the last covers, the pitch habit, the open series, what was loved or rejected
+    pose-add       --slug S --pose NAME --file PHOTO [--framed] [--face x,y,w,h]
+    pose-list      --slug S
+    pose-remove    --slug S --pose NAME
+    pose-frequency --slug S --frequency every-fitting|cover-closing|cover-only
 
 Exit codes: 0 ok, 2 invalid against the schema, 64 usage, 65 unparseable data,
 66 missing file or brand, 70 internal error, 73 cannot write, 75 conflict.
@@ -34,6 +38,7 @@ Nothing here touches the network.
 """
 
 import argparse
+import base64
 import copy
 import csv
 from statistics import median
@@ -41,13 +46,17 @@ import json
 import os
 import re
 import secrets
+import subprocess
+import tempfile
 import unicodedata
 import sys
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _cs import canon, hook_history, paths, schema  # noqa: E402
+import presenter_assets as presenter  # noqa: E402
 
 paths.ensure_utf8_stdio()
 
@@ -122,7 +131,8 @@ def root_dir(args):
 def brand_path(args, slug):
     if not SLUG_RE.match(slug or ""):
         fail("E_USAGE", "invalid slug %r (lowercase letters, digits and hyphens, 2-40 characters)" % slug, EXIT_USAGE)
-    return root_dir(args) / "brands" / slug / "brand.json"
+    p = root_dir(args) / "brands" / slug / "brand.json"
+    return p
 
 
 def load_brand(args, slug):
@@ -142,6 +152,55 @@ def save_brand(args, brand):
     except OSError as exc:
         fail("E_ABORTED", "cannot write %s: %s" % (p, exc), EXIT_WRITE)
     return p
+
+
+def _try_lock(handle):
+    if os.name == "nt":
+        import msvcrt
+        handle.seek(0)
+        msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+    else:
+        import fcntl
+        fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+
+@contextmanager
+def brand_lock(profile):
+    """Serialize brand writers across atomic profile replacements.
+
+    One lock file per brand in <workspace>/.locks/, never inside the brand folder; it is removed when the lock is released."""
+    folder = profile.parent.parent.parent / ".locks"
+    folder.mkdir(parents=True, exist_ok=True)
+    file = folder / (profile.parent.name + ".lock")
+    handle = None
+    for _ in range(3):  # a holder that releases deletes the file: lock the file that is still there
+        candidate = file.open("a+b")
+        try:
+            _try_lock(candidate)
+        except OSError:
+            candidate.close()
+            fail("E_CONFLICT", "this brand is being saved by another session; try again in a moment | "
+                 "البراند ده بيتحفظ دلوقتي من جلسة تانية، جرّب تاني بعد لحظات", EXIT_CONFLICT)
+        try:
+            same = os.path.samestat(os.fstat(candidate.fileno()), os.stat(file))
+        except OSError:
+            same = False
+        if same:
+            handle = candidate
+            break
+        candidate.close()
+    if handle is None:
+        fail("E_CONFLICT", "this brand is being saved by another session; try again in a moment | "
+             "البراند ده بيتحفظ دلوقتي من جلسة تانية، جرّب تاني بعد لحظات", EXIT_CONFLICT)
+    try:
+        yield
+    finally:
+        handle.close()  # releases the lock
+        try:
+            file.unlink()
+            folder.rmdir()
+        except OSError:
+            pass
 
 
 def locale_defaults():
@@ -254,6 +313,12 @@ def is_placeholder(value, kind):
 def invariants(brand):
     """Rules the JSON schema cannot express. Returns (errors, warnings) as lists of strings."""
     errors, warnings = [], []
+    visual = brand.get("visual")
+    library = visual.get("presenter") if isinstance(visual, dict) else None
+    if isinstance(library, dict) and isinstance(library.get("poses"), dict):
+        for name, pose in library["poses"].items():
+            if isinstance(pose, dict) and "face" in pose and not presenter.face_fits(pose["face"]):
+                errors.append("visual.presenter.poses.%s.face must fit inside its source image" % name)
     if is_placeholder(brand.get("handle"), "handle"):
         errors.append("handle %r is a stock example, not a real account: write the real one, or leave handle out "
                       "(the slot is then left out of every slide)" % brand.get("handle"))
@@ -350,7 +415,10 @@ def cmd_new(args):
     if args.handle:
         brand["handle"] = args.handle
     check_or_fail(brand)
-    out = save_brand(args, brand)
+    with brand_lock(p):
+        if p.exists():
+            fail("E_CONFLICT", "brand %r already exists" % args.slug, EXIT_CONFLICT)
+        out = save_brand(args, brand)
     emit(args, {"ok": True, "slug": args.slug, "path": str(out), "id": brand["id"], "next": "identity"},
          "تم إنشاء البراند %s ← %s" % (args.slug, out))
     return EXIT_OK
@@ -643,7 +711,10 @@ def cmd_import(args):
     if target.exists() and not args.overwrite:
         fail("E_CONFLICT", "brand %r already exists; pass --overwrite to replace it" % brand["slug"], EXIT_CONFLICT)
     check_or_fail(brand)
-    save_brand(args, brand)
+    with brand_lock(target):
+        if target.exists() and not args.overwrite:
+            fail("E_CONFLICT", "brand %r already exists" % brand["slug"], EXIT_CONFLICT)
+        save_brand(args, brand)
     emit(args, {"ok": True, "slug": brand["slug"], "path": str(target)}, "تم استيراد البراند %s" % brand["slug"])
     return EXIT_OK
 
@@ -939,6 +1010,121 @@ def cmd_memory(args):
     return EXIT_OK
 
 
+def library_of(brand):
+    return (brand.get("visual") or {}).get("presenter") or {"version": 1}
+
+
+def cmd_pose_list(args):
+    """List the avatar, named poses, image variants and operating frequency."""
+    library = {"frequency": presenter.FREQUENCIES[0], "poses": {}, **library_of(load_brand(args, args.slug))}
+    emit(args, library, json.dumps(library, ensure_ascii=False, indent=2))
+    return EXIT_OK
+
+
+def face_rectangle(value):
+    try:
+        x, y, w, h = (float(s) for s in value.split(","))
+    except (ValueError, TypeError):
+        fail("E_USAGE", "--face expects normalized x,y,w,h", EXIT_USAGE)
+    face = {"x": x, "y": y, "w": w, "h": h}
+    if not presenter.face_fits(face):
+        fail("E_USAGE", "--face must be a positive rectangle inside the source image", EXIT_USAGE)
+    return face
+
+
+def prepare_photo(args):
+    source = Path(args.file)
+    if str(source).startswith(("\\\\", "//")):
+        fail("E_USAGE", "--file must name a local image", EXIT_USAGE)
+    if not source.is_file():
+        fail("E_USAGE", "photo not found: %s" % source, EXIT_MISSING)
+    mode = "avatar" if args.pose == "avatar" else "framed" if args.framed else "pose"
+    helper = Path(__file__).with_name("pose_image.mjs")
+    try:
+        result = subprocess.run(["node", str(helper), mode, str(source.resolve())],
+                                capture_output=True, text=True, encoding="utf-8", timeout=120)
+    except (FileNotFoundError, subprocess.TimeoutExpired) as exc:
+        fail("E_NO_CAPABILITY", "local photo preparation needs Node and Chromium: %s" % exc, EXIT_INTERNAL)
+    if result.returncode:
+        fail("E_IMAGE", result.stderr.strip() or "could not prepare the photo", result.returncode)
+    return {key: base64.b64decode(ref.removeprefix(presenter.WEBP_PREFIX), validate=True)
+            for key, ref in json.loads(result.stdout).items()}
+
+
+def put_image(path, data):
+    """Install a complete content-addressed file. Reject a damaged or colliding existing file."""
+    if path.exists():
+        if path.stat().st_size != len(data) or path.read_bytes() != data:
+            fail("E_CONFLICT", "a different image already occupies %s" % path.name, EXIT_CONFLICT)
+        return False
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, temp = tempfile.mkstemp(dir=path.parent, prefix=".pose-", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "wb") as stream:
+            stream.write(data)
+        os.replace(temp, path)
+    finally:
+        Path(temp).unlink(missing_ok=True)
+    return True
+
+
+def cmd_pose_edit(args):
+    """Add, remove or change a reusable presenter image or its frequency."""
+    brand = load_brand(args, args.slug)
+    profile = brand_path(args, args.slug)
+    library = copy.deepcopy(library_of(brand))
+    old = {presenter.asset_path(profile, owner[key]) for owner, key in presenter.bindings(library)}
+    files = {}
+    if args.cmd == "pose-frequency":
+        library["frequency"] = args.frequency
+    elif args.cmd == "pose-remove":
+        if args.pose == "avatar":
+            library.pop("avatarAssetId", None)
+        else:
+            library.get("poses", {}).pop(args.pose, None)
+    else:
+        face = face_rectangle(args.face) if args.face else None
+        if face and args.pose == "avatar":
+            fail("E_USAGE", "--face is for a named pose", EXIT_USAGE)
+        ids = {}
+        for kind, data in prepare_photo(args).items():
+            presenter.webp_size(data)
+            ids[kind] = presenter.content_id(data)
+            files[presenter.asset_path(profile, ids[kind])] = data
+        if args.pose == "avatar":
+            library["avatarAssetId"] = ids["portrait"]
+        else:
+            pose = {"portraitAssetId": ids["portrait"]} if "portrait" in ids else {"cutoutByFadeEdge": ids}
+            if face:
+                pose["face"] = face
+            library.setdefault("poses", {})[args.pose] = pose
+    if library.get("poses") == {}:
+        del library["poses"]
+    unchanged = library == library_of(brand)
+    if not unchanged:
+        brand.setdefault("visual", {})["presenter"] = library
+        brand["updatedAt"] = now_iso()
+        check_or_fail(brand)
+    current = {presenter.asset_path(profile, owner[key]) for owner, key in presenter.bindings(library)}
+    created = []
+    try:
+        for file, data in files.items():
+            if put_image(file, data):
+                created.append(file)
+        if not unchanged:
+            save_brand(args, brand)
+    except BaseException:
+        for file in created:
+            if file not in old:
+                file.unlink(missing_ok=True)
+        raise
+    supplied = {Path(args.file).resolve()} if args.cmd == "pose-add" else set()
+    for file in old - current - supplied:
+        file.unlink(missing_ok=True)
+    emit(args, library, json.dumps(library, ensure_ascii=False, indent=2))
+    return EXIT_OK
+
+
 # ----------------------------------------------------------------------------- CLI
 def build_parser():
     common = Parser(add_help=False)
@@ -986,17 +1172,30 @@ def build_parser():
     add("backfill-hooks", cmd_backfill_hooks, slug)
     add("learn-hooks", cmd_learn_hooks, slug, (("--file",), {"required": True}))
     add("memory", cmd_memory, slug)
+    pose = (("--pose",), {"required": True, "choices": ("avatar", *presenter.POSES)})
+    add("pose-add", cmd_pose_edit, slug, pose, (("--file",), {"required": True}),
+        (("--framed",), {"action": "store_true", "help": "use a frame even when the photo has transparency"}),
+        (("--face",), {"help": "optional normalized face bounds x,y,w,h in the source image"}))
+    add("pose-list", cmd_pose_list, slug)
+    add("pose-remove", cmd_pose_edit, slug, pose)
+    add("pose-frequency", cmd_pose_edit, slug, (("--frequency",), {"required": True, "choices": presenter.FREQUENCIES}))
     return top
 
 
 def main(argv=None):
     args = build_parser().parse_args(argv)
     if args.cmd in ("get", "set", "save-section", "resume", "validate", "migrate", "capsule", "snapshot-hash",
-                    "approve", "remember", "memory", "record-hook", "backfill-hooks", "learn-hooks") and not args.slug:
+                    "approve", "remember", "memory", "record-hook", "backfill-hooks", "learn-hooks",
+                    "pose-add", "pose-list", "pose-remove", "pose-frequency") and not args.slug:
         sys.stderr.write("cs-error: E_USAGE: %s needs --slug\n" % args.cmd)
         return EXIT_USAGE
     try:
-        rc = args.func(args)
+        writes_existing = ("set", "save-section", "migrate", "approve", "remember", "pose-add", "pose-remove", "pose-frequency")
+        if args.cmd in writes_existing and brand_path(args, args.slug).exists():
+            with brand_lock(brand_path(args, args.slug)):
+                rc = args.func(args)
+        else:
+            rc = args.func(args)
         if rc == EXIT_OK and args.cmd in ("new", "import") and getattr(args, "dir", None):
             paths.remember_workspace(args.dir)  # a session started in another folder finds this brand
         return rc

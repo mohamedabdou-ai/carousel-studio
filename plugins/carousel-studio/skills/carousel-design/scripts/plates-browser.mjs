@@ -119,46 +119,6 @@ export async function fitImage(page, source, frame, record, { cap, png = false }
   return { ...encoded, geometry, original: size };
 }
 
-// A plain resize keeps the supplied ground (or avatar transparency). A large cutout
-// can opt into two alpha ramps so the same pixels work in Studio and static export.
-export async function preparePose(page, source, { edge, maxSide, cap }) {
-  return page.evaluate(async ({ source, edge, maxSide, cap }) => {
-    const im = new Image(); im.src = source; await im.decode();
-    const { naturalWidth: w, naturalHeight: h } = im;
-    if (Math.max(w, h) > 16384 || w * h > 64 * 1024 * 1024) throw new Error("original exceeds the canvas size limit");
-    const firstSide = Math.min(maxSide, Math.max(w, h));
-    for (let side = firstSide; side >= 1; side = Math.floor(side * .8)) {
-      const scale = side / Math.max(w, h), canvas = document.createElement("canvas");
-      canvas.width = Math.max(1, Math.round(w * scale)); canvas.height = Math.max(1, Math.round(h * scale));
-      const ctx = canvas.getContext("2d", { willReadFrequently: Boolean(edge) });
-      ctx.imageSmoothingQuality = "high"; ctx.drawImage(im, 0, 0, canvas.width, canvas.height);
-      if (edge) {
-        if (side === firstSide) {
-          const rgba = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
-          if (!rgba.some((v, i) => i % 4 === 3 && v < 255)) throw new Error("edge fading needs a source with transparency");
-        }
-        ctx.globalCompositeOperation = "destination-in";
-        const from = edge === "right" ? 0 : canvas.width;
-        const inward = ctx.createLinearGradient(from, 0, canvas.width - from, 0);
-        const bottom = ctx.createLinearGradient(0, 0, 0, canvas.height);
-        for (const [ramp, start] of [[inward, .76], [bottom, .81]]) {
-          ramp.addColorStop(start, "#000"); ramp.addColorStop(.99, "transparent");
-          ctx.fillStyle = ramp; ctx.fillRect(0, 0, canvas.width, canvas.height);
-        }
-      }
-      for (const quality of [.90, .80, .70]) {
-        const blob = await new Promise(resolve => canvas.toBlob(resolve, "image/webp", quality));
-        if (blob?.type !== "image/webp") throw new Error("WebP encoding is unavailable");
-        if (blob.size > 350000 || "data:image/webp;base64,".length + 4 * Math.ceil(blob.size / 3) > cap) continue;
-        const ref = await new Promise((resolve, reject) => {
-          const reader = new FileReader(); reader.onload = () => resolve(reader.result); reader.onerror = () => reject(reader.error);
-          reader.readAsDataURL(blob);
-        });
-        return { ref, mime: blob.type, width: canvas.width, height: canvas.height, bytes: blob.size };
-      }
-    }
-    throw new Error("cannot encode a pose within the asset cap");
-  }, { source, edge, maxSide, cap });
-}
+export { preparePose } from "./pose_image.mjs";
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url) && process.argv.includes("--help")) process.stdout.write("usage: import measureSlots or fitImage from plates-browser.mjs; run node plates.mjs --help for the picture commands\n");
