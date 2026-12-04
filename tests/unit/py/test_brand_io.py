@@ -56,6 +56,52 @@ class BrandIoTests(unittest.TestCase):
         return str(p)
 
     # -- new ------------------------------------------------------------------------------
+    def test_studio_approval_upserts_the_visible_creator_cover_and_replaces_the_keyword(self):
+        self.new()
+        post = "post-20261022-0001"
+        spec = {"id": post, "rev": 7, "checkpoint": "ready", "brand": {"slug": "demo-brand"},
+                "meta": {"updatedBy": "studio"}, "approvals": {"design": {"rev": 6, "at": "2026-10-22T10:00:00Z"}},
+                "frozen": {"engine": "cs-1.2.0", "tokensHash": "0"*16, "lines": {}, "sizes": {}, "approvedAt": "2026-10-22T10:00:00Z"},
+                "slides": [{"type": "cover", "headline": "==مقاس== الرف", "sub": "قبل الطلب"},
+                           {"type": "cta", "cta": {"kind": "keyword-dm", "text": "اكتب رف وهيوصلك جدول المقاسات"}}],
+                "hook": {"id": "creator-script", "source": "creator", "family": "P6", "cover": "مقاس الرف… قبل الطلب"},
+                "captionPack": {"asset": {"keyword": "رف", "description": "جدول المقاسات", "delivery": "instant"}}}
+        def record():
+            code, _, err = self.cli("record-hook", "--slug", "demo-brand", "--spec", self.write("approved.json", spec))
+            self.assertEqual(code, 0, err)
+            return self.brand()
+        brand = record()
+        self.assertEqual(brand["ext"]["hookHistory"][post]["keyword"], "رف")
+        self.assertNotIn("hookId", brand["hooks"]["history"][0])
+        # Old append-only callers could have written the same post twice.
+        brand["hooks"]["history"].append(dict(brand["hooks"]["history"][0]))
+        self.write("brands/demo-brand/brand.json", brand)
+        spec["slides"][-1]["cta"] = {"kind": "save", "text": "احفظ الجدول"}
+        brand = record()
+        self.assertEqual(len(brand["hooks"]["history"]), 1)
+        self.assertNotIn("keyword", brand["ext"]["hookHistory"][post])
+        spec["rev"] += 1
+        self.assertNotEqual(self.cli("record-hook", "--slug", "demo-brand", "--spec", self.write("stale.json", spec))[0], 0)
+
+    def test_local_median_of_rates_and_minimum_sample(self):
+        self.new()
+        data = [{"postId": "post-%d" % n, "family": family, "saves": saves, "views": views}
+                for n, (family, saves, views) in enumerate([("P1", 1, 10), ("P1", 3, 10), ("P1", 80, 100),
+                                                          ("P2", 1, 20), ("P2", 2, 10)])]
+        csv_file = Path(self.dir) / "desk.csv"
+        csv_file.write_text("postId,family,saves,views\n" + "".join(
+            "{postId},{family},{saves},{views}\n".format(**row) for row in data), encoding="utf-8")
+        for file in (self.write("desk.json", data), str(csv_file)):
+            code, out, err = self.cli("learn-hooks", "--slug", "demo-brand", "--file", file)
+            self.assertEqual(code, 0, err)
+            self.assertEqual(self.brand()["hooks"]["familyPriors"], {
+                "P1": {"metric": "saves-per-view", "value": .3, "baseline": .2, "n": 3}})
+        before = self.brand()
+        for rows in (data + [data[0]], [{**data[0], "views": 0}]):
+            code, _, _ = self.cli("learn-hooks", "--slug", "demo-brand", "--file", self.write("bad.json", rows))
+            self.assertNotEqual(code, 0)
+            self.assertEqual(self.brand(), before)
+
     def test_new_defaults(self):
         b = self.new()
         self.assertEqual(b["schemaVersion"], 1)

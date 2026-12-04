@@ -85,6 +85,24 @@ class ImportHooksTests(unittest.TestCase):
     def entries(self, result, lang="ar"):
         return {e["id"]: e for e in result["libraries"][lang]["entries"]}
 
+    def test_install_links_one_atomic_pack_and_excludes_derived_client_examples(self):
+        brand = self.dir / "brand.json"
+        fixture = ROOT / "tests/fixtures/brand.en.minimal.json"
+        brand.write_bytes(fixture.read_bytes())
+        rows = self.dir / "sample.md"
+        rows.write_text("## Client work\n### Drafts\n| id | text |\n|---|---|\n| H805 | Which [item] fits? |\n"
+                        "## Private desk bank\n| id | text | مثال |\n|---|---|---|\n"
+                        "| H806 | Is your [tray] full? | |\n| H807 | Which other [item] fits? | H805 |\n", encoding="utf-8")
+        fam = self.dir / "map.json"
+        fam.write_text(json.dumps({key: "P6" for key in ("H805", "H806", "H807")}), encoding="utf-8")
+        for _ in range(2):
+            code, result, err = self.importing("--brand", str(brand), "--pack", "desk", "--family-map", str(fam), files=[rows])
+            self.assertEqual(code, 0, err)
+            self.assertEqual(result["stats"]["dispositions"]["client-excluded"], 2)
+        self.assertEqual(json.loads(brand.read_text(encoding="utf-8"))["hooks"]["packs"].count("desk"), 1)
+        docs = json.loads((brand.parent / "hooks/desk.json").read_text(encoding="utf-8"))["libraries"]
+        self.assertEqual([e["id"] for lang in docs.values() for e in lang["entries"]], ["P6-QUESTION-h806"])
+
     def test_statuses_are_mapped_from_arabic_and_csv_values(self):
         _, res, _ = self.importing()
         ents = self.entries(res)

@@ -4500,4 +4500,44 @@ CS.qa = {
 
   metrics: { ssim: ssimOf, psnr: psnrOf }
 };
+
+// Run these post-dependent policies inside the normal text gates, before reporting or export.
+const coverGate = TEXT_GATES.find(([id]) => id === "C1");
+const measureCover = coverGate[1];
+coverGate[1] = (ctx, out) => {
+  const findings = [];
+  measureCover(ctx, findings);
+  if (ctx.spec.ext?.source === "creator-script") {
+    for (const finding of findings) {
+      const severity = ctx.R.checks[finding.rule]?.def.creatorScriptSev;
+      if (severity) finding.sev = severity;
+    }
+  }
+  out.push(...findings);
+};
+
+function keywordWords(value) {
+  return (strip(value || "").toLowerCase().replace(/ـ/g, "").match(/[\p{L}\p{N}]+/gu) || []).join(" ");
+}
+
+const callGate = TEXT_GATES.find(([id]) => id === "C4");
+const checkCall = callGate[1];
+callGate[1] = (ctx, out) => {
+  checkCall(ctx, out);
+  const asset = ctx.spec.captionPack?.asset || {}, settings = ctx.brand?.ext || {};
+  const keyword = keywordWords(asset.keyword), promise = keywordWords(asset.description);
+  const topic = keywordWords([ctx.spec.brief?.topic || "", ...ctx.slides.filter(s => !s.cta)
+    .flatMap(s => slideFields(s).map(f => f.text))].join(" ")).split(" ");
+  for (const slide of ctx.slides.filter(s => s.cta?.kind === "keyword-dm")) {
+    const target = { slide: slide.id, el: slide.id + ".cta" };
+    const copy = " " + keywordWords([slide.title, slide.body, slide.cta.text].join(" ")) + " ";
+    if (active(ctx, "C4.keyword-promise", slide) && !(settings.commentAutoReply === true && keyword &&
+        topic.includes(keyword) && copy.includes(" " + keyword + " ") && promise && promise !== keyword && copy.includes(" " + promise + " "))) {
+      emit(ctx, out, "C4.keyword-promise", target);
+    }
+    const repeated = ctx.history.slice().reverse().find(h => keyword &&
+      keywordWords(settings.hookHistory?.[h.postId]?.keyword || h.keyword) === keyword);
+    if (repeated && active(ctx, "C4.keyword-repeat", slide)) emit(ctx, out, "C4.keyword-repeat", { ...target, vars: { post: repeated.postId } });
+  }
+};
 })();

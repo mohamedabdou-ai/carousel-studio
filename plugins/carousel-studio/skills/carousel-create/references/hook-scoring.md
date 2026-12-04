@@ -5,7 +5,7 @@ Stage A decides who is allowed to compete; stage B ranks the ones that are. Then
 ## Stage A: hard gates (any failure discards the draft)
 | Gate | Rule | Checked by |
 |---|---|---|
-| HG1 length | cover: the first beat (up to the first «…», question mark or colon; a line break only wraps the line, as in the Studio) is at most 6 words, the whole cover at most 12, the first beat at most 3 lines at the hero size. Slide 2: at most 12 words. Caption line 1: at most 125 characters. A spoken opener is not gated; it is compressed first | code |
+| HG1 length | cover: the first beat (up to the first «…», question mark or colon; a line break only wraps the line, as in the Studio) is at most 6 words, the whole cover at most 12, the first beat at most 3 lines at the hero size. Slide 2: at most 12 words. Caption line 1: at most 125 characters. A ready script reports its hero and total word counts as notes. A spoken opener is compressed first | code |
 | HG2 truth | every claimed figure (a percent, money, a multiplier, a count of views or followers, a decimal, a number over 30 with no unit, any figure in a proof, before-and-after or big-number pattern) is in `--sourced`; a list's count must equal its payoff slides | code, then the model confirms the source exists |
 | HG3 one gap | one specific gap that the cover does not answer; a hit on an answer cue («السبب هو»، «الحل هو»…) fails; a single word fails | code finds the obvious; the model must quote the gap phrase |
 | HG4 register | no deny-marker of another dialect, one digit system, no spelling error of BLOCK level | code (the same lint as `lint_copy.py`) |
@@ -16,7 +16,7 @@ Single dramatic adjectives are listed as NOTE in `copy.json` and do not fail HG5
 ## Stage B: the score (100 points)
 | Part | Points | Who | How |
 |---|---|---|---|
-| **P** prior | 20 | code | intent match 12 (the family's primary intent), 7 (in `also`), 2 (otherwise) plus up to 8 for evidence: D-own 8, D 6, O 6, EC 4, SE 2, each scaled by min(1, n / 20) and ignored when n is under 5. A brand's own `hooks.familyPriors` counts as D-own when its value is at least its baseline |
+| **P** prior | 20 | code | intent match 12 (the family's primary intent), 7 (in `also`), 2 (otherwise) plus up to 8 for evidence: seed D-own 8, D 6, O 6, EC 4, SE 2, each scaled by min(1, n / 20) and ignored when n is under 5. An account median from at least 3 distinct posts replaces seed evidence. At or above the account baseline it earns 8 × min(1, n / 20), below baseline it earns 0. Missing or smaller samples use the seed tiers |
 | **R** rules | 40 | code | four scores of 10, below |
 | **J** judge | 40 | model | gap quality 20, save or send trigger 10, slide-2 deliverability 10 |
 
@@ -33,7 +33,7 @@ Single dramatic adjectives are listed as NOTE in `copy.json` and do not fail HG5
 ## What `hook_features.py` returns
 Per hook: `gates` (each `{pass, reason: {ar, en}}`, with `judged: true` for HG2 and HG3), `discarded`, `failed`, `cover` (hero, sub, word counts, estimated lines, `breakAt`), `rules` (the four scores, `R`, and `detail`), `prior` (`P`, `basis`, `ownEvidence`), `penalties`, `similarity` (`max` and `hookId` against the brand's own history; `libraryMax` against the shipped examples, informational only), `lints` (the family's own lints, each `pass`, `fail` or `judge`), and `partial`. A batch adds `summary`, `ranking` and `top3` (three different families, survivors only).
 
-Exit code 0 means the single hook passed every gate, or a batch has at least one survivor; 2 means a gate failed (single) or nobody survived (batch); 64, 65, 66 are usage, bad JSON and a missing file.
+A valid team batch needs distinct, attributable drafts in the lane’s spread, plus three eligible families for the offer. Guided uses 12+ across 4–6 families, up to three per family. Fast uses 8–12 across at least three. Ready reads the supplied opening alone, with word counts as advice. A pack candidate ranks ahead of a library candidate. Both precede free writing; a passing template excludes free writing from the offer. Ranking within a source uses the total, then the existing tie-breaks. J is clamped to 0–40. Exit 2 reports failed gates or an incomplete batch with the individual reasons in `summary.problems`. Exit 64, 65 or 66 indicates usage, invalid JSON or a missing input respectively.
 
 ## The judge (J, 0 to 40)
 Score each surviving cover yourself, from its text and its family's `slide2` line, before looking at the ranking. Write `{"<id>": J}` to a file and pass it with `--judge`.

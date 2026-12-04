@@ -17,6 +17,7 @@
         {
           "id": "C1.hero-words",
           "sev": "BLOCK",
+          "creatorScriptSev": "NOTE",
           "params": {
             "max": {"$platform": "plugin.cover.heroMaxWords"}
           },
@@ -29,6 +30,7 @@
         {
           "id": "C1.total-words",
           "sev": "BLOCK",
+          "creatorScriptSev": "NOTE",
           "params": {
             "max": {"$platform": "plugin.cover.totalMaxWords"}
           },
@@ -472,6 +474,21 @@
           "when": "A cta has kind keyword-dm and captionPack.asset is missing or its delivery is not instant.",
           "msg": {"ar": "دعوة الكلمة المفتاحية بلا ملف جاهز للإرسال الفوري.", "en": "A keyword-to-DM call needs an asset that is delivered instantly."},
           "fix": {"ar": "أضف الملف وتأكد من الإرسال الفوري أو غيّر نوع الدعوة.", "en": "Attach the asset and make delivery instant, or change the call."}
+        },
+        {
+          "id": "C4.keyword-promise",
+          "sev": "FIX",
+          "when": "A keyword DM needs the brand's confirmed auto-reply, a topic word and the named deliverable on the CTA slide.",
+          "msg": {"ar": "اختار كلمة من الموضوع واكتبها مع اسم الحاجة اللي هتوصل للقارئ. الإرسال محتاج رد تلقائي.", "en": "Use a topic word, name the deliverable on the slide, and confirm the auto-reply."},
+          "fix": {"ar": "لو الرد التلقائي مش جاهز، اقترح الحفظ أو المشاركة.", "en": "Without a configured auto-reply, suggest saving or sharing."}
+        },
+        {
+          "id": "C4.keyword-repeat",
+          "sev": "NOTE",
+          "when": "The same comment keyword was used on an earlier post of this brand.",
+          "msg": {"ar": "كلمة التعليق اتستخدمت قبل كده في {post}.", "en": "This comment keyword was already used on {post}."},
+          "fix": {"ar": "اختار كلمة تانية من موضوع البوست.", "en": "Pick another word from this topic."},
+          "vars": ["post"]
         },
         {
           "id": "C4.early",

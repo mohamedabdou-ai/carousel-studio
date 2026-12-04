@@ -49,7 +49,7 @@ from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 try:
-    from _cs import CSError, __version__, paths, qa as csqa, report as csreport, rules as cs_rules, schema, text as cstext
+    from _cs import CSError, __version__, hook_history, paths, qa as csqa, report as csreport, rules as cs_rules, schema, text as cstext
 except ImportError as exc:  # the shared package is synced next to the scripts
     sys.stderr.write("cs-error: E_DEP_LOAD: the shared _cs package is missing next to this script: %s\n" % exc)
     sys.exit(70)
@@ -76,7 +76,7 @@ QUESTION_END = re.compile(r"[؟?]\s*$")
 CTA_KINDS = (  # first match wins; the order is the order a line is read in
     ("save", r"احفظ|احفظه|احفظها|سيّف|سيف|\bsave\b|bookmark"),
     ("send", r"شارك|ابعت|ابعته|ابعتها|أرسل|ارسل|ابعث|منشن|\bshare\b|\bsend\b|\btag\b"),
-    ("keyword-dm", r"اكتب\s*[«\"]|علّق\s*بكلمة|علق\s*بكلمة|كومنت\s*بكلمة|\bcomment\s+[\"«]|\bDM\b"),
+    ("keyword-dm", r"اكتب\s*(?:[«\"]|كلمة\s)|علّ?ق\s*بكلمة|كومنت\s*بكلمة|\bcomment\s+(?:[\"«“]|the word\b|[\w-]+\s+(?:for\b|to (?:get|receive|download)\b))|\bDM\b"),
     ("follow", r"تابع|تابعني|تابعنا|فولو|\bfollow\b"),
     ("question", r"قولّي|قولي|قول لي|اكتب|علّق|علق|كومنت|ردّ|رد عليا|\bcomment\b|\breply\b"),
 )
@@ -348,7 +348,9 @@ def parse_section(lines: list[str], digits: str, removed: list, first: bool, emo
 
 
 def cta_kinds(line: str) -> list[str]:
-    return [k for k, rx in CTA_KINDS if re.search(rx, line, re.IGNORECASE)]
+    # Delivery by the writer is not another action requested from the reader.
+    reader_action = re.sub(r"\b(?:we|I)(?:['’]ll| will) send\b", "", line, flags=re.IGNORECASE)
+    return [k for k, rx in CTA_KINDS if re.search(rx, reader_action if k == "send" else line, re.IGNORECASE)]
 
 
 def one_line(s: str) -> str:
@@ -715,7 +717,7 @@ def make_spec(args, raw: str, brand: dict) -> tuple[dict, list]:
         "architecture": arch,
         "angle": {"id": "a1", "title": cover_line[:200], "lens": LENS_BY_ARCH.get(arch, "story"), "why": "نص صاحب الحساب زي ما هو"},
         "hook": {"id": "creator-script", "family": "P6" if QUESTION_END.search(cover_line) else FAMILY_BY_ARCH.get(arch, "P12"),
-                 "text": cover_line[:400], "cover": cover.get("headline", "")[:160]},
+                 "text": cover_line[:400], "cover": hook_history.cover_text(cover)},
         "style": {"presetId": preset_id},
         "slides": slides,
         "approvals": {"angle": {"at": stamp}, "script": {"at": stamp, "rev": 1}},
@@ -729,6 +731,8 @@ def make_spec(args, raw: str, brand: dict) -> tuple[dict, list]:
         spec["brief"]["note"] = "team-written script"
         spec["angle"]["why"] = "مسودة الفريق"
         spec["hook"]["id"] = "team-script"
+    else:
+        spec["hook"]["source"] = "creator"
     if args.dialect:
         spec["locale"]["dialect"] = args.dialect
     spec["locale"].setdefault("dialect", "eg")
@@ -835,7 +839,7 @@ def read_record(spec_path: Path, spec: dict) -> dict:
     old_ids = record.get("slideIds") or []
     # Fast's two-slide lab draft grows after hook/style lock. Only cover/post design
     # locks are safe to carry: the provisional final s02 is about to become an inner slide.
-    team_growth = (spec.get("mode") == "fast" and (spec.get("ext") or {}).get("source") == "team-script" and
+    team_growth = (spec.get("mode") in ("guided", "fast") and (spec.get("ext") or {}).get("source") == "team-script" and
                    len(old_ids) == 2 and len(ids) >= 4 and ids[:2] == old_ids and all(
                        e["kind"] == "cover" or (e["kind"] == "fields" and
                        isinstance(e.get("post", {}), dict) and isinstance(e.get("slides", {}), dict) and
@@ -935,8 +939,15 @@ def cover_edit(spec: dict, fields: dict, original: dict | None = None) -> None:
         if isinstance(pack.get(field), list):
             pack[field] = [replace(s) for s in pack[field]]
     hook = spec.setdefault("hook", {})
-    hook["cover"] = cover.get("headline", "")
-    hook["text"] = one_line(cover.get("headline", ""))
+    visible = hook_history.cover_text(cover)
+    if hook_history.cover_key(visible) != hook_history.cover_key(hook.get("cover")):
+        if hook.get("source") in ("pack", "library", "free"):
+            # A new manual headline needs a fresh scored choice before it can claim this template.
+            for key in ("source", "candidateId", "templateId", "pack", "freeReason", "score", "alternates", "fitted"):
+                hook.pop(key, None)
+            hook["id"] = "edited-cover"
+        hook["text"] = one_line(visible)[:400]
+    hook["cover"] = visible
 
 
 def numeric_signature(slide: dict) -> list[str]:
@@ -969,7 +980,17 @@ def apply_edit(spec: dict, edit: dict) -> list[str]:
         if any(s.get("cta") for s in spec["slides"]):
             (spec.get("ext", {}).get("readyScript") or {}).pop("keepWithoutCta", None)
     elif kind == "cover":
-        cover_edit(spec, edit["fields"], edit.get("original"))
+        fields = dict(edit["fields"])
+        if "original" in edit:
+            # A locked one-beat cover must stay one beat when the provisional script grows.
+            for key in ("sub", "kicker"):
+                fields.setdefault(key, edit["original"].get(key, ""))
+        cover_edit(spec, fields, edit.get("original"))
+        for key in ("sub", "kicker"):
+            if key in fields and not fields[key]:
+                spec["slides"][0].pop(key, None)
+        if "hook" in edit:
+            spec["hook"] = copy.deepcopy(edit["hook"])
     elif kind == "caption":
         if edit.get("slide"):
             pack_entry(spec, edit["field"], edit["slide"], edit["value"])
@@ -1107,8 +1128,20 @@ def fill_state(spec: dict) -> dict:
             "bridges": {s["id"]: s["bridge"] for s in spec["slides"] if "bridge" in s}}
 
 
+def capture_hook_choice(previous: dict, record: dict) -> None:
+    """Carry a later Studio swap across either a full rebuild or a fill-only replay."""
+    saved = record.get("hookState")
+    live = previous.get("hook") or {}
+    if (saved and previous.get("rev", 0) > saved["rev"] and live.get("id") != saved["id"] and
+            live.get("source") in ("pack", "library", "free") and
+            hook_history.cover_key(live.get("cover")) == hook_history.cover_key(hook_history.cover_text(previous["slides"][0]))):
+        fields = {k: previous["slides"][0].get(k, "") for k in ("headline", "sub", "kicker")}
+        record["edits"].append({"kind": "cover", "fields": fields, "hook": copy.deepcopy(live)})
+
+
 def reconcile_fill(spec: dict, record: dict) -> None:
     """A saved Studio caption/bridge wins over the old fill; this run's incoming fill still wins after it."""
+    capture_hook_choice(spec, record)
     fill = record["fill"]
     if not fill:
         return
@@ -1280,6 +1313,8 @@ def save_post(spec_path: Path, spec: dict, record: dict, before: bytes | None, d
         raise CSError("E_CONFLICT", "spec changed during this command; re-read it before retrying")
     record["fillState"] = fill_state(spec)
     record["designState"] = design_state(spec)
+    if (spec.get("hook") or {}).get("source") in ("pack", "library", "free"):
+        record["hookState"] = {"rev": spec["rev"], "id": spec["hook"]["id"]}
     if discard:
         discard_record(spec_path)
     # The record is the write-ahead intent. If interrupted between atomic replacements, replay recovers the edit.
@@ -1587,12 +1622,14 @@ def main(argv=None) -> int:
                 merge_fill(record, fill, stored_fill)
             elif previous and not a.discard_edits and not record_path(spec_path).exists() and (spec_path.parent / "fill.json").exists():
                 record["fill"] = read_json(spec_path.parent / "fill.json")
+            if a.script and a.team_mode and previous and previous.get("hook"):
+                spec["hook"] = copy.deepcopy(previous["hook"])
             if record["fill"]:
                 notes.extend(apply_fill(spec, record["fill"]))
             notes.extend(replay_edits(spec, record))
             if a.script and a.team_mode:
                 if previous:
-                    for field in ("brief", "angle", "hook", "intent", "awareness", "contentType", "architecture", "approvals"):
+                    for field in ("brief", "angle", "intent", "awareness", "contentType", "architecture", "approvals"):
                         if field in previous:
                             spec[field] = copy.deepcopy(previous[field])
                 spec["ext"]["source"] = "team-script"

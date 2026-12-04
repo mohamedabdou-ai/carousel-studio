@@ -143,6 +143,9 @@ The `fingerprint` object is exactly the output of `fingerprint.py --format json`
 ```
 
 ### 4.6 Tools (section 6)
+
+When `ext.commentAutoReply` is absent, ask once whether a comment keyword triggers automatic delivery. Save their boolean answer with `brand_io.py set`, including a no. This also applies to brands without a hook pack.
+
 - **Goal:** note what could add images or motion; the plugin is complete without any of it.
 - **No question for detection.** Look at the tools connected in this session and group them by capability (`image.generate`, `image.edit`, `image.upscale`, `image.cutout`, `image.relight`, `video.i2v`, `video.i2v.loop`, `source.transcribe`, `insights.ownData`, `design.canva`, `publish.scheduler`) by the shape of their inputs, never by their name. Store opaque references.
 - **Messages:** `TL-02` (consent mode) · `TL-03` only when `insights.ownData` exists.
@@ -191,8 +194,7 @@ If the user stops before approving, send nothing of items 3 and 4: only the paus
 
 ### 7.1 Importing a hook bank («ضيف بنك الهوكات», `/brand import`)
 1. Ask for the file: Markdown tables, a CSV, or both (a classification CSV beside the Markdown gives the best result). Rows under a client heading are left out automatically; pass `--exclude-ids` for client ranges the file does not mark.
-2. Run `import_hooks.py --in bank.md --in bank.csv --brand brand.json --out <workspace>/brands/<slug>/hooks/<pack>.ar.json --format json`, where `<pack>` is the `pack.slug` the script suggests. English rows go to the sibling `.en.json`.
-3. Tell the user the counts in one line (imported, lint-only, duplicates, client rows left out, still unclassified). Take the `unclassified` rows and the rows marked `heuristic` in batches of 10: show the text, propose a family from the list, let the user correct, write the answers as `{ "<id>": "<family code>" }` and run again with `--family-map`.
-4. Link the pack: `brand_io.py set --slug S --path hooks.packs --json '["<pack>"]'`.
-5. If the file carried results columns (`metric`, `value`, `baseline`, `n`) the output holds `pack.familyPriors`. Save it to `hooks.familyPriors` only after the user agrees, and say that it is their own data and stays in their brand. Without such columns, and only with a connected insights tool and a yes to `TL-03`, results can be pulled and written to a CSV with those columns first.
-6. The pack is brand-private: it is never exported, never copied into another brand, and its lines are voice evidence, not a template for other users. A line a user has not marked as theirs stays out of the public library.
+2. Run `import_hooks.py --in bank.md --in bank.csv --brand brand.json --pack my-hooks`, omitting a missing input. The importer writes `hooks/my-hooks.json` beside the brand and adds the slug to its existing pack list. Use `--exclude-ids` or `--exclude-sections` to identify additional client material.
+3. Review unclassified rows and heuristic matches with the creator. Reimport the same slug with their `--family-map` decisions.
+4. If the creator provides account results, `brand_io.py learn-hooks --slug S --file posts.csv` reads the local snapshot.
+5. Keep the pack private to this brand. Its library files stay beside the profile. Only the approved cover choices belong in the post and repost note.

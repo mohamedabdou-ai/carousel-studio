@@ -14,6 +14,7 @@ from pathlib import Path
 import re
 import sys
 
+import hook_features as hooks
 import script_to_spec as lane
 from _cs import CSError, paths, schema, text as cstext
 
@@ -66,6 +67,14 @@ def parser():
     cover.add_argument("--headline", required=True)
     cover.add_argument("--sub")
     cover.add_argument("--kicker")
+    pick = command("choose-hook", "lock one of the three scored, fitted covers")
+    for name in ("batch", "lab", "pick", "checks"):
+        pick.add_argument("--" + name, required=True)
+    pick.add_argument("--judge", help="judge scores keyed by candidate id")
+    pick.add_argument("--sourced", help="comma-separated verified figures")
+    check = command("check-hook", "print the final one-line hook check without changing the spec")
+    check.add_argument("--checks", required=True, help="review for the current hook id")
+    check.add_argument("--lab", required=True, help="cover lab JSON for the current cover and style")
     text = command("text", "change a slide's title, body or bridge")
     text.add_argument("slide")
     text.add_argument("--field", required=True, choices=("title", "body", "bridge"))
@@ -155,12 +164,104 @@ def scalar_override(assignment):
     return key, value
 
 
+CHECKS = {"concrete": ("رقم أو شيء ملموس", "number or object"), "reader": ("القارئ هو البطل", "reader is the subject"),
+          "payoff": ("الوعد في سلايد 2", "slide 2 pays off"), "size": ("مقروء عند 130 بكسل", "130 px size floor"),
+          "open": ("السطر الثاني يسيب السؤال مفتوح", "second line keeps the gap")}
+
+
+def hook_check(ctx, row, checks, dialect):
+    en = dialect == "en"
+    verdicts = {**checks, "size": row.get("fit", {}).get("hero130Px", 0) >= 14}
+    ok = all(verdicts.get(key) is True for key in CHECKS)
+    family = ctx.families[row["family"]]
+    items = " · ".join(("✓ " if verdicts.get(k) is True else "□ ") + labels[en] for k, labels in CHECKS.items())
+    label = ("PASS" if ok else "FIX") if en else ("سليم" if ok else "تعديل")
+    lang = "en" if en else "ar"
+    return ok, "%s %s | %s | %s | %s" % (family["code"], family["label"][lang], family["fails"][lang], items, label)
+
+
+def chosen_hook(args, spec):
+    if (spec.get("ext") or {}).get("source") == "creator-script":
+        usage("The ready-script opening is kept at import. Use check-hook to review it.")
+    if not args.brand:
+        usage("choose-hook needs the post's --brand")
+    if lane.read_json(Path(args.brand)).get("slug") != spec["brand"]["slug"]:
+        usage("the supplied brand belongs to a different post")
+    dialect = spec["locale"]["dialect"]
+    opts = argparse.Namespace(**{**vars(args), "library": None, "history": None, "role": "cover", "family": None,
+                                 "lane": spec.get("mode", "guided"), "dialect": dialect, "preset": spec["style"]["presetId"],
+                                 "intent": spec.get("intent"), "awareness": spec.get("awareness")})
+    ctx = hooks.Context(opts)
+    scored = hooks.score_batch(ctx, opts)
+    if not scored["summary"]["ok"]:
+        usage(" ".join(scored["summary"]["problems"]))
+    if scored["labSpecId"] != spec["id"] or args.pick not in scored["top3"]:
+        usage("choose one of the three fitted candidates offered for this post and preset")
+    review = lane.read_json(Path(args.checks))
+    if not isinstance(review, dict):
+        usage("checks must map candidate ids to checklist items")
+    by_id = {r["id"]: r for r in scored["results"]}
+    order = [args.pick] + [cid for cid in scored["top3"] if cid != args.pick]
+    choices = []
+    for cid in order:
+        row = by_id[cid]
+        if not row["slide2"].strip() or row["dialect"] != dialect:
+            usage("each offered cover needs its slide-2 payoff in the post's dialect")
+        marks = review.get(cid, {})
+        ok, line = hook_check(ctx, row, marks if isinstance(marks, dict) else {}, dialect)
+        if not ok:
+            usage("%s | %s" % (cid, line))
+        if cid == args.pick:
+            args.hook_check_line = line
+        fields = row["fit"]["fields"]
+        hid = row.get("templateId") or "free-" + cid
+        choice = {"id": hid, "candidateId": cid, "family": row["family"], "text": row["text"] or row["coverText"],
+                  "cover": row["coverText"], "slide2": row["slide2"], "fitted": fields,
+                  "score": {"R": row["rules"]["R"], "P": row["prior"]["P"], "J": row["J"], "total": row["total"]}}
+        choice.update({k: row[k] for k in ("source", "templateId", "pack", "freeReason") if k in row})
+        choices.append(choice)
+    winner = choices[0]
+    winner["alternates"] = choices[1:]
+    fields = {"sub": "", "kicker": "", **winner["fitted"]}
+    original = {k: v for k, v in spec["slides"][0].items() if k in fields}
+    return {"kind": "cover", "fields": fields, "original": original, "hook": winner}
+
+
+def check_current_hook(args, spec):
+    hook = spec.get("hook") or {}
+    dialect = spec["locale"]["dialect"]
+    ctx = hooks.Context(argparse.Namespace(brand=args.brand, library=None, history=None, sourced=None))
+    if hook.get("family") not in ctx.families or hook.get("source") not in ("pack", "library", "free", "creator"):
+        usage("lock the scored hook or import the creator's opening first")
+    lab = lane.read_json(Path(args.lab))
+    visible = hooks.hook_history.cover_key(hooks.hook_history.cover_text(spec["slides"][0]))
+    if visible != hooks.hook_history.cover_key(hook["cover"]) or lab.get("specId") != spec["id"] or lab.get("mode") != "covers":
+        usage("the hook, cover and measured post must agree")
+    preset = spec["style"]["presetId"].split("@")[0]
+    fits = [r for r in lab.get("rows", []) if r.get("preset") == preset and not r.get("error") and
+            r.get("counts", {}).get("block") == 0 and r["counts"].get("fix") == 0 and
+            all(hooks.hook_history.cover_key(r.get("arrangement", {}).get("fields", {}).get(k)) ==
+                hooks.hook_history.cover_key(spec["slides"][0].get(k)) for k in ("headline", "sub", "kicker"))]
+    review = lane.read_json(Path(args.checks))
+    marks = review.get(hook.get("candidateId"), review.get(hook["id"], {})) if isinstance(review, dict) else {}
+    if not isinstance(marks, dict):
+        usage("checks must map each hook id to checklist items")
+    ok, line = hook_check(ctx, {**hook, "fit": {"hero130Px": max((r["hero130Px"] for r in fits), default=0)}}, marks, dialect)
+    if args.format == "json":
+        lane.output_json({"ok": ok, "hookCheck": line})
+    else:
+        lane.output(line + "\n")
+    return 0 if ok else 2
+
+
 def edit_for(args, spec):
     digits = spec["locale"]["digits"]
     def text(value):
         return cstext.convert_digits(value, digits)
     def fields(slide, values):
         return {"kind": "fields", "slides": {slide["id"]: values}}
+    if args.command == "choose-hook":
+        return chosen_hook(args, spec)
     if args.command == "style":
         name, _, version = args.preset.partition("@")
         if name not in PRESETS or (version and version != "1.0"):
@@ -305,6 +406,8 @@ def main(argv=None):
                 raise CSError("E_SCHEMA", "; ".join(e["path"] + " " + e["message"] for e in errors[:8]))
             if args.expect_rev is not None and spec.get("rev") != args.expect_rev:
                 raise CSError("E_CONFLICT", "expected rev %s, found %s" % (args.expect_rev, spec.get("rev")))
+            if args.command == "check-hook":
+                return check_current_hook(args, spec)
             notes = []
             if args.command == "reset-record":
                 lane.discard_record(spec_path)
@@ -334,6 +437,8 @@ def main(argv=None):
                 rep = lane.check_spec(spec, brand, legacy=True)
         result = outline(spec, rep)
         result["notes"] = notes
+        if args.command == "choose-hook":
+            result["hookCheck"] = args.hook_check_line
         status = 2 if rep["structure"] else rep["qa"]["exitCode"]
         result["exit"] = status
         if args.format == "json":
@@ -345,6 +450,8 @@ def main(argv=None):
                 lines += ["source %s %s %s" % (s["id"], s["kind"], s.get("ref", "")) for s in result["sources"]]
             lines += ["note: " + n for n in notes]
             lines += lane.report(status, rep)
+            if args.command == "choose-hook":
+                lines.append(args.hook_check_line)
             lane.output("\n".join(lines) + "\n")
         return status
     except CSError as exc:
