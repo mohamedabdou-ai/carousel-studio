@@ -1259,8 +1259,9 @@ def gate_ss1(ctx: Ctx, out: list) -> None:
             lost = [c["id"] for c in shot.get("callouts") or [] if not _ss1_inside(shot, c["at"])]
             if lost and ctx.active("SS1.callout-outside", slide):
                 emit(ctx, out, "SS1.callout-outside", slide=sid, el="%s.%s.record" % (sid, a["id"]), vars={"el": a["id"], "ids": ", ".join(lost)})
+            locator = re.search(r'class="f-loc[^"]*"><div class="f-zpic" data-picture="%s"' % re.escape(a["id"]), html) is not None
             width = _ss1_width(free.get("css") or "", a["id"], html)
-            read = ctx.param("SS1.unreadable") if width and not shot.get("zoomOf") and ctx.active("SS1.unreadable", slide) else None
+            read = ctx.param("SS1.unreadable") if width and not shot.get("zoomOf") and not locator and ctx.active("SS1.unreadable", slide) else None
             if read and shot.get("textPx"):
                 view = _ss1_view(shot)
                 px = shot["textPx"] * width / view["w"]

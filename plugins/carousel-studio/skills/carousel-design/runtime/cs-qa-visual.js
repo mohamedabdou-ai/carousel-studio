@@ -515,8 +515,10 @@ const n=texts.reduce((k,t)=>k+lex(t).filter(x=>x===w[0]).length,0);if(n>=p.max) 
       shotsOnSlide(ctx.spec, s).forEach(function (a) {
         var shot = a.shot, lost = arr(shot.callouts).filter(function (c) { return !toPicture(shot, c.at).inside; }).map(function (c) { return c.id; });
         if (lost.length) emit(ctx, out, "SS1.callout-outside", slideRef(s), null, { el: a.id, ids: lost.join(", ") }, s.id + "." + a.id + ".record");
+        // the thumbnail that locates a close-up is not read for text; nor is a zoom inset (it has its own frame)
+        var locator = new RegExp('class="f-loc[^"]*"><div class="f-zpic" data-picture="' + a.id + '"').test(html);
         var width = bakedWidth(s.free && s.free.css, a.id, html), read = params(ctx, "SS1.unreadable");
-        if (width && !shot.zoomOf && shot.textPx && read) {
+        if (width && !shot.zoomOf && !locator && shot.textPx && read) {
           var px = shot.textPx * width / view(shot).w;
           if (px < read.minSlidePx) emit(ctx, out, "SS1.unreadable", slideRef(s), px < read.blockBelowPx ? "BLOCK" : null, { el: a.id, px: Math.round(px * 10) / 10, phone: Math.round(px * read.phoneWidth / 1080 * 10) / 10, min: read.minSlidePx, assumed: shot.textPxFrom === "stated" ? "" : " (" + (shot.textPxFrom === "measured" ? "measured" : "assumed") + ")" }, s.id + "." + a.id);
         }
