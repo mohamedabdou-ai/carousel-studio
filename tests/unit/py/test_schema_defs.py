@@ -67,7 +67,7 @@ BUDGET = {"spec": 71_130, "preset": 26_000, "brand": 39_237}
 # The cover-motion work adds three recipe ids and `cover.motion.proposal` (the motion designer's proposal and reason, +920 B): with every 2.0 feature
 # merged the file is 71,050 B, inside the budget of 71,130 B that was set before it landed (80 B left: the next field needs a recorded decision).
 # Budget = measured size + 1,000 B when it was set; the ceiling sits just above the real size, so each later growth has to be written here.
-DISK_CEILING = {"spec": 71_100, "preset": 24_500, "brand": BUDGET["brand"], "qa-report": 10_000}  # qa-report: 9_400 until the report listed the notes the team accepted (one optional property, `known`)
+DISK_CEILING = {"spec": 71_100, "preset": 25_500, "brand": BUDGET["brand"], "qa-report": 10_000}  # qa-report: 9_400 until the report listed the notes the team accepted (one optional property, `known`); preset: 24_500 until a look could declare its chrome rows (`chromeRows`, 25,448 B measured), still under the 26 KB budget
 TASHKEEL = re.compile("[\u064b-\u065f\u0670]")  # U+064B..U+065F and the dagger alef: the marks GR-7 forbids in authored copy (U+0640 is the lint's)
 ARABIC = re.compile("[\u0600-\u06ff]")
 ENV = {**os.environ, "PYTHONIOENCODING": "utf-8", "PYTHONUTF8": "1"}
