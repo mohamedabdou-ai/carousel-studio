@@ -43,6 +43,7 @@ const CHUNK_CEILINGS = {
   "cs-approval.js": 24000,
   // 2.0: the claims gates (SRC1.team-*) and the presenter gates (D2.presenter-face, D6.presenter-repeat) over the 1.2 ceiling of 200,000.
   "cs-qa.js": 212000,
+  // 2.0: the Studio was rebuilt (one design system, the phone editor, clear saving). This is more than the usual +12,000 B over the 1.2 ceiling (201,000) by decision: the Studio is the product's front door.
   "cs-ui.js": 232 * KIB,
   "cs-visual.js": 190 * KIB,
   "cs-art.js": 190 * KIB,
@@ -130,9 +131,6 @@ function buildChunk(chunk, modules) {
   for (const m of modules) {
     for (const f of m.files) parts.push(`  /* ---- file: ${f} ---- */\n${sourceText(m.dir, f)}`);
   }
-  // The hook workflow owns these small integrations separately from the design engine.
-  const hookModule = { "cs-qa.js": "qa.js", "cs-export.js": "kit.js", "cs-brandbook.js": "studio.js" }[chunk];
-  if (hookModule) parts.push(sourceText(join(ROOT, "tools", "hook-engine"), hookModule));
   const text = `/*! Carousel Studio runtime chunk ${chunk} · ${ENGINE} · Apache-2.0 */\n(function () {\n  "use strict";\n  var CS = (window.CS = window.CS || {});\n${parts.join("\n")}})();\n`;
   const bytes = Buffer.byteLength(text, "utf8");
   if (bytes > MAX_CHUNK_BYTES) throw new BuildError(70, `${chunk} is ${(bytes / KIB).toFixed(1)} KiB; the limit is 240 KiB`);

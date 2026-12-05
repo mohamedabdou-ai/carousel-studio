@@ -1,6 +1,6 @@
 /* brandbook/covers.js · three covers to choose from: the chosen hook and the two alternates the hook step wrote into the spec.
  *
- * Choosing one is a change of spec.hook through ctx.commit with path "/hook". The hook workflow's wrapper (tools/hook-engine/studio.js) completes it:
+ * Choosing one is a change of spec.hook through ctx.commit with path "/hook". The hook workflow's wrapper (src/brandbook/hooks.js) completes it:
  * it carries the alternate's fitted fields onto the cover slide and keeps the old cover, with where it came from, as an alternate.
  * swapHookSpec() lives there, is the only place that knows how a cover is swapped, and coverPreviewSpec() calls it to draw what a choice will give. */
 
@@ -27,7 +27,7 @@ function coverOrder(candidates, previous) {
 
 function swapOpts(ctx) { return { heroMax: ctx.plugin && ctx.plugin.cover && ctx.plugin.cover.heroMaxWords, words: ctx.words }; }
 
-/** The spec as it will be after choosing alternate `id`: the hook workflow's own swap (tools/hook-engine/studio.js), read-only. */
+/** The spec as it will be after choosing alternate `id`: the hook workflow's own swap (src/brandbook/hooks.js), read-only. */
 function coverPreviewSpec(spec, id, opts) { return swapHookSpec(spec, id, opts); }
 
 /** Choose a cover: one change of the hook, undoable from the toast. True when something changed. */

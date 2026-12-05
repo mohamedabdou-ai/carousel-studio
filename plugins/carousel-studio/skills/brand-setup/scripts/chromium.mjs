@@ -73,3 +73,8 @@ export async function launchChromium({ chromium: exe, headed = false, channelFir
   }
   throw new LaneError("E_NO_CAPABILITY", `No Chromium could be started (${String(lastError && lastError.message).split("\n")[0]}). Fix: pass --chromium PATH, or install Chrome.`, EXIT.INTERNAL);
 }
+
+// A library for the other scripts; asked for help it says so.
+if (process.argv[1] && pathToFileURL(path.resolve(process.argv[1])).href === import.meta.url && process.argv.slice(2).some((a) => a === "--help" || a === "-h")) {
+  process.stdout.write("usage: chromium.mjs is a module (import { launchChromium } from it), not a command; pose_image.mjs and the render scripts use it.\n");
+}

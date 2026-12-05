@@ -82,9 +82,11 @@ TONE_TABLE = {
     "poster": {"base": "F3EBD8 FBF6E9 1B4332 4A5F55 B04A1E", "invert": "1B4332 365040 F3EBD8 C1BEAD D8B9A6", "field": "B04A1E 964825 F3EBD8 F3EBD8 F3EBD8"},
     "interface": {"base": "E8ECF3 FFFFFF 0F172A 475569 4F46E5", "invert": "0F172A 2F333F E8ECF3 9C9FA6 B8BAED", "field": "413ABE 4F46E5 FFFFFF F2F2FC FFFFFF"},
     "heritage": {"base": "133B31 1F5A47 F7F1E3 CDDBD3 EEBA66", "invert": "F7F1E3 F4EEE0 133B31 606A61 846635", "field": "EEBA66 F1CFA1 133B31 133B31 133B31"},
+    # Presence (2.0): its tones derived from the shipped preset.json roles with the same mix the engine uses (invert swaps ink and ground, field tints the ground 5.5% / 10% toward the accent)
+    "presence": {"base": "0B0A0A 201D1B FFFFFF D9CFC6 E2620E", "invert": "FFFFFF F8F8F8 0B0A0A 737373 E2620E", "field": "3C190A 4F210A FFFFFF D9CFC6 E2620E"},
 }
 SUPPORT = {"swiss": ("1D4ED8", "0F766E"), "creator": ("FF8FB1", "6EC6FF"), "notebook": ("2E8B57", "F4B63F"), "poster": ("A8741A", "3A6EA5"),
-           "interface": ("059669", "B45309"), "heritage": ("E0895F", "7DB0DE")}
+           "interface": ("059669", "B45309"), "heritage": ("E0895F", "7DB0DE"), "presence": ("FFAE64", "B97155")}
 PRESETS = tuple(TONE_TABLE)
 TONE_NAMES = ("base", "invert", "field")
 ROLE_OF = {"--cs-bg": "bg", "--cs-surface": "surface", "--cs-ink": "ink", "--cs-ink-muted": "inkMuted", "--cs-accent": "accent",
@@ -853,7 +855,7 @@ class ShippedSheet(unittest.TestCase):
                     d = distance(*got)
                     self.assertGreaterEqual(d, MIN_DISTANCE, "%s %s: tick and cross are %.1f apart (needs %.0f)" % (preset, tone, d, MIN_DISTANCE))
                     checked += 1
-        self.assertEqual(checked, 36, "6 presets x 3 tones x 2 emission models")
+        self.assertEqual(checked, 42, "7 presets x 3 tones x 2 emission models")
         for same in (("F3EBD8", "F3EBD8"), ("133B31", "133B31"), ("FFFFFF", "FFFFFF")):
             self.assertLess(distance(*same), MIN_DISTANCE, "the check itself: one colour is not two hues")
 

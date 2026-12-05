@@ -19,6 +19,13 @@ HANDOFF = SKILLS / "arabize-post" / "references" / "art-handoff.md"
 
 
 class ArabizePostTests(unittest.TestCase):
+    @staticmethod
+    def record_check(spec, asset_id, check):
+        """The picture's no-text check is a trust key of ext: spec_edit apply refuses it (Trust part 1). plates.mjs writes it in real use; here the spec file is edited directly, as that tool would."""
+        doc = json.loads(spec.read_text(encoding="utf-8"))
+        doc.setdefault("ext", {}).setdefault("assetChecks", {})[asset_id] = check
+        spec.write_text(json.dumps(doc, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n")
+
     def run_tool(self, name, *arguments):
         result = subprocess.run(
             [sys.executable, "-B", str(CREATE / name), "--brand", str(BRAND), *map(str, arguments)],
@@ -72,19 +79,20 @@ class ArabizePostTests(unittest.TestCase):
             logo_check = {"textChecked": True, "at": "2026-11-30T10:00:00Z"}
             approved = post / "approved-design.json"
             approved.write_text(json.dumps({
-                "post": {"assets": [logo], "cover": {"logo": {"assetId": logo["id"], "ground": "light"}},
-                         "ext": {"assetChecks": {logo["id"]: logo_check}}},
+                "post": {"assets": [logo], "cover": {"logo": {"assetId": logo["id"], "ground": "light"}}},
             }), encoding="utf-8", newline="\n")
             self.run_tool("spec_edit.py", "--spec", spec, "apply", "--file", approved)
+            self.record_check(spec, logo["id"], logo_check)
             staged = {**common, "id": "plate-s02", "tool": "local-crop", "promptId": "crop-s02"}
             asset = {**staged, "id": "source-s02-chart"}
             check = {"textChecked": True, "at": "2026-11-30T10:05:00Z",
                      "sha256": hashlib.sha256(encoded).hexdigest()}
             approved.write_text(json.dumps({
-                "post": {"assets": [asset], "ext": {"assetChecks": {asset["id"]: check}}},
+                "post": {"assets": [asset]},
                 "slides": {"s02": {"free": {"html": html, "css": ".f-picture{height:360px}"}}},
             }), encoding="utf-8", newline="\n")
             self.run_tool("spec_edit.py", "--spec", spec, "apply", "--file", approved)
+            self.record_check(spec, asset["id"], check)
             self.run_tool("script_to_spec.py", *build)
             saved = json.loads(spec.read_text(encoding="utf-8"))
 

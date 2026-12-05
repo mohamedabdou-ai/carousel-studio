@@ -764,11 +764,14 @@ class TestSourcesAgree(unittest.TestCase):
         rows = lambda text: re.search(r"(?m)^\| What the creator brought[^\n]*(?:\n\|[^\n]*)+", text).group(0).splitlines()[2:]
         self.assertEqual(rows(skill), rows(command))
         self.assertIn("existing post", rows(skill)[0])
-        self.assertIn("finished script", rows(skill)[1])
-        self.assertIn("own Reel", rows(skill)[2])
-        self.assertIn("full team", rows(skill)[3])
-        self.assertIn("Source material", rows(skill)[4])
-        self.assertIn("bare topic", rows(skill)[5])
+        # 2.0 added the arabize-post row and the news / product-ad row; the ready-script rows still win before the team rows
+        self.assertIn("arabize-post", rows(skill)[1])
+        self.assertIn("finished script", rows(skill)[2])
+        self.assertIn("own Reel", rows(skill)[3])
+        self.assertIn("full team", rows(skill)[4])
+        self.assertIn("news headline", rows(skill)[5])
+        self.assertIn("Source material", rows(skill)[6])
+        self.assertIn("bare topic", rows(skill)[7])
 
     def test_the_reviewer_inherits_and_the_artist_can_record_checks(self):
         self.assertIn("\nmodel: inherit\n", self.roles["cs-creative-director"])

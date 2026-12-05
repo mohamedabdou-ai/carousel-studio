@@ -27,6 +27,11 @@ var DEPS = {                                   // exact versions, written out in
 var H264_CODECS = ["avc1.640028", "avc1.4d0028", "avc1.42E028"];   // High 4.0, Main 4.0, Constrained Baseline 4.0
 var DEFAULT_BITRATE = 8000000;
 var KEYFRAME_SECONDS = 1;
+// Software H.264 is asked for first. A hardware encoder (the default choice on most Windows machines) writes its first frame and its closing
+// still at a visibly coarser quantiser than the 8 Mbit/s asks for (frame 0 against the poster SSIM 0.987, last frame against frame 0 SSIM 0.989
+// on a plain cover), so gate V1.loop failed on real posts at the last export. The software encoder keeps the stills at SSIM 0.996 and 45 dB.
+// A device with no software encoder (a phone) falls back to no preference, so it still exports a video.
+var ENCODER_PREFERENCES = ["prefer-software", "no-preference"];
 var COLOUR = { primaries: "bt709", transfer: "bt709", matrix: "bt709", fullRange: false };   // HD video as everyone tags it: BT.709, limited range
 var COLOUR_CODES = { primaries: 1, transfer: 1, matrix: 1, fullRange: false };                // the same in the VUI's numbers (ITU-T H.273)
 var TARGET_LEVEL = 40;                                            // level_idc 40 = level 4.0, what the codec string above asks for
@@ -62,17 +67,19 @@ function loadMediabunny() {
   return mediabunnyPromise;
 }
 
-/** Is there an H.264 encoder for w x h at fps? Tries High, then Main, then Baseline at level 4.0. */
+/** Is there an H.264 encoder for w x h at fps? Tries High, then Main, then Baseline at level 4.0, with a software encoder first and then any. */
 async function mp4Support(w, h, fps) {
   if (typeof VideoEncoder === "undefined" || typeof VideoEncoder.isConfigSupported !== "function") {
     return { supported: false, codec: null, reason: "WebCodecs VideoEncoder is not available in this browser" };
   }
-  var i, result;
-  for (i = 0; i < H264_CODECS.length; i++) {
-    try {
-      result = await VideoEncoder.isConfigSupported({ codec: H264_CODECS[i], width: w, height: h, bitrate: DEFAULT_BITRATE, framerate: fps });
-      if (result && result.supported) return { supported: true, codec: H264_CODECS[i] };
-    } catch (e) { /* try the next profile */ }
+  var i, k, result;
+  for (k = 0; k < ENCODER_PREFERENCES.length; k++) {
+    for (i = 0; i < H264_CODECS.length; i++) {
+      try {
+        result = await VideoEncoder.isConfigSupported({ codec: H264_CODECS[i], width: w, height: h, bitrate: DEFAULT_BITRATE, framerate: fps, hardwareAcceleration: ENCODER_PREFERENCES[k] });
+        if (result && result.supported) return { supported: true, codec: H264_CODECS[i], preference: ENCODER_PREFERENCES[k] };
+      } catch (e) { /* try the next profile */ }
+    }
   }
   return { supported: false, codec: null, reason: "No H.264 encoder for " + w + "x" + h + " at " + fps + " fps on this device" };
 }
@@ -442,7 +449,7 @@ async function mp4EncodeMany(opts) {
   }
   var outputs = yuv.map(function () { return new mb.Output({ format: new mb.Mp4OutputFormat({ fastStart: "in-memory" }), target: new mb.BufferTarget() }); });
   var sources = yuv.map(function () {
-    return new mb.VideoSampleSource({ codec: "avc", fullCodecString: support.codec, bitrate: bitrate, keyFrameInterval: KEYFRAME_SECONDS, onEncodedPacket: hook });
+    return new mb.VideoSampleSource({ codec: "avc", fullCodecString: support.codec, bitrate: bitrate, hardwareAcceleration: support.preference, keyFrameInterval: KEYFRAME_SECONDS, onEncodedPacket: hook });
   });
   outputs.forEach(function (out, k) { out.addVideoTrack(sources[k], { frameRate: fps }); });
   await Promise.all(outputs.map(function (out) { return out.start(); }));

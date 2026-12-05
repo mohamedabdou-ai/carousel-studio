@@ -14,7 +14,7 @@ const root = path.resolve(here, "../../../..");
 const skill = path.join(root, "plugins", "carousel-studio", "skills", "carousel-design");
 const built = fs.mkdtempSync(path.join(process.env.CS_TMP || os.tmpdir(), "cs-u2a-editors-"));
 after(() => fs.rmSync(built, { recursive: true, force: true }));
-const run = spawnSync(process.execPath, ["tools/build.mjs", "--module", "ui", "--module", "visual-ui", "--out", built], { cwd: root, encoding: "utf8" });
+const run = spawnSync(process.execPath, ["tools/build.mjs", "--module", "ui", "--module", "visual-ui", "--module", "approval", "--out", built], { cwd: root, encoding: "utf8" });
 assert.equal(run.status, 0, run.stderr || run.stdout);
 const chunk = (name) => fs.readFileSync(path.join(built, name), "utf8");
 const readJson = (...p) => JSON.parse(fs.readFileSync(path.join(skill, ...p), "utf8"));
@@ -100,6 +100,9 @@ function load() {
   };
   sb.window = sb;
   vm.createContext(sb);
+  // the approval code is the real one, like in tests/unit/js/ui: the real canon source and the real cs-approval.js chunk, before cs-ui.js
+  vm.runInContext("(function () { var CS = window.CS;\n" + fs.readFileSync(path.join(root, "src", "lib", "canon.js"), "utf8") + "\n})();", sb, { filename: "canon.js" });
+  vm.runInContext(chunk("cs-approval.js"), sb, { filename: "cs-approval.js" });
   vm.runInContext(chunk("cs-ui.js").replace(/\}\)\(\);\s*$/, "CS.ui.__test = { createCtx, slideEditors };\n})();"), sb, { filename: "cs-ui.js" });
   vm.runInContext(chunk("cs-visual-ui.js"), sb, { filename: "cs-visual-ui.js" });
   sb.CS.ui._pure.loadUiStrings();

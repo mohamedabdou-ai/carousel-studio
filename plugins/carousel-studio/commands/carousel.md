@@ -10,9 +10,11 @@ The first matching row wins (the same router as `carousel-create/SKILL.md`):
 | What the creator brought | Lane |
 |---|---|
 | An existing post to change (copy, style, export) | `spec_edit.py` on the extracted spec → QA export → fresh Creative Director compact review → republish to the same URL |
+| Translated script and slide map from `arabize-post` | ready-script from step 2; keep the translated cover and approved order |
 | A finished script (numbered slides, sections split by `---`, «ده السكريبت») | ready-script lane |
 | Their own Reel or post to turn into a carousel | ready-script lane from step 2 |
 | A request for options or the full team («بالفريق كله»), including supplied material | guided team lane (five rounds) |
+| A copied news headline + source URL, or the sourced feature brief from `product-ad` | source-material / team fast, rounds §4; carry the evidence and its limits |
 | Source material to turn into a post (news, article, link, PDF, notes, transcript), or any request with «بسرعة» / "fast" | team fast lane (`references/rounds.md` section 4) |
 | A bare topic or goal with no material | guided team lane (five rounds) |
 
