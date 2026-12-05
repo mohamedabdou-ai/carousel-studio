@@ -6,6 +6,7 @@ import fs from "node:fs";
 import path from "node:path";
 import vm from "node:vm";
 import os from "node:os";
+import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
@@ -80,9 +81,20 @@ function loadChunks(extra = {}) {
   vm.runInContext("(function () { var CS = window.CS;\n" + fs.readFileSync(path.join(root, "src", "lib", "canon.js"), "utf8") + "\n})();", sandbox, { filename: "canon.js" });
   vm.runInContext(chunkText("cs-approval.js"), sandbox, { filename: "cs-approval.js" });
   vm.runInContext(ui, sandbox, { filename: "cs-ui.js" });
-  if (!extra.coreOnly) { vm.runInContext(chunkText("cs-brandbook.js"), sandbox, { filename: "cs-brandbook.js" }); vm.runInContext(chunkText("cs-visual-ui.js"), sandbox, { filename: "cs-visual-ui.js" }); }
+  if (!extra.coreOnly) {
+    let book = chunkText("cs-brandbook.js");
+    if (extra.bookInternals) book = book.replace(/\}\)\(\);\s*$/, "CS.ui.__book = { ensureStyle, printableHtml };\n})();");
+    vm.runInContext(book, sandbox, { filename: "cs-brandbook.js" });
+    vm.runInContext(chunkText("cs-visual-ui.js"), sandbox, { filename: "cs-visual-ui.js" });
+  }
   return sandbox;
 }
+
+const sha256 = (text) => createHash("sha256").update(text, "utf8").digest("hex");
+const BOOK_CSS_SHA = "dc87ff4572a239e432152a961a87728dcca50e7725810b32b7586362afbc72bc";
+const PRINTABLE_PREFIX = '<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Fixture Brand</title><style>\n';
+const PRINTABLE_SUFFIX = "\nbody{margin:0;padding:clamp(12px,3vw,32px);background:#FFFFFF}</style></head><body><article class=\"bb\">book</article></body></html>";
+const PRINTABLE_SHA = "43e3162fdf10a1b170eccb3e21240e23921e36da6202c8cc83d3a1518e76f97c";
 
 const win = loadChunks();
 const U = win.CS.ui._;
@@ -1555,4 +1567,18 @@ test("export summary: all five dialect fields read as finished text (no placehol
       }
     }
   }
+});
+
+test("the Brand Book style it mounts and the printable copy it returns keep their exact bytes", () => {
+  // The hashes were taken from the stylesheet before it left cs-brandbook.js; the page carries it byte for byte, in the book and in the printable copy.
+  const w = loadChunks({ bookInternals: true }), mounted = [];
+  w.document.head.appendChild = (node) => mounted.push(node);
+  w.CS.ui.__book.ensureStyle();
+  assert.equal(mounted.length, 1);
+  assert.equal(mounted[0].attrs.id ?? mounted[0].id, "cs-bb-css");
+  assert.equal(sha256(mounted[0].textContent), BOOK_CSS_SHA);
+  const el = { cloneNode: () => ({ querySelectorAll: () => [], outerHTML: "<article class=\"bb\">book</article>" }), querySelectorAll: () => [] };
+  const html = w.CS.ui.__book.printableHtml(el, { name: "Fixture Brand" }, { display: "", body: "", latin: "", roles: { bg: "#FFFFFF" } }, { slides: [] });
+  assert.ok(html === PRINTABLE_PREFIX + mounted[0].textContent + PRINTABLE_SUFFIX, "the printable copy is the head, the stylesheet, the body rule and the book");
+  assert.equal(sha256(html), PRINTABLE_SHA);
 });
