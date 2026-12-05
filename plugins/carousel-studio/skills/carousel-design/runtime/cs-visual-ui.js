@@ -363,6 +363,7 @@ CS.vui = CS.vui || {};
  * live in cs-visual (src/visual/person.js). The engine's own select() decides what a pose does (CS.visual.person.pick); what the slide was actually drawn
  * with, and whether the person still fits once drawn, come in as `seen` (the rendered slide's marker; a trial render for "add"). Pure: no DOM. */
 (function () {
+  if (!(CS.ui && CS.ui._)) return;   // like the rest of the chunk: nothing without the Studio
   var V = CS.vui = CS.vui || {}, FIXED = { step: 1, grid: 1, timeline: 1 };
   function P() { return CS.visual.person; }
   function other(side) { return side === "left" ? "right" : "left"; }

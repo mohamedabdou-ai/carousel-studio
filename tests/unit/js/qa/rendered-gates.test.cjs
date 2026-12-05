@@ -27,8 +27,8 @@ test("presenter checks use visible face geometry, stacking and actual deck adjac
   assert.deepEqual(out["presenter-rhythm"].filter(x => x.startsWith("D6.presenter-repeat")), ["D6.presenter-repeat@s02.presenter"]);
   assert.equal(sev("presenter-rhythm", "D6.presenter-repeat"), "NOTE");
   const wording = out["presenter-rhythm:msg"].find(x => x.startsWith("D6.presenter-repeat=")).split("=").slice(1).join("=");
-  assert.match(wording, /التفكير/, "the Arabic message names the pose in Arabic");
-  assert.match(wording, /thinking pose/, "the English message names the pose in English");
+  assert.match(wording, /تفكير/, "the Arabic message names the pose in Arabic");
+  assert.match(wording, /“thinking” pose/, "the English message names the pose in English");
   assert.doesNotMatch(wording, /\{pose|arms-crossed|undefined/, "no raw id or empty slot");
 });
 

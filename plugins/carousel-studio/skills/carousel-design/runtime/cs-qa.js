@@ -3051,10 +3051,11 @@ function slotWordRects(S, slotName, skipAnchor) {
 }
 
 // The creator reads these, never the pose ids.
-// The words of CS.visual.person.NAMES, one name per pose per dialect (the picker and brand setup say the same). Without the module a pose is "the picture".
+// The words of CS.visual.person.NAMES, one name per pose per dialect (the picker and brand setup say the same). A QA run without cs-visual says them in white Arabic and English.
+const POSE_FALLBACK = { presenting: ["عرض", "presenting"], pointing: ["إشارة", "pointing"], thinking: ["تفكير", "thinking"], "arms-crossed": ["ذراعان متقاطعتان", "arms crossed"], talking: ["حديث", "talking"] };
 function poseWords(rc, key) {
-  const P = CS.visual?.person, dialect = rc.dialect === "en" ? "msa-white" : rc.dialect;
-  return { ar: P ? P.name(key, dialect) : "الصورة", en: P ? P.name(key, "en") : "same picture" };
+  const P = CS.visual?.person, dialect = rc.dialect === "en" ? "msa-white" : rc.dialect, f = POSE_FALLBACK[key] || ["الصورة", "same picture"];
+  return { ar: P ? P.name(key, dialect) : f[0], en: P ? P.name(key, "en") : f[1] };
 }
 function gateD6(rc) {
   const out = rc.out;

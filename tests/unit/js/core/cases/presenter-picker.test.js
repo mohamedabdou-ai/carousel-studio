@@ -10,7 +10,7 @@
     var style = "/plugins/carousel-studio/skills/carousel-design/styles/presence/";
     var [preset, decor] = await Promise.all([fetch(style + "preset.json").then(r => r.json()), fetch(style + "decor.css").then(r => r.text())]);
     CS.core.registry.registerPreset(preset, decor);
-    if (!ready) ready = (async function () { await load("/src/visual/root.js"); await load("/src/visual/person.js"); await load("/src/visual-ui/person-model.js"); })();
+    if (!ready) ready = (async function () { CS.ui = CS.ui || { _: {} }; await load("/src/visual/root.js"); await load("/src/visual/person.js"); await load("/src/visual-ui/person-model.js"); })();
     await ready;
     CS.visual.free = { active: function (s) { return !!(s.free && s.free.html); }, compose: function () { return null; }, literals: function () { return []; },
       parse: function () { return { attrs: {}, children: [{ attrs: { class: "f-photo cs-presence-pose", "data-picture": "presenter" }, children: [] }] }; } };
