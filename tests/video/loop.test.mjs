@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { checkVideo } from "../../plugins/carousel-studio/skills/carousel-design/scripts/check_video.mjs";
-import { agree, coverSpec, exportAndCheck, ffmpegAvailable, reachesTheBar } from "./harness/real-engine.mjs";
+import { agree, coverSpec, exportAndCheck, ffmpegAvailable, reachesTheBar, tookQuantizerPath } from "./harness/real-engine.mjs";
 const CASES = [["mistakes", "story"], ["counter", "counter"], ["urgent", "drop-clock"], ["spread", "map-dots"], ["myth", "stamp"], ["steps", "reorder"], ["opinion", "highlight-sweep"], ["opinion", "calm"], ["heritage", "story"], ["heritage", "counter"], ["opinion", "curtain"], ["opinion", "zoom"], ["counter", "notify"], ["english", "split"]];
 CASES.push(...["curtain", "zoom", "notify", "split"].map((id) => ["bare", id]));
 CASES.push(["counter", "tally"], ["opinion", "read-along"], ["mistakes", "read-along"]);
@@ -102,6 +102,21 @@ export const hardwareTests = [
       t.ok(hw.progress.length >= 2 && hw.progress[hw.progress.length - 1][0] === hw.progress[hw.progress.length - 1][1], "the trials report progress, so the bar is not still while the first frame is prepared: " + JSON.stringify(hw.progress));
     }
   },
+  // On the quantizer path the closing frame is frame 0's own picture coded again as a keyframe at the same QP (not frame 0's packet), so it is measured, not assumed.
+  ...[["presence", "the Presence fixture"], ["heritage", "heritage"]].flatMap(([kind, label]) => [5, 6].map((seconds) => ({
+    name: `quantizer export of ${label} (${seconds} s): the closing frame against frame 0 meets the loop bar (check_video.mjs) and the page agrees`,
+    async run(t) {
+      if (!ffmpegAvailable()) t.skip("ffprobe or ffmpeg unavailable");
+      if (!(await t.page.evaluate(() => CS.export.mp4.support(1080, 1440, 30))).supported) t.skip("no H.264 encoder here");
+      const r = await exportAndCheck(coverSpec(kind, { recipe: "highlight-sweep", seconds }), { variants4x5: false }), c = r.checks["3x4"], page = r.video[0].loop;
+      console.log(`# quantizer ${label} ${seconds}s: ${JSON.stringify({ qp: r.run.qp, bytes: c.size, last: c.loop.lastVsFrame0, pageLast: page.lastVsFrame0, f0: c.loop.frame0VsPoster })}`);
+      agree(t, r, `${label} ${seconds} s`);
+      tookQuantizerPath(t, r.run, `${label} ${seconds} s`);
+      t.gte(c.loop.lastVsFrame0.ssim, 0.995, "last frame against frame 0, SSIM"); t.gte(c.loop.lastVsFrame0.psnr, 45, "last frame against frame 0, PSNR");
+      t.ok(page.lastVsFrame0.ssim - c.loop.lastVsFrame0.ssim <= page.guard.ssim && page.lastVsFrame0.psnr - c.loop.lastVsFrame0.psnr <= page.guard.psnr, "the page reads the closing frame within its guard: " + JSON.stringify([page.lastVsFrame0, c.loop.lastVsFrame0]));
+      t.eq(c.info.frames, seconds * 30);
+    }
+  }))),
   ...[5, 6].map((seconds) => ({
     name: `arrive on a Presence person cover (${seconds} s) is encoded and passes every V1 rule`,
     async run(t) {

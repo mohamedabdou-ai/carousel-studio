@@ -94,3 +94,11 @@ export function reachesTheBar(t, run, label) {
   if (REQUIRE_HW_VIDEO) t.fail(why + "; CS_REQUIRE_HW_VIDEO=1 does not allow a skip");
   t.skip(why);
 }
+
+/** A test of the hardware quantizer path needs an export that took it: on a machine whose encoder has no quantizer mode that is the same skip, and the same failure under CS_REQUIRE_HW_VIDEO=1. */
+export function tookQuantizerPath(t, run, label) {
+  if (run && run.qp) return;
+  const why = `${NO_ENCODER_MARK}: ${label}, no quantizer-mode encoder was chosen on this machine (plan ${JSON.stringify({ p: run && run.preference, o: run && run.opening })})`;
+  if (REQUIRE_HW_VIDEO) t.fail(why + "; CS_REQUIRE_HW_VIDEO=1 does not allow a skip");
+  t.skip(why);
+}
