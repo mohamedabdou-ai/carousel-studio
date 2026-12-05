@@ -178,9 +178,9 @@ In a hurry? Say «بسرعة» (quick) and a smaller team works in fewer steps.
 
 A page that opens in your browser, on phone or computer. Edit text in place, switch styles and see your own cover in all seven, preview the post in the feed and at thumbnail size, then export.
 
-<p align="center"><a href="docs/readme/shot-studio.jpg"><img src="docs/readme/shot-studio.jpg" alt="The Studio: slide 1 in the middle, all eight slides below, the three styles on the left" width="100%"></a></p>
+<p align="center"><a href="docs/readme/shot-studio.jpg"><img src="docs/readme/shot-studio.jpg" alt="The Studio: a ten-slide post, with the Style tab on the side showing all seven looks" width="100%"></a></p>
 
-<p align="center"><a href="docs/readme/shot-tabs.jpg"><img src="docs/readme/shot-tabs.jpg" alt="The Motion tab with nine cover stories and a loop preview, and the Checks tab with findings and fixes" width="100%"></a></p>
+<p align="center"><a href="docs/readme/shot-tabs.jpg"><img src="docs/readme/shot-tabs.jpg" alt="The Motion tab with the cover-motion gallery, and the quick sketch of every slide before design" width="100%"></a></p>
 
 <a id="showcase"></a>
 
@@ -201,6 +201,24 @@ Posts from Mohamed Abdou's account, made end to end with the plugin. Slide 1 is 
 **Notebook**: ruled paper, a red pen and clear handwriting.
 
 <img src="docs/readme/style-notebook.png" alt="Four notebook-style slides about AI agents talking without a network" width="100%">
+
+**New in 2.0**: four more looks. Each sample below is a demo post from a made-up account, not from Mohamed Abdou's.
+
+**Swiss**: a strict grid, one red, big numbers.
+
+<img src="docs/readme/style-swiss.png" alt="Demo sample: four Swiss-look slides from a test post about writing a carousel" width="100%">
+
+**Interface**: an app window and light cards on a dotted background.
+
+<img src="docs/readme/style-interface.png" alt="Demo sample: four Interface-look slides from a test post about writing a carousel" width="100%">
+
+**Heritage**: calm geometric ornament and thin red rules.
+
+<img src="docs/readme/style-heritage.png" alt="Demo sample: four Heritage-look slides from a test post about writing a carousel" width="100%">
+
+**Presence**: a dark background with a glow in your brand color, and your own photo beside the text. The figure in this sample is a demo drawing.
+
+<img src="docs/readme/style-presence.png" alt="Demo sample: four Presence-look slides, dark background with a red glow and a demo figure beside the text" width="100%">
 
 <details>
 <summary><b>Shortcuts</b></summary>
