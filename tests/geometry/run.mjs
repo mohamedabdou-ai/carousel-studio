@@ -193,8 +193,10 @@ try {
         const before = await P.run(spec, brand, index, { recipe: "under", canvasH, rootVars: draftVars });
         const rv = Object.assign({}, vars, { "--cs-body-h": 998 + dh + "px" });
         const after = await P.run(spec, brand, index, { recipe: "under", canvasH, rootVars: rv });
+        /* the flow slots around the anchor (text, bridge): their heights and the span the stack covers, to see where the extra room went */
+        const stack = (o) => { const fl = o.slots.filter((x) => x.slot !== "anchor" && x.display !== "none" && x.position !== "absolute" && x.rect.h > 0); return { text: fl.reduce((t, x) => t + x.rect.h, 0), top: Math.min.apply(null, fl.concat([{ rect: o.anchor }]).map((x) => x.rect.y)), bottom: Math.max.apply(null, fl.concat([{ rect: o.anchor }]).map((x) => x.rect.y + x.rect.h)) }; };
         const f = (o) => o.chrome.filter((c) => !c.header).map((c) => ({ name: c.name, x: c.rect.x, y: c.rect.y, w: c.rect.w, h: c.rect.h }));
-        res.push({ canvasH, beforeFooter: f(before), afterFooter: f(after), beforeA: before.anchor, afterA: after.anchor, contentBefore: before.content, contentAfter: after.content, padBottom: after.padBottom, fitOk: after.fit.ok, bad: P.checkRecipe(after) });
+        res.push({ canvasH, beforeFooter: f(before), afterFooter: f(after), beforeA: before.anchor, afterA: after.anchor, beforeStack: stack(before), afterStack: stack(after), contentBefore: before.content, contentAfter: after.content, padBottom: after.padBottom, fitOk: after.fit.ok, bad: P.checkRecipe(after) });
         P.dispose(before); P.dispose(after);
       }
       return res;
@@ -212,7 +214,14 @@ try {
         if (c.y + c.h > DRAFT.crop4x5.y + DRAFT.crop4x5.h + TOL) fail(`inner footer @${r.canvasH}: ${c.name} is cut by the 4:5 crop`);
       });
       if (Math.abs(r.contentAfter.h - (998 + dh)) > TOL) fail(`inner footer @${r.canvasH}: the body is ${Math.round(r.contentAfter.h)} px high, expected ${998 + dh}`);
-      if (r.afterA.h < r.beforeA.h + 109 - TOL) fail(`inner footer @${r.canvasH}: the anchor grew by ${Math.round(r.afterA.h - r.beforeA.h)} px, expected 110`);
+      /* The 110 px are shared, never lost: the fitted text takes back what the 1.0 body had squeezed out of it (on the 4:5 canvas the draft body of 798 px
+         forces the body line to its floor and the title below its size; the longer body lets them return to full size), and the anchor, a flex box, takes
+         the rest. So: the text never shrinks, the stack ends at the foot of the body in both runs (no dead space), and anchor growth = 110 - text growth. */
+      const textGrew = r.afterStack.text - r.beforeStack.text, anchorGrew = r.afterA.h - r.beforeA.h;
+      if (textGrew < -TOL) fail(`inner footer @${r.canvasH}: the text shrank by ${Math.round(-textGrew)} px when the body grew`);
+      if (Math.abs(anchorGrew - (110 - textGrew)) > TOL * 2) fail(`inner footer @${r.canvasH}: the anchor grew by ${Math.round(anchorGrew)} px, expected 110 minus the ${Math.round(textGrew)} px the text took back = ${Math.round(110 - textGrew)}`);
+      if (Math.abs((r.contentAfter.y + r.contentAfter.h - r.padBottom) - r.afterStack.bottom) > TOL * 2) fail(`inner footer @${r.canvasH}: the stack ends at y ${Math.round(r.afterStack.bottom)}, short of the foot of the body (${Math.round(r.contentAfter.y + r.contentAfter.h - r.padBottom)})`);
+      if (r.canvasH === 1440 && Math.abs(textGrew) > TOL) fail(`inner footer @1440: the text changed by ${Math.round(textGrew)} px; at 3:4 it is already full size, so the anchor must take all 110`);
       if (!r.fitOk) fail(`inner footer @${r.canvasH}: the text no longer fits`);
       inner++;
     }
