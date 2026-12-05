@@ -145,7 +145,7 @@ async function prepareCover(spec, ctx, signal, withComposition) {
   var motion = motionOf(spec) || { recipe: "calm" }, firstId = spec.slides && spec.slides[0] && spec.slides[0].id;
   var deck = await CS.core.render.deck(spec, ctx.brand || null, deckOptions(ctx, { slideIds: firstId ? [firstId] : undefined, signal: signal }));
   try {
-    var slideEl = deck.slides[0].el, rec = CS.motion.recommend(spec), composition = null;
+    var slideEl = deck.slides[0].el, rec = CS.motion.recommend(spec, ctx.brand), composition = null;
     var timeline = CS.motion.build(slideEl, { recipe: motion.recipe, seconds: motion.seconds || 6, feel: motion.feel, metaphor: motion.recipe === "story" ? rec.metaphor : undefined, topics: rec.tags });
     if (withComposition) { try { composition = await CS.motion.hf.composition({ slideEl: slideEl, tokens: deck.tokens, timeline: timeline, variant: "3x4" }); } catch (e) { composition = null; } }
     return { deck: deck, slideEl: slideEl, timeline: timeline, composition: composition };

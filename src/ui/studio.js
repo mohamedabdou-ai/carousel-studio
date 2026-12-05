@@ -266,7 +266,7 @@ function mountStudio(root, data, opts) {
     var open = sum.counts.block + sum.counts.fix + sum.counts.note;
     badge("check", open ? String(open) : "", sum.counts.block ? "bad" : "warn");
     badge("script", ctx.spec.approvals && ctx.spec.approvals.script ? "✓" : "", "ok");
-    badge("design", ctx.spec.frozen ? "✓" : "", "ok");
+    badge("design", designApproval(ctx).ok ? "✓" : "", "ok");
   }
 
   /* ---- screens ---------------------------------------------------------------------------------------------- */

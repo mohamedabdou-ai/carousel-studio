@@ -129,7 +129,8 @@
   function base(id) {
     var p = ".cs-slide[data-cs-slide=\"" + id + "\"] ", f = p + ".cs-free ", c = f + ".f-chat > [data-from";
     return p + ".cs-content.cs-free{--cs-fs-h:var(--cs-fs-h2);display:flex;flex-direction:column;gap:0;padding:0;text-align:start}" +
-      p + ".cs-content.cs-free > :only-child{flex:1 1 auto;min-block-size:0}" +
+      // The scoped style follows the lone root. Let oversized roots shrink without stretching shorter ones.
+      p + ".cs-content.cs-free > .f-root:first-child:nth-last-child(2){flex-shrink:1;min-block-size:0}" +
       f + "[data-free-literal]{font:inherit;color:inherit;text-wrap:inherit}" +
       f + "h2," + f + "h3{font-family:var(--cs-font-heading);font-weight:var(--cs-wght-heading);font-size:var(--cs-fs-h2);line-height:var(--cs-lh-heading)}" +
       f + "em{font-style:normal}" + f + ".cs-ltr{font-weight:inherit}" + f + "style{display:none}" +

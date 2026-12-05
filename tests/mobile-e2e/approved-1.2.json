@@ -1,0 +1,1005 @@
+{
+  "specVersion": 1,
+  "id": "post-20261022-0001",
+  "rev": 1,
+  "brand": {
+    "slug": "demo-brand",
+    "snapshotHash": "0123456789abcdef"
+  },
+  "brief": {
+    "topic": "أدوات مجانية بتغنيك عن المصمم",
+    "input": "idea"
+  },
+  "format": "carousel",
+  "mode": "guided",
+  "checkpoint": "ready",
+  "canvas": {
+    "preset": "ig-3x4",
+    "w": 1080,
+    "h": 1440,
+    "safe": [
+      34,
+      45,
+      1012,
+      1350
+    ],
+    "exports": [
+      "3x4",
+      "4x5"
+    ]
+  },
+  "locale": {
+    "dialect": "eg",
+    "register": "dialect",
+    "digits": "western",
+    "appLanguage": "ar",
+    "swipeCue": "arrow-rtl"
+  },
+  "intent": "save",
+  "awareness": "problem",
+  "contentType": "value",
+  "architecture": "listicle",
+  "angle": {
+    "id": "a2",
+    "title": "أدوات بتغنيك عن المصمم",
+    "lens": "free-vs-paid",
+    "score": 78.5,
+    "why": "مجاني مقابل مدفوع بيجيب حفظ"
+  },
+  "hook": {
+    "id": "P1-LIST-number-outcome",
+    "family": "P1",
+    "text": "6 أدوات ببلاش بتغنيك عن المصمم",
+    "cover": "6 أدوات ببلاش… بتغنيك عن المصمم",
+    "score": {
+      "R": 31,
+      "J": 29,
+      "P": 16,
+      "total": 76
+    },
+    "alternates": []
+  },
+  "style": {
+    "presetId": "swiss@1.0",
+    "overrides": {
+      "roles.accent": "#E3262B"
+    }
+  },
+  "compat": {
+    "paint": "auto",
+    "mp4": "auto",
+    "hfRuntime": "auto"
+  },
+  "slides": [
+    {
+      "id": "s01",
+      "n": 1,
+      "type": "cover",
+      "kicker": "للمبتدئين",
+      "headline": "أدوات ==مجانية== للمصمم",
+      "kashidaWord": "المصمم",
+      "media": {
+        "slot": "none",
+        "ai": false
+      }
+    },
+    {
+      "id": "s02",
+      "n": 2,
+      "type": "rehook",
+      "headline": "الأداة الأولى بتختصر ساعة",
+      "bridge": "والتانية أحلى"
+    },
+    {
+      "id": "s03",
+      "n": 3,
+      "type": "item",
+      "ord": 1,
+      "title": "أداة التصميم",
+      "body": "تكتب الفكرة وتطلعلك السلايدات جاهزة بخطوطها.",
+      "bridge": "الأداة اللي بعدها"
+    },
+    {
+      "id": "s04",
+      "n": 4,
+      "type": "item",
+      "ord": 2,
+      "title": "أداة الكتابة",
+      "body": "تحوّل ملاحظاتك لكابشن بلهجتك.",
+      "bridge": "كمّل"
+    },
+    {
+      "id": "s05",
+      "n": 5,
+      "type": "stat",
+      "title": "الوقت اللي بتوفّره",
+      "number": {
+        "value": "5",
+        "unit": "ساعات"
+      },
+      "sourceIds": [
+        "src1"
+      ]
+    },
+    {
+      "id": "s06",
+      "n": 6,
+      "type": "myth-fact",
+      "title": "خرافة شايعة",
+      "sides": [
+        {
+          "label": "خرافة",
+          "text": "لازم مصمم"
+        },
+        {
+          "label": "حقيقة",
+          "text": "المحرك بيعمل الشغل"
+        }
+      ]
+    },
+    {
+      "id": "s07",
+      "n": 7,
+      "type": "summary",
+      "title": "الخلاصة",
+      "bullets": [
+        "أداة التصميم",
+        "أداة الكتابة",
+        "أداة المراجعة"
+      ]
+    },
+    {
+      "id": "s08",
+      "n": 8,
+      "type": "cta",
+      "title": "احفظ البوست",
+      "body": "كلها في مكان واحد.",
+      "cta": {
+        "kind": "save",
+        "text": "احفظه لما تيجي تعمل البوست الجاي"
+      }
+    }
+  ],
+  "cover": {
+    "motion": {
+      "recipe": "none",
+      "feel": "calm",
+      "seconds": 6,
+      "fps": 30,
+      "source": "internal"
+    }
+  },
+  "captionPack": {
+    "firstLine": "مش لازم تدفع لمصمم عشان بوستك يطلع شكله محترف.",
+    "keywordLine": "جمعتلك 6 أدوات ببلاش لتصميم الكاروسيل بالعربي.",
+    "body": "1. أداة التصميم\n2. أداة الكتابة",
+    "cta": "احفظ البوست لحد ما تحتاجه.",
+    "hashtags": [
+      "#كاروسيل",
+      "#تصميم"
+    ],
+    "perSlide": [
+      "الغلاف: 6 أدوات ببلاش بتغنيك عن المصمم",
+      "الأداة الأولى بتختصر ساعة، والتانية أحلى",
+      "الأداة الأولى: أداة التصميم، بتطلّع السلايدات جاهزة بخطوطها",
+      "الأداة التانية: أداة الكتابة، بتحوّل ملاحظاتك لكابشن بلهجتك",
+      "5 ساعات بتوفّرها، حسب تجربة صاحب الحساب",
+      "خرافة: لازم مصمم. حقيقة: المحرك بيعمل الشغل",
+      "الخلاصة: أداة للتصميم وأداة للكتابة وأداة للمراجعة",
+      "احفظ البوست وارجعله لما تيجي تعمل البوست الجاي"
+    ],
+    "alt": [
+      "غلاف: «6 أدوات ببلاش… بتغنيك عن المصمم» بخط أسود كبير على خلفية بيضاء.",
+      "السلايد الثاني: «الأداة الأولى بتختصر ساعة». «والتانية أحلى».",
+      "النقطة 1: أداة التصميم. تكتب الفكرة وتطلعلك السلايدات جاهزة بخطوطها.",
+      "النقطة 2: أداة الكتابة. تحوّل ملاحظاتك لكابشن بلهجتك.",
+      "رقم: 5 ساعات. الوقت اللي بتوفّره.",
+      "خرافة: «لازم مصمم». حقيقة: «المحرك بيعمل الشغل».",
+      "خلاصة من 3 نقاط: أداة التصميم، أداة الكتابة، أداة المراجعة.",
+      "دعوة: احفظ البوست. «احفظه لما تيجي تعمل البوست الجاي»."
+    ]
+  },
+  "sources": [
+    {
+      "id": "src1",
+      "kind": "user",
+      "ref": "user-attested",
+      "excerpt": "بيوفّر حوالي 5 ساعات",
+      "verified": true
+    }
+  ],
+  "assets": [],
+  "qa": {
+    "status": "fix",
+    "runAt": "2026-12-05T19:33:32.736Z",
+    "engine": "cs-1.2.0",
+    "results": [
+      {
+        "gate": "C5",
+        "rule": "C5.bridge",
+        "sev": "FIX",
+        "slide": "s05",
+        "el": "s05.bridge",
+        "msg": {
+          "ar": "لا توجد جملة ربط في هذا السلايد.",
+          "en": "This slide has no bridge line."
+        },
+        "fix": {
+          "ar": "أنهِ السلايد بجملة تشويق تقود إلى التالي.",
+          "en": "End the slide with a teaser line that leads to the next one."
+        },
+        "autofixed": false
+      },
+      {
+        "gate": "C5",
+        "rule": "C5.bridge",
+        "sev": "FIX",
+        "slide": "s06",
+        "el": "s06.bridge",
+        "msg": {
+          "ar": "لا توجد جملة ربط في هذا السلايد.",
+          "en": "This slide has no bridge line."
+        },
+        "fix": {
+          "ar": "أنهِ السلايد بجملة تشويق تقود إلى التالي.",
+          "en": "End the slide with a teaser line that leads to the next one."
+        },
+        "autofixed": false
+      },
+      {
+        "gate": "C9",
+        "rule": "C9.length",
+        "sev": "FIX",
+        "el": "caption",
+        "msg": {
+          "ar": "طول الكابشن 171 حرفًا والمدى المعتاد من 300 إلى 900.",
+          "en": "The caption is 171 characters; the usual band is 300 to 900."
+        },
+        "fix": {
+          "ar": "اجعله بين 300 و900 حرفًا.",
+          "en": "Bring it to between 300 and 900 characters."
+        },
+        "autofixed": false
+      },
+      {
+        "gate": "D7",
+        "rule": "D7.default-layout",
+        "sev": "NOTE",
+        "msg": {
+          "ar": "100% من السلايدات بتخطيطها الافتراضي.",
+          "en": "100% of the slides use their default layout."
+        },
+        "fix": {
+          "ar": "غيّر تخطيط بعض السلايدات لكسر الرتابة.",
+          "en": "Change the layout of a few slides to break the rhythm."
+        },
+        "autofixed": false
+      },
+      {
+        "gate": "D9",
+        "rule": "D9.rect",
+        "slide": "s01",
+        "el": "s01",
+        "sev": "NOTE",
+        "prospect": true,
+        "msg": {
+          "ar": "أكبر مساحة فارغة تشغل 25% من منطقة المحتوى، والحد 20%.",
+          "en": "The largest empty area takes 25% of the content zone; the limit is 20%."
+        },
+        "autofixed": false,
+        "fix": {
+          "ar": "زد حجم العنصر البصري أو غيّر موضعه، أو حوّل النقاط إلى صفوف بأيقونات.",
+          "en": "Enlarge or move the visual, or turn the bullets into icon rows."
+        }
+      },
+      {
+        "gate": "D9",
+        "rule": "D9.band",
+        "slide": "s02",
+        "el": "s02",
+        "sev": "NOTE",
+        "prospect": true,
+        "msg": {
+          "ar": "شريط فارغ يشغل 22.5% من ارتفاع السلايد (من 261 إلى 585)، والحد 8%.",
+          "en": "An empty band takes 22.5% of the slide height (y 261 to 585); the limit is 8%."
+        },
+        "autofixed": false,
+        "fix": {
+          "ar": "زد حجم العنصر البصري أو أعد توزيع السلايد ليملأ الشريط.",
+          "en": "Enlarge the visual or re-lay the slide so it fills the band."
+        }
+      },
+      {
+        "gate": "D9",
+        "rule": "D9.fill",
+        "slide": "s02",
+        "el": "s02",
+        "sev": "NOTE",
+        "prospect": true,
+        "msg": {
+          "ar": "المساحة الفارغة 81.8% من منطقة المحتوى، والحد 40%.",
+          "en": "Empty cells are 81.8% of the content zone; the limit is 40%."
+        },
+        "autofixed": false,
+        "fix": {
+          "ar": "زد حجم العنصر البصري أو ضعه على لوحة مملوءة.",
+          "en": "Enlarge the visual or place it on a filled panel."
+        }
+      },
+      {
+        "gate": "D9",
+        "rule": "D9.rect",
+        "slide": "s02",
+        "el": "s02",
+        "sev": "NOTE",
+        "prospect": true,
+        "msg": {
+          "ar": "أكبر مساحة فارغة تشغل 38.5% من منطقة المحتوى، والحد 15%.",
+          "en": "The largest empty area takes 38.5% of the content zone; the limit is 15%."
+        },
+        "autofixed": false,
+        "fix": {
+          "ar": "زد حجم العنصر البصري أو غيّر موضعه، أو حوّل النقاط إلى صفوف بأيقونات.",
+          "en": "Enlarge or move the visual, or turn the bullets into icon rows."
+        }
+      },
+      {
+        "gate": "D9",
+        "rule": "D9.band",
+        "slide": "s03",
+        "el": "s03",
+        "sev": "NOTE",
+        "prospect": true,
+        "msg": {
+          "ar": "شريط فارغ يشغل 15% من ارتفاع السلايد (من 261 إلى 477)، والحد 8%.",
+          "en": "An empty band takes 15% of the slide height (y 261 to 477); the limit is 8%."
+        },
+        "autofixed": false,
+        "fix": {
+          "ar": "زد حجم العنصر البصري أو أعد توزيع السلايد ليملأ الشريط.",
+          "en": "Enlarge the visual or re-lay the slide so it fills the band."
+        }
+      },
+      {
+        "gate": "D9",
+        "rule": "D9.fill",
+        "slide": "s03",
+        "el": "s03",
+        "sev": "NOTE",
+        "prospect": true,
+        "msg": {
+          "ar": "المساحة الفارغة 68.4% من منطقة المحتوى، والحد 40%.",
+          "en": "Empty cells are 68.4% of the content zone; the limit is 40%."
+        },
+        "autofixed": false,
+        "fix": {
+          "ar": "زد حجم العنصر البصري أو ضعه على لوحة مملوءة.",
+          "en": "Enlarge the visual or place it on a filled panel."
+        }
+      },
+      {
+        "gate": "D9",
+        "rule": "D9.rect",
+        "slide": "s03",
+        "el": "s03",
+        "sev": "NOTE",
+        "prospect": true,
+        "msg": {
+          "ar": "أكبر مساحة فارغة تشغل 24.3% من منطقة المحتوى، والحد 15%.",
+          "en": "The largest empty area takes 24.3% of the content zone; the limit is 15%."
+        },
+        "autofixed": false,
+        "fix": {
+          "ar": "زد حجم العنصر البصري أو غيّر موضعه، أو حوّل النقاط إلى صفوف بأيقونات.",
+          "en": "Enlarge or move the visual, or turn the bullets into icon rows."
+        }
+      },
+      {
+        "gate": "D9",
+        "rule": "D9.band",
+        "slide": "s04",
+        "el": "s04",
+        "sev": "NOTE",
+        "prospect": true,
+        "msg": {
+          "ar": "شريط فارغ يشغل 15% من ارتفاع السلايد (من 261 إلى 477)، والحد 8%.",
+          "en": "An empty band takes 15% of the slide height (y 261 to 477); the limit is 8%."
+        },
+        "autofixed": false,
+        "fix": {
+          "ar": "زد حجم العنصر البصري أو أعد توزيع السلايد ليملأ الشريط.",
+          "en": "Enlarge the visual or re-lay the slide so it fills the band."
+        }
+      },
+      {
+        "gate": "D9",
+        "rule": "D9.fill",
+        "slide": "s04",
+        "el": "s04",
+        "sev": "NOTE",
+        "prospect": true,
+        "msg": {
+          "ar": "المساحة الفارغة 66.7% من منطقة المحتوى، والحد 40%.",
+          "en": "Empty cells are 66.7% of the content zone; the limit is 40%."
+        },
+        "autofixed": false,
+        "fix": {
+          "ar": "زد حجم العنصر البصري أو ضعه على لوحة مملوءة.",
+          "en": "Enlarge the visual or place it on a filled panel."
+        }
+      },
+      {
+        "gate": "D9",
+        "rule": "D9.rect",
+        "slide": "s04",
+        "el": "s04",
+        "sev": "NOTE",
+        "prospect": true,
+        "msg": {
+          "ar": "أكبر مساحة فارغة تشغل 30% من منطقة المحتوى، والحد 15%.",
+          "en": "The largest empty area takes 30% of the content zone; the limit is 15%."
+        },
+        "autofixed": false,
+        "fix": {
+          "ar": "زد حجم العنصر البصري أو غيّر موضعه، أو حوّل النقاط إلى صفوف بأيقونات.",
+          "en": "Enlarge or move the visual, or turn the bullets into icon rows."
+        }
+      },
+      {
+        "gate": "D9",
+        "rule": "D9.band",
+        "slide": "s05",
+        "el": "s05",
+        "sev": "NOTE",
+        "prospect": true,
+        "msg": {
+          "ar": "شريط فارغ يشغل 18.7% من ارتفاع السلايد (من 989 إلى 1259)، والحد 8%.",
+          "en": "An empty band takes 18.7% of the slide height (y 989 to 1259); the limit is 8%."
+        },
+        "autofixed": false,
+        "fix": {
+          "ar": "زد حجم العنصر البصري أو أعد توزيع السلايد ليملأ الشريط.",
+          "en": "Enlarge the visual or re-lay the slide so it fills the band."
+        }
+      },
+      {
+        "gate": "D9",
+        "rule": "D9.fill",
+        "slide": "s05",
+        "el": "s05",
+        "sev": "NOTE",
+        "prospect": true,
+        "msg": {
+          "ar": "المساحة الفارغة 70.3% من منطقة المحتوى، والحد 40%.",
+          "en": "Empty cells are 70.3% of the content zone; the limit is 40%."
+        },
+        "autofixed": false,
+        "fix": {
+          "ar": "زد حجم العنصر البصري أو ضعه على لوحة مملوءة.",
+          "en": "Enlarge the visual or place it on a filled panel."
+        }
+      },
+      {
+        "gate": "D9",
+        "rule": "D9.rect",
+        "slide": "s05",
+        "el": "s05",
+        "sev": "NOTE",
+        "prospect": true,
+        "msg": {
+          "ar": "أكبر مساحة فارغة تشغل 36.1% من منطقة المحتوى، والحد 15%.",
+          "en": "The largest empty area takes 36.1% of the content zone; the limit is 15%."
+        },
+        "autofixed": false,
+        "fix": {
+          "ar": "زد حجم العنصر البصري أو غيّر موضعه، أو حوّل النقاط إلى صفوف بأيقونات.",
+          "en": "Enlarge or move the visual, or turn the bullets into icon rows."
+        }
+      },
+      {
+        "gate": "D9",
+        "rule": "D9.band",
+        "slide": "s06",
+        "el": "s06",
+        "sev": "NOTE",
+        "prospect": true,
+        "msg": {
+          "ar": "شريط فارغ يشغل 26.2% من ارتفاع السلايد (من 881 إلى 1259)، والحد 8%.",
+          "en": "An empty band takes 26.2% of the slide height (y 881 to 1259); the limit is 8%."
+        },
+        "autofixed": false,
+        "fix": {
+          "ar": "زد حجم العنصر البصري أو أعد توزيع السلايد ليملأ الشريط.",
+          "en": "Enlarge the visual or re-lay the slide so it fills the band."
+        }
+      },
+      {
+        "gate": "D9",
+        "rule": "D9.fill",
+        "slide": "s06",
+        "el": "s06",
+        "sev": "NOTE",
+        "prospect": true,
+        "msg": {
+          "ar": "المساحة الفارغة 81.5% من منطقة المحتوى، والحد 40%.",
+          "en": "Empty cells are 81.5% of the content zone; the limit is 40%."
+        },
+        "autofixed": false,
+        "fix": {
+          "ar": "زد حجم العنصر البصري أو ضعه على لوحة مملوءة.",
+          "en": "Enlarge the visual or place it on a filled panel."
+        }
+      },
+      {
+        "gate": "D9",
+        "rule": "D9.rect",
+        "slide": "s06",
+        "el": "s06",
+        "sev": "NOTE",
+        "prospect": true,
+        "msg": {
+          "ar": "أكبر مساحة فارغة تشغل 37.8% من منطقة المحتوى، والحد 15%.",
+          "en": "The largest empty area takes 37.8% of the content zone; the limit is 15%."
+        },
+        "autofixed": false,
+        "fix": {
+          "ar": "زد حجم العنصر البصري أو غيّر موضعه، أو حوّل النقاط إلى صفوف بأيقونات.",
+          "en": "Enlarge or move the visual, or turn the bullets into icon rows."
+        }
+      },
+      {
+        "gate": "D9",
+        "rule": "D9.band",
+        "slide": "s07",
+        "el": "s07",
+        "sev": "NOTE",
+        "prospect": true,
+        "msg": {
+          "ar": "شريط فارغ يشغل 26.2% من ارتفاع السلايد (من 881 إلى 1259)، والحد 8%.",
+          "en": "An empty band takes 26.2% of the slide height (y 881 to 1259); the limit is 8%."
+        },
+        "autofixed": false,
+        "fix": {
+          "ar": "زد حجم العنصر البصري أو أعد توزيع السلايد ليملأ الشريط.",
+          "en": "Enlarge the visual or re-lay the slide so it fills the band."
+        }
+      },
+      {
+        "gate": "D9",
+        "rule": "D9.fill",
+        "slide": "s07",
+        "el": "s07",
+        "sev": "NOTE",
+        "prospect": true,
+        "msg": {
+          "ar": "المساحة الفارغة 85.6% من منطقة المحتوى، والحد 40%.",
+          "en": "Empty cells are 85.6% of the content zone; the limit is 40%."
+        },
+        "autofixed": false,
+        "fix": {
+          "ar": "زد حجم العنصر البصري أو ضعه على لوحة مملوءة.",
+          "en": "Enlarge the visual or place it on a filled panel."
+        }
+      },
+      {
+        "gate": "D9",
+        "rule": "D9.rect",
+        "slide": "s07",
+        "el": "s07",
+        "sev": "NOTE",
+        "prospect": true,
+        "msg": {
+          "ar": "أكبر مساحة فارغة تشغل 61.1% من منطقة المحتوى، والحد 15%.",
+          "en": "The largest empty area takes 61.1% of the content zone; the limit is 15%."
+        },
+        "autofixed": false,
+        "fix": {
+          "ar": "زد حجم العنصر البصري أو غيّر موضعه، أو حوّل النقاط إلى صفوف بأيقونات.",
+          "en": "Enlarge or move the visual, or turn the bullets into icon rows."
+        }
+      },
+      {
+        "gate": "D9",
+        "rule": "D9.band",
+        "slide": "s08",
+        "el": "s08",
+        "sev": "NOTE",
+        "prospect": true,
+        "msg": {
+          "ar": "شريط فارغ يشغل 26.2% من ارتفاع السلايد (من 881 إلى 1259)، والحد 8%.",
+          "en": "An empty band takes 26.2% of the slide height (y 881 to 1259); the limit is 8%."
+        },
+        "autofixed": false,
+        "fix": {
+          "ar": "زد حجم العنصر البصري أو أعد توزيع السلايد ليملأ الشريط.",
+          "en": "Enlarge the visual or re-lay the slide so it fills the band."
+        }
+      },
+      {
+        "gate": "D9",
+        "rule": "D9.fill",
+        "slide": "s08",
+        "el": "s08",
+        "sev": "NOTE",
+        "prospect": true,
+        "msg": {
+          "ar": "المساحة الفارغة 75% من منطقة المحتوى، والحد 40%.",
+          "en": "Empty cells are 75% of the content zone; the limit is 40%."
+        },
+        "autofixed": false,
+        "fix": {
+          "ar": "زد حجم العنصر البصري أو ضعه على لوحة مملوءة.",
+          "en": "Enlarge the visual or place it on a filled panel."
+        }
+      },
+      {
+        "gate": "D9",
+        "rule": "D9.rect",
+        "slide": "s08",
+        "el": "s08",
+        "sev": "NOTE",
+        "prospect": true,
+        "msg": {
+          "ar": "أكبر مساحة فارغة تشغل 37.8% من منطقة المحتوى، والحد 15%.",
+          "en": "The largest empty area takes 37.8% of the content zone; the limit is 15%."
+        },
+        "autofixed": false,
+        "fix": {
+          "ar": "زد حجم العنصر البصري أو غيّر موضعه، أو حوّل النقاط إلى صفوف بأيقونات.",
+          "en": "Enlarge or move the visual, or turn the bullets into icon rows."
+        }
+      },
+      {
+        "gate": "VA1",
+        "rule": "VA1.anchor-present",
+        "sev": "NOTE",
+        "prospect": false,
+        "slide": "s02",
+        "msg": {
+          "ar": "السلايد بلا عنصر بصري رئيسي، وعدد السلايدات المتتالية بلا عنصر: 1.",
+          "en": "The slide has no visual anchor; slides in a row without one: 1."
+        },
+        "fix": {
+          "ar": "أضف العنصر البصري الذي يقترحه المخطط.",
+          "en": "Add the anchor the planner suggests."
+        },
+        "autofixed": false
+      },
+      {
+        "gate": "VA1",
+        "rule": "VA1.anchor-present",
+        "sev": "NOTE",
+        "prospect": false,
+        "slide": "s03",
+        "msg": {
+          "ar": "السلايد بلا عنصر بصري رئيسي، وعدد السلايدات المتتالية بلا عنصر: 2.",
+          "en": "The slide has no visual anchor; slides in a row without one: 2."
+        },
+        "fix": {
+          "ar": "أضف العنصر البصري الذي يقترحه المخطط.",
+          "en": "Add the anchor the planner suggests."
+        },
+        "autofixed": false
+      },
+      {
+        "gate": "VA1",
+        "rule": "VA1.anchor-present",
+        "sev": "NOTE",
+        "prospect": false,
+        "slide": "s04",
+        "msg": {
+          "ar": "السلايد بلا عنصر بصري رئيسي، وعدد السلايدات المتتالية بلا عنصر: 3.",
+          "en": "The slide has no visual anchor; slides in a row without one: 3."
+        },
+        "fix": {
+          "ar": "أضف العنصر البصري الذي يقترحه المخطط.",
+          "en": "Add the anchor the planner suggests."
+        },
+        "autofixed": false
+      },
+      {
+        "gate": "VA1",
+        "rule": "VA1.anchor-present",
+        "sev": "NOTE",
+        "prospect": false,
+        "slide": "s05",
+        "msg": {
+          "ar": "السلايد بلا عنصر بصري رئيسي، وعدد السلايدات المتتالية بلا عنصر: 4.",
+          "en": "The slide has no visual anchor; slides in a row without one: 4."
+        },
+        "fix": {
+          "ar": "أضف العنصر البصري الذي يقترحه المخطط.",
+          "en": "Add the anchor the planner suggests."
+        },
+        "autofixed": false
+      },
+      {
+        "gate": "VA1",
+        "rule": "VA1.anchor-present",
+        "sev": "NOTE",
+        "prospect": false,
+        "slide": "s06",
+        "msg": {
+          "ar": "السلايد بلا عنصر بصري رئيسي، وعدد السلايدات المتتالية بلا عنصر: 5.",
+          "en": "The slide has no visual anchor; slides in a row without one: 5."
+        },
+        "fix": {
+          "ar": "أضف العنصر البصري الذي يقترحه المخطط.",
+          "en": "Add the anchor the planner suggests."
+        },
+        "autofixed": false
+      },
+      {
+        "gate": "VA1",
+        "rule": "VA1.anchor-present",
+        "sev": "NOTE",
+        "prospect": false,
+        "slide": "s07",
+        "msg": {
+          "ar": "السلايد بلا عنصر بصري رئيسي، وعدد السلايدات المتتالية بلا عنصر: 6.",
+          "en": "The slide has no visual anchor; slides in a row without one: 6."
+        },
+        "fix": {
+          "ar": "أضف العنصر البصري الذي يقترحه المخطط.",
+          "en": "Add the anchor the planner suggests."
+        },
+        "autofixed": false
+      },
+      {
+        "gate": "VA1",
+        "rule": "VA1.anchor-present",
+        "sev": "NOTE",
+        "prospect": false,
+        "slide": "s08",
+        "msg": {
+          "ar": "السلايد بلا عنصر بصري رئيسي، وعدد السلايدات المتتالية بلا عنصر: 7.",
+          "en": "The slide has no visual anchor; slides in a row without one: 7."
+        },
+        "fix": {
+          "ar": "أضف العنصر البصري الذي يقترحه المخطط.",
+          "en": "Add the anchor the planner suggests."
+        },
+        "autofixed": false
+      },
+      {
+        "gate": "VA2",
+        "rule": "VA2.anchor-size",
+        "slide": "s02",
+        "el": "s02",
+        "sev": "NOTE",
+        "prospect": true,
+        "msg": {
+          "ar": "العنصر البصري صغير: 0 والمطلوب 35.",
+          "en": "The visual anchor is too small: 0; it needs 35."
+        },
+        "autofixed": false,
+        "fix": {
+          "ar": "انتقل إلى حجم أكبر للعنصر البصري.",
+          "en": "Move the visual anchor up a size."
+        }
+      },
+      {
+        "gate": "VA2",
+        "rule": "VA2.anchor-size",
+        "slide": "s03",
+        "el": "s03",
+        "sev": "NOTE",
+        "prospect": true,
+        "msg": {
+          "ar": "العنصر البصري صغير: 0 والمطلوب 24.",
+          "en": "The visual anchor is too small: 0; it needs 24."
+        },
+        "autofixed": false,
+        "fix": {
+          "ar": "انتقل إلى حجم أكبر للعنصر البصري.",
+          "en": "Move the visual anchor up a size."
+        }
+      },
+      {
+        "gate": "VA2",
+        "rule": "VA2.anchor-size",
+        "slide": "s04",
+        "el": "s04",
+        "sev": "NOTE",
+        "prospect": true,
+        "msg": {
+          "ar": "العنصر البصري صغير: 0 والمطلوب 24.",
+          "en": "The visual anchor is too small: 0; it needs 24."
+        },
+        "autofixed": false,
+        "fix": {
+          "ar": "انتقل إلى حجم أكبر للعنصر البصري.",
+          "en": "Move the visual anchor up a size."
+        }
+      },
+      {
+        "gate": "VA2",
+        "rule": "VA2.anchor-size",
+        "slide": "s05",
+        "el": "s05",
+        "sev": "NOTE",
+        "prospect": true,
+        "msg": {
+          "ar": "العنصر البصري صغير: 17.8 والمطلوب 38.",
+          "en": "The visual anchor is too small: 17.8; it needs 38."
+        },
+        "autofixed": false,
+        "fix": {
+          "ar": "انتقل إلى حجم أكبر للعنصر البصري.",
+          "en": "Move the visual anchor up a size."
+        }
+      },
+      {
+        "gate": "VA2",
+        "rule": "VA2.anchor-size",
+        "slide": "s06",
+        "el": "s06",
+        "sev": "NOTE",
+        "prospect": true,
+        "msg": {
+          "ar": "العنصر البصري صغير: 0 والمطلوب 28.",
+          "en": "The visual anchor is too small: 0; it needs 28."
+        },
+        "autofixed": false,
+        "fix": {
+          "ar": "انتقل إلى حجم أكبر للعنصر البصري.",
+          "en": "Move the visual anchor up a size."
+        }
+      },
+      {
+        "gate": "VA2",
+        "rule": "VA2.anchor-size",
+        "slide": "s07",
+        "el": "s07",
+        "sev": "NOTE",
+        "prospect": true,
+        "msg": {
+          "ar": "العنصر البصري صغير: 0 والمطلوب 30.",
+          "en": "The visual anchor is too small: 0; it needs 30."
+        },
+        "autofixed": false,
+        "fix": {
+          "ar": "انتقل إلى حجم أكبر للعنصر البصري.",
+          "en": "Move the visual anchor up a size."
+        }
+      },
+      {
+        "gate": "VA2",
+        "rule": "VA2.anchor-size",
+        "slide": "s08",
+        "el": "s08",
+        "sev": "NOTE",
+        "prospect": true,
+        "msg": {
+          "ar": "العنصر البصري صغير: 0 والمطلوب 35.",
+          "en": "The visual anchor is too small: 0; it needs 35."
+        },
+        "autofixed": false,
+        "fix": {
+          "ar": "انتقل إلى حجم أكبر للعنصر البصري.",
+          "en": "Move the visual anchor up a size."
+        }
+      }
+    ]
+  },
+  "approvals": {
+    "angle": {
+      "at": "2026-10-22T10:05:00Z"
+    },
+    "script": {
+      "at": "2026-12-05T19:33:26Z",
+      "rev": 1
+    },
+    "design": {
+      "at": "2026-12-05T19:33:32Z",
+      "rev": 1
+    }
+  },
+  "meta": {
+    "createdAt": "2026-10-22T10:00:00Z",
+    "updatedAt": "2026-10-22T10:06:00Z",
+    "updatedBy": "claude",
+    "generator": {
+      "skill": "carousel-create",
+      "version": "1.0.0"
+    }
+  },
+  "frozen": {
+    "engine": "cs-1.2.0",
+    "tokensHash": "507ffa53d4b778b6",
+    "lines": {
+      "s01.kicker": [
+        "للمبتدئين"
+      ],
+      "s01.headline": [
+        "أدوات",
+        "مجانية",
+        "للمصمم"
+      ],
+      "s02.headline": [
+        "الأداة الأولى بتختصر ساعة"
+      ],
+      "s02.bridge": [
+        "والتانية أحلى"
+      ],
+      "s03.title": [
+        "أداة التصميم"
+      ],
+      "s03.body": [
+        "تكتب الفكرة وتطلعلك السلايدات",
+        "جاهزة بخطوطها."
+      ],
+      "s03.bridge": [
+        "الأداة اللي بعدها"
+      ],
+      "s04.title": [
+        "أداة الكتابة"
+      ],
+      "s04.body": [
+        "تحوّل ملاحظاتك لكابشن بلهجتك."
+      ],
+      "s04.bridge": [
+        "كمّل"
+      ],
+      "s05.title": [
+        "الوقت اللي بتوفّره"
+      ],
+      "s06.title": [
+        "خرافة شايعة"
+      ],
+      "s06.sides.0": [
+        "لازم مصمم"
+      ],
+      "s06.sides.1": [
+        "المحرك بيعمل",
+        "الشغل"
+      ],
+      "s07.title": [
+        "الخلاصة"
+      ],
+      "s07.bullets.0": [
+        "أداة التصميم"
+      ],
+      "s07.bullets.1": [
+        "أداة الكتابة"
+      ],
+      "s07.bullets.2": [
+        "أداة المراجعة"
+      ],
+      "s08.title": [
+        "احفظ البوست"
+      ],
+      "s08.body": [
+        "كلها في مكان واحد."
+      ],
+      "s08.cta": [
+        "احفظه لما تيجي تعمل البوست الجاي"
+      ]
+    },
+    "sizes": {
+      "s01.kicker": 34,
+      "s01.headline": 180,
+      "s02.headline": 88,
+      "s02.bridge": 34,
+      "s03.title": 72,
+      "s03.body": 48,
+      "s03.bridge": 34,
+      "s04.title": 72,
+      "s04.body": 48,
+      "s04.bridge": 34,
+      "s05.number": 360,
+      "s05.title": 72,
+      "s06.title": 72,
+      "s06.sides.0": 43,
+      "s06.sides.1": 48,
+      "s07.title": 72,
+      "s07.bullets.0": 48,
+      "s07.bullets.1": 48,
+      "s07.bullets.2": 48,
+      "s08.title": 88,
+      "s08.body": 48,
+      "s08.cta": 48
+    },
+    "approvedAt": "2026-12-05T19:33:32.815Z"
+  }
+}

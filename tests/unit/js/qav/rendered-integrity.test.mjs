@@ -123,6 +123,15 @@ test('rendered copy, art floors, contrast and native anchors are deterministic',
       assert.deepEqual(Array.from(await run('جديد')), []);
       assert.deepEqual((await run('')).map(f => [f.rule, f.el, f.sev]), [['C2.text-dropped', 's02.body', 'BLOCK']]);
     });
+    await t.test('a soft-wrapped Arabic sentence keeps its Latin product name and the surrounding words', async () => {
+      const slide = { body: 'افتح Excel اليوم' };
+      const run = (product, last) => h.runGates({ slide, html: content(label('body',
+        `<span class="w">افتح</span> <bdi dir="ltr">${product}</bdi> <span class="w">${last}</span>`, 'display:block;width:min-content')) }, ids);
+      assert.deepEqual(Array.from(await run('Excel', 'اليوم')), []);
+      for (const [product, last] of [['', 'اليوم'], ['Excel', '']]) {
+        assert.deepEqual((await run(product, last)).map(f => [f.rule, f.el, f.sev]), [['C2.text-dropped', 's02.body', 'BLOCK']]);
+      }
+    });
     await t.test('hidden and decorative copies do not satisfy or duplicate text', async () => {
       for (const attrs of ['aria-hidden="true"', 'data-decor="1"', 'style="display:none"', 'style="visibility:hidden"', 'style="opacity:0"', 'style="color:transparent"']) {
         const slide = { title: 'نص مطلوب' }, hidden = `<div ${attrs}>${label('art.0', slide.title)}</div>`;

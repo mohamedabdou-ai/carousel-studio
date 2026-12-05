@@ -30,6 +30,7 @@ callGate[1] = (ctx, out) => {
     .flatMap(s => slideFields(s).map(f => f.text))].join(" ")).split(" ");
   for (const slide of ctx.slides.filter(s => s.cta?.kind === "keyword-dm")) {
     const target = { slide: slide.id, el: slide.id + ".cta" };
+    if (out.some(f => f.rule === "C4.intent" && f.el === target.el)) continue;
     const copy = " " + keywordWords([slide.title, slide.body, slide.cta.text].join(" ")) + " ";
     if (active(ctx, "C4.keyword-promise", slide) && !(settings.commentAutoReply === true && keyword &&
         topic.some(t => keywordStem(t) === keywordStem(keyword)) && copy.includes(" " + keyword + " ") && promise && promise !== keyword && copy.includes(" " + promise + " "))) {

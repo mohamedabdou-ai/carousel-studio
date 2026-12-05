@@ -34,7 +34,7 @@ export function buildFreeStudio() {
   };
   const block = (id, v) => `<script type="application/json" id="${id}">${JSON.stringify(v).replace(/</g, '\\u003c')}</script>`;
   let arch = read(path.join(SK, 'templates/archetypes.html')).replace('</style>', read(path.join(SK, 'templates/primitives.css')) + '</style>');
-  const chunks = ['core', 'paint', 'motion', 'hf', 'mp4', 'qa', 'export', 'ui', 'brandbook', 'art', 'visual', 'qa-visual', 'visual-ui'].map(id => `<script id="cs-chunk-${id}">${read(path.join(PRIVATE, 'cs-' + id + '.js'))}</script>`).join('\n');
+  const chunks = ['core', 'approval', 'paint', 'motion', 'hf', 'mp4', 'qa', 'export', 'ui', 'brandbook', 'art', 'visual', 'qa-visual', 'visual-ui'].map(id => `<script id="cs-chunk-${id}">${read(path.join(PRIVATE, 'cs-' + id + '.js'))}</script>`).join('\n');
   const decors = presetIds.map(id => `<style data-cs-decor="${id}">${read(path.join(SK, 'styles', id, 'decor.css'))}</style>`).join('\n');
   let page = read(path.join(SK, 'templates/studio.html'));
   const replacements = { NOTICE: '', STUDIO_CSS: read(path.join(SK, 'runtime/studio.css')), ICONS: read(path.join(SK, 'runtime/icons.svg')), FONTS: faces, BLOCKS: Object.entries(blocks).map(([k, v]) => block(k, v)).join('\n') + decors + arch, CHUNKS: chunks };

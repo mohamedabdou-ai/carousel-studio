@@ -1035,6 +1035,9 @@ function gateD6(rc) {
     }
   });
   rc.S.forEach((S) => {
+    if (S.el.dataset.presenterMotionFallback && active(rc, "D6.presenter-motion", S.slide)) {
+      emit(rc, out, "D6.presenter-motion", { slide: S.id, el: S.id + ".presenter" });
+    }
     if (active(rc, "D6.presenter-repeat", S.slide)) {
       const person = visiblePresenter(S), pose = person?.pose, index = rc.pos[S.id];
       if (pose && lastPerson && index === lastIndex + 1 && (pose === lastPerson.pose ||

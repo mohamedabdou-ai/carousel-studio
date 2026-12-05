@@ -100,6 +100,8 @@ Tags: `div span p h2 h3 ul ol li strong b em mark small br figure figcaption bdi
 `data-field="path"` on an empty element: the engine fills it from the slide through the text pipeline (words, bidi, digits), so the Studio and the copy gates keep working. Paths (N from 0): `title body headline sub kicker bridge ord number attribution bullets.N sides.N.label sides.N.text items.N.title items.N.text items.N.value cta.text demo.lines.N.text`. The validator refuses a path the slide does not hold; every field the slide holds appears once (C2.text-dropped, C2.text-duplicated). `number` prints the value and the unit together («1 دولة»); to size the unit apart, set `number.unit` to "" and write the unit as literal text with `data-edit="unit"`. `demo.caption` is not a field: write it as literal text and drop it from the spec, or the copy gates count it twice. `==word==` inside a field is the preset's emphasis device.
 Literal text goes through the same pipeline and copy gates: use it only for labels that claim nothing (a unit, «قبل», a stamp word). `data-edit="name"` (a short name) marks a literal the creator may edit in the Studio; an editable literal cannot hold a `data-field`.
 
+`data-role` tells the rendered checks which text-size floor to apply, so use `data-role="small"` on a bridge, chip or caption styled with `--cs-fs-small` and keep ordinary body copy at 42 px or larger.
+
 ### 7.4 Art
 - **Icon** `<div data-icon="clock" data-size="xl" data-treatment="tile">`: a name from `data/icons/pack.json` (find one: `python <skill>/scripts/icon_search.py --query "<title>" --body "<body>"`). Sizes `xs sm md lg xl hero`; treatments `bare chip tile ring duo sticker badge giant`.
 - **Object** `<div data-object="phone" data-size="hero">`: `coin-stack phone megaphone lightbulb trophy calendar hourglass key shopping-bag book chat-bubble bar-chart`; sizes `md lg xl hero`.
@@ -111,7 +113,7 @@ Literal text goes through the same pipeline and copy gates: use it only for labe
 ### 7.5 CSS
 Write bare selectors (`.f-card`, `.f-row:nth-child(2)`, `.f-card::before`): the engine adds the slide scope and refuses a written-out one. Allowed: `f-`/`cs-` classes, the allowed tags, attribute selectors on the allowed attributes, `:first-child :last-child :nth-child()`, `::before ::after` with `content:""`. No at-rules (one canvas, 1080 px wide: no `@media`), nesting or `!important`.
 Properties: the allow-list `css.properties` of the contract (flex and grid layout, `position` but never fixed or sticky, sizes, spacing, border, `background`, `color`, type, `transform`, `box-shadow`, `z-index`, `overflow`, `content`). `background` is one colour or `linear-gradient(135deg, a, b)`; `transform` rotate, scale, translate; `font-family` only `var(--cs-font-display)`, `-heading`, `-body`, `-latin`. Absent: opacity, letter-spacing, font-style, filter, outline, float, background-image, list-style, `grid-auto-*`, `url()`.
-Tokens: `--cs-bg --cs-surface --cs-ink --cs-ink-muted --cs-accent --cs-on-accent --cs-line --cs-art-s1 --cs-art-s2`; `--cs-fs-hero --cs-fs-title --cs-fs-h --cs-fs-body --cs-fs-small --cs-fs-micro`; `--cs-gap --cs-unit`. Start every text box with `margin:0`; `.cs-free` is a flex column that fills the content zone and grows a single root child to fill it, so give the page one root `div`, make it a flex column and put the anchor on `flex:1`. Latin runs inside a field inherit the weight of their line. Use logical properties so English mirrors; hard shadows fall to the end side, so in Arabic the x offset is negative.
+Tokens: `--cs-bg --cs-surface --cs-ink --cs-ink-muted --cs-accent --cs-on-accent --cs-line --cs-art-s1 --cs-art-s2`; `--cs-fs-hero --cs-fs-title --cs-fs-h --cs-fs-body --cs-fs-small --cs-fs-micro`; `--cs-gap --cs-unit`. Start every text box with `margin:0`; `.cs-free` is a flex column that fills the content zone and lets a single `.f-root` shrink to fit its padding. Use one `<div class="f-root">`: the merged base sets its height to 100% and makes it a flex column, and `flex:1` on the anchor fills the remaining space. Latin runs inside a field inherit the weight of their line. Use logical properties so English mirrors; hard shadows fall to the end side, so in Arabic the x offset is negative.
 
 ### 7.6 Four examples
 The merge command in 7.1 adds this base once per free block. Each slide's `.css` writes **only deltas**, never the base again.
@@ -130,7 +132,7 @@ The merge command in 7.1 adds this base once per free block. Each slide's `.css`
  </div>
  <h2 class="f-title" data-field="title"></h2>
  <p class="f-body" data-field="body"></p>
- <p class="f-bridge" data-field="bridge"></p>
+ <p class="f-bridge" data-field="bridge" data-role="small"></p>
 </div>
 ```
 ```css
@@ -150,7 +152,7 @@ The merge command in 7.1 adds this base once per free block. Each slide's `.css`
   <p class="f-body" data-field="bullets.0"></p>
   <p class="f-title" data-field="bullets.1"></p>
  </div>
- <p class="f-bridge" data-field="bridge"></p>
+ <p class="f-bridge" data-field="bridge" data-role="small"></p>
 </div>
 ```
 ```css
@@ -171,7 +173,7 @@ The merge command in 7.1 adds this base once per free block. Each slide's `.css`
    <p data-from="me" data-field="demo.lines.2.text"></p>
   </div>
  </div>
- <p class="f-bridge" data-field="bridge"></p>
+ <p class="f-bridge" data-field="bridge" data-role="small"></p>
 </div>
 ```
 ```css
@@ -184,16 +186,16 @@ The merge command in 7.1 adds this base once per free block. Each slide's `.css`
  <h2 class="f-title" data-field="title"></h2>
  <div class="f-pair">
   <div class="f-before" data-mark="arrow-down">
-   <p class="f-tab" data-field="sides.0.label"></p>
+   <p class="f-tab" data-field="sides.0.label" data-role="small"></p>
    <p class="f-old f-body" data-field="sides.0.text" data-mark="strike"></p>
   </div>
   <div class="f-after" data-tone="field">
-   <p class="f-tab" data-field="sides.1.label"></p>
-   <div data-icon="circle-check" data-size="xl" data-treatment="badge"></div>
+   <p class="f-tab" data-field="sides.1.label" data-role="small"></p>
+   <div data-icon="circle-check" data-size="lg" data-treatment="badge"></div>
    <p class="f-title" data-field="sides.1.text"></p>
   </div>
  </div>
- <p class="f-bridge" data-field="bridge"></p>
+ <p class="f-bridge" data-field="bridge" data-role="small"></p>
 </div>
 ```
 ```css

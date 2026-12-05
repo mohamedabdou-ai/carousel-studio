@@ -77,12 +77,22 @@ function lookEntries(input) {
 }
 
 /** The post's own cover as it looks in `entry`: the shipped look plain, the personal look with its values; occasion and label carry over. */
-function lookPreviewSpec(spec, entry) {
+function lookPreviewSpec(spec, entry, brand) {
   var style = { presetId: entry.presetId + "@" + (entry.version || "1.0") };
   if (spec.style.occasionId) style.occasionId = spec.style.occasionId;
   if (spec.style.metaLabel) style.metaLabel = spec.style.metaLabel;
   if (entry.kind === "personal" && Object.keys(entry.overrides).length) style.overrides = entry.overrides;
-  return Object.assign({}, spec, { style: style });
+  return specWithLook(spec, style, brand);
+}
+
+function specWithLook(spec, style, brand) {
+  var next = Object.assign({}, spec, { style: style }), motion = next.cover?.motion;
+  var preset = presetBase(style.presetId), rules = CS.motion?.presenter;
+  if (motion?.recipe && rules?.excluded(motion.recipe, preset) && CS.core.compose.presenterCover(next, brand)) {
+    var recipe = rules.defaultRecipe(preset);
+    next.cover = Object.assign({}, next.cover, { motion: Object.assign({}, motion, { recipe: recipe, feel: CS.motion.recipes[recipe].feel }) });
+  }
+  return next;
 }
 
 /** The style after choosing `entry`. The personal look's own values leave with it; the creator's other overrides stay. */
@@ -99,7 +109,7 @@ function applyLook(ctx, entry) {
   if (entry.current) return false;
   var personal = lookEntries({ presets: ctx.presets(), spec: ctx.spec, brand: ctx.brand }).filter(function (e) { return e.kind === "personal"; })[0] || null;
   var changed = ctx.commit(function (spec) {
-    return Object.assign({}, spec, { style: styleForLook(spec.style, entry, personal, entry.version || "1.0") });
+    return specWithLook(spec, styleForLook(spec.style, entry, personal, entry.version || "1.0"), ctx.brand);
   }, { path: "/style" });
   if (changed) toast(t("style.preset.applied", { name: entry.name }), "ok", { action: { label: t("common.undo"), fn: function () { ctx.undo(); } } });
   return changed;
@@ -107,7 +117,7 @@ function applyLook(ctx, entry) {
 
 /** The creator's own cover in one look, as a frame that fills itself once it is on screen. */
 function lookFrame(ctx, entry, cls) {
-  var variant = lookPreviewSpec(ctx.spec, entry);
+  var variant = lookPreviewSpec(ctx.spec, entry, ctx.brand);
   return thumbFrame(ctx, thumbKey("look:" + entry.id, variant, entry.overrides || null), variant, cls);
 }
 

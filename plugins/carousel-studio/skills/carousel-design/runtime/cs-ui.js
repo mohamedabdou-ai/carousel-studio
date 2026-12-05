@@ -1629,6 +1629,17 @@ function attachQa(ctx) {
     }
   };
 }
+/** Check the saved layout against today's brand, fonts and text on every approval surface. */
+function designApproval(ctx) {
+  var spec = ctx.spec;
+  if (!spec.frozen) return { ok: false };
+  var valid = guard("freeze.verify", function () {
+    var tokens = CS.core.resolve.post(spec, ctx.brand);
+    return (CS.visual?.verify || CS.core.freeze.verify)(spec, tokens, ctx.brand).ok;
+  }, false);
+  return { ok: !!(valid && spec.approvals?.design), reason: valid ? null :
+    spec.frozen.engine !== CS.version ? "design.approve.older" : "design.approve.changed" };
+}
 
   /* ---- file: persist.js ---- */
 /* ui/persist.js · the hosted revision, its chat patch and the local recovery journal (CONTRACT 8.6). */
@@ -3350,6 +3361,7 @@ function DesignScreen(ctx) {
   } }, icon("ruler"), t("design.guides"));
   var guideOptions = h("div", { class: "ui-toggles ui-stage-guides", role: "group", "aria-label": t("design.guides"), hidden: true });
   var approveHost = h("div", { class: "ui-stage-approve", "aria-live": "polite", dataset: { csDesignApproval: "" } });
+  var approveReason = h("p", { id: "ui-design-reason", class: "ui-design-reason", dataset: { csDesignReason: "" }, hidden: true });
   var stagebar = h("div", { class: "ui-stagebar" }, stageNav.el, guideBtn, playback && playback.button);
   var film = h("div", { class: "ui-film", dataset: { csFilmstrip: "" }, role: "listbox", "aria-label": t("design.film"), tabindex: "-1" });
   var hint = h("p", { class: "ui-hint ui-stage-hint" }, icon("pencil"), t("design.hint"));
@@ -3357,7 +3369,7 @@ function DesignScreen(ctx) {
   var clipNote = CS.export?.mp4?.clip?.picker(ctx, uiLang()) || h("span");
   var clipStatus = h("p", { class: "ui-hint", hidden: true });
   var stage = h("div", { class: "ui-stage" }, stagebar, guideOptions, h("div", { class: "ui-bigwrap" }, big.frame),
-    editbar, approveHost, film, fitNotes, hint, clipNote, clipStatus);
+    editbar, approveHost, approveReason, film, fitNotes, hint, clipNote, clipStatus);
 
   /* ---- panel ------------------------------------------------------------------------------------------------ */
   var tabs = {};
@@ -3447,12 +3459,14 @@ function DesignScreen(ctx) {
   function paintApprove() {
     clear(approveHost);
     var s = ctx.spec;
-    var frozen = !!s.frozen;
+    var approval = designApproval(ctx);
+    approveReason.hidden = !approval.reason;
+    approveReason.textContent = approval.reason ? t(approval.reason) : "";
     var motion = s.cover && s.cover.motion;
     var movingCover = motion && (motion.clip || motion.recipe !== "none");
-    if (frozen) {
+    if (approval.ok) {
       approveHost.appendChild(pill(t("design.approved"), "ok", "lock"));
-    } else if (movingCover && ctx.index() > 0) {
+    } else if (!approval.reason && movingCover && ctx.index() > 0) {
       approveHost.appendChild(h("button", {
         type: "button", class: "ui-btn ui-btn--secondary", dataset: { csAction: "review-cover" },
         onclick: function () {
@@ -3464,6 +3478,7 @@ function DesignScreen(ctx) {
     } else {
       approveHost.appendChild(h("button", {
         type: "button", class: "ui-btn ui-btn--primary", dataset: { csAction: "approve-design" }, disabled: approving,
+        "aria-describedby": approval.reason ? approveReason.id : null,
         "aria-label": t(approving ? "approve.design.checking" : movingCover ? "design.approve-motion" : "design.approve"),
         "aria-busy": String(approving), onclick: async function () {
           if (approving) return;
@@ -4322,7 +4337,7 @@ function mountStudio(root, data, opts) {
     var open = sum.counts.block + sum.counts.fix + sum.counts.note;
     badge("check", open ? String(open) : "", sum.counts.block ? "bad" : "warn");
     badge("script", ctx.spec.approvals && ctx.spec.approvals.script ? "✓" : "", "ok");
-    badge("design", ctx.spec.frozen ? "✓" : "", "ok");
+    badge("design", designApproval(ctx).ok ? "✓" : "", "ok");
   }
 
   /* ---- screens ---------------------------------------------------------------------------------------------- */
@@ -4511,7 +4526,7 @@ Object.assign(CS.ui, {
     guard: guard, guardAsync: guardAsync, reportError: reportError, cleanText: cleanText, autosize: autosize, readJsonBlock: readJsonBlock, jsonForScript: jsonForScript,
     toast: toast, dialog: dialog, askText: askText, openMenu: openMenu, copyWithFeedback: copyWithFeedback, setLayer: setLayer,
     pill: pill, segmented: segmented, switchBox: switchBox, ltr: ltr, markSvg: markSvg, makeFrame: makeFrame, releaseFrames: releaseFrames,
-    filmDirection: filmDirection, guidesLayer: guidesLayer, makeStageNav: makeStageNav,
+    filmDirection: filmDirection, guidesLayer: guidesLayer, makeStageNav: makeStageNav, designApproval: designApproval,
     fontPairings: fontPairings, local: local, applyTheme: applyTheme, currentTheme: currentTheme, captureBoot: captureBoot, loadUiStrings: loadUiStrings, setUiDialect: setUiDialect,
     useCap: useCap, canPublish: canPublish, serializeBrandHome: serializeBrandHome, readSlotText: readSlotText,
     // Factories return a Node, {el: Node}, an array, or null. They are called afresh on refresh;

@@ -181,7 +181,9 @@ function MotionScreen(ctx) {
   if (typeof ResizeObserver !== "undefined") { sheetSize = new ResizeObserver(function () { if (panel.isConnected && !el.hidden) measure(); }); sheetSize.observe(panel); }
   if (ctx.addDisposer) ctx.addDisposer(function () { document.removeEventListener("keydown", onKey); if (sheetSize) sheetSize.disconnect(); stopTiles(); });
 
-  function fmtTime(t0) { return (Math.round(t0 * 10) / 10).toFixed(1) + " / " + (timeline ? timeline.duration.toFixed(1) : "6.0") + "s"; }
+  function fmtTime(t0) {
+    return (Math.round(t0 * 10) / 10).toFixed(1) + " / " + t("motion.seconds.n", { n: (timeline ? timeline.duration : 6).toFixed(1) });
+  }
 
   function teardown() {
     clearTimeout(loopTimer);

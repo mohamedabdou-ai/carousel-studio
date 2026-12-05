@@ -18,7 +18,7 @@ Object.assign(CS.ui, {
     guard: guard, guardAsync: guardAsync, reportError: reportError, cleanText: cleanText, autosize: autosize, readJsonBlock: readJsonBlock, jsonForScript: jsonForScript,
     toast: toast, dialog: dialog, askText: askText, openMenu: openMenu, copyWithFeedback: copyWithFeedback, setLayer: setLayer,
     pill: pill, segmented: segmented, switchBox: switchBox, ltr: ltr, markSvg: markSvg, makeFrame: makeFrame, releaseFrames: releaseFrames,
-    filmDirection: filmDirection, guidesLayer: guidesLayer, makeStageNav: makeStageNav,
+    filmDirection: filmDirection, guidesLayer: guidesLayer, makeStageNav: makeStageNav, designApproval: designApproval,
     fontPairings: fontPairings, local: local, applyTheme: applyTheme, currentTheme: currentTheme, captureBoot: captureBoot, loadUiStrings: loadUiStrings, setUiDialect: setUiDialect,
     useCap: useCap, canPublish: canPublish, serializeBrandHome: serializeBrandHome, readSlotText: readSlotText,
     // Factories return a Node, {el: Node}, an array, or null. They are called afresh on refresh;
