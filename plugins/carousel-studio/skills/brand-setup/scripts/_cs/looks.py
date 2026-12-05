@@ -20,6 +20,11 @@ from . import canon
 
 #: The six looks a personal look may sit on. `presence` needs the creator's portrait and binds only the accent, so it is not a base.
 BASES = ("creator", "notebook", "poster", "swiss", "interface", "heritage")
+#: How a creator reads the bases (styles/index.json): the sentences name them in Arabic, never by id inside an Arabic sentence.
+BASE_NAMES = {"swiss": ("سويس", "Swiss"), "creator": ("صانع المحتوى", "Creator"), "notebook": ("دفتر ملاحظات", "Notebook"),
+              "poster": ("بوستر", "Poster"), "interface": ("واجهة", "Interface"), "heritage": ("تراثي", "Heritage")}
+#: The base that fits a creator who asked for presence: the same heavy Alexandria display and grain, without needing the creator's photos.
+PRESENCE_NEAREST = "creator"
 #: What every base lets the brand (and so a personal look) change: the five colour roles and the fonts (preset.json `brandBindings`).
 BOUND_ROLES = ("bg", "surface", "ink", "inkMuted", "accent")
 
@@ -213,7 +218,8 @@ def look_hash(presetId: str, overrides: dict) -> str:
 # ---- the brief a creator approves --------------------------------------------------------------------------------------------------
 
 BRIEF_KEYS = ("schemaVersion", "name", "presetId", "overrides", "references", "traits", "notTaken", "limits")
-TRAIT_KEYS = ("id", "seen", "chosen", "paths")
+TRAIT_KEYS = ("id", "seen", "chosen", "paths", "sources", "byRequest", "roleSources")
+PALETTE_WHOLESALE = 3        # this many role overrides or more may not all come from one source
 DEVICE_KEYS = ("what", "avoid")
 
 
@@ -235,6 +241,56 @@ def _only(obj, allowed, where, problems):
         if key not in allowed:
             problems.append(Problem("key-unknown", "%s.%s" % (where, key) if where else str(key)))
     return True
+
+
+def brief_hash(brief) -> str:
+    """What the creator's approval is bound to: the whole brief as the sheet shows it (name, base, values, references, traits with their sources, what was not
+    taken, limits). Any change after the sheet was made is another brief."""
+    return canon.hash16(brief)
+
+
+def brand_hash(brand) -> str:
+    """What a render run is bound to on the brand side: the parts of the brand the engine reads when it paints a post (palette, fonts, locks, art support)."""
+    visual = (brand or {}).get("visual") if isinstance((brand or {}).get("visual"), dict) else {}
+    return canon.hash16({k: visual.get(k) for k in ("palette", "fonts", "locks", "art") if visual.get(k) is not None})
+
+
+def matrix_cells(preset) -> list:
+    """The cells a look is rendered on before it is saved: every slide type of the base preset with each variant the preset styles (`type:variant`), sorted."""
+    variants = preset.get("variants") if isinstance(preset, dict) else None
+    return sorted("%s:%s" % (t, v) for t, vs in (variants or {}).items() if isinstance(vs, list) for v in vs)
+
+
+RECORD_KEYS = ("schemaVersion", "kind", "briefHash", "lookHash", "brandHash", "presetId", "presetVersion", "dialect", "cells", "dialectFlags", "sheetSlides")
+
+
+def check_record(record, *, brief, look, brand, preset, dialect):
+    """Problems with the run record of look_sheet.mjs (`look-render.json`): it must exist for exactly this brief, this look and this brand, cover every cell of the
+    base preset's matrix with no BLOCK and no FIX, and say that the free text carries no other dialect's markers. The record is a file the script writes beside the
+    brief; a later change to the brief, the look or the brand's palette, fonts or locks makes it stale."""
+    if not isinstance(record, dict) or record.get("kind") != "look-render" or record.get("schemaVersion") != 1:
+        return [Problem("record-missing", "record")]
+    problems = []
+    if record.get("briefHash") != brief_hash(brief) or record.get("lookHash") != look_hash(look["presetId"], look["overrides"]) or record.get("presetId") != look["presetId"]:
+        problems.append(Problem("record-stale", "record", what="brief"))
+    if record.get("brandHash") != brand_hash(brand):
+        problems.append(Problem("record-stale", "record", what="brand"))
+    if record.get("presetVersion") != (preset or {}).get("version"):
+        problems.append(Problem("record-stale", "record", what="preset"))
+    cells = record.get("cells")
+    seen = {}
+    for c in cells if isinstance(cells, list) else []:
+        if isinstance(c, dict) and isinstance(c.get("type"), str) and isinstance(c.get("variant"), str):
+            seen["%s:%s" % (c["type"], c["variant"])] = c
+    missing = [c for c in matrix_cells(preset) if c not in seen]
+    if missing:
+        problems.append(Problem("record-incomplete", "record", have=len(seen), need=len(matrix_cells(preset)), first=missing[0]))
+    bad = [k for k, c in seen.items() if c.get("block") != 0 or c.get("fix") != 0]
+    if bad:
+        problems.append(Problem("record-failed", "record", first=sorted(bad)[0], count=len(bad)))
+    if record.get("dialect") != dialect or record.get("dialectFlags") != 0:
+        problems.append(Problem("record-dialect", "record", dialect=dialect))
+    return problems
 
 
 def validate_brief(brief, *, bindings=None, fonts=None):
@@ -266,7 +322,9 @@ def validate_brief(brief, *, bindings=None, fonts=None):
     if name and name.lower() in BASES + ("presence",):
         problems.append(Problem("name-shipped", "name"))
     base = brief.get("presetId")
-    if base not in BASES:
+    if base == "presence":
+        problems.append(Problem("base-presence", "presetId", nearest=PRESENCE_NEAREST))
+    elif base not in BASES:
         problems.append(Problem("base-unknown", "presetId", value=str(base)[:40]))
     clean, over = check_overrides(brief.get("overrides"), bindings, fonts)
     problems += over
@@ -293,6 +351,31 @@ def validate_brief(brief, *, bindings=None, fonts=None):
         if not isinstance(paths, list) or not all(isinstance(p, str) for p in paths):
             problems.append(Problem("shape", where + ".paths"))
             continue
+        srcs = t.get("sources", [])
+        if not isinstance(srcs, list) or not all(isinstance(x, str) and _SOURCE.match(x) and x in sources for x in srcs) or len(set(srcs)) != len(srcs):
+            problems.append(Problem("trait-sources", where + ".sources", trait=tid))
+            srcs = []
+        by_request = t.get("byRequest", False)
+        if not isinstance(by_request, bool):
+            problems.append(Problem("shape", where + ".byRequest"))
+            by_request = False
+        if paths and not srcs:
+            problems.append(Problem("trait-no-source", where, trait=tid))
+        elif paths and len(srcs) < 2 and not by_request:
+            problems.append(Problem("trait-one-source", where, trait=tid, source=srcs[0]))
+        elif by_request and (len(srcs) >= 2 or not paths):
+            problems.append(Problem("by-request-needless", where, trait=tid))
+        role_sources = t.get("roleSources")
+        if role_sources is not None and tid != "palette":
+            problems.append(Problem("key-unknown", where + ".roleSources"))
+        if tid == "palette":
+            role_paths = [p for p in paths if p.startswith("roles.")]
+            if role_sources is None:
+                role_sources = {}
+            if not isinstance(role_sources, dict) or set(role_sources) != set(role_paths) or not all(v == "brand" or (isinstance(v, str) and v in sources) for v in role_sources.values()):
+                problems.append(Problem("palette-sources", where + ".roleSources"))
+            elif len(role_paths) >= PALETTE_WHOLESALE and len(set(role_sources.values())) < 2:
+                problems.append(Problem("palette-one-source", where + ".roleSources", source=next(iter(role_sources.values()))))
         for p in paths:
             if PATH_TRAIT.get(p) != tid:
                 problems.append(Problem("trait-path", p, trait=tid))
@@ -413,11 +496,109 @@ SAY = {
         "en": "That is the name of a shipped look. Pick another name for yours.",
     },
     "base-unknown": {
-        "eg": "الستايل الأساسي ({value}) مش من اللي بنبني عليهم. اختار واحد من: creator وnotebook وposter وswiss وinterface وheritage.",
-        "gulf": "الستايل الأساسي ({value}) مو من اللي نبني عليهم. اختر واحد من: creator وnotebook وposter وswiss وinterface وheritage.",
-        "levant": "الستايل الأساسي ({value}) مش من اللي منبني عليهم. اختار واحد من: creator وnotebook وposter وswiss وinterface وheritage.",
-        "msa-white": "الأسلوب الأساسي ({value}) ليس من الأساليب التي نبني عليها. اختر واحدًا من: creator وnotebook وposter وswiss وinterface وheritage.",
-        "en": "The base look ({value}) is not one we build on. Pick one of creator, notebook, poster, swiss, interface, heritage.",
+        "eg": "الستايل الأساسي ده مش من اللي بنبني عليهم. اختار واحد من: {names}.",
+        "gulf": "الستايل الأساسي هذا مو من اللي نبني عليهم. اختر واحد من: {names}.",
+        "levant": "الستايل الأساسي هيدا مش من اللي منبني عليهم. اختار واحد من: {names}.",
+        "msa-white": "هذا الأسلوب الأساسي ليس من الأساليب التي نبني عليها. اختر واحدًا من: {names}.",
+        "en": "That base look is not one we build on. Pick one of: {names}.",
+    },
+    "base-presence": {
+        "eg": "ستايل «حضور» محتاج صورك وبيغيّر لون التمييز بس، فمينفعش أساس لستايل شخصي. الأقرب ليه: «{nearest}».",
+        "gulf": "ستايل «حضور» يحتاج صورك ويغيّر لون التمييز بس، فما ينفع أساس لستايل شخصي. الأقرب له: «{nearest}».",
+        "levant": "ستايل «حضور» بدو صورك وبيغيّر لون التمييز بس، فما بينفع أساس لستايل شخصي. الأقرب إلو: «{nearest}».",
+        "msa-white": "أسلوب «حضور» يحتاج إلى صورك ولا يغيّر إلا لون التمييز، فلا يصلح أساسًا لأسلوب شخصي. الأقرب إليه: «{nearest}».",
+        "en": "The Presence look needs your photos and only changes the accent, so it cannot be the base of a personal look. The nearest is \"{nearest}\".",
+    },
+    "trait-sources": {
+        "eg": "صفة \"{trait}\": لازم تتكتب المصادر اللي اتشافت فيها بحروفها (A أو B) من اللي عندك فعلًا.",
+        "gulf": "صفة \"{trait}\": لازم تنكتب المصادر اللي انشافت فيها بحروفها (A أو B) من اللي عندك فعلًا.",
+        "levant": "صفة \"{trait}\": لازم تنكتب المصادر اللي انشافت فيها بحروفها (A أو B) من اللي عندك فعلًا.",
+        "msa-white": "صفة \"{trait}\": يجب كتابة المصادر التي ظهرت فيها بحروفها (A أو B) مما أُرسل فعلًا.",
+        "en": "Trait \"{trait}\": list the sources it was seen in by letter (A or B), from the sources actually sent.",
+    },
+    "trait-no-source": {
+        "eg": "صفة \"{trait}\" اتطبّقت من غير ما تتذكر في أنهي مصدر اتشافت.",
+        "gulf": "صفة \"{trait}\" انطبّقت من غير ما تنذكر في أي مصدر انشافت.",
+        "levant": "صفة \"{trait}\" انطبّقت من غير ما تنذكر بأي مصدر انشافت.",
+        "msa-white": "طُبّقت صفة \"{trait}\" دون ذكر المصدر الذي ظهرت فيه.",
+        "en": "The trait \"{trait}\" was applied without saying which source it was seen in.",
+    },
+    "trait-one-source": {
+        "eg": "صفة \"{trait}\" اتشافت عند صانع واحد ({source}) بس. الستايل بياخد اللي يتكرر بين الصنّاع، فمنأخدهاش إلا لو طلبتها بالاسم.",
+        "gulf": "صفة \"{trait}\" انشافت عند صانع واحد ({source}) بس. الستايل ياخذ اللي يتكرر بين الصنّاع، فما نأخذها إلا لو طلبتها بالاسم.",
+        "levant": "صفة \"{trait}\" انشافت عند صانع واحد ({source}) بس. الستايل بياخد اللي بيتكرر بين الصنّاع، فما منأخدها إلا إذا طلبتها بالاسم.",
+        "msa-white": "صفة \"{trait}\" ظهرت عند صانع واحد ({source}) فقط. يأخذ الأسلوب ما يتكرر بين الصنّاع، فلا تؤخذ إلا إن طلبتها بالاسم.",
+        "en": "The trait \"{trait}\" was seen with one creator only ({source}). A style takes what recurs across creators, so it is taken only if you ask for it by name.",
+    },
+    "by-request-needless": {
+        "eg": "علامة «بطلب المستخدم» على صفة \"{trait}\" مالهاش لازمة (اتشافت عند أكتر من صانع أو مفيش بيها تعديل).",
+        "gulf": "علامة «بطلب المستخدم» على صفة \"{trait}\" ما لها داعي (انشافت عند أكثر من صانع أو ما فيها تعديل).",
+        "levant": "علامة «بطلب المستخدم» عالصفة \"{trait}\" مش لازمة (انشافت عند أكتر من صانع أو ما فيها تعديل).",
+        "msa-white": "علامة «بطلب المستخدم» على صفة \"{trait}\" لا داعي لها (ظهرت عند أكثر من صانع أو لا تعديل فيها).",
+        "en": "The \"by request\" mark on the trait \"{trait}\" is not needed (it was seen with more than one creator, or nothing is set for it).",
+    },
+    "palette-sources": {
+        "eg": "لكل لون اتغيّر في الألوان لازم يتكتب مصدره: حرف المصدر أو «brand» لو من ألوان البراند.",
+        "gulf": "لكل لون تغيّر في الألوان لازم ينكتب مصدره: حرف المصدر أو «brand» لو من ألوان البراند.",
+        "levant": "لكل لون تغيّر بالألوان لازم ينكتب مصدره: حرف المصدر أو «brand» إذا من ألوان البراند.",
+        "msa-white": "يجب كتابة مصدر كل لون تغيّر في الألوان: حرف المصدر أو «brand» إن كان من ألوان البراند.",
+        "en": "Each colour that changed needs its source: the source letter, or \"brand\" when it comes from the brand's own colours.",
+    },
+    "palette-one-source": {
+        "eg": "الألوان كلها جاية من صانع واحد ({source}). ده بالظبط نسخ لباليت حد. لازم لون على الأقل يجي من صانع تاني أو من ألوان البراند.",
+        "gulf": "الألوان كلها من صانع واحد ({source}). هذا نسخ لباليت واحد. لازم لون على الأقل يجي من صانع ثاني أو من ألوان البراند.",
+        "levant": "الألوان كلها من صانع واحد ({source}). هيدا نسخ لباليت حدا. لازم لون عالأقل يجي من صانع تاني أو من ألوان البراند.",
+        "msa-white": "جميع الألوان من صانع واحد ({source}). وهذا نسخ للوحة ألوان واحدة. يجب أن يأتي لون واحد على الأقل من صانع آخر أو من ألوان البراند.",
+        "en": "Every colour comes from one creator ({source}), which copies one palette. At least one colour must come from another creator or from the brand's own colours.",
+    },
+    "record-missing": {
+        "eg": "مفيش سجل تجربة الستايل على كل السلايدات. شغّل ورقة الصفات الأول.",
+        "gulf": "ما فيه سجل تجربة الستايل على كل الشرائح. شغّل ورقة الصفات أول.",
+        "levant": "ما في سجل تجربة الستايل عكل السلايدات. شغّل ورقة الصفات أول.",
+        "msa-white": "لا يوجد سجل لتجربة الأسلوب على كل الشرائح. شغّل ورقة الصفات أولًا.",
+        "en": "There is no record of the look being rendered on every slide. Run the trait sheet first.",
+    },
+    "record-stale": {
+        "eg": "السجل ده اتعمل لحاجة تانية ({what}) غير اللي بتتحفظ دلوقتي. شغّل ورقة الصفات تاني.",
+        "gulf": "هذا السجل انسوى لشي ثاني ({what}) غير اللي ينحفظ الحين. شغّل ورقة الصفات مرة ثانية.",
+        "levant": "هيدا السجل انعمل لشي تاني ({what}) غير اللي عم ينحفظ هلق. شغّل ورقة الصفات مرة تانية.",
+        "msa-white": "أُعدّ هذا السجل لشيء آخر ({what}) غير ما يُحفظ الآن. شغّل ورقة الصفات من جديد.",
+        "en": "This record was made for something else ({what}) than what is being saved. Run the trait sheet again.",
+    },
+    "record-incomplete": {
+        "eg": "التجربة ما غطّتش كل أنواع السلايدات ({have} من {need}، أولها {first}). شغّل ورقة الصفات تاني.",
+        "gulf": "التجربة ما غطّت كل أنواع الشرائح ({have} من {need}، أولها {first}). شغّل ورقة الصفات مرة ثانية.",
+        "levant": "التجربة ما غطّت كل أنواع السلايدات ({have} من {need}، أولها {first}). شغّل ورقة الصفات مرة تانية.",
+        "msa-white": "لم تغطِّ التجربة كل أنواع الشرائح ({have} من {need}، أولها {first}). شغّل ورقة الصفات من جديد.",
+        "en": "The run did not cover every slide type ({have} of {need}, first missing {first}). Run the trait sheet again.",
+    },
+    "record-failed": {
+        "eg": "السلايد {first} (و{count} غيره) طلع فيه عيب مانع في الفحص. الستايل مش هيتحفظ قبل ما يتصلّح.",
+        "gulf": "الشريحة {first} (و{count} غيرها) طلع فيها عيب مانع في الفحص. الستايل ما ينحفظ قبل ما ينصلح.",
+        "levant": "السلايد {first} (و{count} غيره) طلع فيه عيب مانع بالفحص. الستايل ما رح ينحفظ قبل ما ينصلّح.",
+        "msa-white": "ظهر في الشريحة {first} (و{count} غيرها) عيب مانع في الفحص. لن يُحفظ الأسلوب قبل إصلاحه.",
+        "en": "The slide {first} (and {count} more) has a blocking fault in the check. The look is not saved until it is fixed.",
+    },
+    "record-dialect": {
+        "eg": "الكلام اللي على الورقة ما اتفحصش على لهجة البراند ({dialect}) أو فيه كلمات من لهجة تانية.",
+        "gulf": "الكلام اللي على الورقة ما انفحص على لهجة البراند ({dialect}) أو فيه كلمات من لهجة ثانية.",
+        "levant": "الكلام اللي عالورقة ما انفحص على لهجة البراند ({dialect}) أو فيه كلمات من لهجة تانية.",
+        "msa-white": "لم يُفحص كلام الورقة على لهجة البراند ({dialect}) أو فيه كلمات من لهجة أخرى.",
+        "en": "The text on the sheet was not checked against the brand's dialect ({dialect}) or carries another dialect's words.",
+    },
+    "approved-mismatch": {
+        "eg": "اللي اتوافق عليه مش هو اللي على الورقة اللي اتعرضت. اعرض الورقة تاني واستنى موافقة جديدة.",
+        "gulf": "اللي انوافق عليه مو هو اللي على الورقة اللي انعرضت. اعرض الورقة مرة ثانية واستنى موافقة جديدة.",
+        "levant": "اللي انوافق عليه مش هو اللي عالورقة اللي انعرضت. اعرض الورقة مرة تانية واستنى موافقة جديدة.",
+        "msa-white": "ما وُوفق عليه ليس ما في الورقة المعروضة. اعرض الورقة من جديد وانتظر موافقة جديدة.",
+        "en": "What was approved is not what the sheet showed. Show the sheet again and wait for a new yes.",
+    },
+    "dialect-flag": {
+        "eg": "الكلام عند {where} فيه \"{value}\" وده من لهجة تانية غير لهجة البراند. اكتبه بلهجة البراند.",
+        "gulf": "الكلام عند {where} فيه \"{value}\" وهذا من لهجة ثانية غير لهجة البراند. اكتبه بلهجة البراند.",
+        "levant": "الكلام عند {where} فيه \"{value}\" وهيدا من لهجة تانية غير لهجة البراند. اكتبو بلهجة البراند.",
+        "msa-white": "في الكلام عند {where} لفظ \"{value}\" من لهجة غير لهجة البراند. اكتبه بلهجة البراند.",
+        "en": "The text at {where} has \"{value}\" from a dialect other than the brand's. Write it in the brand's dialect.",
     },
     "overrides-shape": {
         "eg": "خانة القيم لازم تكون قايمة بأسماء وقيم.",
@@ -577,4 +758,10 @@ def say(problem, dialect: str = "eg") -> str:
     params.setdefault("need", "")
     params.setdefault("have", "")
     params.setdefault("canonical", "")
+    for key in ("source", "first", "count", "what", "dialect"):
+        params.setdefault(key, "")
+    names = {b: n for b, n in BASE_NAMES.items()}
+    params.setdefault("names", "، ".join(n[1] for n in names.values()) if dialect == "en" else "، ".join(n[0] for n in names.values()))
+    if params.get("nearest") in names:
+        params["nearest"] = names[params["nearest"]][1 if dialect == "en" else 0]
     return text.format(**params)

@@ -20,7 +20,8 @@ const LINT = path.join(ROOT, "plugins/carousel-studio/skills/carousel-design/scr
 const TRAITS = ["palette", "type", "density", "rhythm", "corners", "stroke", "texture"];
 function brief(name, presetId, overrides, claims) {
   return { schemaVersion: 1, name, presetId, overrides, references: [{ source: "A" }, { source: "A" }, { source: "B" }],
-    traits: TRAITS.map((id) => ({ id, seen: "seen " + id, chosen: "chosen " + id, paths: claims[id] || [] })), notTaken: { devices: [] } };
+    traits: TRAITS.map((id) => ({ id, seen: "seen " + id, chosen: "chosen " + id, paths: claims[id] || [], sources: ["A", "B"],
+      ...(id === "palette" ? { roleSources: Object.fromEntries((claims[id] || []).map((p, i) => [p, i % 2 ? "B" : "A"])) } : {}) })), notTaken: { devices: [] } };
 }
 const LOOKS = [
   brief("Night amber", "heritage", { "roles.bg": "#0F2230", "roles.surface": "#17303F", "roles.ink": "#F4EFE4", "roles.inkMuted": "#B8C3CC", "roles.accent": "#F7C873",
@@ -38,9 +39,19 @@ const say = (ok, msg) => { console.log((ok ? "ok   " : "FAIL ") + msg); if (!ok)
 for (const b of LOOKS) {
   const f = path.join(work, "b.json");
   fs.writeFileSync(f, JSON.stringify(b));
-  const r = spawnSync("python", [LINT, "--look", f, "--format", "json"], { encoding: "utf8", env: { ...process.env, PYTHONIOENCODING: "utf-8" } });
+  const r = spawnSync("python", [LINT, "--look", f, "--brand", path.join(ROOT, "tests/fixtures/brand.eg.creator.json"), "--dialect", "en", "--format", "json"], { encoding: "utf8", env: { ...process.env, PYTHONIOENCODING: "utf-8" } });
   const verdict = JSON.parse(r.stdout || "{}");
   say(verdict.ok === true, `preset_lint --look ${b.name}${verdict.ok ? "" : ": " + JSON.stringify(verdict.findings || verdict.problems).slice(0, 300)}`);
+}
+
+// 2a. A look the lint passes but that breaks slides is refused by the sheet script, on the matrix of the base look, with the slide and the reason; no sheet and no record are made.
+{
+  const big = brief("Too big", "creator", { "type.scale.body": "96,110", "type.scale.title": "120,130", "type.scale.h2": "120,130" }, { density: ["type.scale.body", "type.scale.title", "type.scale.h2"] });
+  fs.writeFileSync(path.join(work, "big.json"), JSON.stringify(big));
+  const r = spawnSync("node", [path.join(ROOT, "plugins/carousel-studio/skills/carousel-design/scripts/look_sheet.mjs"), "--brief", path.join(work, "big.json"), "--brand", path.join(ROOT, "tests/fixtures/brand.eg.creator.json"), "--out", path.join(work, "big-out"), "--dialect", "en"], { encoding: "utf8", env: process.env });
+  const summary = JSON.parse((r.stdout || "{}").trim().split(String.fromCharCode(10)).pop() || "{}");
+  say(r.status === 2 && summary.ok === false && summary.failures.length > 0 && summary.failures.every((f) => f.cell && f.reason), `a look that passes the lint but breaks slides is refused with the cell and the reason (${summary.failures?.[0]?.cell}: ${summary.failures?.[0]?.reason})`);
+  say(!fs.existsSync(path.join(work, "big-out", "look-render.json")) && !fs.existsSync(path.join(work, "big-out", "trait-sheet.png")), "no sheet and no run record are written for a refused look");
 }
 
 const showcase = JSON.parse(fs.readFileSync(path.join(ROOT, "tools/examples/showcase.spec.json"), "utf8"));
@@ -96,6 +107,18 @@ try {
     say(accepted === (expected !== null), `vector ${p} = ${JSON.stringify(v)}: resolver ${accepted ? "accepts" : "refuses"}, Python ${expected !== null ? "accepts" : "refuses"}`);
     if (accepted && expected !== null && !/^type\.scale\.(heroTarget|small|micro)$/.test(p)) say(String(form).toLowerCase() === expected.toLowerCase() || (/^type\.scale\./.test(p) && form === expected), `vector ${p} = ${JSON.stringify(v)}: stored form ${form} equals ${expected}`);
   });
+  // a brand's saved personal look changes nothing for a post that names the base look: only a post that chooses the look (its overrides) is different
+  const same = await studio.page.evaluate(() => {
+    const brand = JSON.parse(document.getElementById("cs-brand").textContent);
+    const version = CS.core.registry.getPreset("heritage").version;
+    const spec = { style: { presetId: "heritage@" + version }, locale: { dialect: "eg", digits: "western" } };
+    const withLook = JSON.parse(JSON.stringify(brand));
+    withLook.ext = Object.assign({}, withLook.ext, { savedLook: { name: "x", presetId: "heritage", overrides: { "roles.accent": "#F7C873", "roles.bg": "#0F2230" } } });
+    const chosen = JSON.parse(JSON.stringify(spec)); chosen.style.overrides = withLook.ext.savedLook.overrides;
+    return { plain: CS.core.resolve.post(spec, brand).hash === CS.core.resolve.post(spec, withLook).hash, chosen: CS.core.resolve.post(chosen, withLook).hash !== CS.core.resolve.post(spec, withLook).hash };
+  });
+  say(same.plain, "a saved personal look does not change a post that names the base look");
+  say(same.chosen, "a post that chooses the look does look different");
   // the design fingerprint follows the look
   const fp = await studio.page.evaluate(() => {
     const api = CS.core.approval;

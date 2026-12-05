@@ -1428,15 +1428,54 @@ def contrast_table(preset):
     return out
 
 
-def lint_look(brief, ctx, brand=None, styles_dir=None):
+def free_texts(brief):
+    """The words the session wrote for the creator: [(where, text)]. The sheet shows them as they are, so they are checked as they are."""
+    out = []
+    if not isinstance(brief, dict):
+        return out
+    if isinstance(brief.get("name"), str):
+        out.append(("name", brief["name"]))
+    for i, t in enumerate(brief.get("traits") if isinstance(brief.get("traits"), list) else []):
+        for key in ("seen", "chosen"):
+            if isinstance(t, dict) and isinstance(t.get(key), str):
+                out.append(("traits.%d.%s" % (i, key), t[key]))
+    for i, d in enumerate(_d(brief.get("notTaken")).get("devices") if isinstance(_d(brief.get("notTaken")).get("devices"), list) else []):
+        if isinstance(d, dict) and isinstance(d.get("what"), str):
+            out.append(("notTaken.devices.%d.what" % i, d["what"]))
+    for i, l in enumerate(brief.get("limits") if isinstance(brief.get("limits"), list) else []):
+        if isinstance(l, dict) and isinstance(l.get("why"), str):
+            out.append(("limits.%d.why" % i, l["why"]))
+    return out
+
+
+def dialect_flags(brief, dialect):
+    """Words from another dialect in the free text, by the plugin's own dialect check (arabic-proofread's `_cs.lint`, the deny and warn markers of the brand's
+    dialect). (flags, checked): checked is False where this skill carries no dialect rules (then the sheet script, which does, is the gate)."""
+    if dialect in (None, "en"):
+        return [], dialect == "en"
+    try:
+        from _cs import lint as cslint
+    except ImportError:
+        return [], False
+    flags = []
+    for where, text in free_texts(brief):
+        for issue in cslint.lint_text(text, dialect=dialect):
+            if issue["rule"] in ("deny-marker", "warn-marker"):
+                flags.append({"where": where, "value": issue["original"], "sev": issue["sev"], "rule": issue["rule"]})
+    return flags, True
+
+
+def lint_look(brief, ctx, brand=None, styles_dir=None, dialect=None):
     """The verdict on one brief: {ok, presetId, lookHash, findings, problems, contrast, look}. `problems` come from looks.validate_brief, `findings` from the preset lint.
     ok is true only with no problem that stops the look, no finding the base preset does not already have, and no locked path touched."""
     registry = ctx["registry"]
     fonts = {f["id"] for f in registry.get("families", [])}
     look, problems = looks.validate_brief(brief, fonts=fonts)
     blocking = [p for p in problems if p["code"] != "value-not-canonical"]
-    verdict = {"ok": False, "presetId": brief.get("presetId") if isinstance(brief, dict) else None, "lookHash": None, "findings": [], "problems": problems, "contrast": [], "look": look}
+    verdict = {"ok": False, "presetId": brief.get("presetId") if isinstance(brief, dict) else None, "lookHash": None, "briefHash": looks.brief_hash(brief) if isinstance(brief, dict) else None,
+               "brandHash": looks.brand_hash(brand), "findings": [], "problems": problems, "contrast": [], "look": look, "dialect": dialect, "dialectFlags": [], "dialectChecked": False}
     if look is None or blocking:
+        verdict["say"] = [looks.say(p, dialect or "eg") for p in problems if p["code"] != "value-not-canonical"]
         return verdict
     pdir = Path(styles_dir or ctx.get("styles") or SKILL / "styles") / look["presetId"]
     pj = pdir / "preset.json"
@@ -1452,8 +1491,12 @@ def lint_look(brief, ctx, brand=None, styles_dir=None):
     base_patched, _ = patch_preset(preset, {}, brand)
     baseline = {(f["code"], f["where"], f["message"]) for f in _look_findings(base_patched, ctx)}
     findings = [f for f in _look_findings(patched, ctx) if (f["code"], f["where"], f["message"]) not in baseline] + _floor_findings(patched, look["overrides"])
-    verdict.update(problems=problems, findings=findings, contrast=contrast_table(patched), look=look)
+    flags, checked = dialect_flags(brief, dialect)
+    verdict.update(problems=problems, findings=findings, contrast=contrast_table(patched), look=look, dialectFlags=flags, dialectChecked=checked)
+    for f in flags:
+        problems.append(looks.Problem("dialect-flag", f["where"], value=f["value"]))
     verdict["ok"] = not findings and not [p for p in problems if p["code"] != "value-not-canonical"]
+    verdict["say"] = [looks.say(p, dialect or "eg") for p in problems if p["code"] != "value-not-canonical"]
     if verdict["ok"]:
         verdict["lookHash"] = looks.look_hash(look["presetId"], look["overrides"])
     elif findings and "roles.accent" in look["overrides"]:
@@ -1542,7 +1585,8 @@ def build_parser():
     g.add_argument("--occasion", help="one occasion pack folder")
     g.add_argument("--look", help="the brief of a personal look (JSON file): its overrides are linted on the base preset (CONTRACT 6.4a)")
     p.add_argument("--brand", help="with --look: the brand.json whose palette, fonts and locks sit under the overrides")
-    p.add_argument("--verdict", help="with --look: write the verdict (JSON) to this file; brand_io.py look-save reads it")
+    p.add_argument("--verdict", help="with --look: write the verdict (JSON) to this file (for the sheet and for a person to read; the brand writer never trusts it)")
+    p.add_argument("--dialect", choices=("eg", "gulf", "levant", "msa-white", "en"), help="with --look: the brand's dialect; sentences are printed in it and the free text is checked for other dialects' words")
     p.add_argument("--styles", default=str(SKILL / "styles"), help="styles folder (default: this skill's)")
     p.add_argument("--fonts", default=str(SKILL / "fonts"), help="fonts folder with registry.json and coverage.json")
     p.add_argument("--archetypes", default=str(SKILL / "templates" / "archetypes.html"), help="archetypes.html")
@@ -1584,7 +1628,7 @@ def main_look(args, styles, fonts):
     brand = load_json(args.brand, "the brand") if args.brand else None
     ctx = {"registry": load_json(fonts / "registry.json", "fonts/registry.json"), "coverage": load_json(fonts / "coverage.json", "fonts/coverage.json"),
            "chart_gap": args.chart_gap, "styles": styles}
-    verdict = lint_look(brief, ctx, brand, styles)
+    verdict = lint_look(brief, ctx, brand, styles, args.dialect)
     if args.verdict:
         paths.write_json(Path(args.verdict), verdict)
     if args.format == "json":
@@ -1592,7 +1636,7 @@ def main_look(args, styles, fonts):
     else:
         sys.stdout.write("look %s on %s  %s\n" % (verdict["look"]["name"] if verdict.get("look") else "?", verdict.get("presetId"), "ok" if verdict["ok"] else "not clean"))
         for p in verdict["problems"]:
-            sys.stdout.write("  PROBLEM %-20s %s %s\n" % (p["code"], p.get("where", ""), looks.say(p, "en")))
+            sys.stdout.write("  PROBLEM %-20s %s %s\n" % (p["code"], p.get("where", ""), looks.say(p, args.dialect or "en")))
         for f in verdict["findings"]:
             sys.stdout.write("  %-5s %-22s %s  %s\n" % (f["sev"], f["code"], f["where"], f["message"]))
     return 0 if verdict["ok"] else 2

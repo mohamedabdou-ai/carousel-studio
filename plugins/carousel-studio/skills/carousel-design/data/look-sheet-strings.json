@@ -180,11 +180,11 @@
       "en": "Weakest colour pair: {ratio}:1 against a floor of {floor}:1"
     },
     "gatesLine": {
-      "eg": "اتفحصت {slides} سلايدات في الستايل ده ومفيش ملاحظة مانعة",
-      "gulf": "اتفحصت {slides} سلايدات بهالستايل وما فيه ملاحظة مانعة",
-      "levant": "انفحصو {slides} سلايدات بهالستايل ومافي ملاحظة مانعة",
-      "msa-white": "فُحصت {slides} شرائح بهذا الأسلوب ولا توجد ملاحظة مانعة",
-      "en": "{slides} slides were checked in this style and none is blocked"
+      "eg": "الستايل ده اتجرّب على {cells} شكل سلايد (كل الأنواع وكل متغيراتها) ومفيش ملاحظة مانعة",
+      "gulf": "تم تجريب هذا الستايل على {cells} شكل شريحة (كل الأنواع وكل متغيراتها) وما فيه ملاحظة مانعة",
+      "levant": "تم تجريب هالستايل على {cells} شكل سلايد (كل الأنواع وكل متغيراتها) وما في ملاحظة مانعة",
+      "msa-white": "جُرّب هذا الأسلوب على {cells} شكلًا من الشرائح (كل الأنواع ومتغيراتها) ولا توجد ملاحظة مانعة",
+      "en": "This style was rendered on {cells} slide layouts (every type and every variant) and none is blocked"
     },
     "footer": {
       "eg": "لسه ما اتحفظش حاجة. لو عجبك قول «احفظه»، ولو عايز تعديل قولي إيه هو.",
@@ -192,6 +192,48 @@
       "levant": "لسا ما انحفظ شي. إذا عجبك قول «احفظو»، وإذا بدّك تعديل خبّرني شو هو.",
       "msa-white": "لم يُحفظ شيء بعد. إن أعجبك فقل «احفظه»، وإن أردت تعديلًا فأخبرني به.",
       "en": "Nothing is saved yet. If you like it say \"save it\"; if you want a change tell me what."
+    },
+    "seenIn": {
+      "eg": "اتشاف عند: {list}",
+      "gulf": "انشاف عند: {list}",
+      "levant": "انشاف عند: {list}",
+      "msa-white": "ظهر عند: {list}",
+      "en": "Seen with: {list}"
+    },
+    "byRequest": {
+      "eg": "اتاخد من صانع واحد لأنك طلبت ده بالاسم",
+      "gulf": "انأخذ من صانع واحد لأنك طلبت هذا بالاسم",
+      "levant": "انأخد من صانع واحد لأنك طلبت هيدا بالاسم",
+      "msa-white": "أُخذ من صانع واحد لأنك طلبته بالاسم",
+      "en": "Taken from one creator because you asked for it by name"
+    },
+    "honestRecolour": {
+      "eg": "بصراحة: اللي اتغيّر هو الألوان بس ({set} من {total} صفات)، فالستايل هيبان زي «{base}» بألوانك. لو عايز شخصية أكتر ابعت بوستات تانية.",
+      "gulf": "بصراحة: اللي تغيّر هو الألوان بس ({set} من {total} صفات)، فالستايل بيبان مثل «{base}» بألوانك. لو تبي شخصية أكثر أرسل بوستات ثانية.",
+      "levant": "بصراحة: يلي تغيّر هو الألوان بس ({set} من {total} صفات)، فالستايل رح يبين متل «{base}» بألوانك. إذا بدك شخصية أكتر ابعت بوستات تانية.",
+      "msa-white": "بصراحة: الذي تغيّر هو الألوان فقط ({set} من {total} صفات)، فسيبدو الأسلوب مثل «{base}» بألوانك. وللمزيد من الشخصية أرسل منشورات أخرى.",
+      "en": "Honestly: only the colours changed ({set} of {total} traits), so this reads as '{base}' in your colours. For more character, send other posts."
+    },
+    "honestLow": {
+      "eg": "بصراحة: {set} من {total} صفات اتطبّقت بتعديلات ({names})، والباقي ({keep}) زي «{base}». يعني الستايل قريب من «{base}» بتغيير بسيط.",
+      "gulf": "بصراحة: {set} من {total} صفات انطبّقت بتعديلات ({names})، والباقي ({keep}) مثل «{base}». يعني الستايل قريب من «{base}» بتغيير بسيط.",
+      "levant": "بصراحة: {set} من {total} صفات انطبّقت بتعديلات ({names})، والباقي ({keep}) متل «{base}». يعني الستايل قريب من «{base}» بتغيير بسيط.",
+      "msa-white": "بصراحة: طُبّقت {set} من {total} صفات بتعديلات ({names})، والباقي ({keep}) كما في «{base}». أي إن الأسلوب قريب من «{base}» بتغيير بسيط.",
+      "en": "Honestly: {set} of {total} traits were applied through settings ({names}); the rest ({keep}) stay as in '{base}'. So this is close to '{base}' with a small change."
+    },
+    "honestMid": {
+      "eg": "{set} من {total} صفات اتطبّقت بتعديلات ({names})، والباقي ({keep}) من «{base}». يعني «{base}» متعدّل بشكل واضح.",
+      "gulf": "{set} من {total} صفات انطبّقت بتعديلات ({names})، والباقي ({keep}) من «{base}». يعني «{base}» معدّل بشكل واضح.",
+      "levant": "{set} من {total} صفات انطبّقت بتعديلات ({names})، والباقي ({keep}) من «{base}». يعني «{base}» معدّل بشكل واضح.",
+      "msa-white": "طُبّقت {set} من {total} صفات بتعديلات ({names})، والباقي ({keep}) من «{base}». أي إن «{base}» معدَّل بشكل واضح.",
+      "en": "{set} of {total} traits were applied through settings ({names}); the rest ({keep}) come from '{base}'. So '{base}' is clearly adjusted."
+    },
+    "honestHigh": {
+      "eg": "{set} من {total} صفات اتطبّقت بتعديلات ({names})، والباقي ({keep}) من «{base}». ده ستايل ليه شخصيته فوق أساس «{base}».",
+      "gulf": "{set} من {total} صفات انطبّقت بتعديلات ({names})، والباقي ({keep}) من «{base}». هذا ستايل له شخصيته فوق أساس «{base}».",
+      "levant": "{set} من {total} صفات انطبّقت بتعديلات ({names})، والباقي ({keep}) من «{base}». هيدا ستايل إلو شخصيتو فوق أساس «{base}».",
+      "msa-white": "طُبّقت {set} من {total} صفات بتعديلات ({names})، والباقي ({keep}) من «{base}». أسلوب له شخصيته فوق أساس «{base}».",
+      "en": "{set} of {total} traits were applied through settings ({names}); the rest ({keep}) come from '{base}'. A style with its own character on a '{base}' base."
     }
   },
   "labels": {
@@ -350,11 +392,11 @@
     "values": {
       "layout.align": {
         "start": {
-          "ar": "على الحافة (يمين في العربي)",
+          "ar": "عند الحافة (اليمين في العربية)",
           "en": "at the start edge"
         },
         "center": {
-          "ar": "في النص",
+          "ar": "في المنتصف",
           "en": "centred"
         }
       },
@@ -364,7 +406,7 @@
           "en": "top"
         },
         "center": {
-          "ar": "في النص",
+          "ar": "في المنتصف",
           "en": "centre"
         }
       },
@@ -430,10 +472,6 @@
           "en": "pattern"
         }
       }
-    },
-    "unseen": {
-      "ar": "ما ظهرش بوضوح",
-      "en": "not clear in the posts"
     }
   }
 }

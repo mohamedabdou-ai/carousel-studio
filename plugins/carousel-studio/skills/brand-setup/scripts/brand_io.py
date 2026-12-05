@@ -31,7 +31,7 @@ workspace (CS_WORKSPACE or ~/CarouselStudio). Commands:
     pose-list      --slug S
     pose-remove    --slug S --pose NAME
     pose-frequency --slug S --frequency every-fitting|cover-closing|cover-only
-    look-save      --slug S --file BRIEF --verdict FILE --approved HASH   save the creator's personal look (the brief they approved) as ext.savedLook
+    look-save      --slug S --file BRIEF --record FILE --approved HASH   lint and save the personal look the creator approved on the trait sheet as ext.savedLook
     look-show      --slug S       the personal look saved in the brand, or none
     look-clear     --slug S       remove the personal look (an older palette-only savedLook stays)
 
@@ -148,8 +148,10 @@ def load_brand(args, slug):
         fail("E_SCHEMA", "cannot parse %s: %s" % (p, exc), EXIT_DATA)
 
 
-def save_brand(args, brand):
+def save_brand(args, brand, look_change=False):
     p = brand_path(args, brand["slug"])
+    if not look_change:
+        refuse_unchecked_look(p, brand)
     try:
         paths.write_json(p, brand)
     except OSError as exc:
@@ -1191,11 +1193,30 @@ LOOK_ALIASES = ("preset", "base")
 
 
 def guard_saved_look(path, value):
-    """`set` may keep writing the older palette-only savedLook, but never a personal look: that goes through look-save, which checks it."""
+    """A friendly early refusal for `set`; the real guard is refuse_unchecked_look, at the one place a brand is written."""
     parts = [p for p in str(path).split(".") if p]
     if parts[:2] == ["ext", "savedLook"] and (len(parts) == 2 and isinstance(value, dict) and any(k in value for k in LOOK_KEYS + LOOK_ALIASES)
                                                 or len(parts) > 2 and parts[2] in LOOK_KEYS + LOOK_ALIASES):
-        fail("E_USAGE", "a personal look is saved with look-save (it checks the brief and the lint verdict); set keeps only the older palette-only savedLook", EXIT_USAGE)
+        fail("E_USAGE", "a personal look is saved with look-save (it lints and renders the look); set keeps only the older palette-only savedLook", EXIT_USAGE)
+
+
+def look_core(look):
+    """What makes a personal look: name, base and overrides, or None when the brand holds none (an older palette-only savedLook is none)."""
+    return look and {k: look[k] for k in ("name", "presetId", "overrides")}
+
+
+def refuse_unchecked_look(path, brand):
+    """Every way a brand is written (set, save-section, import, migrate, any later command) goes through here: a personal look that differs from the one already on
+    disk is refused unless look-save or look-clear is the writer. So no route can plant a look that was never linted, rendered or approved."""
+    new = look_core(personal_look_of(brand))
+    old = None
+    if Path(path).exists():
+        try:
+            old = look_core(personal_look_of(paths.read_json(Path(path))))
+        except (ValueError, OSError):
+            old = None
+    if new != old:
+        fail("E_USAGE", "a personal look in the brand changed outside look-save: it is saved only by look-save, which lints it against this brand, needs the render run of the trait sheet and the creator's approval", EXIT_USAGE)
 
 
 def look_dialect(brand):
@@ -1224,23 +1245,36 @@ def personal_look_of(brand):
     return None
 
 
+def lint_context():
+    """The lint's inputs from this skill's own copies (tools/sync_shared.py): the font registry and the six base presets."""
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import preset_lint
+    fonts = paths.skill_root() / "fonts"
+    return preset_lint, {"registry": paths.read_json(fonts / "registry.json"), "coverage": paths.read_json(fonts / "coverage.json"), "chart_gap": preset_lint.CHART_GAP_PX,
+                         "styles": paths.skill_root() / "styles"}
+
+
 def cmd_look_save(args):
-    """Save the personal look the creator approved: the brief, the lint verdict and the hash the trait sheet showed must all agree."""
+    """Lint and save the personal look the creator approved. The lint runs here, on this brief, against this brand; the trait sheet's run record must exist for
+    exactly this brief, look and brand, covering every slide type of the base without a BLOCK or FIX; the approved hash is the whole brief as the sheet showed it."""
     brand = load_brand(args, args.slug)
     dialect = look_dialect(brand)
     brief = read_look_json(args.file, "the look brief")
-    look, problems = looks.validate_brief(brief)
-    stop = [p for p in problems if p["code"] != "value-not-canonical"]
-    if look is None or stop:
-        declined = looks.declines(problems)
-        shown = declined or stop
-        fail("E_SCHEMA", " | ".join(looks.say(p, dialect) for p in shown[:5]), EXIT_INVALID)
-    expected = looks.look_hash(look["presetId"], look["overrides"])
-    verdict = read_look_json(args.verdict, "the lint verdict")
-    if not (isinstance(verdict, dict) and verdict.get("ok") is True and verdict.get("lookHash") == expected and verdict.get("presetId") == look["presetId"]):
-        fail("E_SCHEMA", "the lint verdict is missing, not clean, or for another look: run preset_lint.py --look on this brief and fix what it reports", EXIT_INVALID)
-    if args.approved != expected:
-        fail("E_USAGE", "--approved must be the look hash the creator saw on the trait sheet (%s); nothing is saved before approval" % expected, EXIT_USAGE)
+    preset_lint, ctx = lint_context()
+    verdict = preset_lint.lint_look(brief, ctx, brand, ctx["styles"], dialect)
+    problems = [p for p in verdict["problems"] if p["code"] != "value-not-canonical"]
+    if not verdict["ok"]:
+        shown = looks.declines(problems) or problems
+        text = [looks.say(p, dialect) for p in shown[:5]] + ["%s: %s" % (f["where"], f["message"]) for f in verdict["findings"][:3]]
+        fail("E_SCHEMA", " | ".join(text), EXIT_INVALID)
+    look = verdict["look"]
+    if args.approved != looks.brief_hash(brief):
+        fail("E_USAGE", looks.say(looks.Problem("approved-mismatch"), dialect), EXIT_USAGE)
+    record = read_look_json(args.record, "the sheet's run record")
+    preset = paths.read_json(ctx["styles"] / look["presetId"] / "preset.json")
+    stop = looks.check_record(record, brief=brief, look=look, brand=brand, preset=preset, dialect=dialect)
+    if stop:
+        fail("E_SCHEMA", " | ".join(looks.say(p, dialect) for p in stop[:3]), EXIT_INVALID)
     ext = brand.setdefault("ext", {})
     current = ext.get("savedLook") if isinstance(ext.get("savedLook"), dict) else {}
     merged = {k: v for k, v in current.items() if k not in LOOK_KEYS + LOOK_ALIASES}   # an older palette (and its note) stays
@@ -1248,9 +1282,10 @@ def cmd_look_save(args):
     ext["savedLook"] = merged
     brand["updatedAt"] = now_iso()
     check_or_fail(brand)
-    save_brand(args, brand)
+    save_brand(args, brand, look_change=True)
+    expected = looks.look_hash(look["presetId"], look["overrides"])
     emit(args, {"ok": True, "slug": args.slug, "name": look["name"], "presetId": look["presetId"], "overrides": look["overrides"], "lookHash": expected},
-         "تم حفظ الستايل الشخصي \"%s\" على %s" % (look["name"], look["presetId"]))
+         "تم حفظ الستايل الشخصي \"%s\" على ستايل %s" % (look["name"], looks.BASE_NAMES[look["presetId"]][0]))
     return EXIT_OK
 
 
@@ -1258,7 +1293,7 @@ def cmd_look_show(args):
     """The personal look saved in the brand, or none."""
     brand = load_brand(args, args.slug)
     look = personal_look_of(brand)
-    emit(args, {"ok": True, "slug": args.slug, "look": look}, ("%s على %s" % (look["name"], look["presetId"])) if look else "مفيش ستايل شخصي")
+    emit(args, {"ok": True, "slug": args.slug, "look": look}, ("%s على ستايل %s" % (look["name"], looks.BASE_NAMES.get(look["presetId"], (look["presetId"],))[0])) if look else "مفيش ستايل شخصي")
     return EXIT_OK
 
 
@@ -1278,7 +1313,7 @@ def cmd_look_clear(args):
             brand.pop("ext", None)
     brand["updatedAt"] = now_iso()
     check_or_fail(brand)
-    save_brand(args, brand)
+    save_brand(args, brand, look_change=True)
     emit(args, {"ok": True, "slug": args.slug, "removed": had}, "اتشال الستايل الشخصي" if had else "مفيش ستايل شخصي يتشال")
     return EXIT_OK
 
@@ -1334,8 +1369,8 @@ def build_parser():
     add("answer", cmd_answer, slug, (("--id",), {"required": True, "choices": tuple(OPENING_QUESTIONS), "help": "the opening question answered"}),
         (("--value",), {"required": True}))
     add("look-save", cmd_look_save, slug, (("--file",), {"required": True, "help": "the brief the creator approved"}),
-        (("--verdict",), {"required": True, "help": "the verdict file written by preset_lint.py --look"}),
-        (("--approved",), {"required": True, "help": "the look hash shown with the trait sheet"}))
+        (("--record",), {"required": True, "help": "look-render.json written by look_sheet.mjs for this brief and this brand"}),
+        (("--approved",), {"required": True, "help": "briefHash of trait-sheet.json: the whole brief as the creator saw it"}))
     add("look-show", cmd_look_show, slug)
     add("look-clear", cmd_look_clear, slug)
     pose = (("--pose",), {"required": True, "choices": ("avatar", *presenter.POSES)})

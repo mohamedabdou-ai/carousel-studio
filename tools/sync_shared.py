@@ -115,6 +115,10 @@ MANIFEST: dict[str, tuple[Entry, ...]] = {
     "brand-setup": (
         Entry("schemas", ("brand.schema.json", "hook.schema.json"), "data/schemas", managed=True),
         Entry("scripts", ("chromium.mjs", "pose_image.mjs", "presenter_assets.py"), "scripts"),
+        # the personal look is linted at the point it is saved (brand_io.py look-save): the lint, the six base presets' tokens and the font registry it reads
+        Entry("scripts", ("preset_lint.py",), "scripts"),
+        *(Entry("styles/" + base, ("preset.json",), "styles/" + base) for base in ("creator", "notebook", "poster", "swiss", "interface", "heritage")),
+        Entry("fonts", ("registry.json", "coverage.json"), "fonts"),
         Entry("data", ("locale-defaults.json", "glossary.json", "approval-inputs.json"), "data"),
         _FREE_DESIGN,
         Entry("scripts", ("validate.py",), "scripts"),
