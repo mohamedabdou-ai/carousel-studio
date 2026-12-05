@@ -637,7 +637,9 @@ defineRecipe({ id: "tally", ships: "1.0", label: { ar: "الرقم أولًا", 
   var count = 1.5, landed = 0.75 + count, travel = 0.65, order = outwardFrom(words, n.word), each = Math.min(0.1, 1.2 / Math.max(1, order.length)), home = { opacity: 1, scale: 1, x: 0, y: 0 };
   P.counter("count", '[data-m-count="1"]', { at: 0.75, dur: count, from: 0, to: n.value, decimals: n.decimals, ease: "out-quint" });
   var onStage = { opacity: 1, scale: stage.scale, x: stage.x, y: stage.y };
-  P.add("number", ctx.sel(carrier), { at: 0.75, dur: 0.25, from: stage, to: onStage, ease: "out-cubic", origin: "center", delay: 0, resetTo: { opacity: 0, scale: 1, x: 0, y: 0 },
+  // A figure inside a highlight that is held back leaves with the highlight in the reset (the highlight's own fade below carries it, so it is not faded twice); every other figure fades itself.
+  var heldBack = figMark && carrier === n.word;
+  P.add("number", ctx.sel(carrier), { at: 0.75, dur: 0.25, from: stage, to: onStage, ease: "out-cubic", origin: "center", delay: 0, resetTo: heldBack ? { scale: 1, x: 0, y: 0 } : { opacity: 0, scale: 1, x: 0, y: 0 },
     then: [{ dt: count - 0.25, to: onStage, ease: "linear" }, { dt: 0.1, to: { opacity: 1, scale: round3(stage.scale * 1.05), x: stage.x, y: stage.y }, ease: "out-quad" }, { dt: travel, to: home, ease: "in-out-cubic" }] });
   // The rest of the sentence waits as a ghost around the figure (a cover with only a number on it would be an empty cover), then lights up from the figure outward.
   // A word the figure covers, on its stage or on its way home, is not drawn at all until the figure is nearly home: nothing is ever drawn under the counting number.
@@ -645,11 +647,11 @@ defineRecipe({ id: "tally", ships: "1.0", label: { ar: "الرقم أولًا", 
   order.forEach(function (x, k) {
     if (inEmphasis(x.w) && x.w.closest("mark.cs-em") !== figMark) return;
     var b = ctx.rect(x.w), under = b.x < swept.x + swept.w + pad && b.x + b.w > swept.x - pad && b.y < swept.y + swept.h + pad && b.y + b.h > swept.y - pad;
-    P.add("word-" + x.i, ctx.sel(x.w), { at: landed + 0.1 + travel * 0.85 + k * each, dur: 0.5, from: { opacity: under ? 0 : 0.2 }, ease: "out-cubic", delay: 0 });
+    P.add("word-" + x.i, ctx.sel(x.w), { at: landed + 0.1 + travel * (under ? 1 : 0.85) + k * each, dur: 0.5, from: { opacity: under ? 0 : 0.2 }, ease: "out-cubic", delay: 0 });   // a word the figure covers waits until the figure is home
   });
   var end = landed + 0.1 + travel * 0.85 + order.length * each + 0.4;
   pEmphasisWipe(ctx, P, end - 0.2, 0.55, false, figMark);
-  if (figMark && carrier === n.word) {
+  if (heldBack) {
     // The figure's own highlight is not drawn while the figure counts (visibility off on the mark, the figure alone stays visible), and it draws in behind the figure when it lands:
     // it opens from the figure's own box to the whole highlight, in the recipe's easing. Nothing of it (chip, marker, underline) is ever left at home, empty.
     var m = ctx.rect(figMark), home0 = landed + 0.1 + travel, pct = function (a, b) { return round3(a / Math.max(1, b) * 100); };
@@ -658,7 +660,8 @@ defineRecipe({ id: "tally", ships: "1.0", label: { ar: "الرقم أولًا", 
     // the clip only closes round the figure at the moment it is home (before that the clip is wide open, or it would cut away the figure while it travels outside the highlight), then opens
     P.add("number-highlight-open", ctx.sel(figMark), { at: home0 - 0.04, dur: 0.04, from: { clipInset: [-3000, -3000, -3000, -3000] }, to: { clipInset: around }, rest: { clipInset: [0, 0, 0, 0] }, ease: "linear", delay: 0,
       then: [{ dt: 0.4, to: { clipInset: [0, 0, 0, 0] }, ease: "in-out-cubic" }] });
-    P.add("number-highlight-show", ctx.sel(figMark), { at: home0, dur: 0.02, from: { dash: 0 }, to: { dash: 1 }, rest: { dash: 1 }, ease: "linear", delay: 0 });
+    // In the break-apart before the count the highlight fades with its words (same fade, no snap); it is hidden from the end of the reset until the figure lands.
+    P.add("number-highlight-show", ctx.sel(figMark), { at: home0, dur: 0.02, from: { dash: 0, opacity: 1 }, to: { dash: 1, opacity: 1 }, rest: { dash: 1, opacity: 1 }, resetTo: { dash: 1, opacity: 0 }, ease: "linear", delay: 0 });
   }
   pKicker(ctx, P, landed + 0.4); pMedia(ctx, P, end); pSub(ctx, P, end + 0.1); pBullets(ctx, P, end + 0.3);
   pNudge(ctx, P, 4.0); pDrift(ctx, P);

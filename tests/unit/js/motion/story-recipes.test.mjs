@@ -67,7 +67,7 @@ export default {
       }
     },
     {
-      name: "tally: while the figure counts and travels, its box overlaps no visible word, and the figure itself is never clipped away (Arabic and English, 1 and 3 lines, with and without a picture, figure inside the highlight or not, creator: chip, poster: colour only, notebook: underline, swiss: bar, and no highlight paint of a hidden word is visible while it counts",
+      name: "tally: from the reset on, a highlight leaves with its word (never more opaque than its fading word), and while the figure counts and travels its box overlaps no visible word and the figure is never clipped away, no highlight paint of a hidden word is visible, for every shipped look (creator: chip, poster: colour only, notebook: underline, heritage, interface, swiss: bar, presence), Arabic and English, 1 and 3 lines, with and without a picture, figure inside the highlight or not, in the middle of a line, as a percent, in Arabic-Indic digits, and with a marked phrase that wraps over two lines)",
       async run(t) {
         const h = await openGeometryPage();
         try {
@@ -75,46 +75,69 @@ export default {
           const base = JSON.parse(fs.readFileSync("tests/cover-baseline/baseline/input/spec.json", "utf8"));
           const r = await h.page.evaluate(async ({ base }) => {
             const brand = JSON.parse(document.getElementById("cs-brand").textContent); if (brand.visual) { delete brand.visual.fonts; delete brand.visual.palette; }
-            const out = []; let runs = 0, frames = 0, inked = 0;
+            const out = []; let runs = 0, frames = 0, inked = 0, resetFrames = 0, paintedInReset = 0;
             const heads = (en, lines, inside) => (en ? (inside ? ["==3 ideas== for a", "stronger cover", "starts here"] : ["3 ==ideas== for a", "stronger cover", "starts here"]) : (inside ? ["==٣ أفكار== جديدة", "بتغير شغلك", "من أول يوم"] : ["٣ أفكار ==جديدة==", "بتغير شغلك", "من أول يوم"])).slice(0, lines).join("\n");
-            for (const preset of ["creator", "poster", "notebook", "swiss"]) for (const en of [false, true]) for (const lines of [1, 3]) for (const feature of [0, 1]) for (const inside of [false, true]) {
-              if ((preset === "notebook" || preset === "swiss") && !(inside && !feature)) continue;
+            // the headlines that are not the plain one: the figure in the middle of a line, a percent, Arabic-Indic digits, a marked phrase that wraps over two lines
+            const extras = [
+              { id: "mid-in", en: "Save ==3 hours== each week", ar: "وفّر ==٣ ساعات== كل أسبوع" }, { id: "mid-out", en: "Save 3 hours each ==week==", ar: "وفّر ٣ ساعات كل ==أسبوع==" },
+              { id: "percent", en: "==88%== of covers lose people", ar: "كان ==88%== من الناس" },
+              { id: "indic-in", digits: "arabic-indic", ar: "==٣ أفكار== جديدة\nبتغير شغلك" }, { id: "indic-out", digits: "arabic-indic", ar: "٣ أفكار ==جديدة==\nبتغير شغلك" },
+              { id: "wrap", en: "==3 ideas for a stronger cover that starts here== today", ar: "==٣ أفكار جديدة بتغير شغلك من أول يوم== وبس" }];
+            const jobs = [];
+            for (const preset of ["creator", "poster", "notebook", "heritage", "interface", "swiss", "presence"]) for (const en of [false, true]) for (const lines of [1, 3]) for (const feature of [0, 1]) for (const inside of [false, true]) {
+              if ((preset === "notebook" || preset === "swiss" || preset === "presence") && !(inside && !feature)) continue;
+              jobs.push({ preset, en, lines, feature, inside, id: (en ? "en/" : "ar/") + lines + "l/" + (feature ? "pic" : "bare") + "/" + (inside ? "in the highlight" : "plain"), headline: heads(en, lines, inside), digits: "western" });
+            }
+            for (const preset of ["creator", "poster", "notebook", "heritage", "interface", "swiss"]) for (const x of extras) for (const en of [false, true]) {
+              if (en && !x.en) continue; if (!en && !x.ar) continue;
+              jobs.push({ preset, en, lines: 0, feature: 0, inside: x.id.endsWith("-in") || x.id === "percent" || x.id === "wrap", id: (en ? "en/" : "ar/") + x.id, headline: en ? x.en : x.ar, digits: x.digits || "western" });
+            }
+            for (const j of jobs) {
+              const { preset, en, feature, inside } = j, label = preset + "/" + j.id;
               const spec = JSON.parse(JSON.stringify(base)); spec.style = { presetId: preset + "@1.0" }; delete spec.frozen;
-              spec.locale = { dialect: en ? "en" : "eg", register: "dialect", digits: "western", appLanguage: en ? "en" : "ar", swipeCue: en ? "arrow-ltr" : "arrow-rtl" };
-              spec.slides[0] = { id: "s01", n: 1, type: "cover", headline: heads(en, lines, inside), kicker: en ? "For you" : "ليك", ...(feature ? { sub: en ? "An idea worth sharing." : "فكرة تستاهل المشاركة.", media: { slot: "photo", assetId: "motion-photo" } } : {}) };
+              spec.locale = { dialect: en ? "en" : "eg", register: "dialect", digits: j.digits, appLanguage: en ? "en" : "ar", swipeCue: en ? "arrow-ltr" : "arrow-rtl" };
+              spec.slides[0] = { id: "s01", n: 1, type: "cover", headline: j.headline, kicker: en ? "For you" : "ليك", ...(feature ? { sub: en ? "An idea worth sharing." : "فكرة تستاهل المشاركة.", media: { slot: "photo", assetId: "motion-photo" } } : {}) };
               spec.assets = [{ id: "motion-photo", kind: "photo", mime: "image/svg+xml", ref: "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="400" height="200"><rect width="400" height="200" fill="#888"/></svg>') }];
               const deck = await CS.core.render.deck(spec, brand, { mode: "export", useFrozen: false, slideIds: ["s01"] }), el = deck.slides[0].el;
               const tl = CS.motion.build(el, { recipe: "tally", seconds: preset === "creator" ? 5 : 6, seed: 7 }); runs++;
               const ctrl = CS.motion.hf.install(el, tl, "cs-cover"); await ctrl.ready;
               const slide = el.getBoundingClientRect(), k = slide.width / el.offsetWidth, holder = el.querySelector('[data-m-count="1"]'), fig = holder && holder.closest(".w");
-              if (!fig) { out.push(`${preset}/${en ? "en" : "ar"}/${lines}l/${feature}/${inside}: no figure found`); deck.dispose(); ctrl.destroy(); continue; }
+              if (!fig) { out.push(`${label}: no figure found`); deck.dispose(); ctrl.destroy(); continue; }
               const words = Array.from(el.querySelectorAll(".w")).filter((w) => w !== fig);
               const rel = (n) => { const b = n.getBoundingClientRect(); return { x: (b.left - slide.left) / k, y: (b.top - slide.top) / k, w: b.width / k, h: b.height / k }; };
-              const shown = (w) => {                    // drawn at all: some opacity, and not clipped away by an ancestor's wipe
-                if (getComputedStyle(w).visibility === "hidden") return false;
-                let a = 1; for (let n = w; n && n !== el; n = n.parentElement) {
-                  a *= parseFloat(getComputedStyle(n).opacity);
-                  const c = /inset\(([^)]*)\)/.exec(getComputedStyle(n).clipPath || "");
-                  if (c) { const v = c[1].split(/\s+/).map(parseFloat); if (v[0] + v[2] >= 99 || v[1] + v[3] >= 99) return false; }
+              // how much of an element is on the canvas: its own opacity and every ancestor's, nothing when hidden or when an ancestor's wipe has closed on it
+              const alphaOf = (n) => {
+                if (getComputedStyle(n).visibility === "hidden") return 0;
+                let a = 1; for (let m = n; m && m !== el; m = m.parentElement) {
+                  a *= parseFloat(getComputedStyle(m).opacity);
+                  const c = /inset\(([^)]*)\)/.exec(getComputedStyle(m).clipPath || "");
+                  if (c) { const v = c[1].split(/\s+/).map(parseFloat); if (v[0] + v[2] >= 99 || v[1] + v[3] >= 99) return 0; }
                 }
-                return a >= 0.05;
+                return a;
               };
-              const counter = tl.counters[0], from = counter.t0, to = counter.t1 + 0.1 + 0.65, bad = [];
+              const shown = (w) => alphaOf(w) >= 0.05;
+              const counter = tl.counters[0], reset0 = tl.times.holdIn, from = counter.t0, to = counter.t1 + 0.1 + 0.65, bad = [];
               const marks = Array.from(el.querySelectorAll("mark.cs-em")), fresh = (m) => m.querySelectorAll(".w");
-              const paintOf = (m) => {                  // the mark's own highlight (chip, bar, underline) is on the canvas: painted, not hidden, not wiped away, not faded out
-                const c = getComputedStyle(m); if (c.visibility === "hidden") return false;
-                let a = 1; for (let n = m; n && n !== el; n = n.parentElement) {
-                  a *= parseFloat(getComputedStyle(n).opacity);
-                  const q = /inset\(([^)]*)\)/.exec(getComputedStyle(n).clipPath || "");
-                  if (q) { const v = q[1].split(/\s+/).map(parseFloat); if (v[0] + v[2] >= 99 || v[1] + v[3] >= 99) return false; }
-                }
-                const drawn = (c.backgroundColor !== "rgba(0, 0, 0, 0)" && c.backgroundColor !== "transparent") || c.backgroundImage !== "none" || c.boxShadow !== "none" || c.textDecorationLine !== "none";
-                return a >= 0.05 && drawn;
-              };
-              ctrl.seek(0);                             // boxes that already touch the figure's in the finished cover (a tight kicker line) are the layout's, not the motion's
-              const touching = new Set(words.filter((w) => { const f0 = rel(fig), b0 = rel(w); return b0.x < f0.x + f0.w && b0.x + b0.w > f0.x && b0.y < f0.y + f0.h && b0.y + b0.h > f0.y; }));
-              for (let i = Math.floor(from * 30); i <= Math.ceil(to * 30) && i < tl.frames; i++) {
+              const drawnPaint = (m) => { const c = getComputedStyle(m); return (c.backgroundColor !== "rgba(0, 0, 0, 0)" && c.backgroundColor !== "transparent") || c.backgroundImage !== "none" || c.boxShadow !== "none" || c.textDecorationLine !== "none"; };
+              const paintOf = (m) => alphaOf(m) >= 0.05 && drawnPaint(m);   // the mark's own highlight (chip, bar, underline) is on the canvas: painted, not hidden, not wiped away, not faded out
+              // A line box can overlap the figure's box in the finished cover (tight leading, a kicker line): that overlap, measured at rest, is the layout's. It is allowed only once the figure is
+              // home (its box within 3 px of the poster's, position and size) and only up to the amount it has at rest plus 2 px; anywhere else or deeper, an overlap still fails.
+              ctrl.seek(0);
+              const f0 = rel(fig), overlapOf = (b, f) => ({ dx: Math.min(b.x + b.w, f.x + f.w) - Math.max(b.x, f.x), dy: Math.min(b.y + b.h, f.y + f.h) - Math.max(b.y, f.y) });
+              const atRest = new Map(words.map((w) => [w, overlapOf(rel(w), f0)]).filter(([, o]) => o.dx > 0 && o.dy > 0));
+              const isHome = (f) => Math.abs(f.x - f0.x) <= 3 && Math.abs(f.y - f0.y) <= 3 && Math.abs(f.w - f0.w) <= 3 && Math.abs(f.h - f0.h) <= 3;
+              for (let i = Math.floor(reset0 * 30); i <= Math.ceil(to * 30) && i < tl.frames; i++) {
                 const time = i / 30; ctrl.seek(time); frames++;
+                if (time < from) {                      // the break-apart before the count: a highlight goes with its word, in the same fade, and is never solid under a faded word
+                  resetFrames++;
+                  for (const m of marks) {
+                    if (!drawnPaint(m) || alphaOf(m) <= 0) continue;
+                    paintedInReset++;
+                    const own = Math.max(0, ...Array.from(fresh(m)).map(alphaOf));
+                    if (alphaOf(m) > own + 0.02 && bad.length < 2) bad.push([+time.toFixed(2), "the highlight is " + alphaOf(m).toFixed(2) + " strong over a word at " + own.toFixed(2)]);
+                  }
+                  continue;
+                }
                 const f = rel(fig);
                 for (const m of marks) {                // no highlight is drawn where no drawn word of it stands: not a chip left empty, not a chip under another word
                   if (!paintOf(m)) continue;
@@ -123,9 +146,12 @@ export default {
                 }
                 if (!shown(fig)) { if (time > from + 0.3 && bad.length < 2) bad.push([+time.toFixed(2), "the figure itself is not drawn"]); continue; }
                 for (const w of words) {
-                  if (!shown(w) || touching.has(w)) continue;
-                  const b = rel(w);
-                  if (b.x < f.x + f.w && b.x + b.w > f.x && b.y < f.y + f.h && b.y + b.h > f.y && bad.length < 2) bad.push([+time.toFixed(2), w.textContent]);
+                  if (!shown(w)) continue;
+                  const o = overlapOf(rel(w), f);
+                  if (o.dx <= 0 || o.dy <= 0) continue;
+                  const own = atRest.get(w);
+                  if (own && isHome(f) && o.dx <= own.dx + 2 && o.dy <= own.dy + 2) continue;
+                  if (bad.length < 2) bad.push([+time.toFixed(2), w.textContent, Math.round(o.dx) + "x" + Math.round(o.dy) + " px over the figure (at rest " + (own ? Math.round(own.dx) + "x" + Math.round(own.dy) : "none") + ")"]);
                 }
               }
               if (inside) {                             // the figure inside the highlight: its ink is really on the canvas while it counts
@@ -135,12 +161,14 @@ export default {
                 inked++; if (dark < 200) bad.push([counter.t1 - 0.2, "no ink of the figure on the canvas: " + dark]);
               }
               ctrl.destroy(); deck.dispose();
-              if (bad.length) out.push(`${preset}/${en ? "en" : "ar"}/${lines}l/${feature ? "pic" : "bare"}/${inside ? "in the highlight" : "plain"} ${JSON.stringify(bad)}`);
+              if (bad.length) out.push(`${label} ${JSON.stringify(bad)}`);
             }
-            return { out, runs, frames, inked };
+            return { out, runs, frames, inked, resetFrames, paintedInReset };
           }, { base });
-          t.gte(r.runs, 40, "the check ran on every combination"); t.gte(r.inked, 8, "the ink check ran on the covers with the figure inside the highlight");
-          t.eq(r.out, [], "something is drawn under the counting figure, or the figure is not drawn");
+          t.eq(r.runs, 136, "the check ran on every combination (76 plain runs and 60 of the other headlines)");
+          t.gte(r.inked, 8, "the ink check ran on the covers with the figure inside the highlight");
+          t.gte(r.paintedInReset, 100, "the reset check saw highlights painted while their words fade: " + r.paintedInReset + " in " + r.resetFrames + " frames");
+          t.eq(r.out, [], "something is drawn under the counting figure, a highlight outstays its word, or the figure is not drawn");
         } finally { await h.close(); }
       }
     },
