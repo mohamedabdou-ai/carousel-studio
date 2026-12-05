@@ -44,7 +44,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 try:
-    from _cs import paths, qa as cs_qa, text as cs_text
+    from _cs import CSError, paths, qa as cs_qa, text as cs_text
 except ImportError as exc:      # the shared package is synced next to the scripts; say so plainly
     sys.stderr.write("cs-error: E_DEP_LOAD: the shared _cs package is missing next to this script: %s\n" % exc)
     sys.exit(70)
@@ -54,7 +54,7 @@ paths.ensure_utf8_stdio()
 GUIDED_STAGES = ("brief", "pitch", "room", "huddle", "final")
 STAGES = GUIDED_STAGES + ("fast", "ready")
 MARKER = "<!-- cs-board v1 -->"
-SECTIONS = ("brief", "pitch", "personas", "duel", "editor", "swipe", "review", "huddle", "decisions", "cards", "open", "log")
+SECTIONS = ("brief", "pitch", "personas", "duel", "editor", "swipe", "review", "huddle", "decisions", "cards", "open", "log", "creator")
 REQUIRED = {
     "brief": ("brief",),
     "pitch": ("pitch", "personas", "decisions", "cards", "log"),
@@ -613,7 +613,7 @@ def select_review(body, stage, rep):
     return reviews[needed]
 
 
-def check_review(body, swipe, stage, rep, open_ids=(), promises=0):
+def check_review(body, swipe, stage, rep, open_ids=(), promises=0, slide_count=0):
     fields = labelled(body)
     phase = fields.get("المرحلة", "")
     if phase not in ("script", "final"):
@@ -674,6 +674,8 @@ def check_review(body, swipe, stage, rep, open_ids=(), promises=0):
             rep.fix("T79", "review", "the decisions made %d promise(s) («وعد:») and the final review re-checks %d of them: «الوعد: … — ✓|✗ — the evidence on the final tile or slide»" % (promises, len(ledger)))
         if verdict == "SHIP" and any(mark == "✗" for _, mark, _ in ledger):
             rep.error("T79", "review", "SHIP with a promise that did not hold (✗): the lens it belongs to fails, so the verdict is REVISE")
+        if verdict == "SHIP" and slide_count:
+            check_opened(body, slide_count, "review", rep, only_ship=False)
         if verdict == "SHIP":
             if qa == "BLOCK" or ad == "BLOCK":
                 rep.error("T76", "review", "SHIP with an open technical BLOCK: a BLOCK is fixed, not argued")
@@ -818,6 +820,83 @@ def check_log(body, stage, rep):
     check_log_entries(entries, stage, rep, "log")
 
 
+OPENED = re.compile(r"^\s*فتحت\s*[:：]\s*(.+)$", re.M)
+SHIP_WORD = re.compile(r"^\s*(?:الحكم|QA|الجودة)\s*[:：]\s*(?:SHIP|ok|PASS|سليم|جاهز)\b", re.M)
+SLIDE_FILE = re.compile(r"(?<![\w])(?:s)?(\d{1,2})(?:-[A-Za-z]+)?\.(?:png|jpe?g)\b", re.I)
+
+
+def check_opened(text, count, where, rep, only_ship=True):
+    """T10: a reviewer may say SHIP only after opening every slide, and must list the files it opened (01-cover.png, 02.png ...)."""
+    if only_ship and not SHIP_WORD.search(text):
+        return
+    line = OPENED.search(text)
+    if not line:
+        rep.error("T10", where, "a SHIP needs a «فتحت:» line listing the slide files the reviewer opened (01-cover.png، 02.png …)")
+        return
+    seen = {int(n) for n in SLIDE_FILE.findall(line.group(1))}
+    missing = [i for i in range(1, count + 1) if i not in seen]
+    if missing:
+        rep.error("T10", where, "the «فتحت:» list does not cover the deck: slide(s) %s not opened, so this is not a SHIP" % ", ".join("%02d" % i for i in missing))
+
+
+def check_verdict_files(files, count, rep):
+    for name in files:
+        try:
+            text = Path(name).read_text(encoding="utf-8-sig")
+        except OSError as exc:
+            rep.error("T10", name, "cannot read the verdict file (%s)" % exc)
+            continue
+        check_opened(text, count, name, rep)
+
+
+HANDIN_DONE = re.compile(r"ت[مّ]{1,2}\s*[:：]([^\n—]*)")
+
+
+def check_handin(spec_path, spec, stage, rep):
+    """T09: an art pass leaves a hand-in after every batch, and together they cover every slide. Required once the budget record
+    shows the art director was dispatched (an older post has no record and is left alone)."""
+    folder = Path(spec_path).parent
+    record = folder / "team-budget.json"
+    if stage not in ("huddle", "final", "fast", "ready") or not record.exists():
+        return
+    try:
+        dispatched = any(d.get("role") == "cs-art-director" for d in json.loads(record.read_text(encoding="utf-8-sig")).get("dispatches", []))
+    except (OSError, ValueError, AttributeError):
+        return
+    if not dispatched:
+        return
+    handin = folder / "art-handin.md"
+    if not handin.exists():
+        rep.error("T09", "art-handin.md", "the art director was dispatched but left no hand-in: it reports after every batch of slides, so a pass that stopped at its turn cap can be resumed")
+        return
+    done = set()
+    for chunk in HANDIN_DONE.findall(handin.read_text(encoding="utf-8-sig")):
+        done.update(re.findall(r"\bs\d{2}\b", chunk))
+    slides = spec.get("slides") if isinstance(spec, dict) else None
+    ids = [x.get("id") for x in slides if isinstance(x, dict)] if isinstance(slides, list) else []
+    missing = [i for i in ids if i not in done]
+    if missing:
+        rep.error("T09", "art-handin.md", "the hand-in does not cover every slide: %s not done. Dispatch the art director again for the rest" % ", ".join(missing))
+
+
+def check_budget(spec_path, rep):
+    """T08: the post's recorded use (team-budget.json, written by team_budget.py) is within its lane's ceilings."""
+    record_file = Path(spec_path).with_name("team-budget.json")
+    if not record_file.exists():
+        return
+    try:
+        import team_budget
+        budget = team_budget.load_budget()
+        record = team_budget.read_record(record_file.parent, "")
+        lane = record.get("lane")
+        problems = team_budget.over_ceiling(budget, lane, record)
+    except (CSError, KeyError, ValueError, OSError) as exc:
+        rep.error("T08", "team-budget.json", "the budget record cannot be read (%s)" % exc)
+        return
+    for problem in problems:
+        rep.error("T08", "team-budget.json", "the %s lane is over its ceiling: %s; at the ceiling the team ships what passes and tells the creator what was left out" % (lane, problem))
+
+
 def check_spec(path, stage, rep):
     try:
         spec = json.loads(Path(path).read_text(encoding="utf-8"))
@@ -848,9 +927,15 @@ def check_spec(path, stage, rep):
 
 
 # ----------------------------------------------------------------------------- driver
-def check_board(text, stage, spec_path=None, today=None):
+def check_board(text, stage, spec_path=None, today=None, verdicts=()):
     rep = Report()
     spec = check_spec(spec_path, stage, rep) if spec_path else None
+    if spec_path:
+        check_budget(spec_path, rep)
+        check_handin(spec_path, spec, stage, rep)
+    deck = len(spec.get("slides") or []) if isinstance(spec, dict) and isinstance(spec.get("slides"), list) else 0
+    if verdicts:
+        check_verdict_files(verdicts, deck, rep)
     if stage in ("fast", "ready"):
         if not spec_path:
             rep.error("T98", "spec", "--spec is required for the fast and ready stages")
@@ -884,7 +969,7 @@ def check_board(text, stage, spec_path=None, today=None):
     if "review" in bodies:
         review = select_review(bodies["review"], stage, rep)
         if review is not None:
-            check_review(review, swipe, stage, rep, open_ids, promises)
+            check_review(review, swipe, stage, rep, open_ids, promises, deck or (int(slides_meta) if str(slides_meta).isdigit() else 0))
     if "huddle" in bodies:
         check_huddle(bodies["huddle"], rep)
     if "decisions" in bodies:
@@ -907,6 +992,7 @@ def main(argv=None):
     ap.add_argument("board", nargs="?", help="the board.md of the post (guided stages only)")
     ap.add_argument("--stage", choices=STAGES, default="final", help="the stage the board must have reached (default: final)")
     ap.add_argument("--spec", help="spec.json: also check spec.ext.teamLog (the Studio's team log)")
+    ap.add_argument("--verdict", action="append", default=[], help="a reviewer's verdict file (QA card, Creative Director review): a SHIP needs a «فتحت:» line covering every slide; repeat per file")
     ap.add_argument("--today", help="the day the platform facts are judged on, YYYY-MM-DD (default: today)")
     ap.add_argument("--format", choices=("text", "json"), default="text")
     args = ap.parse_args(argv)
@@ -927,7 +1013,7 @@ def main(argv=None):
     except ValueError:
         sys.stderr.write("cs-error: E_USAGE: --today is YYYY-MM-DD\n")
         return 64
-    rep = check_board(raw, args.stage, args.spec, today)
+    rep = check_board(raw, args.stage, args.spec, today, args.verdict)
     errors, fixes = rep.count("error"), rep.count("fix")
     if args.format == "json":
         print(json.dumps({"ok": errors == 0 and fixes == 0, "stage": args.stage, "counts": {"error": errors, "fix": fixes}, "findings": rep.items},

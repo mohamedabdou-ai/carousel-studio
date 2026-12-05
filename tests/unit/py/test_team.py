@@ -21,12 +21,14 @@ import b7_support as support
 REPO = Path(__file__).resolve().parents[3]
 TEAM = REPO / "team"
 BC = None
+TB = None
 TODAY = date(2026, 10, 22)        # the day the platform facts are judged on, so these tests do not age
 
 
 def setUpModule():
-    global BC
+    global BC, TB
     BC = support.load_script("carousel-create", "board_check.py")
+    TB = support.load_script("carousel-create", "team_budget.py")
 
 
 def tearDownModule():
@@ -99,7 +101,8 @@ REVIEW = """المرحلة: script
 الدعوة 5 — دعوة حفظ بعد الفايدة
 الحكم: SHIP"""
 
-FINAL_REVIEW = (REVIEW.replace("المرحلة: script", "المرحلة: final") + "\nغلاف 130px: 3 من 3 وقفوا\nQA: ok\nالمدير الفني: PASS"
+OPENED_ALL = "فتحت: 01-cover.png، " + "، ".join("%02d.png" % i for i in range(2, 11)) + "، contact-sheet.png"
+FINAL_REVIEW = (REVIEW.replace("المرحلة: script", "المرحلة: final") + "\nغلاف 130px: 3 من 3 وقفوا\nQA: ok\nالمدير الفني: PASS\n" + OPENED_ALL +
                 "\nالوعد: الرقم 5 بيتقري على بلاطة 130px — ✓ — «5» واضح على contact-sheet.png (cover tile)")
 
 HUDDLE = """الستايل: creator — بدائل: poster (حكم واضح)، notebook (قايمة بتتحفظ) — اختبار V1: creator ok
@@ -763,12 +766,10 @@ class TestSourcesAgree(unittest.TestCase):
         command = (REPO / "plugins/carousel-studio/commands/carousel.md").read_text(encoding="utf-8")
         rows = lambda text: re.search(r"(?m)^\| What the creator brought[^\n]*(?:\n\|[^\n]*)+", text).group(0).splitlines()[2:]
         self.assertEqual(rows(skill), rows(command))
-        self.assertIn("existing post", rows(skill)[0])
-        self.assertIn("finished script", rows(skill)[1])
-        self.assertIn("own Reel", rows(skill)[2])
-        self.assertIn("full team", rows(skill)[3])
-        self.assertIn("Source material", rows(skill)[4])
-        self.assertIn("bare topic", rows(skill)[5])
+        joined = rows(skill)
+        order = [next(i for i, row in enumerate(joined) if key in row)
+                 for key in ("existing post", "finished script", "own Reel", "full team", "Source material", "bare topic")]
+        self.assertEqual(order, sorted(order), "the lanes keep their first-match order; rows of other lanes may sit between them")
 
     def test_the_reviewer_inherits_and_the_artist_can_record_checks(self):
         self.assertIn("\nmodel: inherit\n", self.roles["cs-creative-director"])
@@ -825,6 +826,207 @@ class TestSourcesAgree(unittest.TestCase):
             self.assertIn(label, handoff)
         for agent in BC.AGENTS:
             self.assertIn("`%s`" % agent, self.charter)
+
+
+class TestLaneBudget(unittest.TestCase):
+    """Item 1 and 2: a ceiling per lane, kept as data, enforced where the director decides the next step."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.post = Path(self.tmp.name) / "post-20261201-0001"
+        self.post.mkdir()
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def run_cli(self, lane, *argv):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = TB.main(["--post", str(self.post), "--lane", lane, *argv])
+        return code, out.getvalue()
+
+    def test_every_lane_has_a_ceiling_in_the_data_file(self):
+        budget = TB.load_budget()
+        self.assertEqual(set(budget["lanes"]), {"ready", "fast", "guided", "redesign"})
+        for lane, cap in budget["lanes"].items():
+            self.assertIsInstance(cap["dispatches"], int, lane)
+            self.assertIsInstance(cap["rounds"], int, lane)
+            self.assertTrue(cap["plan"], lane)
+        caps = [budget["lanes"][k]["dispatches"] for k in ("redesign", "ready", "fast", "guided")]
+        self.assertEqual(caps, sorted(caps), "the lighter the lane, the lower the ceiling")
+        self.assertLessEqual(budget["lanes"]["ready"]["dispatches"], 8)
+        self.assertLessEqual(budget["lanes"]["fast"]["dispatches"], 10)
+        self.assertLess(budget["lanes"]["guided"]["dispatches"], 25, "the evidence's worst post used 25")
+
+    def test_a_dispatch_is_recorded_until_the_ceiling_then_refused(self):
+        cap = TB.load_budget()["lanes"]["redesign"]["dispatches"]
+        self.run_cli("redesign", "round", "design")
+        for _ in range(cap - 2):
+            self.assertEqual(self.run_cli("redesign", "dispatch", "cs-art-director")[0], 0)
+        code, text = self.run_cli("redesign", "dispatch", "cs-art-director")
+        self.assertEqual(code, 3)
+        self.assertIn("REFUSED", text)
+        self.assertIn("kept for QA and the reviewer", text)
+
+    def test_the_last_slots_stay_for_qa_and_the_reviewer(self):
+        cap = TB.load_budget()["lanes"]["redesign"]["dispatches"]
+        self.run_cli("redesign", "round", "design")
+        for _ in range(cap - 2):
+            self.run_cli("redesign", "dispatch", "cs-art-director")
+        self.assertEqual(self.run_cli("redesign", "dispatch", "cs-qa-producer")[0], 0)
+        self.run_cli("redesign", "round", "review")
+        self.assertEqual(self.run_cli("redesign", "dispatch", "cs-creative-director")[0], 0)
+        code, text = self.run_cli("redesign", "dispatch", "cs-qa-producer")
+        self.assertEqual(code, 3)
+        self.assertIn("ceiling of %d dispatches" % cap, text)
+
+    def test_the_panel_runs_once_per_round_and_the_director_reviews_once_per_checkpoint(self):
+        self.run_cli("guided", "round", "pitch")
+        self.assertEqual(self.run_cli("guided", "dispatch", "cs-audience-panel")[0], 0)
+        code, text = self.run_cli("guided", "dispatch", "cs-audience-panel")
+        self.assertEqual(code, 3)
+        self.assertIn("once per round", text)
+        self.assertEqual(self.run_cli("guided", "dispatch", "cs-creative-director")[0], 0)
+        self.assertEqual(self.run_cli("guided", "dispatch", "cs-creative-director")[0], 3)
+        self.assertEqual(self.run_cli("guided", "dispatch", "cs-creative-director", "--resume")[0], 0, "one re-check after REVISE")
+        self.assertEqual(self.run_cli("guided", "dispatch", "cs-creative-director", "--resume")[0], 3)
+        self.run_cli("guided", "round", "room")
+        self.assertEqual(self.run_cli("guided", "dispatch", "cs-audience-panel")[0], 0, "a new round has its own pass")
+
+    def test_rounds_stop_at_the_ceiling(self):
+        cap = TB.load_budget()["lanes"]["ready"]["rounds"]
+        for i in range(cap):
+            self.assertEqual(self.run_cli("ready", "round", "r%d" % i)[0], 0)
+        code, text = self.run_cli("ready", "round", "one more")
+        self.assertEqual(code, 3)
+        self.assertIn("%d rounds" % cap, text)
+
+    def test_the_report_says_used_against_the_ceiling_in_the_creators_dialect(self):
+        self.run_cli("fast", "round", "design")
+        self.run_cli("fast", "dispatch", "cs-art-director")
+        code, text = self.run_cli("fast", "report", "--dialect", "eg")
+        self.assertEqual(code, 0)
+        self.assertIn("1 من 10", text)
+        self.assertIn("1 من 4", text)
+        self.assertIn("1 of 10", self.run_cli("fast", "report", "--dialect", "en")[1])
+        code, text = self.run_cli("fast", "report", "--left", "second QA pass", "--why", "the one open note is small")
+        self.assertIn("second QA pass", text)
+
+    def test_the_post_lock_is_taken_and_a_busy_post_is_a_conflict(self):
+        (self.post / "spec.json.lock").write_text("123", encoding="utf-8")
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            code, _ = self.run_cli("ready", "round", "design")
+        self.assertEqual(code, 75)
+        self.assertIn("another writer holds", err.getvalue())
+
+    def test_delivery_is_refused_over_a_ceiling(self):
+        cap = TB.load_budget()["lanes"]["ready"]["dispatches"]
+        record = {"schemaVersion": 1, "lane": "ready", "rounds": [{"name": "d", "at": "x"}],
+                  "dispatches": [{"role": "cs-art-director", "round": 1, "resume": False, "at": "x"}] * (cap + 1)}
+        (self.post / "team-budget.json").write_text(json.dumps(record), encoding="utf-8")
+        spec = self.post / "spec.json"
+        spec.write_text(json.dumps({"slides": [{"id": "s%02d" % i} for i in range(1, 6)], "ext": {"teamLog": [
+            {"k": "director", "t": "قرار"}, {"k": "design", "t": "QA: ok؛ المدير الإبداعي: SHIP"}]}}), encoding="utf-8")
+        rep = BC.check_board("", "ready", str(spec), TODAY)
+        self.assertIn("T08", codes(rep))
+        (self.post / "team-budget.json").unlink()
+        self.assertNotIn("T08", codes(BC.check_board("", "ready", str(spec), TODAY)))
+
+class TestShipNeedsEverySlideOpened(unittest.TestCase):
+    """Item 4: a SHIP is refused unless the verdict lists the file of every slide the reviewer opened."""
+
+    def test_the_guided_final_review_must_list_every_slide(self):
+        without = FINAL_REVIEW.replace("\n" + OPENED_ALL, "")
+        self.assertIn("T10", codes(run(board("final", review=without), "final")))
+        partial = FINAL_REVIEW.replace("، 05.png", "").replace("، 09.png", "")
+        report = run(board("final", review=partial), "final")
+        self.assertIn("T10", codes(report))
+        message = next(i["message"] for i in report.items if i["code"] == "T10")
+        self.assertIn("05", message)
+        self.assertIn("09", message)
+        self.assertNotIn("T10", codes(run(board("final"), "final")))
+
+    def test_a_verdict_file_is_checked_against_the_deck(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            spec = Path(tmp) / "spec.json"
+            spec.write_text(json.dumps({"slides": [{"id": "s%02d" % i} for i in range(1, 9)], "ext": {"teamLog": [
+                {"k": "director", "t": "قرار"}, {"k": "design", "t": "QA: ok؛ المدير الإبداعي: SHIP"}]}}), encoding="utf-8")
+            card = Path(tmp) / "review-final.md"
+            card.write_text("المرحلة: final\nالحكم: SHIP\nفتحت: 01-cover.png، 02.png، 03.png\n", encoding="utf-8")
+            report = BC.check_board("", "ready", str(spec), TODAY, [str(card)])
+            self.assertIn("T10", codes(report))
+            card.write_text("QA: ok\nفتحت: 01-cover.png، " + "، ".join("%02d.png" % i for i in range(2, 9)) + "، contact-sheet.png\n", encoding="utf-8")
+            self.assertNotIn("T10", codes(BC.check_board("", "ready", str(spec), TODAY, [str(card)])))
+            card.write_text("QA: ok\n", encoding="utf-8")
+            self.assertIn("T10", codes(BC.check_board("", "ready", str(spec), TODAY, [str(card)])))
+            card.write_text("الحكم: REVISE\nملاحظة لـcs-art-director: سلايد 4\n", encoding="utf-8")
+            self.assertNotIn("T10", codes(BC.check_board("", "ready", str(spec), TODAY, [str(card)])), "only a SHIP needs the list")
+
+    def test_the_roles_print_the_line_the_checker_reads(self):
+        roles = {p.stem: p.read_text(encoding="utf-8") for p in (TEAM / "roles").glob("*.md")}
+        self.assertIn("فتحت:", roles["cs-creative-director"])
+        self.assertIn("فتحت:", roles["cs-qa-producer"])
+
+
+class TestArtWorksInBatches(unittest.TestCase):
+    """Item 3: the art director reports after every batch, so a silent turn cap cannot hide unfinished slides."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.post = Path(self.tmp.name)
+        self.spec = self.post / "spec.json"
+        self.spec.write_text(json.dumps({"slides": [{"id": "s%02d" % i} for i in range(1, 8)], "ext": {"teamLog": [
+            {"k": "director", "t": "قرار"}, {"k": "design", "t": "QA: ok؛ المدير الإبداعي: SHIP"}]}}), encoding="utf-8")
+
+    def dispatched(self):
+        (self.post / "team-budget.json").write_text(json.dumps({"schemaVersion": 1, "lane": "fast", "rounds": [{"name": "d", "at": "x"}],
+            "dispatches": [{"role": "cs-art-director", "round": 1, "resume": False, "at": "x"}]}), encoding="utf-8")
+
+    def test_an_art_pass_without_a_hand_in_is_refused(self):
+        self.dispatched()
+        self.assertIn("T09", codes(BC.check_board("", "fast", str(self.spec), TODAY)))
+
+    def test_a_partial_hand_in_names_the_slides_not_done(self):
+        self.dispatched()
+        (self.post / "art-handin.md").write_text("دفعة 1 — تمّ: s01 s02 s03 — لسه: s04 s05 s06 s07\n", encoding="utf-8")
+        report = BC.check_board("", "fast", str(self.spec), TODAY)
+        self.assertIn("T09", codes(report))
+        self.assertIn("s04", next(i["message"] for i in report.items if i["code"] == "T09"))
+        with (self.post / "art-handin.md").open("a", encoding="utf-8") as handle:
+            handle.write("دفعة 2 — تمّ: s04 s05 s06 s07 — لسه: لا شيء\n")
+        self.assertNotIn("T09", codes(BC.check_board("", "fast", str(self.spec), TODAY)))
+
+    def test_a_post_made_before_the_budget_record_is_left_alone(self):
+        self.assertNotIn("T09", codes(BC.check_board("", "fast", str(self.spec), TODAY)))
+
+    def test_the_role_and_the_run_sheet_say_how_to_batch_and_where_the_hand_in_goes(self):
+        art = (TEAM / "roles" / "cs-art-director.md").read_text(encoding="utf-8")
+        for token in ("art-handin.md", "دفعة N — تمّ:", "at most three slides", "Never end a pass without the card"):
+            self.assertIn(token, art)
+        rounds = (REPO / "plugins/carousel-studio/skills/carousel-create/references/rounds.md").read_text(encoding="utf-8")
+        for token in ("art-handin.md", "batches of at most three", "that dispatch counts"):
+            self.assertIn(token, rounds)
+
+
+class TestCeilingsAreOneSource(unittest.TestCase):
+    def test_the_run_sheet_table_matches_the_data_file(self):
+        rounds = (REPO / "plugins/carousel-studio/skills/carousel-create/references/rounds.md").read_text(encoding="utf-8")
+        table = rounds[rounds.index("## 0a."):rounds.index("## 0b.")]
+        for lane, label in (("ready", "Ready script"), ("fast", "Team fast"), ("guided", "Guided"), ("redesign", "Redesign only")):
+            cap = TB.load_budget()["lanes"][lane]
+            row = next(line for line in table.splitlines() if line.startswith("| " + label))
+            cells = [c.strip() for c in row.strip("|").split("|")]
+            self.assertEqual((int(cells[1]), int(cells[2])), (cap["dispatches"], cap["rounds"]), lane)
+
+    def test_the_skill_and_the_roles_point_at_the_budget_and_the_notes(self):
+        skill = (REPO / "plugins/carousel-studio/skills/carousel-create/SKILL.md").read_text(encoding="utf-8")
+        for token in ("team_budget.py", "spec_edit.py note", "brand_io.py questions"):
+            self.assertIn(token, skill)
+        charter = (TEAM / "charter.md").read_text(encoding="utf-8")
+        self.assertIn("creator's words so far", charter)
+        self.assertIn("Change `spec.json` only through `spec_edit.py`", charter)
 
 
 class TestMemoryEntryDocs(unittest.TestCase):

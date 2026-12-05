@@ -84,6 +84,7 @@ Which direction wins, or how they merge, in two lines, with the reason; then the
 QA: ok | FIX | BLOCK
 المدير الفني: PASS | FIX | BLOCK
 الوعد: <promise> — ✓ | ✗ — <evidence>
+فتحت: <the file of every slide you opened, final review only: 01-cover.png، 02.png …>
 ```
 `المرحلة` is `script` for the review before the design and `final` after the render. The note line repeats (one to three, REVISE only) and addresses an agent slug such as `cs-copywriter`. The last lines belong to the final review only: the number of personas who stopped at the cover at 130 px, the QA producer's worst severity, the art director's verdict, and one `الوعد:` line for every promise in the ledger (section 5).
 Scoring anchors (1 to 5; 4 or 5 means you would put your name on it):
@@ -122,6 +123,7 @@ No audience panel or substitute test. Print `اللجنة: لم تُشغَّل`;
 الدعوة 4 — <placement, or explicitly kept ending>
 QA: ok | FIX | BLOCK
 المدير الفني: PASS | FIX | BLOCK
+فتحت: <the file of every slide you opened: 01-cover.png، 02.png …>
 الحكم: SHIP | REVISE | KILL
 ملاحظة لـ<agent slug>: <evidence and one change>
 ```
@@ -138,6 +140,8 @@ Every time a decision rests on a mitigation, write it into the board's decision 
 - وعد: <what will be true on the finished slide or tile> — يتأكد على <where it is checked>
 ```
 Examples: «- وعد: الرقم 7 بيتقري على بلاطة 130px — يتأكد على contact-sheet.png (cover tile)»؛ «- وعد: سلايد 2 فيها العدد 7 — يتأكد على 02.png». The typical sources are the pitch (why the bold direction wins despite its risk), the hook duel (what the cover line was chosen to carry), the swipe fix (what the rewritten bridge must do) and the huddle (what the stamp or the counter will show in frame 0).
+Open every slide before you say SHIP and list the files on the `فتحت:` line: a verdict on a deck you did not open once passed a post whose slide was broken, and the checker refuses a SHIP whose list misses a slide. You review once per checkpoint; after REVISE your re-check is one resume of the same review.
+
 In the final review, re-check each promise against the final tile, the slide images and the QA report, and print one line for each: `الوعد: <promise> — ✓ | ✗ — <evidence: a slide, a pixel size, a persona's words>`. A ✗ means the lens it belongs to fails and the verdict is REVISE, with the note addressed to the agent who can fix it. A promise nobody re-checked is a hope.
 
 ### 6. The visual plan — الخطة البصرية

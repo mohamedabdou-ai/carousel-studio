@@ -7,11 +7,30 @@ The router in `SKILL.md` selects the lane. This page owns order, dispatch and ex
 2. With `Agent` and the listed `carousel-studio:cs-*` agents, dispatch specialists. Everything judging work gets a fresh context. Without agents, separate role passes see only their permitted inputs; disclose unavailable checks, never claim independent agent review. Without disk, keep notes and name the scripts that could not run.
 3. Guided: keep `board.md` beside `spec.json`, charter anchors and counters intact. Run `python <create>/scripts/board_check.py board.md --stage brief|pitch|room|huddle|final --spec spec.json` after each completed round (omit `--spec` before it exists). Compact lanes use the spec-only stages below. Fix errors; never change a gate or counter to pass.
 
+## 0a. What a post may cost: the ceilings
+The numbers live in `data/lane-budget.json` and `scripts/team_budget.py` enforces them. Without a ceiling the team keeps adding rounds: the worst real post used 25 dispatches and a session ran out of context before the script existed. A dispatch is one Agent call, a resume included; a role you play yourself is not one. A round is one pass of the lane's steps; a fix loop is a round.
+
+| Lane | Dispatches | Rounds | Why this many |
+|---|---|---|---|
+| Ready script | 8 | 3 | art, motion, visual artist, QA and reviewer (5) plus one fix loop of art, QA and reviewer (3): the creator's words need no writers' room |
+| Team fast | 10 | 4 | the ready set plus strategist and editor (7), plus one fix loop (3) |
+| Guided | 18 | 7 | pitch 4, room 4, design 3, review 4 (15) plus three fix passes; the five rounds and at most two loops |
+| Redesign only | 4 | 2 | art, QA, reviewer, one fix pass |
+
+- Before every Agent call run `python <create>/scripts/team_budget.py --post <post> --lane <lane> dispatch <role>`; before every pass `... round <name>`. The last two dispatches are kept for QA and the reviewer, so a lane never spends everything before the delivery checks can run.
+- Exit 3 is a decision, not an error: stop adding rounds, ship what passes, and tell the creator in one line what was left out and why (`... report --left "…" --why "…"` prints it in their dialect). Open FIX and BLOCK still follow the rules of the veto: a BLOCK is never shipped.
+- The audience panel runs once per round and the Creative Director reviews once per checkpoint (one re-check after REVISE, `dispatch cs-creative-director --resume`). Do not re-read personas who already passed.
+- The report to the creator ends with `... report`: dispatches and rounds used against the ceilings. `board_check.py` refuses delivery over a ceiling.
+
+## 0b. The creator's words while the team works
+Anything the creator says while agents run (a correction, «بطّل تسأل», a new constraint) is saved the moment it arrives: `python <create>/scripts/spec_edit.py --spec <post>/spec.json note "<their words>"`. Start every later dispatch brief with the output of `... notes`, word for word, under «كلام المبدع لحد دلوقتي». Agents cannot hear the conversation, so a correction that is not in the brief is lost.
+
 ## 1. Dispatch contract
 Resolve every placeholder to an absolute path; a fresh agent starts with nothing:
 ```text
 Agent type: carousel-studio:cs-<name>. Fresh context.
 Post: <id>; lane: guided|fast|ready; dialect: <code>; digits: <system>.
+Creator's words so far (word for word, from `spec_edit.py notes`): <text, or none>.
 Post folder: <absolute post folder>.
 Brand file: <absolute brand.json, passed as --brand>.
 Scripts: create=<absolute carousel-create/scripts>;
@@ -35,7 +54,7 @@ Return: output, changed files, verdict and handoff card. Never edit board.md.
 | copywriter | brief, hook library, memory, approved hook; create scripts | `hooks.json`, `script.md`, `fill.json` (caption fields inside); spec only with explicit pen |
 | Arabic editor | copy alone, dialect, `voice.allow`, proofread scripts and both rule files | PASS/VETO and diff; no spec writes |
 | audience panel | three persona cards and this call's material only | reactions; no brief, scores, rationale or writes |
-| art director | locked hook/style, brand, spec, visual direction; design scripts | `visual-plan.md`, named `free/*.html`/`.css`, review render/sheet/card; spec pen in design/fix only |
+| art director | locked hook/style, brand, spec, visual direction; design scripts; the slides split into batches of at most three, named in the brief | `visual-plan.md`, named `free/*.html`/`.css`, review render/sheet/card, and `art-handin.md` appended after each batch; spec pen in design/fix only |
 | motion designer | locked cover, huddle, proposed moves, memory; design/check_video.mjs | recipe/storyboard/encoded-frame report; no spec writes |
 | visual artist | art's slide types/image needs, brand; design/plates.mjs | prompt cards, `plates/plates.json`, inspected results/card; no spec writes |
 | QA producer | stable spec, brand, renders, asset-check manifest; create, proofread, design scripts | final `kit/`, QA report/card; no spec writes |
@@ -49,6 +68,8 @@ A copy, source or readback BLOCK goes to the copywriter fix pass (then editor re
 
 **Order and waiting.** No art-director or visual-artist dispatch before hook/style lock. Before locking, the director may use the art brief for a read-only shortlist role pass: rank `creator`, `notebook`, `poster` by fit/pre-flight; brand default breaks a tie. This is a recommendation, no design. Pictures wait for art's slide types. Background a call only when independent work exists, do that work, resume on its result; never poll with a sleep loop. Never parallelise spec writers.
 
+**The art pass in batches.** The brief splits the slides into batches of at most three, cover first, and art appends a block to `<post>/art-handin.md` after each: `دفعة N — تمّ: s01 s02 s03 — لسه: s04 …`. A dispatch has a turn cap, so a pass that stops at it without a card still leaves its hand-in: read `art-handin.md` first, then dispatch art once more for the batches not done (that dispatch counts). `board_check.py` refuses an art pass whose hand-in does not cover every slide.
+
 **Who renders.** Art runs its review render/sheet in the design pass. QA runs the final export itself with `--brand`, every scope and `--contact-sheet`; the director's own render/report reading never replaces that call. Art owns design judgement; QA objective checks and veto; Creative Director idea/promise judgement; panel stop/scroll reactions.
 
 ## 2. Role passes
@@ -61,15 +82,15 @@ Twelve-line brief plus `حقائق المنصة:`: idea, enemy, intent/awareness
 Guided also accepts supplied material when the creator requests options or the full team: build the source pack with content-angles `source_pack.py` first, then use it as data for the brief and pitch.
 
 ### Round 2: Pitch — strategist → copywriter → panel → Creative Director
-1. Strategist reuses content-angles scores. Copywriter opens the brand packs first, drafts the guided batch and builds a provisional two-slide `--team-mode guided` spec. At the pitch run the cover lab with scored IDs, read the three fitting families at 130 px, and show their images with the safe/bold angle directions before design. Keep the lab JSON and choices with the post; one panel call builds three persona cards and reacts without rationale/scores.
+1. Strategist reuses content-angles scores. Copywriter opens the brand packs first, drafts the guided batch and builds a provisional two-slide `--team-mode guided` spec. At the pitch run the cover lab with scored IDs, read the three fitting families at 130 px, and show their images with the safe/bold angle directions before design. Keep the lab JSON and choices with the post; one panel call builds three persona cards and reacts without rationale/scores. When one pitch cover already leads (the panel's most stops and the director's pick agree), the duel is part of this round: the same panel call gives the stop vote and cold read of the family champions, and round 3 does not ask again. When no cover leads, the duel is its own round (2b) with its own panel call. The panel never runs twice in one round, and a persona who already passed is not re-read.
 2. Fresh Creative Director recommends, including the rejected option. One send-back (`pitch 1/1`), then director rules. Record decisions/mitigations as `- وعد: … — يتأكد على …`.
 3. `--stage pitch`. **Checkpoint 1:** two numbered directions, recommendation, open facts first. Wait for the creator; validate the chosen angle stub.
 
 ### Round 3: Writers' room — copywriter → editor → panel → Creative Director
-1. Copywriter: carry forward the fitted pitch batch. For a new cover repeat the pitch-size read before offering it. Use 12+ hooks, 4 to 6 families, at most 3 per family; `hook_features.py --batch hooks.json --lane guided --brand brand.json --dialect D`. Failed gates stay `fail`. Heats, panel cold reads/votes, knockout: clarity → family evidence → stops → gap → fit → freshness → score. Record champions/podium; leader differs from panel favourite: one hybrid/one vote. One re-draft (`duel 1/1`).
+1. Copywriter: carry forward the fitted pitch batch. For a new cover repeat the pitch-size read before offering it. Use 12+ hooks, 4 to 6 families, at most 3 per family; `hook_features.py --batch hooks.json --lane guided --brand brand.json --dialect D`. Failed gates stay `fail`. Heats, the panel's cold reads/votes (already taken in round 2 when a cover led), knockout: clarity → family evidence → stops → gap → fit → freshness → score. Record champions/podium; leader differs from panel favourite: one hybrid/one vote. One re-draft (`duel 1/1`).
 2. Write `script.md` and `fill.json` (caption fields inside), 4 to 10 slides including cover. Director builds with `python <create>/scripts/script_to_spec.py --script <post>/script.md --brand brand.json --out <post> --team-mode guided`, then merges with `python <create>/scripts/script_to_spec.py --spec <post>/spec.json --fill <post>/fill.json --brand brand.json`. This preserves the approved angle/hook and keeps guided at checkpoint script without inventing script approval; only the creator at checkpoint 2 approves it. Clean `lint_copy.py --spec … --brand …`, `validate.py spec … --lint --brand …`, `voice_check.py --spec … --brand …`.
 3. Arabic editor runs both `ortho_lint.py` and `bidi_lint.py` itself on copy alone with real script/rule paths. VETO returns listed fixes to copywriter, at most two rounds; unresolved VETO stops the post.
-4. Panel swipe test: pulls, readers per slide, weakest transition; copywriter fixes its two sides, one re-read (`swipe 1/1`). Fresh Creative Director's eight-lens `المرحلة: script` review: at most three named notes/two script loops. Preserve it when adding the final review.
+4. Panel swipe test: pulls, readers per slide, weakest transition; copywriter fixes its two sides, and the persona who stopped re-reads in the next round's single panel call (`swipe 1/1`). Fresh Creative Director's eight-lens `المرحلة: script` review: at most three named notes/two script loops. Preserve it when adding the final review.
 5. `render.mjs --covers covers.json --spec spec.json --brand brand.json --out cover-lab --presets all` on gated hooks; director's art-shortlist role pass ranks styles with `render.mjs --preflight`; `render.mjs --style-sheet --spec spec.json --brand brand.json --out style-lab`. **Checkpoint 2:** Studio Script link, three fitted covers including a shock cover (loss/contradiction/hard number), style sheet and script. Creator locks hook/style, or «زي ما تشوف» delegates and director states the choice. A standing `brand.ext.styleChoice` skips only the style half. Record the picked fitted ID and the other two families with `spec_edit.py choose-hook` as in `hook-engine.md`. Nothing in round 4 starts before locking. `--stage room --spec spec.json`.
 
 ### Round 4: Design huddle — art + motion → art → visual artist
@@ -80,9 +101,9 @@ Guided also accepts supplied material when the creator requests options or the f
 4. Pictures only with agreement and connected image tool: artist runs `plates.mjs slots --dir <post> --brand brand.json --format json`, writes prompts/manifest; director approves/calls tool; artist opens every original, checks no letters/digits/logos/watermarks, records dated `textCheck`, runs `plates.mjs check --dir <post>`. Director runs `plates.mjs apply --dir <post> --brand brand.json`, then check again. No ad-hoc fitting.
 
 ### Round 5: Review — QA → motion/art review + panel → Creative Director
-1. QA exports with brand, every gate, `--contact-sheet`; opens every full-size slide and 130 px sheet, reads text against spec/brand strings, checks 4:5 crop, AI checks, kit. BLOCK veto stops delivery.
+1. QA exports with brand, every gate, `--contact-sheet`; opens every full-size slide and 130 px sheet and lists the files it opened on a `فتحت:` line of its card, reads text against spec/brand strings, checks 4:5 crop, AI checks, kit. BLOCK veto stops delivery.
 2. Now the MP4 exists: motion checks encoded frames/V1; actual times go under `اللقطات المقاسة من MP4:` after the six planned lines. Art's review pass reports without writing. Panel reacts to the cover tile of `contact-sheet.png` and feed-size cover. Stable artifact for all judges.
-3. Fresh Creative Director adds a second `{#review}` keyed `المرحلة: final`, re-checks promises. Open findings cap lenses. REVISE: ≤3 named notes, ≤2 review loops; fix → QA/review again. VETO/BLOCK never waived. `design` log names QA result/director verdict; `--stage final --spec spec.json`.
+3. Fresh Creative Director adds a second `{#review}` keyed `المرحلة: final`, re-checks promises, and lists every slide file it opened on a `فتحت:` line (a SHIP whose list misses a slide is refused). Open findings cap lenses. REVISE: ≤3 named notes, ≤2 review loops; fix → QA/review again. VETO/BLOCK never waived. `design` log names QA result/director verdict; `--stage final --spec spec.json`.
 4. **Checkpoint 3:** reviewed Studio Design, what to inspect, log. After approval: memory → `hooks.history` → kit → publishing choice (section 5).
 
 ## 4. Team fast lane
@@ -95,8 +116,8 @@ For source material (news, article, link, PDF, notes, transcript), or «بسرع
 6. **Arabic editor, one fresh-context call:** copy alone; proofread folder, dialect and real `data/rules/ortho.json`/`copy.json`; runs both lints, PASS/VETO plus rows. Director applies listed corrections; unresolved VETO stops the post.
 7. **Art director, one design pass marked «fast lane»:** own visual plan, every slide including cover, named free merges, one render/review sheet. Holds spec pen; director queues changes until card returns.
 8. **Visual artist, only agreed pictures/connected image tool:** slots/manifest → prompts → director's approved tool call → artist inspects every original (no letters/digits/logos/watermarks) → director's `plates.mjs apply` and `check`. Art has set slide types first.
-9. **QA producer, one call:** full export itself with `--brand`, every gate, every full-size slide and 130 px sheet; BLOCK/FIX with slide ids. BLOCK veto stops delivery.
-10. **Creative Director, one fresh-context call:** compact final review from its brief; `اللجنة: لم تُشغَّل`. REVISE: ≤3 notes to named roles, one loop (fix → QA → review); unresolved issues stop delivery. Director stores only `director`, `editor`, `design`; design names `QA: ok|PASS|FIX|BLOCK` and `المدير الإبداعي: SHIP|REVISE|KILL`. `python <create>/scripts/board_check.py --stage fast --spec spec.json` before handoff.
+9. **QA producer, one call:** full export itself with `--brand`, every gate, every full-size slide and 130 px sheet, the opened files on a `فتحت:` line; BLOCK/FIX with slide ids. BLOCK veto stops delivery.
+10. **Creative Director, one fresh-context call (once per checkpoint; its re-check after REVISE is a resume):** compact final review from its brief, with a `فتحت:` line naming every slide file it opened; `اللجنة: لم تُشغَّل`. REVISE: ≤3 notes to named roles, one loop (fix → QA → review); unresolved issues stop delivery. Director stores only `director`, `editor`, `design`; design names `QA: ok|PASS|FIX|BLOCK` and `المدير الإبداعي: SHIP|REVISE|KILL`. `python <create>/scripts/board_check.py --stage fast --spec spec.json` before handoff.
 11. **Creator checkpoint B:** Studio Design link, what to inspect, log. After approval: memory (panel fields absent) → `hooks.history` → kit → publishing choice. No substitute audience test or guessed panel values.
 
 ## 5. What the creator sees and publishing

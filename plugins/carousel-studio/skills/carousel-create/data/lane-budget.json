@@ -1,0 +1,54 @@
+{
+  "schemaVersion": 1,
+  "about": "What one post may cost, by lane. The director records every dispatch and round with scripts/team_budget.py; board_check.py refuses delivery when the record is over a ceiling.",
+  "unit": {
+    "dispatch": "one Agent call; a resume of an earlier dispatch counts as another. A role the director plays itself in the same conversation is not a dispatch.",
+    "round": "one pass of the lane's steps that ends in something the next step or the creator sees; a fix loop after REVISE is a round of its own."
+  },
+  "lanes": {
+    "ready": {
+      "dispatches": 8,
+      "rounds": 3,
+      "plan": "art 1, motion 1, visual artist 1, QA 1, reviewer 1, plus one fix loop (art, QA, reviewer)"
+    },
+    "fast": {
+      "dispatches": 10,
+      "rounds": 4,
+      "plan": "strategist 1, editor 1, art 1, motion 1, visual artist 1, QA 1, reviewer 1, plus one fix loop (art, QA, reviewer)"
+    },
+    "guided": {
+      "dispatches": 18,
+      "rounds": 7,
+      "plan": "pitch 4, room 4, design 3, review 4 (15), plus three fix passes; the five rounds and at most two loops"
+    },
+    "redesign": {
+      "dispatches": 4,
+      "rounds": 2,
+      "plan": "art 1, QA 1, reviewer 1, plus one fix pass"
+    }
+  },
+  "reserve": ["cs-qa-producer", "cs-creative-director"],
+  "perRound": {
+    "cs-audience-panel": 1,
+    "cs-creative-director": 1
+  },
+  "resumePerRound": {
+    "cs-creative-director": 1
+  },
+  "lines": {
+    "used": {
+      "eg": "الفريق استخدم {d} من {D} استدعاء و{r} من {R} جولات.",
+      "gulf": "الفريق استخدم {d} من {D} استدعاء و{r} من {R} جولات.",
+      "levant": "الفريق استخدم {d} من {D} استدعاء و{r} من {R} جولات.",
+      "msa-white": "استخدم الفريق {d} من {D} استدعاءً و{r} من {R} جولات.",
+      "en": "The team used {d} of {D} dispatches and {r} of {R} rounds."
+    },
+    "stopped": {
+      "eg": "وقفت عند حد الفريق: {left}، وكمّلت بالمتاح عشان {why}.",
+      "gulf": "وقفت عند حد الفريق: {left}، وكمّلت بالمتاح لأن {why}.",
+      "levant": "وقفت عند حد الفريق: {left}، وكمّلت بالمتاح لأنو {why}.",
+      "msa-white": "توقف الفريق عند حدّه: {left}، وأكملنا بالمتاح لأن {why}.",
+      "en": "The team stopped at its ceiling: {left}. I shipped what passes because {why}."
+    }
+  }
+}

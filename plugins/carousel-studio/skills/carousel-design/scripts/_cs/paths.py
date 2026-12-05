@@ -9,6 +9,8 @@ import json
 import os
 import sys
 import tempfile
+import time
+from contextlib import contextmanager
 from pathlib import Path
 
 from . import CSError
@@ -121,3 +123,43 @@ def write_text(path, text: str) -> None:
 def write_json(path, obj, *, indent: int = 2, sort_keys: bool = False) -> None:
     """Atomic JSON write: ``ensure_ascii=False``, LF, trailing newline."""
     write_text(path, json.dumps(obj, ensure_ascii=False, indent=indent, sort_keys=sort_keys) + "\n")
+
+
+@contextmanager
+def post_lock(spec_path, wait: float = 0.0):
+    """The one lock of a post: every tool that writes the post's files holds it (spec_edit.py, script_to_spec.py, extract_spec.py,
+    team_budget.py, merge-free.mjs, plan.mjs, plates.mjs). It is the exclusive creation of ``<spec>.lock`` beside the spec, a file
+    the Node writers can take too; a busy lock is a conflict and is never stolen, an abandoned one is inspected before it is removed.
+    ``wait`` is how many seconds to retry a busy lock before giving up (a short wait for a writer that is about to finish)."""
+    spec_path = Path(spec_path).resolve()
+    spec_path.parent.mkdir(parents=True, exist_ok=True)
+    lock = spec_path.with_name(spec_path.name + ".lock")
+    deadline = time.monotonic() + max(0.0, wait)
+    while True:
+        try:
+            fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+            break
+        except FileExistsError as exc:
+            if time.monotonic() >= deadline:
+                raise CSError("E_CONFLICT", "another writer holds %s; retry after it finishes (inspect an abandoned lock before removing it)" % lock) from exc
+            time.sleep(0.2)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write(str(os.getpid()) + "\n")
+        yield
+    finally:
+        try:
+            lock.unlink()
+        except OSError:
+            pass
+
+
+def inside(base, target) -> bool:
+    """True when ``target`` really sits inside ``base``: both resolved (links followed), compared by path parts, so a sibling folder
+    that only starts with the same letters, a ``..`` and a link that points out are all outside."""
+    try:
+        resolved_base = Path(base).resolve()
+        resolved = Path(target).resolve()
+    except (OSError, RuntimeError):
+        return False
+    return resolved == resolved_base or resolved_base in resolved.parents
