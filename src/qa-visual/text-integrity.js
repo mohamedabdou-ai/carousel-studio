@@ -83,7 +83,7 @@
     var entry = ctx.R.checks['D8.tone-flat'], p = entry && entry.def.params;
     if (!p || ctx.spec.style && ctx.spec.style.visualMode === 'off') return [];
     var ss = ctx.slides.filter(function (s) { return s.type !== 'cover' && s.type !== 'poster'; });
-    if (ss.length < p.minInner || !ss.some(function (s) { return s.visual; })) return [];
+    if (ss.length < p.minInner || !ss.some(function (s) { return s.visual && !(s.visual.person && Object.keys(s.visual).length === 1); })) return [];
     var count = ss.filter(function (s) { return CS.visual?.free?.active(s) || s.visual && /^(field|invert)$/.test(s.visual.tone); }).length;
     if (count >= p.min) return [];
     var capped = p.rollout && p.rollout.stage === 0;

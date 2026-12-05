@@ -987,7 +987,7 @@ function slotWordRects(S, slotName, skipAnchor) {
 
 // The creator reads these, never the pose ids.
 const POSE_LABELS = {
-  "arms-crossed": { ar: "تكتيف الإيدين", en: "arms-crossed" }, presenting: { ar: "الكف المفتوح", en: "open-palm" },
+  "arms-crossed": { ar: "تكتيف الإيدين", en: "arms crossed" }, presenting: { ar: "الكف المفتوح", en: "open palm" },
   pointing: { ar: "التشاوير", en: "pointing" }, thinking: { ar: "التفكير", en: "thinking" }, talking: { ar: "الكلام", en: "talking" }
 };
 function gateD6(rc) {

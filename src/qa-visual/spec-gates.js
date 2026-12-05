@@ -1,6 +1,6 @@
 /* Q4 spec gates. */
 (function (){
-const V=()=>CS.visual||{},T=()=>CS.core.text;const arr=v=>Array.isArray(v)?v:[],vis=s=>V().free?.active(s)?{}:s.visual||{},anc=s=>vis(s).anchor||{};
+const V=()=>CS.visual||{},T=()=>CS.core.text;const planned=v=>!!v&&!(v.person&&Object.keys(v).length===1),arr=v=>Array.isArray(v)?v:[],vis=s=>V().free?.active(s)?{}:s.visual||{},anc=s=>vis(s).anchor||{};
 const old={cover:"top center split photo number",rehook:"base split big-number",item:"base ghost-number side-number media",step:"base ghost-number pill media",stat:"base bar",compare:"columns stacked versus","myth-fact":"stacked columns stamp",quote:"base mark photo","story-beat":"base panel media",checklist:"base boxes ruled media",summary:"list grid media",setup:"base cards",proof:"screenshot base",share:"base big-word",cta:"base pill keyword media",offer:"base card media",testimonial:"base photo card",poster:"top center split photo"};const free=s=>!!V().free?.active(s);const inner=s=>s.type!=="cover"&&s.type!=="poster"&&!free(s),pause=s=>!!vis(s).pause;const words=t=>T().wordCount(t||""),plain=t=>T().stripMarkup(String(t||""));const block=id=>V()._?.block?.(id),fields=s=>CS.qa._.slideFields(s);const west=t=>String(t).replace(/[٠-٩۰-۹]/g,d=>d.charCodeAt(0)-(d>="۰"?1776:1632)).replace(/٫/g,".").replace(/٬/g,",");function emit(c,out,id,s,vars,sev,el){
 const e=c.R.checks[id];if(!e||c.gates&&!c.gates.has(id)&&!c.gates.has(e.gate.id)) return;const a=e.def.appliesTo||e.gate.appliesTo||{};if(a.formats&&!a.formats.includes(c.format)||s&&a.slideTypes&&!a.slideTypes.includes(s.type)) return;const format=t=>String(t).replace(/\{([a-zA-Z0-9_]+)\}/g,(m,k)=>vars[k] ?? m);const p=e.def.params||{},next=sev||e.def.sev,r=p.rollout;const f={gate:e.gate.id,rule:id,sev:r?.stage===0?r.stage0Sev:next};if(r?.stage===0) f.prospect=next!==f.sev;if(s) f.slide=s.id;if(el) f.el=el;f.msg={ar:format(e.def.msg.ar),en:format(e.def.msg.en)};if(e.def.fix) f.fix={ar:format(e.def.fix.ar),en:format(e.def.fix.en)};f.autofixed=false;out.push(f);}
 function add(id,run){
@@ -14,7 +14,7 @@ const a=anc(s),out=[],put=(n,obj,key)=>{if(n) out.push({n,obj,key:s.id+"."+key})
 add("VA1.anchor-present",(c,o,p,e)=>{
 let run=0;c.slides.forEach(s=>{
 if(!inner(s)||pause(s)||s.media?.assetId||anc(s).kind&&anc(s).kind!=="none"){run=0;return;}
-run++;e(s,{run},!(s.visual&&!(s.visual.person&&Object.keys(s.visual).length===1))?p.unplannedSev:run>=p.runMin&&p.block.enabled?"BLOCK":"FIX");});});
+run++;e(s,{run},!planned(s.visual)?p.unplannedSev:run>=p.runMin&&p.block.enabled?"BLOCK":"FIX");});});
 add("VA3.valid",(c,o,p,e)=>{
 const caps=V().caps?.(),pack=block("cs-icon-pack"),objects=block("cs-icon-objects");c.slides.forEach((s,i)=>{
 if(!s.visual) return;const v=vis(s),a=anc(s),bad=(el,detail)=>e(s,{el:s.id+"."+el,detail},null,s.id+"."+el);if(caps){
@@ -38,7 +38,7 @@ const rules=c.brand?.visual?.art?.constraints||{},index=arr(block("cs-icon-index
 const row=index.find(x=>x[0]===r.n),f=row?.[4]||{},n=r.n;const cats={figures:!!f.h||/person|user|face|smile/.test(n),animals:!!f.a||/camel|falcon|horse|bird|cat$|dog$/.test(n),music:/music|guitar|drum|piano|violin/.test(n),maps:/map|globe|navigation/.test(n)};Object.keys(cats).forEach(k=>{
 if(cats[k]&&(rules[k]==="none"||rules[k]===false||rules[k]==="forbid"||k==="figures"&&rules[k]==="faceless"&&/face|smile|laugh/.test(n))) e(s,{icon:n,rule:k},null,r.key);});}));});
 add("D8.anchor-run",(c,o,p,e)=>{
-const key=s=>inner(s)&&s.visual?[s.type,s.variant||"",vis(s).recipe||"under",anc(s).kind||"none"].join("|"):null;const ss=c.slides,ks=ss.map(key);for(let i=0;i<ss.length;){
+const key=s=>inner(s)&&planned(s.visual)?[s.type,s.variant||"",vis(s).recipe||"under",anc(s).kind||"none"].join("|"):null;const ss=c.slides,ks=ss.map(key);for(let i=0;i<ss.length;){
 let j=i+1;while (ks[i]&&ks[j]===ks[i]) j++;if(j-i>=p.run) e(ss[i],{count:j-i,detail:ks[i]});i=j;}
 for(let i=0;i<ss.length;){
 let j=i+2;if(ks[i]&&ks[i+1]&&ks[i]!==ks[i+1]) while (j<ss.length&&ks[j]===ks[i+(j-i) % 2]) j++;if(j-i>=p.altWindow){e(ss[i],{count:j-i,detail:"alternation"});i=j;}else i++;}

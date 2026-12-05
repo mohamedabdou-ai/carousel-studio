@@ -354,7 +354,8 @@ def person_edit(args, spec, fields):
     if args.auto:
         if not old:
             usage("slide %s has no choice to clear" % args.slide)
-        return fields(slide, {"visual": {"person": None}})
+        # a visual left holding nothing would read as a stored (empty) plan: drop it with the choice
+        return fields(slide, {"visual": None} if set(slide.get("visual") or {}) == {"person"} else {"visual": {"person": None}})
     new = {}
     if args.pose:
         new["pose"] = args.pose

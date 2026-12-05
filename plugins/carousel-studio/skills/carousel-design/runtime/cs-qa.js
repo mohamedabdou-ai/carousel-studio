@@ -2021,15 +2021,15 @@ const slideHasText = (s) => slideFields(s).some((f) => f.field !== "number");
 
 function a1Media(s,spec,rendered,presence) {
   const refs=isObj(s.media)&&s.media.slot!=="none"?[[s.media,s.id+".media"]]:[];
-  const add=(id,key)=>{if (id&&!refs.some(r=>r[0].assetId===id)) refs.push([{slot:"photo",assetId:id,calmZone:"bottom"},s.id+"."+key]);};
+  const add=(id,key,pose)=>{if (id&&!refs.some(r=>r[0].assetId===id)) refs.push([{slot:"photo",assetId:id,calmZone:"bottom",pose:pose===true},s.id+"."+key]);};
   if (s.type==="cover") {
     add(spec.cover?.logo?.assetId,"logo");
-    if (presence && rendered?.querySelector('[data-slot="presenter"] img')) add(rendered.querySelector('[data-slot="presenter"]').dataset.asset,"presenter");
+    if (presence && rendered?.querySelector('[data-slot="presenter"] img')) add(rendered.querySelector('[data-slot="presenter"]').dataset.asset,"presenter",true);
   }
   else if (typeof s.free?.html==="string") for (const m of s.free.html.matchAll(/<div\b[^>]*?\sdata-picture\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))[^>]*>/gi)) {
     const id=(m[1] ?? m[2] ?? m[3]).replace(/&#(x[0-9a-f]+|[0-9]+);/gi,(_,n)=>String.fromCodePoint(Math.min(1114111,+("0"+n))));
     if (presence && id === "presenter" && /\bcs-presence-pose\b/.test(m[0])) {
-      add(rendered?.querySelector(".cs-presence-pose[data-asset]")?.dataset.asset,"presenter");
+      add(rendered?.querySelector(".cs-presence-pose[data-asset]")?.dataset.asset,"presenter",true);
     } else add(id,"picture."+id);
   }
   return refs;
@@ -2045,8 +2045,9 @@ function gateA1(ctx,out) {
     if (m.assetId&&!assets.has(m.assetId)) put("asset-missing");
     if (m.ai===true&&!flagged) put("flag");
     const held=isObj(checks[m.assetId])&&(CS.core.approval?CS.core.approval.holds(a,checks[m.assetId],ctx.spec.approvals?.design?.mediaDigests):"unbound");
-    if (ai&&m.assetId&&!held) put("text-check");
-    else if (ai&&held==="unbound") put("check-unbound");
+    // A pose of the creator's own library that an image tool made is accepted by the creator looking at it (brand setup): no per-asset text check.
+    if (ai&&m.assetId&&!held&&!m.pose) put("text-check");
+    else if (ai&&held==="unbound"&&!m.pose) put("check-unbound");
     if ((m.slot==="plate"||ai)&&slideHasText(s)&&(!m.calmZone||m.calmZone==="none")) put("calm-zone");
   }));
 }
@@ -3041,7 +3042,7 @@ function slotWordRects(S, slotName, skipAnchor) {
 
 // The creator reads these, never the pose ids.
 const POSE_LABELS = {
-  "arms-crossed": { ar: "تكتيف الإيدين", en: "arms-crossed" }, presenting: { ar: "الكف المفتوح", en: "open-palm" },
+  "arms-crossed": { ar: "تكتيف الإيدين", en: "arms crossed" }, presenting: { ar: "الكف المفتوح", en: "open palm" },
   pointing: { ar: "التشاوير", en: "pointing" }, thinking: { ar: "التفكير", en: "thinking" }, talking: { ar: "الكلام", en: "talking" }
 };
 function gateD6(rc) {

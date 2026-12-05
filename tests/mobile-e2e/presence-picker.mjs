@@ -165,6 +165,40 @@ for (const [label, size] of [["phone", { width: 390, height: 844 }], ["desktop",
   });
 }
 
+// The two notes, through the real rendered gates with the brand passed as the Studio and render.mjs pass it.
+await scenario("the notes name a missing pose in the creator's words, in Arabic and English", { width: 1440, height: 900 }, async (page) => {
+  const ids = await find(page);
+  const found = await page.evaluate(async ({ shown, plain }) => {
+    const c = CS.ui.current._ctx; delete c.brand.visual.presenter.poses.pointing; delete c.brand.visual.presenter.poses.thinking;
+    const spec = structuredClone(c.spec); const at = (id) => spec.slides.find((s) => s.id === id);
+    at(shown).visual = { person: { pose: "thinking" } };   // asked for, not in the library
+    const tokens = CS.core.resolve.post(spec, c.brand), deck = await CS.core.render.deck(spec, c.brand, { mode: "export", useFrozen: false, assets: c.assets });
+    try { return (await CS.qa.runRendered({ spec, brand: c.brand, tokens, deck })).filter((r) => /presenter-(choice|missing)/.test(r.rule)).map((r) => ({ rule: r.rule, slide: r.slide, sev: r.sev, ar: r.msg.ar, en: r.msg.en })); }
+    finally { deck.dispose(); }
+  }, ids);
+  const choice = found.find((r) => r.rule === "D6.presenter-choice" && r.slide === ids.shown);
+  ok(choice && choice.sev === "NOTE", "the explicit pose the library lacks is a NOTE: " + JSON.stringify(found));
+  ok(/التفكير/.test(choice.ar) && /thinking/.test(choice.en) && !/\{|undefined|arms-crossed/.test(choice.ar + choice.en), "pose names in words, nothing raw: " + choice.ar + " | " + choice.en);
+  ok(found.some((r) => r.rule === "D6.presenter-missing"), "a pose the rules wanted and the library lacks: " + JSON.stringify(found.map((r) => r.rule)));
+});
+
+// A pose the creator made with an image tool travels as an AI asset (the posting guide then asks for Instagram's AI label) and must not block the export:
+// the creator looked at it and said it is them, which is the check A1 asks of an AI picture.
+await scenario("a generated pose is an AI asset and the checks still let the post through", { width: 1440, height: 900 }, async (page) => {
+  const out = await page.evaluate(async () => {
+    const c = CS.ui.current._ctx;
+    c.commit((sp) => Object.assign({}, sp, { assets: sp.assets.map((a) => /^demo-pose-/.test(a.id) ? Object.assign({}, a, { aiGenerated: true }) : a) }), { origin: "visual", history: false });
+    const spec = c.spec, tokens = CS.core.resolve.post(spec, c.brand);
+    const deck = await CS.core.render.deck(spec, c.brand, { mode: "export", useFrozen: false, assets: c.assets });
+    try {
+      const found = await CS.qa.run({ spec, brand: c.brand, tokens, deck, checkpoint: "exported", lane: "studio" });
+      return { ai: c.anyAi(), rules: (found.results || found).filter((r) => /^A1\./.test(r.rule)).map((r) => r.rule + "@" + r.slide + ":" + r.sev) };
+    } finally { deck.dispose(); }
+  });
+  ok(out.ai, "the Studio knows the post carries AI imagery");
+  eq(out.rules, [], "no A1 finding for a pose the creator has accepted");
+});
+
 if (shotsAt) {
   fs.mkdirSync(shotsAt, { recursive: true });
   for (const [sk, size] of [["P", { width: 390, height: 844 }], ["D", { width: 1440, height: 900 }]]) for (const theme of ["light", "dark"]) for (const lang of ["eg", "en"]) {

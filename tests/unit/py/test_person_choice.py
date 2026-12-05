@@ -103,7 +103,7 @@ class PersonEditTests(unittest.TestCase):
         self.assertIn(self.edit("s02", "--pose", "talking").returncode, (0, 1, 2))
         self.assertEqual(self.visual()["person"], {"pose": "talking"})
         self.assertIn(self.edit("s02", "--auto").returncode, (0, 1, 2))
-        self.assertNotIn("person", self.visual() or {})
+        self.assertIsNone(self.visual(), "no empty visual is left behind: it would read as a stored plan")
 
     def test_refusals_leave_the_spec_alone(self):
         before = self.spec.read_bytes()
