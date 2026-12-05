@@ -17,16 +17,16 @@ Carousel Studio is a full writing and design team inside Claude, built for Arabi
 ## New in 2.0
 
 - **Presence**, a look with your own photo: add up to five poses once and each slide gets the one that fits.
-- **News desk** (`/news`): 8 to 12 fresh stories from your niche, each with its source and date, a suggested hook and a button that copies a ready request you paste into the chat to start the carousel.
+- **News desk** (`/news`): up to 12 fresh stories from your niche, each with its source and date, a suggested hook and a button that copies a ready request you paste into the chat to start the carousel.
 - **Arabize a post** (`/arabize`): the same post in your dialect, with a closing slide in your identity.
 - **Product ad** (`/ad`): an ad carousel built from the product's own page, facts and pictures.
-- **Publish with one word:** one card with exactly what will go out, and only your «انشر» sends it.
+- **Publish with one word in Claude Code:** one card with exactly what will go out, and only your «انشر» sends it.
 - **Real screenshots** in how-to posts, taken from the page with the browser tool you connected or supplied by you, then cropped, boxed, numbered and zoomed inside the slides.
 - **Seven looks and a Ramadan and Eid pack**, and **a look of your own** built from posts you like.
-- **Hooks from your own bank**, when you have one: three covers to choose from and two kept for reposting.
+- **Hooks from your own bank**, when you have one: choose one of three covers and keep the other two for reposting.
 - **A gallery of cover motions**, **a sketch before the design** and **a facts check** with each claim beside its source.
 - **A lighter team** that asks once and, if you allow it, reads the numbers you hand over (a CSV or JSON of your posts) and, from at least three posts of one hook type, learns which hooks work on your account.
-- **Stronger too:** the Studio is rebuilt for the phone first, the kit is checked after export with one verdict line, alt text is written from the final slides, and a personal look shows first on the Style tab.
+- **Stronger too:** the Studio is rebuilt for the phone first, and a personal look shows first on the Style tab. In Claude Code you get the kit check in one line and alt text written from the exported slides.
 
 ## What the team does
 
@@ -40,7 +40,7 @@ Carousel Studio is a full writing and design team inside Claude, built for Arabi
 
 ## What you get
 
-3:4 PNG slides, 4:5 JPEG crops, the MP4 cover, a PDF, caption, slide captions, alt text and up to five hashtags in one light ZIP. Every export is one kit per revision, with its own files checked (slide count and order, sizes, the video, caption length, alt text written from the final slides) and one verdict line. After approval it asks once how you publish and remembers your route (manual files, or the tool you connected and your profile name in it). Before anything goes out it shows one card with exactly what will be posted, and only your «انشر» sends it, every time. The plugin itself publishes nothing and makes no network request; short written recipes tell the assistant how to drive manual posting, Meta Business Suite, a generic connected tool and Upload-Post. After posting it compares the live post with the kit and records its link.
+3:4 PNG slides, 4:5 JPEG crops, the MP4 cover, a PDF, caption, slide captions, alt text and up to five hashtags in one light ZIP. In the Claude app and Cowork, export from the Studio and post the files by hand. In Claude Code you get one kit per revision, with its own files checked (slide count and order, sizes, the video, caption length, alt text written from the final slides) and one verdict line. After approval it asks once how you publish and remembers your route (manual files, or the tool you connected and your profile name in it). Before anything goes out it shows one card with exactly what will be posted, and only your «انشر» sends it, every time. The plugin itself publishes nothing and makes no network request; short written recipes tell the assistant how to drive manual posting, Meta Business Suite, a generic connected tool and Upload-Post. After posting it compares the live post with the kit and records its link.
 
 ## Install
 
@@ -66,7 +66,7 @@ In Claude Code:
 
 ## Coming from 1.2?
 
-The update arrives on its own with **Sync automatically**. The four new looks work at once with no setting, your brand stays as it is, and your older posts open and export as before (the Studio may ask you to approve the design once more). Cover videos are encoded differently, so a 2.0 video differs from the one 1.2 made. The slide limit is still 10.
+The update arrives on its own with **Sync automatically**. The four new looks work at once with your existing brand. When you open a post whose design you approved in 1.2, approve the design again with one tap before export. For a fast-mode post, approve the text once as well. Cover videos are encoded differently, so a 2.0 video differs from the one 1.2 made. The slide limit is still 10.
 
 ## How to use it
 

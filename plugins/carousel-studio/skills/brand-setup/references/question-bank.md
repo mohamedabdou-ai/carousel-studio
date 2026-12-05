@@ -317,12 +317,12 @@ Branch only · 1 yes (colours and fonts exist) · 2 no (use the starter). *Why:*
 - en: Where should you appear? 1. Every fitting slide 2. Cover and closing 3. Cover only
 
 #### VI-15 · make a missing pose (only when the catalog has `presence`, a pose is missing and an image tool is connected)
-`visual.presenter.poses[*].generated` · yes or no for the poses named · asked once per post or once in brand setup, in one message, never twice. *Why:* a pose the library lacks can be made from the creator's own photos, never required, and nothing is made without a yes each time. Fill `{poses}` with the pose names in the creator's words.
-- eg: مكتبتك مفيهاش: {poses}. أعملها من صورك بأداة صور متوصّلة؟ هتشوف كل واحدة وتأكّد إنها إنت قبل ما تتحفظ.
-- gulf: مكتبتك ما فيها: {poses}. أسويها من صورك بأداة صور متصلة؟ بتشوف كل وحدة وتأكد إنها أنت قبل الحفظ.
-- levant: مكتبتك ما فيها: {poses}. بعملها من صورك بأداة صور موصولة؟ بتشوف كل وحدة وبتأكد إنها إنت قبل الحفظ.
-- msa-white: مكتبتك لا تضم: {poses}. هل أصنعها من صورك بأداة صور متصلة؟ سترى كل واحدة وتؤكد أنها أنت قبل حفظها.
-- en: Your library lacks: {poses}. Make them from your photos with your image tool? You approve each one first.
+`visual.presenter.poses[*].generated` · offer missing poses together once per post or during brand setup. Fill `{poses}` with the one pose the creator is approving, in their words. Each attempt uses their reference photos and the connected tool’s credits.
+- eg: أعمل {poses} من صورك بأداة الصور؟ موافقتك لمحاولة واحدة. هستأذنك قبل الإعادة، ومش هحفظها إلا لما تأكّد إنها إنت.
+- gulf: أسوّي {poses} من صورك بأداة الصور؟ موافقتك لمحاولة وحدة. أستأذنك قبل أعيدها، وأحفظها إذا أكّدت إنها أنت.
+- levant: أعمل {poses} من صورك بأداة الصور؟ موافقتك لمحاولة وحدة. بسألك قبل ما أعيدها، وبحفظها بس إذا أكّدت إنها إنت.
+- msa-white: هل أصنع {poses} من صورك بأداة الصور؟ موافقتك لمحاولة واحدة. أستأذنك قبل الإعادة، وأحفظها بعد أن تؤكد أنها صورتك.
+- en: Make {poses} with your photos and image tool? One attempt. You approve retries and confirm it’s you before saving.
 
 #### VI-16 · no image tool for a missing pose (a note, not a question)
 *Why:* when no image tool is connected the offer is one line, and the post goes on with the nearest pose.
@@ -447,3 +447,11 @@ Consent to read the results of past posts, to fill `hooks.familyPriors`. *Why:* 
 - levant: بتسمحلي أقرا نتايج بوستاتك القديمة من أداة التحليلات كرمال أرتّب الهوكات على اللي نجح عندك؟ 1. إي 2. لأ
 - msa-white: هل تسمح لي بقراءة نتائج منشوراتك السابقة من أداة التحليلات لأرتّب الهوكات بحسب ما نجح عندك؟ 1. نعم 2. لا
 - en: May I read the results of your past posts from the analytics tool, to rank hooks by what worked for you? 1. Yes 2. No
+
+#### TL-04 · comment auto-reply
+`ext.commentAutoReply` · yes/no · ask during hook-bank setup only when unanswered.
+- eg: لو حد كتب الكلمة المطلوبة في تعليق، عندك رد تلقائي يبعت له الملف؟
+- gulf: إذا أحد كتب الكلمة المطلوبة في التعليقات، عندك رد تلقائي يرسل له الملف؟
+- levant: إذا حدا كتب الكلمة المطلوبة بالتعليقات، عندك رد تلقائي يبعتله الملف؟
+- msa-white: إذا كتب أحدهم الكلمة المطلوبة في تعليق، هل يصله الملف في رد تلقائي؟
+- en: If someone comments with the keyword, does an automatic reply send them the file?

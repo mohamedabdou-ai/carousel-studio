@@ -9,14 +9,14 @@ All notable changes to Carousel Studio (كاروسيل ستوديو) are recorde
 Thirteen things a creator can do now that 1.2 could not.
 
 1. **Presence, a look with your own photo.** Add up to five photos of yourself once (arms crossed, presenting, pointing, thinking, talking) and a small avatar for the footer. The post picks the pose that fits each slide.
-2. **News desk.** Say «إيه الجديد النهارده؟» (`/news`) and get one page with 8 to 12 fresh stories from your niche, each with its source and date, the strongest three first, a suggested hook beside each, and a button that copies a ready request you paste into the chat to start the carousel.
+2. **News desk.** Say «إيه الجديد النهارده؟» (`/news`) and get one page with up to 12 fresh stories from your niche, each with its source and date, the strongest three first, a suggested hook beside each, and a button that copies a ready request you paste into the chat to start the carousel.
 3. **Arabize a post.** Send the slides of a post in another language (`/arabize`) and get the same post in your dialect, same hook and order, plus one closing slide in your identity. The caption names the original publisher.
 4. **Product ad.** Give an official product page or your own product details (`/ad`) and get an ad carousel built from the product's own facts, numbers and pictures, with a clear call to action.
-5. **Publish with one word.** Say «انشر» and you see one card with exactly what will go out. After you approve, Claude publishes through the tool you connected and opens the live post to check it.
+5. **Publish with one word in Claude Code.** Say «انشر» and you see one card with exactly what will go out. After you approve, Claude publishes through the tool you connected and opens the live post to check it.
 6. **Real screenshots.** For how-to posts, the screenshots are taken from the page (or supplied by you), then cropped, boxed, numbered and zoomed inside the slides.
 7. **Seven looks and a Ramadan pack.** Swiss, Interface, Heritage and Presence join Creator, Poster and Notebook. The Ramadan and Eid pack adds a palette, a cover ornament, a quiet footer mark, greetings and angles over any look, with one switch.
 8. **A look of your own.** Send three or more posts you like and get a look built from their measurable traits only: colours, type character, density and rhythm. Never their words or pictures.
-9. **Hooks from your own bank.** When you have a hook bank, the hook is chosen from it first. You see three covers that already fit, and two more are kept for reposting.
+9. **Hooks from your own bank.** When you have a hook bank, the hook is chosen from it first. Choose one of three fitted covers. The other two are saved for reposting.
 10. **A gallery of cover motions.** See your own cover playing every motion that fits it, pick once. Three new motions join: tally, read-along and arrive.
 11. **A sketch before the design.** See every slide as a quick wireframe with a line for each, and approve before the design is built.
 12. **A facts check.** Every number, date and claim is listed with its source before you publish. Your own figures need only one word from you.
@@ -54,10 +54,10 @@ Thirteen things a creator can do now that 1.2 could not.
 - A frozen design replays its approved line breaks even when one written word is drawn as several pieces, so a frozen export no longer raises false text-dropped blocks.
 - Editing a caption or rebuilding from the script keeps the pictures and never brings back an older free design over a newer picture; a picture's «no text inside» check is bound to its bytes.
 
-**Publishing with one word («انشر بكلمة»)**
+**Publishing with one word in Claude Code («انشر بكلمة»)**
 
 - One kit per revision: an export goes to `<post>/kit/` and the previous kit moves to `kit-archive/` together with its `publish/` folder, so there is never a second kit beside the current one. The kit is bound to the post's script and design fingerprints (never to `rev`): after the words or the look change the manifest is marked stale and every later step refuses it with a plain message.
-- A check on the kit's own files after every export: slide count and order, pixel sizes and alpha, file sizes against the platform limits, the MP4 decoded and judged by the existing video gate (a check that could not run is red, never green), caption length and hashtag count, files nobody wrote, alt text. Red means the kit is not handed over; the creator reads one verdict line and the details stay in `kit-manifest.json`.
+- In Claude Code, each export checks the kit's own files: slide count and order, pixel sizes and alpha, file sizes against the platform limits, the MP4 decoded and judged by the existing video gate (a check that could not run is red, never green), caption length and hashtag count, files nobody wrote, alt text. Red means the kit is not handed over; the creator reads one verdict line and the details stay in `kit-manifest.json`.
 - The final alt text is written after the last render from the slides as exported, one per slide and one for the whole post, bound to the script and design fingerprints and kept beside the post (never in the caption pack, so the script approval stands).
 - `publish/` with `handoff.json` (shape in `CONTRACT.md` 8.10, schema `handoff.schema.json`): the files in posting order, kinds, caption, hashtags, first comment, comment keyword, alt text, platforms, schedule with its time zone, route, kit revision and fingerprints. The pre-publish card is built from it and refuses when an approval is missing or stale, the kit is stale or red, a claim still blocks, or the publish files changed. Publishing needs the creator's «انشر» to that card every time.
 - The creator's route is asked once after the first design approval and saved in `brand.ext.publishRoute` (tool name, profile name there, platforms, staging, what the assistant must never do; `brand.ext.publish` keeps its 1.2.0 meaning). Ready steps for manual posting, Meta Business Suite, a generic connected tool and Upload-Post. After publishing the live post is compared with the handoff in one line and its address and date are recorded in the post's record and in the hook history.
@@ -86,7 +86,7 @@ Thirteen things a creator can do now that 1.2 could not.
 ### Breaking changes and how old posts carry over
 
 - **Looks.** Nothing to set: a 2.0 build loads all seven. A build that is older than a look's `ships` version does not load it.
-- **Posts made with 1.2.** They open and export as before. A layout frozen by 1.2 is no longer treated as current, so the post is laid out live, and the Studio may ask you to approve the design once more. A sample post frozen by 1.2.0 exported with 2.0 gave slide pictures identical to the ones 1.2.0 made; only the slide-captions file gains a section for alternate covers.
+- **Posts made with 1.2.** When you open a post whose design you approved in 1.2, the Studio asks you to approve the design again with one tap before export. A fast-mode post also needs its text approved once. Export encodes the moving cover again, so the video file differs from the 1.2 export. When a post has alternate covers, `slide-captions.txt` lists them. Keyword calls to action get a new check for the word readers should comment and what they’ll receive in reply.
 - **The kit folder.** An export writes `<post>/kit/` and moves the previous kit with its `publish/` folder into `kit-archive/`. Anything that read an older kit beside the current one must read `kit/`.
 - **Cover videos** exported by 2.0 differ in bytes from the ones 1.2 made.
 - **Slide limit.** Unchanged: ten slides at most, cover and closing included.

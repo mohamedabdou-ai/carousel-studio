@@ -32,7 +32,7 @@
   <a href="#faq">FAQ</a>
 </p>
 
-**Write your idea in your dialect. Get an Arabic carousel that's ready to post.** A hook that stops the thumb mid-scroll, slides designed for your topic instead of a template, a cover that moves, the caption, hashtags and alt text, all from one conversation with Claude, without opening a design tool. In 2.0 your own photo can appear on the slides, news from your niche arrives ready to turn into posts, and you publish with one word.
+**Write your idea in your dialect. Get an Arabic carousel that's ready to post.** A hook that stops the thumb mid-scroll, slides designed for your topic instead of a template, a cover that moves, the caption, hashtags and alt text, all from one conversation with Claude, without opening a design tool. In 2.0 your own photo can appear on the slides, news from your niche arrives ready to turn into posts, and you can publish with one word in Claude Code.
 
 Start from whatever you have: a one-line idea, scattered notes, an article link, a PDF or an episode transcript. The team does the rest.
 
@@ -45,14 +45,14 @@ Free and open source, and it runs in the Claude app on desktop, web and phone, i
 Thirteen things you can do now:
 
 1. **Presence, a look with your own photo.** Add up to five photos of yourself once (arms crossed, presenting, pointing, thinking, talking). The post picks the pose that fits each slide, and the text stays real Arabic text you can edit.
-2. **The news desk.** Ask «إيه الجديد النهارده؟» and get one page with 8 to 12 fresh stories from your niche, each with its source and date, the strongest three first, a suggested hook beside each, and a button that copies a ready request you paste into the chat to start the carousel.
+2. **The news desk.** Ask «إيه الجديد النهارده؟» and get one page with up to 12 fresh stories from your niche, each with its source and date, the strongest three first, a suggested hook beside each, and a button that copies a ready request you paste into the chat to start the carousel.
 3. **Arabize a post.** Send the slides of a post in another language and get the same post in your dialect: same hook, same order, plus a closing slide in your identity. The caption names the original publisher.
 4. **A product ad.** Give it the official product page, or the details and pictures you own, and get an ad carousel built from the product's own facts and numbers, ending on one clear call to action.
-5. **Publish with one word.** Say «انشر» and see one card with exactly what will go out. After you approve, Claude publishes through the tool you connected and opens the live post to check it.
+5. **Publish with one word in Claude Code.** Say «انشر» and see one card with exactly what will go out. After you approve, Claude publishes through the tool you connected and opens the live post to check it.
 6. **Real screenshots.** In how-to posts, Claude takes the screenshots from the page with the browser tool you connected, or you supply them, then crops them, boxes them, numbers them and zooms in inside the slides.
 7. **Seven looks and a Ramadan pack.** Swiss, Interface, Heritage and Presence join Creator, Poster and Notebook. The Ramadan and Eid pack adds its palette, a cover ornament and greetings in your dialect over any look, with one switch.
 8. **A look of your own.** Send three or more posts you like and get a look built from their measurable traits only: colours, type character, density and rhythm. Never their words or pictures.
-9. **Hooks from your own bank.** If you have a hook bank, the hook is chosen from it first. You see three covers that already fit, and two more are kept for reposting.
+9. **Hooks from your own bank.** If you have a hook bank, the hook is chosen from it first. Choose one of three fitted covers. The other two are saved for reposting.
 10. **A gallery of cover motions.** See your own cover playing every motion that fits it and pick once. Three new motions join: «Number first» counts the number on your cover up, «Read-along» lights the words in order, and «Arrives, then speaks».
 11. **A sketch before the design.** See every slide as a quick wireframe with a line for each, and approve before the design is built.
 12. **A facts check.** Every number, date and claim is listed next to its source before you publish. Your own figures need only a word from you.
@@ -61,8 +61,7 @@ Thirteen things you can do now:
 **Stronger too:**
 
 - The Studio is rebuilt for the phone first: the slide on top, the tools in a bottom sheet.
-- After an export the kit is checked and you get one verdict line.
-- Alt text is written from the final slides, as exported.
+- In Claude Code, you get the kit check in one line and alt text written from the exported slides.
 - A personal look shows first on the Style tab.
 
 <a id="why"></a>
@@ -159,7 +158,7 @@ For automatic updates, open `/plugin`, go to the **Marketplaces** tab, select `m
 - **The update reaches you on its own** if you turned on **Sync automatically**, or click **Check for updates**.
 - **The four new looks work at once.** No setting and no extra command.
 - **Your brand stays as it is.** You don't set it up again, and the team only asks what it is missing.
-- **Your older posts open and export as before.** The Studio may ask you to approve the design once more.
+- **If you approved the design in 1.2,** open the post and approve the design again with one tap before export. For a fast-mode post, approve the text once as well.
 - **Cover videos are encoded differently**, so a video exported by 2.0 differs from the one 1.2 made.
 - **Three new commands:** `/news`, `/arabize` and `/ad`.
 - **The slide limit is still 10.**
@@ -258,7 +257,7 @@ Never. Every Arabic letter is set in real fonts by the engine. Image tools, if y
 
 <details><summary><b>Does it post to Instagram for me?</b></summary>
 
-The plugin prepares one checked kit per revision and does not publish itself. After approval it asks once how you post (by hand, or through a tool you connected and your profile name in it) and remembers your route. Before anything goes out it shows one card with exactly what will be posted, and only your «انشر» (publish) sends it, every time; the assistant then drives your tool by a short written recipe for the accounts and platforms you named. Afterwards it compares the live post with the kit and records its address. The plugin never asks for, stores or passes a key or token.
+In the Claude app and Cowork, export the kit from the Studio and post the files yourself. In Claude Code, the plugin checks the kit and remembers how you post. If you choose a connected tool, you see the account, files and caption on one card. Reply «انشر» (publish) to that card and Claude uses your tool to post, checks the live post and records its address. The plugin never asks for your keys or tokens.
 
 </details>
 
