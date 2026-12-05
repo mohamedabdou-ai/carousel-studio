@@ -147,11 +147,12 @@ async function headerBand(page, id, type, plant) {
 }
 
 try {
-  const index = JSON.parse(fs.readFileSync(path.join(ROOT, 'plugins/carousel-studio/skills/carousel-design/styles/index.json'), 'utf8'));
-  const shipped = new Set(index.presets.filter(p => p.ships === '1.0').map(p => p.id));
-  const requested = flag("presets") ? flag("presets").split(",") : await studio.page.evaluate(() => CS.core.registry.listPresets().map((p) => p.id));
-  const presets = requested.filter(id => shipped.has(id));
-  console.log('skip non-shipping presets: ' + requested.filter(id => !shipped.has(id)).join(', '));
+  /* every look this build loads: the Studio's registry is filled by build_studio.loads_by_default, the one decision (a look held back for a later release is not in it) */
+  const loaded = await studio.page.evaluate(() => CS.core.registry.listPresets().map((p) => p.id));
+  const presets = flag("presets") ? flag("presets").split(",") : loaded;
+  const notLoaded = presets.filter((id) => !loaded.includes(id));
+  if (notLoaded.length) fail(`preset(s) this build does not load: ${notLoaded.join(", ")} (loaded: ${loaded.join(", ")})`);
+  console.log("measuring " + presets.length + " looks: " + presets.join(", "));
   await studio.page.setViewportSize({ width: 1100, height: 1460 });
   let measured = 0, recipeRuns = 0;
   const bandTypes = Array.from(new Set(showcase.slides.map((sl) => sl.type))), bandBlockers = [];
