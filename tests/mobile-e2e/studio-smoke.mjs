@@ -558,22 +558,40 @@ if (realEngine) for (const [label, dialect, dark] of [["Arabic light", "ar", fal
   eq([r.line, r.fits, r.star], [true, true, true], "the suggestion line (the word, the motion's name, why), every tile's fit line and the star on the suggested tile (" + JSON.stringify(r) + ")");
   await page.screenshot({ path: path.join(process.env.CS_SHOT_DIR || os.tmpdir(), `phone-motion-closed-${dialect}-${dark ? "dark" : "light"}.png`) });
 });
-if (realEngine) for (const [label, dialect] of [["Arabic", "ar"], ["English", "en"]]) await scenario(`short phone Motion 360 by 640 (${label}), sheet closed: the large player, the loop line, the suggestion line and one whole tile with its fit line are in view without scrolling the page`, { width: 360, height: 640 }, async (page) => {
+for (const [vw, vh, minPlayer] of [[360, 640, 150], [360, 700, 170]]) if (realEngine) for (const [label, dialect, dark] of [["Arabic light", "ar", false], ["English dark", "en", true]]) await scenario(`short phone Motion ${vw} by ${vh} (${label}): the large player is at least ${minPlayer} px wide, the controls, the loop line, the sheet title and the suggested motion's name are in view and the tile row peeks; pulled up, a whole tile with its fit line and the full reason show`, { width: vw, height: vh }, async (page) => {
+  await page.emulateMedia({ colorScheme: dark ? "dark" : "light" });
   await ready(page, "/studio.html?mock=");
   if (dialect === "en") { await page.evaluate(() => localStorage.setItem("cs-ui-dialect", "en")); await page.reload(); await page.waitForFunction(() => window.__csReady === true); }
   await page.evaluate(() => CS.ui.current._ctx.go("motion"));
   await page.waitForSelector(".ui-mtile-wrap:not(.is-off) .cs-slide", { timeout: 20000 });
   await page.waitForTimeout(600);
-  const r = await page.evaluate(() => {
-    const H = window.innerHeight, box = (n) => { if (!n) return null; const b = n.getBoundingClientRect(); return { top: Math.round(b.top), bottom: Math.round(b.bottom), h: Math.round(b.height) }; };
+  const probe = () => page.evaluate(() => {
+    const H = window.innerHeight, box = (n) => { if (!n) return null; const b = n.getBoundingClientRect(); return { top: Math.round(b.top), bottom: Math.round(b.bottom), left: Math.round(b.left), right: Math.round(b.right), w: Math.round(b.width * 10) / 10, h: Math.round(b.height) }; };
     const inView = (n) => { const b = box(n); return !!b && b.h > 0 && b.top >= 0 && b.bottom <= H + 1; };
+    const frame = document.querySelector(".ui-motion-stage .ui-motion-frame"), sug = document.querySelector("[data-cs-suggest]"), body = document.querySelector(".ui-motion-body"), bb = body.getBoundingClientRect();
     const tiles = [...document.querySelectorAll(".ui-mtiles:not(.ui-mtiles--off) .ui-mtile-wrap")];
-    const whole = tiles.filter((w) => inView(w) && inView(w.querySelector(".ui-mtile-fit")));
-    return { H, scrollY: window.scrollY, doc: document.documentElement.scrollHeight, sheet: document.querySelector(".ui-motion-right").dataset.sheet,
-      stage: inView(document.querySelector(".ui-motion-stage .cs-slide, .ui-motion-stage")), loop: inView(document.querySelector(".ui-loopbadge")), suggest: inView(document.querySelector("[data-cs-suggest]")), whole: whole.length, boxes: { stage: box(document.querySelector(".ui-motion-stage")), loop: box(document.querySelector(".ui-loopbadge")), suggest: box(document.querySelector("[data-cs-suggest]")), tile: box(tiles[0]), fit: box(tiles[0] && tiles[0].querySelector(".ui-mtile-fit")) } };
+    const inBody = (n) => { const b = n.getBoundingClientRect(); return b.height > 0 && b.top >= bb.top - 1 && b.bottom <= bb.bottom + 1 && b.bottom <= H + 1; };
+    const whole = tiles.filter((w) => inBody(w) && inBody(w.querySelector(".ui-mtile-fit")));
+    const peek = tiles.filter((w) => { const b = w.getBoundingClientRect(); return b.top < bb.bottom - 4 && b.top >= bb.top - 1 && b.top < H; });
+    const lineR = sug && document.createRange(); if (lineR) lineR.selectNodeContents(sug);
+    const ctl = [...document.querySelectorAll(".ui-motion-left button, .ui-motion-left input[type=range]")].filter((n) => n.getBoundingClientRect().height > 0);
+    return { H, doc: document.documentElement.scrollHeight, scrollY: window.scrollY, sheet: document.querySelector(".ui-motion-right").dataset.sheet, player: box(frame), playerRatio: frame ? Math.round(frame.getBoundingClientRect().width / frame.getBoundingClientRect().height * 100) / 100 : 0,
+      controls: ctl.length > 0 && ctl.every(inView), loop: inView(document.querySelector(".ui-loopbadge")), title: inView(document.querySelector(".ui-motion-right .ui-sheet-bar .ui-h2")), grip: inView(document.querySelector(".ui-motion-right .ui-sheet-grip, .ui-motion-right .ui-sheet-bar")),
+      suggestText: sug && sug.textContent.trim(), suggest: inView(sug) && /^(مقترح|Suggested) · [^ ]/.test(sug.textContent.trim()), suggestCut: sug ? sug.scrollWidth > sug.clientWidth + 1 || sug.scrollHeight > sug.clientHeight + 1 : null, suggestLines: sug ? Math.round(sug.getBoundingClientRect().height / parseFloat(getComputedStyle(sug).lineHeight)) : 0, suggestH: sug ? Math.round(sug.getBoundingClientRect().height) : 0, suggestRight: sug ? Math.round(sug.getBoundingClientRect().right) : 0, suggestLeft: sug ? Math.round(sug.getBoundingClientRect().left) : 0, W: window.innerWidth,
+      whole: whole.length, peek: peek.length, tileTop: tiles[0] ? Math.round(tiles[0].getBoundingClientRect().top) : null, bodyBottom: Math.round(bb.bottom), tileH: tiles[0] ? Math.round(tiles[0].getBoundingClientRect().height) : null, fitLines: whole.length ? Math.round(whole[0].querySelector(".ui-mtile-fit").getBoundingClientRect().height) : 0 };
   });
-  await page.screenshot({ path: path.join(process.env.CS_SHOT_DIR || os.tmpdir(), `phone-short-motion-${dialect}.png`) });
-  eq([r.sheet, r.stage, r.loop, r.suggest, r.whole >= 1], ["collapsed", true, true, true, true], "everything the closed sheet promises is in view on a 640 px screen (" + JSON.stringify(r) + ")");
+  const shot = (n) => page.screenshot({ path: path.join(process.env.CS_SHOT_DIR || os.tmpdir(), `phone-short-motion-${vw}x${vh}-${n}-${dialect}-${dark ? "dark" : "light"}.png`) });
+  const r = await probe();
+  await shot("closed");
+  const wide = r.player && r.player.w >= minPlayer, ratioOk = Math.abs(r.playerRatio - 0.75) < 0.02;
+  eq([r.sheet, wide, ratioOk, r.controls, r.loop, r.title, r.grip, r.suggest, r.doc <= r.H, r.scrollY], ["collapsed", true, true, true, true, true, true, true, true, 0], `closed: player at least ${minPlayer} px wide at 3:4, controls, loop line, sheet title and suggestion words in view, the page does not scroll (` + JSON.stringify(r) + ")");
+  if (!(r.suggestH < 46 && r.suggestLeft >= 0 && r.suggestRight <= r.W)) throw new Error("closed, the suggestion is one line inside the screen that ends in an ellipsis, not a wider line pushed off it (" + JSON.stringify(r) + ")");
+  if (!(r.peek >= 1 && r.tileTop !== null && r.tileTop < r.bodyBottom - 8)) throw new Error("the top of the tile row peeks above the bottom bar so there is something to pull up (" + JSON.stringify(r) + ")");
+  await page.locator('[data-cs-sheet="toggle"]').click(); await page.waitForTimeout(600);
+  const u = await probe();
+  await shot("open");
+  eq([u.sheet, u.whole >= 1, u.suggestCut, u.suggestLines >= 1, u.fitLines > 0], ["expanded", true, false, true, true], "pulled up: a whole tile with its fit line is in view and the suggestion line shows its full reason (" + JSON.stringify(u) + ")");
+  if (!u.suggestText || u.suggestText.length <= r.suggestText.length - 1 && u.suggestText !== r.suggestText) throw new Error("the full reason is in the text: " + u.suggestText);
 });
 if (realEngine) await scenario("phone Motion: at most two tile loops at once, and a tile scrolled out of view gives its loop back", { width: 390, height: 844 }, async (page) => {
   await ready(page, "/studio.html?mock=");

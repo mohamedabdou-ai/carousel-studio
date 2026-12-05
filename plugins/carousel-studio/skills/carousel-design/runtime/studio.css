@@ -1258,6 +1258,22 @@ textarea.ui-input:not(.ui-text) { resize: vertical; }
   .ui-motion-right[data-sheet="expanded"] .ui-mtiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
+/* A short phone (a 640 to 700 px browser window): the player comes first and the closed sheet gives way. The suggestion shrinks to one line that ends in an ellipsis, the tile row peeks, and pulling the sheet up shows both in full. */
+@media (max-width: 759px) and (max-height: 760px) {
+  .ui-screen--motion .ui-motion-left { gap: var(--ui-s-1); padding-block-start: var(--ui-s-1); }
+  .ui-motion-right .ui-sheet-grip { height: var(--ui-s-4); }
+  .ui-motion-right .ui-sheet-bar { min-height: var(--ui-ctl); }
+  .ui-motion-body { grid-template-columns: minmax(0, 1fr); }
+  .ui-motion-right[data-sheet="collapsed"] .ui-motion-body { padding-block: 0 var(--ui-s-2); overflow: hidden; }
+  .ui-motion-right[data-sheet="collapsed"] .ui-motion-suggest { align-items: center; margin-bottom: var(--ui-s-1); padding-block: var(--ui-s-1); }
+  .ui-motion-right[data-sheet="collapsed"] .ui-motion-suggest .ui-i { margin-top: 0; }
+  .ui-motion-right[data-sheet="collapsed"] .ui-motion-suggest > span { flex: 1 1 0; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .ui-motion-right[data-sheet="collapsed"] .ui-mtiles:not(.ui-mtiles--off) { max-height: var(--ui-mtile-peek, 44px); overflow-y: hidden; padding-bottom: 0; -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - var(--ui-s-5)), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - var(--ui-s-5)), transparent); }
+  /* pulled up: one column of side-by-side tiles (the picture at one side, the name and the line saying when it fits at the other), so a whole tile and its fit line sit under the full suggestion */
+  .ui-motion-right[data-sheet="expanded"] .ui-mtiles { grid-template-columns: minmax(0, 1fr); }
+  .ui-motion-right[data-sheet="expanded"] .ui-mtile-wrap:not(.is-off) .ui-mtile { grid-template-columns: var(--ui-mtile-pic) minmax(0, 1fr); align-items: start; }
+}
+
 /* what the kit holds: one line per file kind, the failed ones say what to do */
 .ui-made { display: grid; gap: var(--ui-s-3); margin-bottom: var(--ui-s-4); }
 .ui-made-verdict { display: flex; align-items: center; gap: var(--ui-s-2); margin: 0; }
