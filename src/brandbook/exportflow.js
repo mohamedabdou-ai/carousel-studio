@@ -54,10 +54,13 @@ function unmeasured(kit) {
 }
 
 function attachExport(ctx) {
-  var motion = ctx.spec.cover && ctx.spec.cover.motion;
-  var wantsVideo = !!(motion && (motion.clip || motion.recipe !== "none") && ctx.spec.format !== "single" && ctx.spec.compat?.mp4 !== "off");
+  var videoChosen = false;
+  function wantsVideo() {
+    var spec = ctx.spec, motion = spec.cover?.motion;
+    return !!(motion && (motion.clip || motion.recipe !== "none") && spec.format !== "single" && spec.compat?.mp4 !== "off");
+  }
   ctx.exp = { running: false, done: 0, total: 0, label: "", ctrl: null, last: null, caps: null,
-    options: { video: wantsVideo, variants4x5: true, pdf: true, source: false } };
+    options: { video: wantsVideo(), variants4x5: true, pdf: true, source: false } };
   function note(progress) { ctx.bus.emit("export", { progress: !!progress }); }
   function outcome(extra) { return Object.assign({ at: Date.now(), saved: [], declined: [], failed: [], skipped: [] }, extra); }
   function refused(reason) { return { mode: "downloads", saved: [], declined: [], failed: [{ name: "kit", error: reason }] }; }
@@ -105,9 +108,7 @@ function attachExport(ctx) {
   ctx.exportReadiness = function (options) {
     var sp = ctx.spec, approvals = sp.approvals || {}, opts = options || ctx.exp.options;
     var script = !!approvals.script;
-    var design = !!(approvals.design && sp.frozen) && guard("freeze.verify", function () {
-      return CS.core.freeze.verify(sp, ctx.tokens || CS.core.resolve.post(sp, ctx.brand)).ok;
-    }, false);
+    var design = U.designApproval(ctx).ok;
     var blockers = ctx.blockers().filter(function (r) { return opts.video !== false || !(/^V1\./.test(r.rule || "") || /\.mp4$/.test(r.el || "")); }), delivery = ctx.deliveryMode(), video = ctx.videoIssue();
     var pending = ctx.qa.running || ctx.qa.stale || !ctx.qa.all;
     var reason = !script ? "script" : !design ? "design" : blockers.length ? "blocked" : ctx.qa.failed ? "qa-failed" :
@@ -124,9 +125,11 @@ function attachExport(ctx) {
 
   ctx.setExportOption = function (key, on) {
     if (ctx.exp.running || ctx.exp.options[key] === on) return;
+    if (key === "video") videoChosen = true;
     ctx.exp.options[key] = on; clearFiles(); ctx.bus.emit("qa", { kind: "options" }); note();
   };
   ctx.bus.on("spec", function (d) {
+    if (!videoChosen) ctx.exp.options.video = wantsVideo();
     if ((d.origin === "qa" && !d.layout) || d.origin === "export" || d.origin === "save") return;
     clearFiles();
   });

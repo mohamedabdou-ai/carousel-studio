@@ -78,6 +78,7 @@
         if (portrait._footerAvatar) el.querySelector(".cs-handle")?.prepend(portrait._footerAvatar);
         portrait.remove();
         delete el.dataset.presenter;
+        delete el.dataset.presenterMotionFallback;
         report = wide;
       } else {
         el.dataset.presenterLayout = "side";

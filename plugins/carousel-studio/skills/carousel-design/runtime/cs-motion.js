@@ -1340,10 +1340,16 @@ function keepHeroVisible(ctx, plan) {
  */
 function buildTimeline(slideEl, opts) {
   opts = opts || {};
-  var resolved = resolveRecipe(opts.recipe), recipe = resolved.recipe;
+  var resolved = resolveRecipe(opts.recipe);
   if (slideEl.dataset?.presenter === "1" && slideEl.dataset.type === "cover") {
-    CS.motion.presenter.check(opts.recipe, slideEl.dataset.preset);
+    // Replay a saved cover with its look's safe motion. An explicitly requested different recipe still goes through the picker rules.
+    if (opts.recipe && opts.recipe === slideEl.dataset.presenterMotionFallback) {
+      resolved = resolveRecipe(CS.motion.presenter.defaultRecipe(slideEl.dataset.preset));
+      resolved.fallbackFrom = opts.recipe;
+      opts = Object.assign({}, opts, { feel: resolved.recipe.feel, metaphor: undefined });
+    } else CS.motion.presenter.check(opts.recipe, slideEl.dataset.preset);
   }
+  var recipe = resolved.recipe;
   var seconds = clampNum(Number(opts.seconds) || DEFAULT_SECONDS, 5, 6);
   var times = { holdIn: DEFAULT_TIMES.holdIn, resetEnd: DEFAULT_TIMES.resetEnd, settleBy: round3(Math.min(DEFAULT_TIMES.settleBy, seconds - 0.4)) };
   var P = new Plan(times), tl;
@@ -1476,6 +1482,10 @@ function presenterRecipes(preset) {
   return first.concat(ids.filter(function (r) { return first.indexOf(r) < 0; }).sort(), "none");
 }
 function presenterExcluded(recipe, preset) { return presenterRules(preset).excluded.indexOf(ALIASES[recipe] || recipe) >= 0; }
+function presenterDefault(preset) {
+  var recipe = CS.core.registry.getPreset(preset).motion.default;
+  return presenterExcluded(recipe, preset) ? presenterRecipes(preset)[0] : recipe;
+}
 function checkPresenterMotion(recipe, preset) {
   if (!recipe || !presenterExcluded(recipe, preset)) return;
   var ids = presenterRecipes(preset);
@@ -1510,7 +1520,7 @@ CS.motion.recipes = publicRecipes;
 CS.motion.register = registerRecipe;
 CS.motion.list = listRecipes;
 CS.motion.inspect = inspectCover;
-CS.motion.presenter = { recipes: presenterRecipes, excluded: presenterExcluded, check: checkPresenterMotion, presetIdOf: presetIdOf };
+CS.motion.presenter = { recipes: presenterRecipes, excluded: presenterExcluded, defaultRecipe: presenterDefault, check: checkPresenterMotion, presetIdOf: presetIdOf };
 CS.motion.recommend = recommendMotion;
 CS.motion.detectTopics = detectTopics;
 CS.motion.build = buildTimeline;

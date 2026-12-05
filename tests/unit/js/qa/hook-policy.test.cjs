@@ -25,6 +25,7 @@ test("cover measurements follow the source in both compact lanes", () => {
 test("comment keyword is topical, delivered by auto-reply and checked against other posts", () => {
   const { CS } = load();
   const spec = cleanSpec();
+  spec.intent = "sell";
   spec.brief = { topic: "organize a shelf" };
   spec.slides.at(-1).cta = { kind: "keyword-dm", text: "Comment shelf for the drawer chart" };
   spec.captionPack = { asset: { keyword: "shelf", description: "drawer chart", delivery: "instant" } };
@@ -43,9 +44,25 @@ test("comment keyword is topical, delivered by auto-reply and checked against ot
   assert.ok(run().includes("C4.keyword-promise"));
 });
 
+test("keyword guidance follows intent on each individual CTA", () => {
+  const { CS } = load(), spec = cleanSpec();
+  spec.captionPack = { asset: { keyword: "shelf", description: "drawer chart", delivery: "instant" } };
+  spec.slides.at(-1).cta = { kind: "keyword-dm", text: "Comment shelf" };
+  spec.slides.at(-2).cta = { kind: "send", text: "Send it to a friend" };
+  const brand = { hooks: { history: [{ postId: "previous" }] }, ext: { hookHistory: { previous: { keyword: "shelf" } } } };
+  const rules = () => Array.from(CS.qa.runText({ spec, brand }, { gates: ["C4"] }))
+    .filter(f => ["C4.intent", "C4.keyword-promise", "C4.keyword-repeat"].includes(f.rule))
+    .map(f => f.el + " " + f.rule).sort();
+  spec.intent = "save";
+  assert.deepEqual(rules(), ["s08.cta C4.intent", "s09.cta C4.intent"]);
+  spec.intent = "sell";
+  assert.deepEqual(rules(), ["s08.cta C4.intent", "s09.cta C4.keyword-promise", "s09.cta C4.keyword-repeat"]);
+});
+
 test("the comment keyword is a topic word even when the topic writes it with the definite article", () => {
   const { CS } = load();
   const spec = cleanSpec();
+  spec.intent = "sell";
   const word = "هوك";
   spec.brief = { topic: "تعديلات في ال" + word };
   spec.slides.at(-1).title = "عايز ورقة ال" + word + "؟";
@@ -69,7 +86,15 @@ test("the publishing kit includes both alternate covers in its caption notes and
   assert.ok(new TextDecoder().decode(file.bytes).includes("أغلفة بديلة\n1. Which tray fits?\n2. Which drawer jams?"));
   const zip = CS.export.zip([file], { name: "sample.zip" });
   assert.ok(Buffer.from(zip.bytes).includes(Buffer.from("أغلفة بديلة")));
+  spec.locale.dialect = "en";
+  const english = CS.export.text.slideCaptions(spec);
+  assert.match(new TextDecoder().decode(english.bytes), /Alternate covers\n1\. Which tray fits\?\n2\. Which drawer jams\?/);
+  const englishZip = Buffer.from(CS.export.zip([english], { name: "sample.zip" }).bytes);
+  assert.ok(englishZip.includes(Buffer.from("Alternate covers")));
+  assert.ok(!englishZip.includes(Buffer.from("أغلفة بديلة")));
   delete spec.hook.alternates;
+  assert.ok(!new TextDecoder().decode(CS.export.text.slideCaptions(spec).bytes).includes("Alternate covers"));
+  spec.locale.dialect = "eg";
   assert.ok(!new TextDecoder().decode(CS.export.text.slideCaptions(spec).bytes).includes("أغلفة بديلة"));
 });
 

@@ -301,7 +301,8 @@ def structure_checks(spec, checkpoint, brand=None):
     cover = slides[0] if slides and isinstance(slides[0], dict) else {}
     anchor = (cover.get("overrides") or {}).get("layout.coverAnchor") or (style.get("overrides") or {}).get("layout.coverAnchor")
     poses = (visual.get("presenter") or {}).get("poses") or {}
-    portrait = ((spec.get("cover") or {}).get("presenter") or {}).get("assetId") or any(poses.get(key) for key in ("presenting", "arms-crossed"))
+    portrait = ((spec.get("cover") or {}).get("presenter") or {}).get("assetId") or any(
+        poses.get(key) for key in ("presenting", "arms-crossed", "talking", "pointing", "thinking"))
     if portrait and cover.get("type") == "cover" and (cover.get("variant") or anchor or "presenter") == "presenter":
         motion = (spec.get("cover") or {}).get("motion") or {}
         rules = presenter_motion(preset_id.split("@")[0])

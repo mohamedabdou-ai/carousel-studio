@@ -164,10 +164,16 @@ function keepHeroVisible(ctx, plan) {
  */
 function buildTimeline(slideEl, opts) {
   opts = opts || {};
-  var resolved = resolveRecipe(opts.recipe), recipe = resolved.recipe;
+  var resolved = resolveRecipe(opts.recipe);
   if (slideEl.dataset?.presenter === "1" && slideEl.dataset.type === "cover") {
-    CS.motion.presenter.check(opts.recipe, slideEl.dataset.preset);
+    // Replay a saved cover with its look's safe motion. An explicitly requested different recipe still goes through the picker rules.
+    if (opts.recipe && opts.recipe === slideEl.dataset.presenterMotionFallback) {
+      resolved = resolveRecipe(CS.motion.presenter.defaultRecipe(slideEl.dataset.preset));
+      resolved.fallbackFrom = opts.recipe;
+      opts = Object.assign({}, opts, { feel: resolved.recipe.feel, metaphor: undefined });
+    } else CS.motion.presenter.check(opts.recipe, slideEl.dataset.preset);
   }
+  var recipe = resolved.recipe;
   var seconds = clampNum(Number(opts.seconds) || DEFAULT_SECONDS, 5, 6);
   var times = { holdIn: DEFAULT_TIMES.holdIn, resetEnd: DEFAULT_TIMES.resetEnd, settleBy: round3(Math.min(DEFAULT_TIMES.settleBy, seconds - 0.4)) };
   var P = new Plan(times), tl;

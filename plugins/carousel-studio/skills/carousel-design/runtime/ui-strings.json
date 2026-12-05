@@ -1858,6 +1858,20 @@
    "msa-white": "التصميم معتمد",
    "en": "Design approved"
   },
+  "design.approve.older": {
+   "eg": "اعتمدت التصميم ده بنسخة أقدم من الإضافة.",
+   "gulf": "اعتمدت هالتصميم بإصدار أقدم من الإضافة.",
+   "levant": "اعتمدت هالتصميم بنسخة أقدم من الإضافة.",
+   "msa-white": "اعتمدت هذا التصميم بإصدار سابق من الإضافة.",
+   "en": "You approved this design in an older version of the plugin."
+  },
+  "design.approve.changed": {
+   "eg": "التصميم اتغيّر بعد آخر اعتماد.",
+   "gulf": "التصميم تغيّر من آخر مرّة اعتمدته.",
+   "levant": "التصميم تغيّر من آخر مرّة اعتمدته.",
+   "msa-white": "تغيّر التصميم منذ آخر اعتماد.",
+   "en": "The design has changed since you approved it."
+  },
   "design.count": {
    "eg": "{i} من {n}",
    "gulf": "{i} من {n}",

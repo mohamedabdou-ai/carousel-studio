@@ -35,6 +35,10 @@ function presenterRecipes(preset) {
   return first.concat(ids.filter(function (r) { return first.indexOf(r) < 0; }).sort(), "none");
 }
 function presenterExcluded(recipe, preset) { return presenterRules(preset).excluded.indexOf(ALIASES[recipe] || recipe) >= 0; }
+function presenterDefault(preset) {
+  var recipe = CS.core.registry.getPreset(preset).motion.default;
+  return presenterExcluded(recipe, preset) ? presenterRecipes(preset)[0] : recipe;
+}
 function checkPresenterMotion(recipe, preset) {
   if (!recipe || !presenterExcluded(recipe, preset)) return;
   var ids = presenterRecipes(preset);
@@ -69,7 +73,7 @@ CS.motion.recipes = publicRecipes;
 CS.motion.register = registerRecipe;
 CS.motion.list = listRecipes;
 CS.motion.inspect = inspectCover;
-CS.motion.presenter = { recipes: presenterRecipes, excluded: presenterExcluded, check: checkPresenterMotion, presetIdOf: presetIdOf };
+CS.motion.presenter = { recipes: presenterRecipes, excluded: presenterExcluded, defaultRecipe: presenterDefault, check: checkPresenterMotion, presetIdOf: presetIdOf };
 CS.motion.recommend = recommendMotion;
 CS.motion.detectTopics = detectTopics;
 CS.motion.build = buildTimeline;

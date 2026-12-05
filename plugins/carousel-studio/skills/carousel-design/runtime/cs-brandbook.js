@@ -134,12 +134,22 @@ function lookEntries(input) {
 }
 
 /** The post's own cover as it looks in `entry`: the shipped look plain, the personal look with its values; occasion and label carry over. */
-function lookPreviewSpec(spec, entry) {
+function lookPreviewSpec(spec, entry, brand) {
   var style = { presetId: entry.presetId + "@" + (entry.version || "1.0") };
   if (spec.style.occasionId) style.occasionId = spec.style.occasionId;
   if (spec.style.metaLabel) style.metaLabel = spec.style.metaLabel;
   if (entry.kind === "personal" && Object.keys(entry.overrides).length) style.overrides = entry.overrides;
-  return Object.assign({}, spec, { style: style });
+  return specWithLook(spec, style, brand);
+}
+
+function specWithLook(spec, style, brand) {
+  var next = Object.assign({}, spec, { style: style }), motion = next.cover?.motion;
+  var preset = presetBase(style.presetId), rules = CS.motion?.presenter;
+  if (motion?.recipe && rules?.excluded(motion.recipe, preset) && CS.core.compose.presenterCover(next, brand)) {
+    var recipe = rules.defaultRecipe(preset);
+    next.cover = Object.assign({}, next.cover, { motion: Object.assign({}, motion, { recipe: recipe, feel: CS.motion.recipes[recipe].feel }) });
+  }
+  return next;
 }
 
 /** The style after choosing `entry`. The personal look's own values leave with it; the creator's other overrides stay. */
@@ -156,7 +166,7 @@ function applyLook(ctx, entry) {
   if (entry.current) return false;
   var personal = lookEntries({ presets: ctx.presets(), spec: ctx.spec, brand: ctx.brand }).filter(function (e) { return e.kind === "personal"; })[0] || null;
   var changed = ctx.commit(function (spec) {
-    return Object.assign({}, spec, { style: styleForLook(spec.style, entry, personal, entry.version || "1.0") });
+    return specWithLook(spec, styleForLook(spec.style, entry, personal, entry.version || "1.0"), ctx.brand);
   }, { path: "/style" });
   if (changed) toast(t("style.preset.applied", { name: entry.name }), "ok", { action: { label: t("common.undo"), fn: function () { ctx.undo(); } } });
   return changed;
@@ -164,7 +174,7 @@ function applyLook(ctx, entry) {
 
 /** The creator's own cover in one look, as a frame that fills itself once it is on screen. */
 function lookFrame(ctx, entry, cls) {
-  var variant = lookPreviewSpec(ctx.spec, entry);
+  var variant = lookPreviewSpec(ctx.spec, entry, ctx.brand);
   return thumbFrame(ctx, thumbKey("look:" + entry.id, variant, entry.overrides || null), variant, cls);
 }
 
@@ -2082,7 +2092,9 @@ function MotionScreen(ctx) {
   if (typeof ResizeObserver !== "undefined") { sheetSize = new ResizeObserver(function () { if (panel.isConnected && !el.hidden) measure(); }); sheetSize.observe(panel); }
   if (ctx.addDisposer) ctx.addDisposer(function () { document.removeEventListener("keydown", onKey); if (sheetSize) sheetSize.disconnect(); stopTiles(); });
 
-  function fmtTime(t0) { return (Math.round(t0 * 10) / 10).toFixed(1) + " / " + (timeline ? timeline.duration.toFixed(1) : "6.0") + "s"; }
+  function fmtTime(t0) {
+    return (Math.round(t0 * 10) / 10).toFixed(1) + " / " + t("motion.seconds.n", { n: (timeline ? timeline.duration : 6).toFixed(1) });
+  }
 
   function teardown() {
     clearTimeout(loopTimer);
@@ -2608,10 +2620,13 @@ function unmeasured(kit) {
 }
 
 function attachExport(ctx) {
-  var motion = ctx.spec.cover && ctx.spec.cover.motion;
-  var wantsVideo = !!(motion && (motion.clip || motion.recipe !== "none") && ctx.spec.format !== "single" && ctx.spec.compat?.mp4 !== "off");
+  var videoChosen = false;
+  function wantsVideo() {
+    var spec = ctx.spec, motion = spec.cover?.motion;
+    return !!(motion && (motion.clip || motion.recipe !== "none") && spec.format !== "single" && spec.compat?.mp4 !== "off");
+  }
   ctx.exp = { running: false, done: 0, total: 0, label: "", ctrl: null, last: null, caps: null,
-    options: { video: wantsVideo, variants4x5: true, pdf: true, source: false } };
+    options: { video: wantsVideo(), variants4x5: true, pdf: true, source: false } };
   function note(progress) { ctx.bus.emit("export", { progress: !!progress }); }
   function outcome(extra) { return Object.assign({ at: Date.now(), saved: [], declined: [], failed: [], skipped: [] }, extra); }
   function refused(reason) { return { mode: "downloads", saved: [], declined: [], failed: [{ name: "kit", error: reason }] }; }
@@ -2659,9 +2674,7 @@ function attachExport(ctx) {
   ctx.exportReadiness = function (options) {
     var sp = ctx.spec, approvals = sp.approvals || {}, opts = options || ctx.exp.options;
     var script = !!approvals.script;
-    var design = !!(approvals.design && sp.frozen) && guard("freeze.verify", function () {
-      return CS.core.freeze.verify(sp, ctx.tokens || CS.core.resolve.post(sp, ctx.brand)).ok;
-    }, false);
+    var design = U.designApproval(ctx).ok;
     var blockers = ctx.blockers().filter(function (r) { return opts.video !== false || !(/^V1\./.test(r.rule || "") || /\.mp4$/.test(r.el || "")); }), delivery = ctx.deliveryMode(), video = ctx.videoIssue();
     var pending = ctx.qa.running || ctx.qa.stale || !ctx.qa.all;
     var reason = !script ? "script" : !design ? "design" : blockers.length ? "blocked" : ctx.qa.failed ? "qa-failed" :
@@ -2678,9 +2691,11 @@ function attachExport(ctx) {
 
   ctx.setExportOption = function (key, on) {
     if (ctx.exp.running || ctx.exp.options[key] === on) return;
+    if (key === "video") videoChosen = true;
     ctx.exp.options[key] = on; clearFiles(); ctx.bus.emit("qa", { kind: "options" }); note();
   };
   ctx.bus.on("spec", function (d) {
+    if (!videoChosen) ctx.exp.options.video = wantsVideo();
     if ((d.origin === "qa" && !d.layout) || d.origin === "export" || d.origin === "save") return;
     clearFiles();
   });

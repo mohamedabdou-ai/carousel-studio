@@ -2921,10 +2921,7 @@ CS.core.format = function format(template, params) {
     var occP = tokens.occasionId && CS.occasion && core.registry.getOccasion(tokens.occasionId);
     if (occP) CS.occasion.prepare(cx, occP);
     if (clipCover && cx.variant === "presenter") cx.variant = (tokens.variants.cover || []).find(function (v) { return v !== "presenter"; }) || "top";   // footage leads; the photograph steps aside
-    if (core.presenter.capable(tokens.presetId)) {
-      cx.presenter = core.presenter.select(cx, findAsset);
-      if (cx.presenter && cx.type === "cover") CS.motion?.presenter.check(spec.cover?.motion?.recipe, tokens.presetId);
-    }
+    if (core.presenter.capable(tokens.presetId)) cx.presenter = core.presenter.select(cx, findAsset);
     var root = el("section", "cs-slide");
     var canvas = spec.canvas || {};
     set(root, {
@@ -2988,6 +2985,8 @@ CS.core.format = function format(template, params) {
     var shown = portrait || main.querySelector(".cs-presence-pose[data-presenter-pose]");
     if (core.presenter.capable(tokens.presetId) && shown?.querySelector("img")) {
       root.setAttribute("data-presenter", "1");
+      var recipe = spec.cover?.motion?.recipe;
+      if (cx.type === "cover" && recipe && CS.motion?.presenter.excluded(recipe, tokens.presetId)) root.dataset.presenterMotionFallback = recipe;
       shown._footerAvatar = bar.footer.querySelector(".cs-handle img");
       shown._footerAvatar?.remove();
     }
@@ -3948,6 +3947,7 @@ CS.core.format = function format(template, params) {
         if (portrait._footerAvatar) el.querySelector(".cs-handle")?.prepend(portrait._footerAvatar);
         portrait.remove();
         delete el.dataset.presenter;
+        delete el.dataset.presenterMotionFallback;
         report = wide;
       } else {
         el.dataset.presenterLayout = "side";

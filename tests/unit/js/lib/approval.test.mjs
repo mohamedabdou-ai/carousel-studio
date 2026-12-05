@@ -1,5 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { createHash, webcrypto } from "node:crypto";
+import { readFileSync } from "node:fs";
+import vm from "node:vm";
 import { loadPlanner } from "../../../../plugins/carousel-studio/skills/carousel-design/scripts/plan.mjs";
 
 const A = loadPlanner().CS.core.approval;
@@ -87,6 +90,28 @@ test("a design approval survives a reload that cannot read hosted bytes, and app
   const after = A.studioEdit(withBytes, edited, undefined, "studio");
   assert.ok(after.approvals.design, "the stored digests stand in for bytes this page cannot read");
   assert.equal(after.approvals.script, undefined);
+});
+
+test("hosted media hydration retries a missing image and signs only the successful response", async () => {
+  const spec = post();
+  spec.assets = [{ id: "shot", kind: "image", ref: "asset:shot" }];
+  const bytes = Uint8Array.of(137, 80, 78, 71);
+  const responses = [new Response("Not found", { status: 404 }), new Response(bytes)];
+  const urls = [];
+  const window = { CS: loadPlanner().CS };
+  const chunk = new URL("../../../../plugins/carousel-studio/skills/carousel-design/runtime/cs-approval.js", import.meta.url);
+  vm.runInNewContext(readFileSync(chunk, "utf8"), {
+    window, crypto: webcrypto, fetch: async url => { urls.push(url); return responses.shift(); }
+  });
+  const approval = window.CS.core.approval;
+  await approval.hydrate(spec);
+  assert.deepEqual(plain(approval.mediaFor(spec)), {});
+  await approval.hydrate(spec);
+  await approval.hydrate(spec);
+  assert.deepEqual(urls, ["/_blob/shot", "/_blob/shot"]);
+  const next = { ...spec, approvals: { design: { at: "2026-12-01T10:00:00Z", rev: spec.rev } } };
+  const signed = approval.studioEdit(spec, next, undefined, "approve").approvals.design;
+  assert.deepEqual(plain(signed.mediaDigests), { "asset:shot": createHash("sha256").update(bytes).digest("hex") });
 });
 
 test("a missing approval chunk is a broken install: the planner, merge-free and plan saving stop with a clear error", async () => {

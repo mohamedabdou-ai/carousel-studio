@@ -216,8 +216,13 @@ const approvalInputs = {"angle":["brief.topic","angle","intent","awareness","con
   }
 
   const digests = new Map();
+  async function loadHostedMedia(id) {
+    const response = await fetch("/_blob/" + id);
+    if (!response.ok) throw new Error("HTTP " + response.status);
+    return response.blob();
+  }
   /* Hosted pictures are read once before the design is approved, so the stamp covers their real bytes. */
-  async function hydrate(spec, load = id => fetch("/_blob/" + id).then(r => r.blob())) {
+  async function hydrate(spec, load = loadHostedMedia) {
     for (const a of spec.assets || []) {
       if (!a.ref?.startsWith("asset:") || digests.has(a.ref)) continue;
       try { await registerMedia(a.ref, await load(a.ref.slice(6))); } catch (_) { /* approving then asks for the bytes */ }

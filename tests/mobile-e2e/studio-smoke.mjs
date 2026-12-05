@@ -173,6 +173,82 @@ await scenario("a closed phone tab recovers drafts and keeps a file-mode save lo
   eq(await again.locator(".ui-doc-state").textContent().then((s) => s.includes("✓")), true, "device save time survives reload");
 });
 
+// The public demo post was approved and frozen in the released v1.2.0 Studio.
+// Serve its spec in the boot document so the first render sees the saved approvals.
+if (realEngine) for (const current of [false, true]) await scenario(
+  "saved post: design approval " + (current ? "2.0 exports without approving again" : "1.2 exports after one approval"),
+  { width: 390, height: 844 }, async (page) => {
+    let saved = JSON.parse(fs.readFileSync(path.join(here, "approved-1.2.json"), "utf8"));
+    const html = fs.readFileSync(path.join(out, "studio.html"), "utf8");
+    await page.route("**/approved.html*", (route) => route.fulfill({
+      contentType: "text/html; charset=utf-8",
+      body: html.replace(/(<script[^>]*\bid="cs-spec"[^>]*>)[\s\S]*?(<\/script>)/, (_, start, end) =>
+        start + JSON.stringify(saved).replace(/</g, "\\u003c") + end)
+    }));
+    await page.goto(base + "/approved.html?mock=");
+    await page.waitForFunction(() => window.__csReady === true);
+    if (current) {
+      // Prepare a genuinely current saved approval, then reopen it from disk.
+      await page.evaluate(() => CS.ui.current._ctx.approve("design", { save: false }));
+      saved = await spec(page);
+      eq(saved.frozen.engine, "cs-2.0.0", "current fixture");
+      await page.evaluate(() => { sessionStorage.clear(); localStorage.clear(); });
+      await page.reload();
+      await page.waitForFunction(() => window.__csReady === true);
+    }
+    eq((await spec(page)).frozen.engine, current ? "cs-2.0.0" : "cs-1.2.0", "opened saved layout");
+    await page.locator('.ui-nav-btn[data-screen="design"]').click();
+    const button = page.locator('[data-cs-action="approve-design"]');
+    const badge = page.locator('.ui-nav-btn[data-screen="design"] .ui-nav-badge');
+    eq(await button.count(), current ? 0 : 1, "design approval button");
+    eq(await badge.isVisible(), current, "design approval badge");
+    if (!current) {
+      const why = page.locator("[data-cs-design-reason]");
+      eq(await why.innerText(), await page.evaluate(() => CS.ui.t("design.approve.older")), "older approval explained");
+      await page.waitForSelector(".ui-big .cs-slide");
+      await page.evaluate(() => document.fonts.ready);
+      await page.screenshot({ path: path.join(process.env.CS_SHOT_DIR || os.tmpdir(), "phone-design-1.2-approval.png") });
+      await button.click();
+      await page.waitForFunction(() => CS.ui.current.getSpec().frozen.engine === CS.version && !CS.ui.current._ctx.busy.save);
+    }
+    await page.locator('.ui-nav-btn[data-screen="export"]').click();
+    await page.locator('[data-cs-action="export-kit"]').click();
+    await page.waitForSelector("[data-cs-export-result]", { timeout: 120000 });
+    eq((await spec(page)).checkpoint, "exported", "kit delivered");
+    eq(await page.evaluate(() => window.__mockLog.filter((x) => x.cap === "downloads.save").length), 1, "one kit saved");
+  });
+
+await scenario("saved post: kit video follows motion until the creator chooses", { width: 390, height: 844 }, async (page) => {
+  await ready(page, "/studio.html?mock=");
+  await page.evaluate(() => CS.ui.current._ctx.setMotion({ recipe: "none" }));
+  await page.locator('.ui-nav-btn[data-screen="export"]').click();
+  const video = page.locator("[data-cs-export-options] input").first();
+  eq(await video.isChecked(), false, "still cover defaults to no video");
+  await page.locator('.ui-nav-btn[data-screen="motion"]').click();
+  await page.evaluate(() => CS.ui.current._ctx.setMotion({ recipe: "stamp" }));
+  await page.locator('.ui-nav-btn[data-screen="export"]').click();
+  await page.waitForFunction(() => {
+    const ctx = CS.ui.current._ctx;
+    return ctx.exp.capsChecked && !ctx.qa.running && !ctx.qa.stale;
+  }, null, { timeout: 120000 });
+  eq(await video.isChecked(), true, "moving cover defaults to video");
+  await page.locator("[data-cs-export-options] .ui-switch").first().click();
+  eq(await video.isChecked(), false, "creator turned video off");
+  await page.evaluate(() => {
+    CS.ui.current._ctx.setMotion({ recipe: "none" });
+    CS.ui.current._ctx.setMotion({ recipe: "stamp" });
+  });
+  eq(await page.evaluate(() => CS.ui.current._ctx.exp.options.video), false, "explicit choice survives motion changes");
+});
+
+await scenario("saved post: motion clock uses the screen's seconds unit", { width: 390, height: 844 }, async (page) => {
+  await ready(page, "/studio.html?mock=");
+  await page.locator('.ui-nav-btn[data-screen="motion"]').click();
+  const clock = page.locator(".ui-transport .ui-time");
+  await clock.waitFor();
+  eq(/ث/.test(await clock.innerText()), true, "Arabic seconds");
+});
+
 await scenario("checks, override and kit export", { width: 1280, height: 860 }, async (page) => {
   await ready(page, "/studio.html?mock=");
   await page.evaluate(() => CS.ui.current._ctx.setField("s01", "headline", "سبع كلمات قصيرة في عنوان الغلاف هنا", undefined, {}));

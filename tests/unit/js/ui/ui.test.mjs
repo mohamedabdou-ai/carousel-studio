@@ -639,6 +639,26 @@ test("visual string blocks merge by dialect and keep the existing fallback", () 
   }
 });
 
+test("design approval uses the current brand and explains which saved layouts need another look", () => {
+  const w = loadChunks();
+  const approval = w.CS.ui._.designApproval;
+  w.CS.version = "cs-2.0.0";
+  const spec = { frozen: { engine: w.CS.version, tokensHash: "blue" }, approvals: { design: {} } };
+  const ctx = { spec, brand: { palette: "blue" }, tokens: { palette: "blue" } };
+  w.CS.core.resolve = { post: (_, brand) => brand };
+  w.CS.core.freeze = { verify: (s, tokens) => ({ ok: s.frozen.engine === w.CS.version && s.frozen.tokensHash === tokens.palette }) };
+  assert.equal(approval(ctx).ok, true);
+  ctx.brand = { palette: "green" };
+  assert.equal(approval(ctx).reason, "design.approve.changed", "brand changes apply even before the deck rerenders");
+  spec.frozen.engine = "cs-1.2.0";
+  assert.equal(approval(ctx).reason, "design.approve.older");
+  spec.frozen = { engine: w.CS.version, tokensHash: "green" };
+  delete spec.approvals.design;
+  assert.equal(approval(ctx).ok, false);
+  delete spec.frozen;
+  assert.equal(approval(ctx).ok, false);
+});
+
 test("late export registration keeps capability caching, current dialect, source, progress and delivery", async () => {
   const runs = [];
   for (let run = 0; run < 2; run++) {
@@ -655,7 +675,7 @@ test("late export registration keeps capability caching, current dialect, source
     const calls = [];
     let capsCalls = 0;
     w.CS.core.freeze = { verify: () => ({ ok: freezeOk }) };
-    ctx.tokens = {};
+    w.CS.core.resolve = { post: () => ({}) };
     w.document.querySelectorAll = () => [];
     w.CS.export = {
       capabilities: async () => { capsCalls++; return { videoEncoder: true }; },
@@ -723,7 +743,8 @@ test("the still cover after a cover video that failed its file check: findings o
     anyAi: () => false, commit(fn) { this.spec = fn(this.spec); },
   };
   vm.runInContext(chunkText("cs-brandbook.js"), w);
-  w.CS.core.freeze = { verify: () => ({ ok: true }) }; ctx.tokens = {};
+  w.CS.core.freeze = { verify: () => ({ ok: true }) };
+  w.CS.core.resolve = { post: () => ({}) };
   w.document.querySelectorAll = () => [];
   w.CS.export = {
     capabilities: async () => ({ videoEncoder: true, h264: true }),

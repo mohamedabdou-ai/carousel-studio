@@ -128,7 +128,8 @@ function buildChunk(chunk, modules) {
   if (chunk === "cs-approval.js") {
     // The fields an approval fingerprint covers; the Python writer reads the same file (src/approval/approval.js).
     const file = join(DEFAULT_OUT, "../data/approval-inputs.json");
-    if (existsSync(file)) parts.push("const approvalInputs = " + JSON.stringify(JSON.parse(readFileSync(file, "utf8"))) + ";");
+    if (!existsSync(file)) throw new BuildError(66, `missing approval inputs: ${file}`);
+    parts.push("const approvalInputs = " + JSON.stringify(JSON.parse(readFileSync(file, "utf8"))) + ";");
   }
   for (const m of modules) {
     for (const f of m.files) parts.push(`  /* ---- file: ${f} ---- */\n${sourceText(m.dir, f)}`);

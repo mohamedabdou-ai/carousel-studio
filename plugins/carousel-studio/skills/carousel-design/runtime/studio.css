@@ -854,6 +854,7 @@ textarea.ui-input:not(.ui-text) { resize: vertical; }
 .ui-stage > .ui-note[hidden], .ui-stage-guides[hidden], .ui-cover-play[hidden], .ui-fitnotes:empty { display: none; }
 .ui-stage-guides { padding: var(--ui-s-2) var(--ui-s-3); background: var(--ui-surface); border-radius: var(--ui-r-2); }
 .ui-stage-approve { justify-content: center; min-height: var(--ui-ctl); }
+.ui-design-reason { margin: 0; text-align: center; font-size: var(--ui-fs-small); line-height: 1.6; color: var(--ui-ink-2); }
 .ui-stage > .ui-note { min-width: 0; flex-wrap: wrap; overflow-wrap: anywhere; }
 .ui-stagebar { justify-content: start; gap: var(--ui-s-2); }
 .ui-stage-nav { margin-inline-end: auto; }
@@ -1074,16 +1075,17 @@ textarea.ui-input:not(.ui-text) { resize: vertical; }
   .ui-guides-phone, .ui-team--sheet, .ui-clip--sheet { display: block; }
   .ui-clip--sheet { margin-block-end: var(--ui-s-3); }
 
-  .ui-design > .ui-stage { height: 100%; border: 0; border-radius: 0; padding: var(--ui-s-2) var(--ui-s-3) calc(var(--ui-sheet-h, var(--ui-sheet-fallback)) + var(--ui-s-2)); display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto minmax(0, 1fr) auto auto auto; gap: 0; align-content: stretch; }
+  .ui-design > .ui-stage { height: 100%; border: 0; border-radius: 0; padding: var(--ui-s-2) var(--ui-s-3) calc(var(--ui-sheet-h, var(--ui-sheet-fallback)) + var(--ui-s-2)); display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto auto minmax(0, 1fr) auto auto auto; gap: 0; align-content: stretch; }
   .ui-stage > .ui-stagebar { grid-area: 1 / 1; flex-wrap: nowrap; min-width: 0; }
   .ui-stage > .ui-stage-approve { grid-area: 1 / 2; min-height: var(--ui-ctl); padding-inline-start: var(--ui-s-2); }
   .ui-stage-approve .ui-btn { white-space: nowrap; }
   .ui-btn-full { display: none; }
-  .ui-bigwrap { grid-area: 2 / 1 / 3 / 3; container-type: size; min-height: 0; margin-block: var(--ui-s-2); }
+  .ui-stage > .ui-design-reason { grid-area: 2 / 1 / 3 / 3; }
+  .ui-bigwrap { grid-area: 3 / 1 / 4 / 3; container-type: size; min-height: 0; margin-block: var(--ui-s-2); }
   .ui-big { width: min(100cqw, calc(100cqh * var(--ui-r, .75))); min-width: 0; }
-  .ui-stage > .ui-editbar { grid-area: 3 / 1 / 4 / 3; margin-bottom: var(--ui-s-2); }
-  .ui-stage > .ui-fitnotes { grid-area: 4 / 1 / 5 / 3; margin-bottom: var(--ui-s-2); }
-  .ui-stage > .ui-film { grid-area: 5 / 1 / 6 / 3; gap: var(--ui-s-2); padding: var(--ui-s-1) var(--ui-s-1) var(--ui-s-1); }
+  .ui-stage > .ui-editbar { grid-area: 4 / 1 / 5 / 3; margin-bottom: var(--ui-s-2); }
+  .ui-stage > .ui-fitnotes { grid-area: 5 / 1 / 6 / 3; margin-bottom: var(--ui-s-2); }
+  .ui-stage > .ui-film { grid-area: 6 / 1 / 7 / 3; gap: var(--ui-s-2); padding: var(--ui-s-1) var(--ui-s-1) var(--ui-s-1); }
   .ui-film-item { width: var(--ui-ctl); gap: 0; }
   .ui-film-n { position: absolute; inset-block-end: 3px; inset-inline: 0; margin-inline: auto; width: fit-content; padding-inline: 4px; border-radius: 4px; background: color-mix(in srgb, var(--ui-surface) 88%, transparent); line-height: 1.4; }
   .ui-design[data-sheet="expanded"] .ui-film { display: none; }
@@ -1160,6 +1162,7 @@ textarea.ui-input:not(.ui-text) { resize: vertical; }
   .ui-hook-covers .ui-cover.is-chosen { order: -1; }
   /* first visit: the hint is a strip over the slide, closed once and remembered */
   .ui-app[data-ui-screen="design"] .ui-main > .ui-firstrun { display: grid; position: fixed; z-index: 5; inset-inline: var(--ui-s-2); top: calc(var(--ui-sticky-height, var(--ui-top-h)) + env(safe-area-inset-top, 0px) + var(--ui-s-2)); box-shadow: var(--ui-shadow-lg); }
+  .ui-app[data-ui-screen="design"]:has(.ui-design-reason:not([hidden])) .ui-main > .ui-firstrun { display: none; }
 }
 
 /* ---- Studio 2b-2: the facts panel, what the team added, the sketch ------------------------------------------------------------------------ */

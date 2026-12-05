@@ -251,3 +251,14 @@ function attachQa(ctx) {
     }
   };
 }
+/** Check the saved layout against today's brand, fonts and text on every approval surface. */
+function designApproval(ctx) {
+  var spec = ctx.spec;
+  if (!spec.frozen) return { ok: false };
+  var valid = guard("freeze.verify", function () {
+    var tokens = CS.core.resolve.post(spec, ctx.brand);
+    return (CS.visual?.verify || CS.core.freeze.verify)(spec, tokens, ctx.brand).ok;
+  }, false);
+  return { ok: !!(valid && spec.approvals?.design), reason: valid ? null :
+    spec.frozen.engine !== CS.version ? "design.approve.older" : "design.approve.changed" };
+}

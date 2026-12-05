@@ -2,12 +2,47 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withFreeStudio, PRIVATE } from './free-harness.mjs';
+import { spawnSync } from 'node:child_process';
+import { withFreeStudio, PRIVATE, SK, ROOT } from './free-harness.mjs';
 import { paintBothScored } from '../parity/lib/painters.mjs';
+
+test('a talking portrait alone protects the same cover at the Python design checkpoint and in the JS picker', {timeout:120000}, async () => {
+  const fixture = name => JSON.parse(fs.readFileSync(path.join(ROOT,'tests/fixtures',name),'utf8'));
+  const spec = fixture('free/sample.spec.json'), brand = fixture('brand.eg.creator.json');
+  spec.style = {presetId:'presence@1.0'};
+  spec.slides[0] = {id:'s01',n:1,type:'cover',headline:'A short title'};
+  spec.cover = {motion:{recipe:'zoom'}};
+  spec.assets = [{id:'talk',kind:'image',mime:'image/png',ref:'asset:talk'}];
+  brand.visual.presenter = {version:1,poses:{talking:{portraitAssetId:'talk'}}};
+  const variants = [null,'top'];
+  const check = [
+    'import json, sys, validate',
+    'spec, brand, variants = json.load(sys.stdin)',
+    'issues = []',
+    'for variant in variants:',
+    '    if variant: spec["slides"][0]["variant"] = variant',
+    '    issues.append(any(r["path"] == "/cover/motion/recipe" for r in validate.structure_checks(spec, "design", brand)))',
+    'print(json.dumps(issues))'
+  ].join('\n');
+  const py = spawnSync(process.env.PYTHON || 'python',['-B','-c',check], {
+    cwd:path.join(SK,'scripts'),input:JSON.stringify([spec,brand,variants]),encoding:'utf8',
+    env:{...process.env,PYTHONIOENCODING:'utf-8'}
+  });
+  assert.equal(py.status,0,py.stderr);
+  assert.deepEqual(JSON.parse(py.stdout),[true,false], 'design checkpoint protects the talking portrait only on a presenter cover');
+  await withFreeStudio(async ({page}) => {
+    const js = await page.evaluate(({spec,brand,variants}) => variants.map(variant => {
+      if (variant) spec.slides[0].variant = variant;
+      return !CS.motion.list({spec,brand,shippedOnly:true}).some(r => r.id === 'zoom');
+    }),{spec,brand,variants});
+    assert.deepEqual(js,JSON.parse(py.stdout));
+  });
+});
 
 test('Presence presenter protects the active Studio motion picker and resolves a semantic free picture', {timeout: 120000}, async () => {
   await withFreeStudio(async ({page}) => {
-    const r = await page.evaluate(async () => {
+    const template = fs.readFileSync(path.join(SK,'templates/cover.hf.html'),'utf8');
+    const r = await page.evaluate(async template => {
       const spec = JSON.parse(document.getElementById('cs-spec').textContent);
       const brand = JSON.parse(document.getElementById('cs-brand').textContent);
       const asset = {id:'wave', kind:'image', aiGenerated:false, mime:'image/svg+xml', ref:'data:image/svg+xml;base64,'+btoa('<svg xmlns="http://www.w3.org/2000/svg" width="320" height="320"><rect width="320" height="320" fill="red"/></svg>')};
@@ -23,7 +58,7 @@ test('Presence presenter protects the active Studio motion picker and resolves a
       const deck = await CS.core.render.deck(spec,brand,{mode:'export',useFrozen:false});
       try {
         const photo = deck.slides[2].el.querySelector('.cs-presence-pose'), cover = deck.slides[0].el;
-        const options = CS.motion.list({spec,shippedOnly:true}).map(x=>x.id).sort();
+        const options = CS.motion.list({spec,brand,shippedOnly:true}).map(x=>x.id).sort();
         const active = CS.ui.current;
         const checked = CS.core.schema.validate('spec',spec);
         if (!checked.ok) throw new Error(JSON.stringify(checked.errors));
@@ -34,11 +69,45 @@ test('Presence presenter protects the active Studio motion picker and resolves a
           try { CS.motion.build(cover,{recipe}); } catch(e) { blocked[recipe]=e.message; }
         }
         const rec = CS.motion.recommend(spec).recipe;
-        spec.cover.motion.recipe = 'story';
-        let stillMessage = '';
-        try { const out = await CS.core.render.slide(spec,brand,0,{mode:'export'}); out.el.remove(); } catch(e) { stillMessage=e.message; }
+        spec.cover.motion.recipe = 'zoom';
+        const savedDeck = await CS.core.render.deck(spec,brand,{mode:'export'});
+        let note, savedMotion;
+        try {
+          const results = await CS.qa.runRendered({spec, brand, deck:savedDeck, tokens:savedDeck.tokens}, {gates:['D6']});
+          note = results.find(row => row.rule === 'D6.presenter-motion');
+          savedMotion = CS.motion.build(savedDeck.slides[0].el,{recipe:'zoom'}).recipe;
+        } finally { savedDeck.dispose(); }
         const native = {...spec, style:{presetId:'creator@1.0'}, slides:[{...spec.slides[0],variant:'top'}]};
         const unrestricted = CS.motion.list({shippedOnly:true,spec:native}).some(x=>x.id==='story');
+        // An existing excluded recipe still exports a source composition through the same prepareCover as video.
+        const hf = document.createElement('script');
+        hf.type='text/plain'; hf.id='cs-hf-template'; hf.textContent=template; document.head.append(hf);
+        const source = await CS.export.source(spec,{brand});
+        const file = source.files.find(f => f.path === 'cover.hf.html');
+        if (!file) throw new Error(JSON.stringify(source.skipped));
+        const html = new DOMParser().parseFromString(new TextDecoder().decode(file.bytes),'text/html');
+        const exportRecipe = JSON.parse(html.getElementById('cs-timeline').textContent).recipe;
+        const switched = structuredClone(native);
+        delete switched.cover.presenter;
+        delete switched.slides[0].variant;
+        switched.cover.motion.recipe = 'story';
+        brand.visual.presenter.poses = {talking:{portraitAssetId:'wave'}};
+        const presence = {id:'presence',presetId:'presence',kind:'preset',version:'1.0'};
+        const preview = CS.ui._pure.lookPreviewSpec(switched,presence,brand);
+        let chosen;
+        const ctx = {spec:switched, brand, canvas:() => switched.canvas, presets:() => [CS.core.registry.getPreset('presence')],
+          commit(fn) { chosen=fn(switched); return false; }};
+        CS.ui._.looksSection(ctx).querySelector('[data-preset="presence"]').click();
+        const switchedDeck = await CS.core.render.deck(chosen,brand,{mode:'export'});
+        let applied;
+        try {
+          const el = switchedDeck.slides[0].el;
+          applied = [chosen.cover.motion.recipe, CS.motion.build(el, chosen.cover.motion).recipe,
+            el.querySelector('[data-presenter-pose]')?.dataset.presenterPose];
+        } finally { switchedDeck.dispose(); }
+        const fixedTop = structuredClone(switched);
+        fixedTop.slides[0].variant = 'top';
+        const keep = CS.ui._pure.lookPreviewSpec(fixedTop,presence,brand).cover.motion.recipe;
         const old = structuredClone(spec);
         old.slides[2].free.html = old.slides[2].free.html.replace('data-picture="presenter"','data-picture="wave"');
         brand.visual.presenter.frequency = 'cover-only';
@@ -47,14 +116,18 @@ test('Presence presenter protects the active Studio motion picker and resolves a
         delete brand.visual.presenter;
         const historical = await CS.core.render.slide(old,brand,2,{mode:'export'});
         const archived = historical.el.querySelector('.cs-presence-pose img')?.getAttribute('src') === asset.ref; historical.el.remove();
-        return {options,picker,rec,blocked,stillMessage,unrestricted,obeys,archived,picture:photo?.dataset.asset,pose:photo?.dataset.presenterPose,
+        return {options,picker,rec,blocked,note,savedMotion,exportRecipe,preview:preview.cover.motion.recipe,applied,keep,original:switched.cover.motion.recipe,unrestricted,obeys,archived,picture:photo?.dataset.asset,pose:photo?.dataset.presenterPose,
           treatment:photo?.dataset.treatment,face:photo?.dataset.presenterFace,image:photo?.querySelector('img')?.getAttribute('src')===asset.ref};
       } finally { deck.dispose(); }
-    });
-    assert.deepEqual(r.options,['calm','counter','curtain','highlight-sweep','none','notify','reorder','split','stamp']); assert.deepEqual(r.picker,r.options);
+    },template);
+    assert.deepEqual(r.options,['arrive','calm','counter','curtain','highlight-sweep','none','notify','read-along','reorder','split','stamp','tally']); assert.deepEqual(r.picker,r.options);
     assert.equal(r.rec,'highlight-sweep'); assert.equal(r.unrestricted,true);
     for (const key of ['story','map-dots','drop-clock','zoom','racing-clock']) assert.match(r.blocked[key] || '',/highlight-sweep.*calm/,key);
-    assert.match(r.stillMessage,/highlight-sweep.*calm/);
+    assert.equal(r.savedMotion,'highlight-sweep');
+    assert.equal(r.note?.sev,'NOTE'); assert.match(r.note.msg.ar,/الوجه/); assert.match(r.note.msg.en,/face/);
+    assert.equal(r.exportRecipe,'highlight-sweep'); assert.equal(r.preview,'highlight-sweep');
+    assert.deepEqual(r.applied,['highlight-sweep','highlight-sweep','talking']);
+    assert.equal(r.keep,'story'); assert.equal(r.original,'story');
     assert.equal(r.obeys,true); assert.equal(r.archived,true);
     assert.deepEqual([r.pose,r.picture,r.treatment,r.face,r.image],['pointing','wave','framed','0.3,0.1,0.4,0.5',true]);
   });

@@ -25,6 +25,12 @@ export function makeFixture(modules) {
   const root = mkdtempSync(join(scratch, "cs-build-"));
   mkdirSync(join(root, "tools"));
   copyFileSync(BUILD, join(root, "tools", "build.mjs"));
+  const design = join("plugins", "carousel-studio", "skills", "carousel-design");
+  if (modules.some(m => (m.chunk || chunkOf(m.module)) === "cs-approval.js")) {
+    const inputs = join(design, "data", "approval-inputs.json");
+    mkdirSync(dirname(join(root, inputs)), { recursive: true });
+    copyFileSync(join(REAL_ROOT, inputs), join(root, inputs));
+  }
   for (const m of modules) {
     const dir = join(root, "src", m.module);
     mkdirSync(dir, { recursive: true });
@@ -34,7 +40,7 @@ export function makeFixture(modules) {
   }
   return {
     root,
-    runtime: join(root, "plugins", "carousel-studio", "skills", "carousel-design", "runtime"),
+    runtime: join(root, design, "runtime"),
     run: (...args) => spawnSync(process.execPath, [join(root, "tools", "build.mjs"), ...args], { encoding: "utf8" }),
     cleanup: () => rmSync(root, { recursive: true, force: true })
   };

@@ -72,6 +72,7 @@ function DesignScreen(ctx) {
   } }, icon("ruler"), t("design.guides"));
   var guideOptions = h("div", { class: "ui-toggles ui-stage-guides", role: "group", "aria-label": t("design.guides"), hidden: true });
   var approveHost = h("div", { class: "ui-stage-approve", "aria-live": "polite", dataset: { csDesignApproval: "" } });
+  var approveReason = h("p", { id: "ui-design-reason", class: "ui-design-reason", dataset: { csDesignReason: "" }, hidden: true });
   var stagebar = h("div", { class: "ui-stagebar" }, stageNav.el, guideBtn, playback && playback.button);
   var film = h("div", { class: "ui-film", dataset: { csFilmstrip: "" }, role: "listbox", "aria-label": t("design.film"), tabindex: "-1" });
   var hint = h("p", { class: "ui-hint ui-stage-hint" }, icon("pencil"), t("design.hint"));
@@ -79,7 +80,7 @@ function DesignScreen(ctx) {
   var clipNote = CS.export?.mp4?.clip?.picker(ctx, uiLang()) || h("span");
   var clipStatus = h("p", { class: "ui-hint", hidden: true });
   var stage = h("div", { class: "ui-stage" }, stagebar, guideOptions, h("div", { class: "ui-bigwrap" }, big.frame),
-    editbar, approveHost, film, fitNotes, hint, clipNote, clipStatus);
+    editbar, approveHost, approveReason, film, fitNotes, hint, clipNote, clipStatus);
 
   /* ---- panel ------------------------------------------------------------------------------------------------ */
   var tabs = {};
@@ -169,12 +170,14 @@ function DesignScreen(ctx) {
   function paintApprove() {
     clear(approveHost);
     var s = ctx.spec;
-    var frozen = !!s.frozen;
+    var approval = designApproval(ctx);
+    approveReason.hidden = !approval.reason;
+    approveReason.textContent = approval.reason ? t(approval.reason) : "";
     var motion = s.cover && s.cover.motion;
     var movingCover = motion && (motion.clip || motion.recipe !== "none");
-    if (frozen) {
+    if (approval.ok) {
       approveHost.appendChild(pill(t("design.approved"), "ok", "lock"));
-    } else if (movingCover && ctx.index() > 0) {
+    } else if (!approval.reason && movingCover && ctx.index() > 0) {
       approveHost.appendChild(h("button", {
         type: "button", class: "ui-btn ui-btn--secondary", dataset: { csAction: "review-cover" },
         onclick: function () {
@@ -186,6 +189,7 @@ function DesignScreen(ctx) {
     } else {
       approveHost.appendChild(h("button", {
         type: "button", class: "ui-btn ui-btn--primary", dataset: { csAction: "approve-design" }, disabled: approving,
+        "aria-describedby": approval.reason ? approveReason.id : null,
         "aria-label": t(approving ? "approve.design.checking" : movingCover ? "design.approve-motion" : "design.approve"),
         "aria-busy": String(approving), onclick: async function () {
           if (approving) return;

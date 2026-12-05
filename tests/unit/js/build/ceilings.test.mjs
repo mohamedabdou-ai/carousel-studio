@@ -3,7 +3,7 @@
 // Run: node --test "tests/unit/js/build/*.test.mjs"
 import test from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { makeFixture, overheadOf, REAL_ROOT } from "./fixture.mjs";
 import { spawnSync } from "node:child_process";
@@ -20,6 +20,17 @@ const CEILINGS = {
   "cs-brandbook.js": 206000, "cs-export.js": 190 * KIB, "cs-hf.js": 190 * KIB, "cs-motion.js": 190 * KIB, "cs-mp4.js": 190 * KIB, "cs-paint.js": 190 * KIB
 };
 const moduleOf = (chunk) => chunk.slice(3, -3);
+
+test("missing approval fingerprint inputs exit 66 before any runtime chunks are written", () => {
+  const fx = makeFixture([{ module: "core" }, { module: "approval" }]);
+  try {
+    unlinkSync(join(fx.runtime, "../data/approval-inputs.json"));
+    const result = fx.run();
+    assert.equal(result.status, 66, result.stdout + result.stderr);
+    assert.match(result.stderr, /approval-inputs\.json/);
+    assert.equal(existsSync(fx.runtime), false);
+  } finally { fx.cleanup(); }
+});
 const report = (fx, ...extra) => JSON.parse(fx.run("--report", "--format", "json", "--out", join(fx.root, "out"), ...extra).stdout);
 
 for (const [chunk, ceiling] of Object.entries(CEILINGS)) {
