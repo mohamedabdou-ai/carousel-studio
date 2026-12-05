@@ -329,7 +329,7 @@ async function doCallout(o, p) {
   if (o.label !== undefined) { c.label = o.label; (p.relabel ||= {})[a.id] = { ...(p.relabel?.[a.id] || {}), [c.id]: o.label }; }
   if (o.action === "add") shot.callouts.push(c);
   const msgs = [];
-  if (c.kind === "zoom") {
+  if (c.kind === "zoom" && (o.rect || !c.zoom)) {
     // the close-up is cut from the same original at the same quality, with the same private blocks
     const zid = c.zoom?.asset || `${a.id}-z${shot.callouts.filter(x => x.kind === "zoom").length}`;
     const px = { x: c.at.x * shot.original.width, y: c.at.y * shot.original.height, w: c.at.w * shot.original.width, h: c.at.h * shot.original.height };
