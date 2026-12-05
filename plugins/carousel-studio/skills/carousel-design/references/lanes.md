@@ -40,6 +40,7 @@ python <skill>/scripts/validate.py spec spec.json --checkpoint design --lint --b
 python <skill>/scripts/build_studio.py --spec spec.json --brand brand.json --view design --out studio.html
 node   <skill>/scripts/render.mjs --spec spec.json --brand brand.json --out out/ --formats png,jpeg,pdf,zip,qa --variants 3x4,4x5   # MP4 cover via the built-in encoder (--video internal)
 # HyperFrames only when requested: add --video hyperframes to render.mjs
+node   <skill>/scripts/render_contact.mjs --sketch --spec spec.json --out sketch.png   # the whole post as wireframes before any design: no fonts, no pictures, no slide render
 node   <skill>/scripts/check_video.mjs out/3x4/01-cover.mp4 --poster out/3x4/01-cover.png --expect 1080x1440 --seconds 6 --fps 30
 ```
 `render.mjs` builds the Studio when `--studio` is absent, waits for the page to report ready, calls the page's own export, pulls the bytes out, writes the kit tree, runs the QA on the live deck and the exported files (text, rendered and export scopes, so `qa-report.json` holds the rendered gates too) and prints a JSON summary. Pass `--brand`: the placeholder-chrome gate (B2) reads the brand's handle and name.

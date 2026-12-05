@@ -1,4 +1,14 @@
 {
   "schemaVersion": 1,
-  "packs": []
+  "packs": [
+    {
+      "id": "ramadan-2027",
+      "dir": "ramadan-2027",
+      "names": {
+        "ar": "رمضان والعيد",
+        "en": "Ramadan and Eid"
+      },
+      "minPluginVersion": "2.0.0"
+    }
+  ]
 }

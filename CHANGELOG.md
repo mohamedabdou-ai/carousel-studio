@@ -15,6 +15,15 @@ All notable changes to Carousel Studio (كاروسيل ستوديو) are recorde
 - A frozen design replays its approved line breaks even when one written word is drawn as several pieces, so a frozen export no longer raises false text-dropped blocks.
 - Editing a caption or rebuilding from the script keeps the pictures and never brings back an older free design over a newer picture; a picture's «no text inside» check is bound to its bytes.
 
+### Trust, part 2: «انشر بكلمة»
+
+- One kit per revision: an export goes to `<post>/kit/` and the previous kit moves to `kit-archive/` together with its `publish/` folder, so there is never a second kit beside the current one. The kit is bound to the post's script and design fingerprints (never to `rev`): after the words or the look change the manifest is marked stale and every later step refuses it with a plain message.
+- A check on the kit's own files after every export: slide count and order, pixel sizes and alpha, file sizes against the platform limits, the MP4 decoded and judged by the existing video gate (a check that could not run is red, never green), caption length and hashtag count, files nobody wrote, alt text. Red means the kit is not handed over; the creator reads one verdict line and the details stay in `kit-manifest.json`.
+- The final alt text is written after the last render from the slides as exported, one per slide and one for the whole post, bound to the script and design fingerprints and kept beside the post (never in the caption pack, so the script approval stands).
+- `publish/` with `handoff.json` (shape in `CONTRACT.md` 8.10, schema `handoff.schema.json`): the files in posting order, kinds, caption, hashtags, first comment, comment keyword, alt text, platforms, schedule with its time zone, route, kit revision and fingerprints. The pre-publish card is built from it and refuses when an approval is missing or stale, the kit is stale or red, a claim still blocks, or the publish files changed. Publishing needs the creator's «انشر» to that card every time.
+- The creator's route is asked once after the first design approval and saved in `brand.ext.publishRoute` (tool name, profile name there, platforms, staging, what the assistant must never do; `brand.ext.publish` keeps its 1.2.0 meaning). Ready steps for manual posting, Meta Business Suite, a generic connected tool and Upload-Post. After publishing the live post is compared with the handoff in one line and its address and date are recorded in the post's record and in the hook history.
+- PRIVACY: the publishing row no longer says the plugin bundles no publishing-tool recipes. It now ships short written recipes that only tell the assistant how to drive the tool the creator connected. The plugin's scripts still make no network request, never call a publishing tool and never ask for, store or pass a key, token or password.
+
 ## [1.2.0] - 2026-11-12
 
 ### Script and picture repairs

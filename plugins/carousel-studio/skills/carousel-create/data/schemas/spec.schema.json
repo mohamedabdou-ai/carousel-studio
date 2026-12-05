@@ -239,6 +239,15 @@
             "enabled"
           ],
           "additionalProperties": false
+        },
+        "occasionGreeting": {
+          "type": "boolean",
+          "description": "false turns the seasonal greeting line off without turning the occasion pack off."
+        },
+        "occasionMoment": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{1,31}$",
+          "description": "Which moment of the pack the post belongs to (eid-al-fitr uses the Eid greeting); absent = the main moment."
         }
       },
       "required": [

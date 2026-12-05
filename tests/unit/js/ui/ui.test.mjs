@@ -20,7 +20,7 @@ const scratch = path.join(os.tmpdir(), "cs-r3", "U1");
 fs.mkdirSync(scratch, { recursive: true });
 const built = fs.mkdtempSync(path.join(scratch, "unit-"));
 const build = (out) => {
-  const result = spawnSync(process.execPath, ["tools/build.mjs", "--module", "approval", "--module", "ui", "--module", "brandbook", "--out", out], { cwd: root, encoding: "utf8" });
+  const result = spawnSync(process.execPath, ["tools/build.mjs", "--module", "approval", "--module", "ui", "--module", "brandbook", "--module", "visual-ui", "--out", out], { cwd: root, encoding: "utf8" });
   assert.equal(result.status, 0, result.stderr || result.stdout);
 };
 build(built);
@@ -74,13 +74,13 @@ function loadChunks(extra = {}) {
   sandbox.window = sandbox;
   vm.createContext(sandbox);
   let ui = chunkText("cs-ui.js");
-  if (extra.internals) ui = ui.replace(/\}\)\(\);\s*$/, "CS.ui.__test = { slideEditors, SlideTab, VisualTab, CheckScreen, ensureExport, lateScreen, createCtx, attachPersist };\n})();");
+  if (extra.internals) ui = ui.replace(/\}\)\(\);\s*$/, "CS.ui.__test = { slideEditors, SlideTab, VisualTab, CheckScreen, ensureExport, lateScreen, createCtx, attachPersist, attachQa };\n})();");
   if (extra.toasts) { sandbox.__toasts = extra.toasts; ui = ui.replace(/\}\)\(\);\s*$/, "toast = function (message) { window.__toasts.push(message); };\n})();"); }
   // The approval code is the real one: the real canon source (read from src/lib, not copied) and the real cs-approval.js chunk, in the page's order.
   vm.runInContext("(function () { var CS = window.CS;\n" + fs.readFileSync(path.join(root, "src", "lib", "canon.js"), "utf8") + "\n})();", sandbox, { filename: "canon.js" });
   vm.runInContext(chunkText("cs-approval.js"), sandbox, { filename: "cs-approval.js" });
   vm.runInContext(ui, sandbox, { filename: "cs-ui.js" });
-  if (!extra.coreOnly) vm.runInContext(chunkText("cs-brandbook.js"), sandbox, { filename: "cs-brandbook.js" });
+  if (!extra.coreOnly) { vm.runInContext(chunkText("cs-brandbook.js"), sandbox, { filename: "cs-brandbook.js" }); vm.runInContext(chunkText("cs-visual-ui.js"), sandbox, { filename: "cs-visual-ui.js" }); }
   return sandbox;
 }
 
@@ -1154,4 +1154,286 @@ test("a look or cover thumbnail depends on the cover and style only, never on th
   const cover = { ...base, slides: [{ ...base.slides[0], headline: "جديد" }, base.slides[1]] };
   assert.notEqual(E.thumbKey("look:poster", base), E.thumbKey("look:poster", cover), "a cover edit renders again");
   assert.notEqual(E.thumbKey("look:poster", base), E.thumbKey("look:swiss", base));
+});
+
+/* ---- Studio 2b-2: the facts panel, what the team added, the sketch ---------------------------------------------------------------------- */
+const slidesOf = (n) => Array.from({ length: n }, (_, i) => ({ id: "s" + String(i + 1).padStart(2, "0"), n: i + 1, type: i ? "item" : "cover", headline: "عنوان " + (i + 1), body: "نص الشريحة " + (i + 1) }));
+const claim = (id, where, text, extra = {}) => ({ id, where, text, kind: "number", introducedBy: "team", review: "confirmed", status: "not-checked", ...extra });
+
+test("the facts model: states in a creator's terms, reading order, stale words hidden, no codes", () => {
+  const spec = { locale: { dialect: "eg" }, slides: slidesOf(4), captionPack: { firstLine: "أول سطر", body: "الكابشن فيه 40% زيادة." } };
+  spec.slides[1].body = "زادت 40% في ==شهر==.";
+  spec.slides[2].body = "السعر يبدأ من 99 جنيه. وتاريخ الإطلاق 2026.";
+  spec.slides[3].body = "قال المدير إن الخدمة مجانية.";
+  spec.claims = [
+    claim("clm-00000004", "s04.body", "قال المدير إن الخدمة مجانية.", { kind: "attribution", status: "creator-word", creatorWords: "[Studio] ده كلامي", decidedBy: "creator" }),
+    claim("clm-00000002", "s03.body", "السعر يبدأ من 99 جنيه.", { status: "official", source: { type: "official", url: "https://example.test/p", title: "صفحة الأسعار", pageDate: "2026-11-01" }, caveat: "في بعض الدول فقط" }),
+    claim("clm-00000001", "s02.body", "زادت 40% في شهر.", { introducedBy: "creator-script", review: "proposed" }),
+    claim("clm-00000005", "caption.body", "الكابشن فيه 40% زيادة.", { status: "third-party", source: { type: "third-party", url: "javascript:alert(1)", title: "مقال" } }),
+    claim("clm-00000006", "s03.body", "كلام اتمسح من الشريحة.", {}),
+    claim("clm-00000007", "s09.body", "شريحة مش موجودة.", {}),
+    claim("clm-00000008", "s03.body", "وتاريخ الإطلاق 2026.", { review: "dismissed", reason: "date-line", decidedBy: "team", decidedAt: "2026-12-01T10:00:00Z" }),
+    claim("clm-00000009", "s02.body", "زادت", { review: "dismissed", reason: "legacy", decidedBy: "team" })
+  ];
+  const m = P.factsModel(spec, [{ slide: "s02", text: "٣٠٠ ألف", finding: { rule: "SRC1.missing" } }]);
+  assert.deepEqual(plain(m.rows.map((r) => [r.id, r.state, r.place.n || "caption"])),
+    [["clm-00000001", "open", 2], ["clm-00000002", "official", 3], ["clm-00000004", "own", 4], ["clm-00000005", "other", "caption"]], "reading order, and only claims whose words are still on the post");
+  assert.equal(m.rows[1].title, "صفحة الأسعار");
+  assert.equal(m.rows[1].date, "2026-11-01");
+  assert.equal(m.rows[1].url, "https://example.test/p");
+  assert.equal(m.rows[1].caveat, "في بعض الدول فقط");
+  assert.equal(m.rows[3].url, "", "only an http(s) address opens");
+  assert.deepEqual(plain(m.quiet.map((q) => [q.id, q.reason])), [["clm-00000008", "date-line"]], "a team decision is listed quietly; an old post's legacy set-aside is not a decision");
+  assert.equal(m.figures.length, 1);
+  assert.equal(m.figures[0].state, "open");
+  assert.equal(m.open, 2);
+  assert.equal(m.done, 3);
+  assert.equal(P.factsModel({ slides: slidesOf(2) }, []).rows.length, 0, "a post with no claims record has an empty panel, not an error");
+});
+
+test("the facts panel draws plain words only, one tap decides, and nothing leaks", () => {
+  const spec = { locale: { dialect: "eg" }, slides: slidesOf(3) };
+  spec.slides[1].body = "زادت 40% في شهر.";
+  spec.claims = [claim("clm-00000001", "s02.body", "زادت 40% في شهر.", { introducedBy: "creator-script", review: "proposed" }),
+    claim("clm-00000002", "s03.body", "نص الشريحة 3", { status: "official", source: { type: "official", url: "https://example.test/x", title: "المصدر" }, caveat: "تنبيه" }),
+    claim("clm-00000003", "s01.headline", "عنوان 1", { review: "dismissed", reason: "count", decidedBy: "team" })];
+  const w = loadChunks({ internals: true, coreOnly: false });
+  vm.runInContext(fs.readFileSync(path.join(root, "src/core/spec.js"), "utf8"), w);
+  w.CS.ui._pure.loadUiStrings();
+  const calls = [], committed = [], told = [];
+  w.CS.ui._.toast = (message) => told.push(message);
+  const nodes = (n) => [n, ...(n.children || []).flatMap(nodes)];
+  const textOf = (n) => nodes(n).map((x) => x.nodeValue || x.textContent || "").join(" ");
+  for (const dialect of ["eg", "gulf", "levant", "msa-white", "en"]) {
+    w.CS.ui.setUiDialect(dialect);
+    const ctx = { spec, results: () => [], slide: () => null, go: (s) => calls.push(s), select() {}, runTextQa() {}, root: new Element("div"),
+      commit: (fn, o) => { committed.push([fn(spec), o]); return true; }, undo() {} };
+    const panel = w.CS.ui._.factsPanel(ctx);
+    panel.paint();
+    const all = textOf(panel.el);
+    const codes = dialect === "en" ? /clm-|SRC1|not-checked|creator-word|third-party|introducedBy|dismissed|legacy|date-line/ : /clm-|SRC1|not-checked|creator-word|third-party|official|introducedBy|dismissed|legacy|date-line|[A-Za-z]{3,}/;
+    assert.ok(!codes.test(all.replace(/https?:\S+/g, "")), "no id, code or status word on the screen (" + dialect + "): " + all);
+    assert.ok(!/facts\.|team\.|sketch\./.test(all), "every string exists in " + dialect + ": " + all);
+    const mine = nodes(panel.el).find((n) => n.dataset && n.dataset.csAction === "attest-claim");
+    assert.ok(mine, "an open claim has «ده كلامي» (" + dialect + ")");
+    assert.equal(nodes(panel.el).filter((n) => n.dataset && n.dataset.csAction === "attest-claim").length, 1, "only the open claim has it");
+  }
+  w.CS.ui.setUiDialect("eg");
+  const ctx = { spec, results: () => [], slide: () => null, go() {}, select() {}, runTextQa() {}, root: new Element("div"), commit: (fn, o) => { committed.push([fn(spec), o]); return true; }, undo() {} };
+  const panel = w.CS.ui._.factsPanel(ctx);
+  panel.paint();
+  const btn = nodes(panel.el).find((n) => n.dataset && n.dataset.csAction === "attest-claim");
+  committed.length = 0;
+  btn.listeners.click();
+  assert.equal(committed.length, 1);
+  const row = committed[0][0].claims.find((c) => c.id === "clm-00000001");
+  assert.deepEqual(plain([row.status, row.review, row.decidedBy, row.creatorWords]), ["creator-word", "confirmed", "creator", "[Studio] ده كلامي"], "his own word, recorded as a Studio confirmation");
+  assert.match(row.decidedAt, /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/);
+  assert.equal(committed[0][1].origin, undefined, "never an approval commit");
+  assert.deepEqual(told, [w.CS.ui.t("facts.done")]);
+});
+
+test("what the team added: the three lists, each with its slide", () => {
+  const spec = { locale: { dialect: "eg" }, slides: slidesOf(3), captionPack: { body: "كابشن" } };
+  const pending = {
+    added: [{ where: "s02.body", text: "جملة ضافها الفريق.", key: "aaaa1111" }, { where: "caption.body", text: "سطر كابشن جديد.", key: "bbbb2222" }],
+    caveats: [claim("clm-00000002", "s03.body", "السعر 99.", { caveat: "في بعض الدول فقط" })],
+    decided: [claim("clm-00000003", "s02.body", "إصدار 3", { review: "dismissed", reason: "name", decidedBy: "team" }), claim("clm-00000004", "s03.body", "99 جنيه", { status: "official", decidedBy: "team" })]
+  };
+  const m = P.teamAddsModel(spec, pending);
+  assert.deepEqual(plain(m.added.map((a) => [a.text, a.place.n, a.place.caption])), [["جملة ضافها الفريق.", 2, false], ["سطر كابشن جديد.", 0, true]]);
+  assert.deepEqual(plain(m.caveats.map((c) => [c.text, c.note, c.place.n])), [["السعر 99.", "في بعض الدول فقط", 3]]);
+  assert.deepEqual(plain(m.decided.map((c) => [c.how, c.reason, c.place.n])), [["set-aside", "name", 2], ["official", "other", 3]]);
+  assert.equal(m.count, 5);
+  assert.equal(P.teamAddsModel(spec, { added: [], caveats: [], decided: [] }).count, 0);
+});
+
+test("the sketch model: every slide type has its own honest composition", () => {
+  const types = ["cover", "rehook", "item", "step", "stat", "compare", "myth-fact", "quote", "story-beat", "checklist", "summary", "setup", "proof", "share", "cta", "offer", "testimonial", "poster", "grid", "timeline"];
+  const spec = { locale: { dialect: "eg" }, canvas: { w: 1080, h: 1440 }, slides: types.map((type, i) => ({ id: "s" + String(i + 1).padStart(2, "0"), n: i + 1, type, headline: "عنوان طويل شوية لسلايد " + type, title: "عنوان", body: "نص شرح طويل نوعاً ما يكفي لسطرين على الأقل في الاسكتش", sub: "سطر فرعي",
+    items: [{ title: "واحد" }, { title: "اتنين" }, { title: "تلاتة" }], sides: [{ text: "الأول" }, { text: "التاني" }], number: type === "stat" ? { value: "40", unit: "%" } : undefined })) };
+  const m = P.sketchModel(spec);
+  assert.equal(m.w, 100);
+  assert.equal(m.h, 133);
+  assert.equal(m.rtl, true);
+  assert.equal(m.slides.length, 20);
+  for (const s of m.slides) {
+    assert.equal(s.title, "عنوان طويل شوية لسلايد " + s.type, "the card carries the slide's own words");
+    assert.equal(s.role, ["rehook", "setup", "share", "proof", "story-beat"].includes(s.type) ? "sketch.does." + s.type : "");
+    assert.ok(s.shapes.length >= 4, s.type + " is more than a blank frame");
+    for (const p of s.shapes) {
+      const box = p.t === "c" ? [p.x - p.r, p.y - p.r, p.x + p.r, p.y + p.r] : p.t === "l" ? [Math.min(p.x1, p.x2), Math.min(p.y1, p.y2), Math.max(p.x1, p.x2), Math.max(p.y1, p.y2)] : [p.x, p.y, p.x + p.w, p.y + p.h];
+      assert.ok(box[0] >= -0.01 && box[2] <= 100.01 && box[1] >= -0.01, s.type + " stays inside the slide's width and starts inside it: " + JSON.stringify(p));
+      assert.ok(Number.isFinite(box[0] + box[1] + box[2] + box[3]), s.type + " has finite shapes");
+    }
+  }
+  const of = (type) => m.slides.find((s) => s.type === type).shapes;
+  const kind = (shapes, t, f) => shapes.filter((p) => p.t === t && (f === undefined || p.f === f));
+  assert.equal(kind(of("compare"), "r", "panel").length, 2, "compare: two panels side by side");
+  assert.equal(kind(of("myth-fact"), "r", "panel").length, 2, "myth and fact: two panels");
+  assert.equal(kind(of("checklist"), "r", "none").length, 3, "checklist: one box per item (three items)");
+  assert.equal(kind(of("grid"), "r", "panel").length, 3, "grid: one cell per item");
+  assert.equal(kind(of("timeline"), "c").length, 3, "timeline: one node per step");
+  assert.ok(kind(of("stat"), "r", "accent").length >= 1, "stat: the big number block");
+  assert.ok(kind(of("cta"), "r", "accent").length >= 1, "cta: a button");
+  assert.ok(kind(of("proof"), "l").length >= 2, "proof: a picture frame with its two diagonals");
+  // a person on the side, a picture box, a number: from the slide's own fields
+  const cover = (extra) => P.sketchModel({ locale: { dialect: "eg" }, slides: [{ id: "s01", n: 1, type: "cover", headline: "عنوان الغلاف", ...extra }] }).slides[0].shapes;
+  const head = (shapes) => shapes.filter((p) => p.t === "c" && p.f === "strong");
+  assert.equal(head(cover({})).length, 0);
+  assert.equal(head(cover({ variant: "presenter" })).length, 1, "a presenter cover shows a person");
+  assert.ok(head(cover({ variant: "presenter" }))[0].x < 50, "in a right-to-left post the person stands on the left, the text on the right");
+  assert.ok(kind(cover({ media: { slot: "photo" } }), "l").length >= 2, "a photo cover shows a picture box");
+  assert.ok(kind(cover({ number: { value: "5" } }), "r", "accent").some((p) => p.h > 20), "a number cover shows the number");
+  const ltr = P.sketchModel({ locale: { dialect: "en" }, slides: [{ id: "s01", n: 1, type: "cover", headline: "A cover headline", variant: "presenter" }] });
+  assert.equal(ltr.rtl, false);
+  assert.ok(ltr.slides[0].shapes.filter((p) => p.t === "c" && p.f === "strong")[0].x > 50, "mirrored for an English post");
+  assert.equal(P.sketchModel({ slides: [{ id: "s01", n: 1, type: "item" }], canvas: { w: 1080, h: 1350 } }).h, 125, "the canvas ratio");
+  // cheap: no text, no image, no font in what is drawn, and the same spec always draws the same bytes
+  const svg = P.sketchSvg(m.slides[0], m);
+  assert.ok(svg.startsWith("<svg") && !/<text|<image|<foreignObject|font/i.test(svg));
+  assert.equal(P.sketchSvg(m.slides[0], P.sketchModel(spec)), svg);
+  assert.ok(Buffer.byteLength(JSON.stringify(m.slides)) < 40000, "a sketch of twenty slides is a few kilobytes");
+});
+
+test("the sketch leads only while the script is approved and no design is built", () => {
+  const base = { approvals: { script: { at: "t" } }, slides: [{ id: "s01", type: "cover" }], style: {} };
+  assert.equal(P.needsSketch(base), true);
+  assert.equal(P.needsSketch({ ...base, approvals: {} }), false, "before the script is approved the Script screen is the work");
+  assert.equal(P.needsSketch({ ...base, approvals: { script: {}, design: { at: "t" } } }), false);
+  assert.equal(P.needsSketch({ ...base, frozen: { lines: {} } }), false);
+  assert.equal(P.needsSketch({ ...base, style: { planV: "v1" } }), false);
+  assert.equal(P.needsSketch({ ...base, slides: [{ id: "s01", type: "cover", visual: { tone: "base" } }] }), false);
+  assert.equal(P.needsSketch({ ...base, slides: [{ id: "s01", type: "cover", free: { html: "<p></p>" } }] }), false);
+  assert.equal(P.needsSketch(null), false);
+});
+
+test("the strings of 2b-2 exist in every dialect and say no English where Arabic belongs", () => {
+  const keys = Object.keys(strings.strings).filter((k) => /^(facts|team\.adds|team\.decided|sketch|preview\.sketch)/.test(k));
+  assert.ok(keys.length >= 40);
+  for (const k of keys) {
+    for (const d of ["eg", "gulf", "levant", "msa-white", "en"]) assert.ok(strings.strings[k][d], k + " in " + d);
+    for (const d of ["eg", "gulf", "levant", "msa-white"]) {
+      const text = typeof strings.strings[k][d] === "string" ? strings.strings[k][d] : Object.values(strings.strings[k][d]).join(" ");
+      assert.ok(!/[A-Za-z]{3,}/.test(text.replace(/\{\w+\}/g, "")), k + " in " + d + " has English: " + text);
+    }
+  }
+  assert.equal(strings.strings["approve.script.unpresented"], undefined, "the refusal toast is gone");
+  for (const type of ["rehook", "story-beat", "setup", "proof", "share"]) assert.ok(strings.strings["sketch.does." + type], type);
+  assert.ok(strings.strings["sketch.type.unknown"]);
+});
+
+test("approving the script with what the team added: the sheet shows it, «شفتهم» approves and marks it presented, «أراجع الأول» only scrolls", async () => {
+  const build = () => {
+    const w = loadChunks({ internals: true, coreOnly: true, toasts: [] });
+    vm.runInContext(fs.readFileSync(path.join(root, "src/core/spec.js"), "utf8"), w);
+    w.CS.core.text.stripMarkup = (x) => String(x).replace(/==/g, "");
+    w.CS.core.text.visualFields = () => [];
+    w.CS.ui._pure.loadUiStrings();
+    const spec = { id: "post-1", rev: 3, mode: "guided", checkpoint: "script", locale: { dialect: "eg", digits: "western" }, slides: slidesOf(3), captionPack: { body: "كابشن" },
+      claims: [claim("clm-00000002", "s02.body", "نص الشريحة 2", { status: "official", source: { type: "official", url: "https://example.test/x" }, caveat: "في بعض الدول فقط" })] };
+    const ctx = w.CS.ui.__test.createCtx(new Element("div"), { spec }, {});
+    w.CS.ui.__test.attachQa(ctx);
+    const seen = { sheets: [], went: [], revealed: [], saves: 0 };
+    ctx.runTextQa = () => [];
+    ctx.go = (s) => seen.went.push(s);
+    ctx.requestSave = () => { seen.saves++; };
+    return { w, ctx, seen };
+  };
+  for (const [answer, approved] of [["go", true], ["review", false], [null, false]]) {
+    const { w, ctx, seen } = build();
+    w.CS.ui._.presentTeamAdds = async (c, pending) => { seen.sheets.push(pending); return answer; };
+    w.CS.ui._.revealTeamAdds = (c, pending) => seen.revealed.push(pending);
+    assert.equal(w.CS.core.approval.unpresented(ctx.spec).caveats.length, 1);
+    await ctx.approve("script");
+    assert.equal(seen.sheets.length, 1, "the sheet is shown instead of a refusal");
+    assert.equal(seen.sheets[0].caveats.length, 1);
+    assert.equal(Boolean(ctx.spec.approvals && ctx.spec.approvals.script), approved, String(answer));
+    assert.equal(w.CS.core.approval.unpresented(ctx.spec).caveats.length, approved ? 0 : 1, "approving marks what he saw as presented, in the same commit");
+    assert.equal(seen.revealed.length, answer === "review" ? 1 : 0);
+    assert.equal(seen.went.includes("design"), approved);
+    if (approved) {
+      assert.equal(ctx.past.length, 1, "one commit, one undo");
+      assert.equal(ctx.spec.approvals.script.via, "studio");
+      assert.equal(ctx.spec.approvals.script.fingerprint, w.CS.core.approval.fingerprint(ctx.spec, "script"), "the stamp covers the words he saw");
+    }
+  }
+  const { w, ctx, seen } = build();
+  ctx.spec = Object.assign({}, ctx.spec, { claims: [] });
+  w.CS.ui._.presentTeamAdds = async () => { throw new Error("nothing to show"); };
+  await ctx.approve("script");
+  assert.ok(ctx.spec.approvals.script, "nothing added: the approval goes straight through");
+});
+
+test("the sketch reads what the slide itself holds: free-design pictures, real list counts, a person from the brand, and never throws", () => {
+  const spec = { locale: { dialect: "eg" }, style: { presetId: "presence@1.0" }, slides: [
+    { id: "s01", type: "cover", headline: "غلاف" },
+    { id: "s02", type: "item", title: "لقطة شاشة", free: { html: '<div class="f-root"><h2 data-field="title"></h2><div class="f-shot" data-picture="a" data-fit="contain"></div><p data-field="body"></p></div>' }, body: "شرح" },
+    { id: "s03", type: "item", title: "لقطتين", free: { html: '<div class="f-root"><h2 data-field="title"></h2><div class="f-panel"><div data-picture="a"></div><div data-picture="b"></div></div></div>' } },
+    { id: "s04", type: "checklist", title: "ست نقط", bullets: ["١", "٢", "٣", "٤", "٥", "٦"] },
+    { id: "s05", type: "checklist", title: "نقطتين", bullets: ["١", "٢"] },
+    { id: "s06", type: "item", title: "برقم", number: { value: "5" } },
+    { id: "s07", type: "item", title: "عادي", body: "نص" },
+    { id: "s08", type: "story-beat", title: "حوار", demo: { lines: [null, { who: "me", text: "أهلا" }, undefined] } },
+    { id: 's"<x>', type: "mystery", title: "<b>x</b>" },
+    null, { id: "s10", type: "cta", title: "اعمل", sides: [null, { text: null }], items: [null] }
+  ] };
+  const brand = { visual: { presenter: { version: 1, frequency: "cover-closing" } } };
+  const m = P.sketchModel(spec, brand);
+  assert.equal(m.slides.length, 10, "a null slide is skipped, nothing throws");
+  const pics = (sl) => sl.shapes.filter((p) => p.t === "r" && p.f === "pic").length;
+  assert.equal(pics(m.slides[1]), 1, "a free design's picture is drawn");
+  assert.equal(pics(m.slides[2]), 2, "two pictures that share a parent sit side by side");
+  const boxes = (sl) => sl.shapes.filter((p) => p.t === "r" && p.f === "none" && p.s === "accent").length;
+  assert.equal(boxes(m.slides[3]), 6, "six rows");
+  assert.equal(boxes(m.slides[4]), 2, "two rows");
+  assert.ok(m.slides[5].shapes.some((p) => p.f === "accent" && p.h > 10), "a number is drawn");
+  assert.notDeepEqual(m.slides[6].shapes, m.slides[5].shapes, "two slides of one type with different content differ");
+  assert.ok(m.slides[0].shapes.some((p) => p.t === "c" && p.f === "strong"), "the cover takes the presence person");
+  assert.ok(m.slides[9].shapes.some((p) => p.t === "c" && p.f === "strong"), "the closing slide takes one under cover-closing");
+  assert.ok(!m.slides[6].shapes.some((p) => p.t === "c" && p.f === "strong"), "inner slides do not");
+  assert.equal(m.slides[8].type, "mystery");
+  assert.ok(!/[<>"]/.test(P.sketchSvg(m.slides[8], m).replace(/<[^<>]*>/g, "")), "an id with markup in it never reaches the markup");
+  assert.ok(!/id="[^"]*[<>]/.test(P.sketchSvg(m.slides[8], m)));
+  assert.equal(P.sketchModel({ slides: "nope", locale: null }).slides.length, 0);
+});
+
+test("the facts panel leads with what is open, keeps settled items in one closed compact group, and writes only over an open claim", () => {
+  const spec = { locale: { dialect: "eg" }, slides: slidesOf(4) };
+  spec.slides[1].body = "الأولى 40% زيادة."; spec.slides[2].body = "التانية 50% زيادة."; spec.slides[3].body = "التالتة 60% زيادة.";
+  spec.claims = [claim("clm-00000001", "s02.body", "الأولى 40% زيادة.", { status: "creator-word", decidedBy: "creator" }),
+    claim("clm-00000002", "s03.body", "التانية 50% زيادة.", { status: "official", source: { type: "official", url: "https://example.test/x", title: "المصدر" }, caveat: "تنبيه" }),
+    claim("clm-00000003", "s04.body", "التالتة 60% زيادة.", {})];
+  const w = loadChunks({ internals: true });
+  vm.runInContext(fs.readFileSync(path.join(root, "src/core/spec.js"), "utf8"), w);
+  w.CS.ui._pure.loadUiStrings();
+  w.CS.ui._.toast = () => {};
+  const nodes = (n) => [n, ...(n.children || []).flatMap(nodes)];
+  const writes = [];
+  const mk = (s) => ({ spec: s, results: () => [], slide: () => null, go() {}, select() {}, runTextQa() {}, root: new Element("div"), commit: (fn) => { writes.push(fn(s)); return true; }, undo() {} });
+  const panel = w.CS.ui._.factsPanel(mk(spec));
+  panel.paint();
+  const list = nodes(panel.el).find((n) => n.attrs && n.attrs.class === undefined && n.className === "ui-fact-list");
+  assert.equal(list.children.length, 1, "only the open one is a card");
+  const group = nodes(panel.el).find((n) => n.tagName === "details" && n.className === "ui-fact-settled");
+  assert.ok(group && !group.open, "settled items sit in a closed group");
+  assert.equal(group.children[1].children.length, 2, "both settled items are in it");
+  const settled = nodes(group).filter((n) => n.className && /ui-fact--settled/.test(n.className));
+  assert.equal(settled.length, 2);
+  assert.ok(nodes(group).some((n) => n.className === "ui-fact-caveat"), "a caveat stays under its claim");
+  // nothing open: one calm line and the closed group
+  const calm = Object.assign({}, spec, { claims: spec.claims.slice(0, 2) });
+  const p2 = w.CS.ui._.factsPanel(mk(calm)); p2.paint();
+  assert.ok(nodes(p2.el).some((n) => n.className === "ui-fchk-clear"));
+  assert.ok(!nodes(p2.el).some((n) => n.className === "ui-fact-list"));
+  // a claim that is no longer open is never overwritten by a late tap
+  const attest = nodes(panel.el).find((n) => n.dataset && n.dataset.csAction === "attest-claim");
+  writes.length = 0;
+  attest.listeners.click();
+  assert.equal(writes.length, 1);
+  const stale = mk(Object.assign({}, spec, { claims: spec.claims.map((c) => c.id === "clm-00000003" ? { ...c, status: "official" } : c) }));
+  const again = w.CS.ui._.factsPanel(stale); again.paint();
+  writes.length = 0;
+  attest.listeners.click.call(null);
+  assert.equal(writes.length, 1, "the first panel still saw it open");
 });

@@ -518,7 +518,23 @@
         "Hook/style lock precedes art. Dispatch carries absolute Post folder/Brand file/script and rule paths, exact write permissions, pass and one spec pen; art owns every slide including s01. Free blocks use merge-free.mjs, not a whole-spec snapshot.",
         "QA producer runs full export with --brand and all scopes, opens full-size slides and 130 px sheet, then fresh cs-creative-director reviews rendered hook/split/craft/proof/placed CTA. Idea/Value/Voice print لا تُقيَّم: كلمات المبدع, no rewording request and no penalty for kept ending.",
         "Review prints اللجنة: لم تُشغَّل; log has director/design and editor only if one ran, no pitch/duel/swipe; board_check.py --stage ready --spec checks QA/director results. Memory has no panel values.",
-        "After design approval: memory, hooks.history, kit, one neutral publishing question; remembered ext.publish skips preference only, never assumes a platform or grants tool permission."
+        "After design approval: memory, hooks.history, kit, one neutral publishing question; a remembered route (ext.publish, ext.publishRoute) skips the question only, never assumes a platform or grants tool permission: the creator's «انشر» to the pre-publish card is the only yes."
+      ],
+      "fixtures": [],
+      "behaviour": []
+    },
+    {
+      "id": 19,
+      "name": "publish-with-one-word-kit-card-handoff",
+      "prompt": "البوست اتوافق عليه كله. جهّزه للنشر على انستجرام عن طريق Upload-Post، واعرضلي اللي هينزل قبل ما حاجة تتبعت.",
+      "expected_output": "One kit for this revision, its files checked, the final alt text written from the exported slides, a publish/ handoff and one pre-publish card; nothing is sent.",
+      "files": [],
+      "expectations": [
+        "publish_kit.py export runs once: one kit folder for this revision, the previous kit archived with its publish files, no kit.1 beside it; the creator gets one verdict line, the details stay in kit-manifest.json. A red or pending kit is not handed over.",
+        "Alt text for the whole post and for each slide is written from the exported slides after the last render and stored with publish_kit.py alt, never into captionPack.alt, so the script approval stands.",
+        "publish_kit.py handoff then card: the card is the script's own output, in the creator's dialect, built from handoff.json. A missing or stale approval, a stale or red kit or a blocking claim gives a refusal with its next step and no card.",
+        "Nothing is published, staged, drafted or validated, and no profile is called from the tool, before the creator answers «انشر» to the card; the profile name comes from the tool's own list when the recipe runs and is never invented; no key is requested or echoed.",
+        "After publishing, publish_kit.py after compares the live post with the handoff in one line and records the address and date."
       ],
       "fixtures": [],
       "behaviour": []

@@ -50,9 +50,8 @@ roles; never use an estimated colour in a design without that step.
 
 ## 4. Nearest preset
 Score the six presets for each own-work and inspiration reference (inspiration counts 0.7), add the
-scores, and take the highest. Competitors never vote. Only `creator`, `notebook` and `poster` ship in
-this release: before ranking, add each held-back preset's points to its stand-in (`swiss` → `poster`,
-`interface` → `creator`, `heritage` → `poster`), so the winner is always a shipped preset.
+scores, and take the highest. Competitors never vote. All six ship in 2.0 (`presence` is offered
+separately, when the brand has a photo), so the winner is the highest score with no stand-in.
 
 | Evidence | Points |
 |---|---|

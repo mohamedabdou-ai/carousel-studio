@@ -192,11 +192,10 @@ function mountStudio(root, data, opts) {
     clear(chrome.qa);
     chrome.qa.appendChild(icon("shield-check"));
     chrome.qa.appendChild(h("span", { class: "ui-qa-label" }, t("nav.check")));
-    // The chip and rail both count the most urgent open severity.
-    var count = counts.block || counts.fix || counts.note;
+    // The chip and rail count every open item, the same number as the banner and the chips on the Check screen.
+    var count = counts.block + counts.fix + counts.note;   // the one count: the banner, the chips and this badge all show the total
     if (count) chrome.qa.appendChild(h("span", { class: "ui-qa-count" }, String(count)));
-    var severity = counts.block ? "BLOCK" : counts.fix ? "FIX" : "NOTE";
-    chrome.qa.title = t("top.qa.open") + (count ? " · " + t("sev." + severity) + " (" + count + ")" : "");
+    chrome.qa.title = t("top.qa.open") + (count ? " · " + count : "");
     chrome.qa.setAttribute("aria-label", chrome.qa.title);
     clear(chrome.save);
     chrome.save.appendChild(ctx.busy.save ? h("span", { class: "ui-spinner", "aria-hidden": "true" }) : icon("save"));
@@ -264,7 +263,8 @@ function mountStudio(root, data, opts) {
       b.textContent = text || "";
       b.className = "ui-nav-badge" + (kind ? " ui-nav-badge--" + kind : "");
     }
-    badge("check", sum.counts.block ? String(sum.counts.block) : sum.counts.fix ? String(sum.counts.fix) : "", sum.counts.block ? "bad" : "warn");
+    var open = sum.counts.block + sum.counts.fix + sum.counts.note;
+    badge("check", open ? String(open) : "", sum.counts.block ? "bad" : "warn");
     badge("script", ctx.spec.approvals && ctx.spec.approvals.script ? "✓" : "", "ok");
     badge("design", ctx.spec.frozen ? "✓" : "", "ok");
   }

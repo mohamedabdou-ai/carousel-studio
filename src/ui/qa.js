@@ -188,8 +188,15 @@ function attachQa(ctx) {
     var spec = ctx.spec, generation = ctx.qa.generation;
     if (!CS.core.approval) return toast(t("approve.design.failed"), "error");
     if (cp === "script") {
-      var o = CS.core.approval.unpresented(spec);
-      if (o.added.concat(o.caveats, o.decided).length) { toast(t("approve.script.unpresented"), "warn"); return; }
+      var o = CS.core.approval.unpresented(spec), shown = false;
+      if (o.added.concat(o.caveats, o.decided).length) {
+        // What the team added to his script is shown here, inside the approval, and marked as presented in the same commit that approves.
+        var seen = CS.ui._.presentTeamAdds ? await CS.ui._.presentTeamAdds(ctx, o) : null;
+        if (seen === "review") { CS.ui._.revealTeamAdds(ctx, o); return; }
+        if (seen !== "go") { if (!CS.ui._.presentTeamAdds) toast(t("approve.design.failed"), "error"); return; }
+        if (ctx.spec !== spec) return;
+        shown = true;
+      }
       var blocks = ctx.runTextQa().filter(function (r) { return r.sev === "BLOCK" && !r.overridden; });
       if (blocks.length) {
         var go = await dialog({
@@ -201,6 +208,7 @@ function attachQa(ctx) {
       if (generation !== ctx.qa.generation) return;
       ctx.commit(function (sp) {
         var next = Object.assign({}, sp, { approvals: Object.assign({}, sp.approvals, { script: { at: isoNow(), rev: sp.rev } }) });
+        if (shown) next = CS.core.approval.present(next);
         if (ctx.checkpointRank() < 2) next.checkpoint = "design";
         return next;
       }, { layout: false, slides: [], origin: "approve" });

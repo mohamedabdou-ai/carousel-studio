@@ -26,7 +26,7 @@ Carousel Studio is a full writing and design team inside Claude, built for Arabi
 
 ## What you get
 
-3:4 PNG slides, 4:5 JPEG crops, the MP4 cover, a PDF, caption, slide captions, alt text and up to five hashtags in one light ZIP. The plugin does not publish itself. After approval it asks once where/how: manual files or your connected tool. It remembers the preference and follows that tool's instructions and limits, on your word each use for named accounts/platforms; no publishing-tool recipe is bundled.
+3:4 PNG slides, 4:5 JPEG crops, the MP4 cover, a PDF, caption, slide captions, alt text and up to five hashtags in one light ZIP. Every export is one kit per revision, with its own files checked (slide count and order, sizes, the video, caption length, alt text written from the final slides) and one verdict line. After approval it asks once how you publish and remembers your route (manual files, or the tool you connected and your profile name in it). Before anything goes out it shows one card with exactly what will be posted, and only your «انشر» sends it, every time. The plugin itself publishes nothing and makes no network request; short written recipes tell the assistant how to drive manual posting, Meta Business Suite, a generic connected tool and Upload-Post. After posting it compares the live post with the kit and records its link.
 
 ## Install
 

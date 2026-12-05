@@ -25,7 +25,7 @@
     "moonCheck": "Evening (29th day of the previous Hijri month) when the new moon is looked for.",
     "tagAllSlots": "Every plan slot inside the occasion carries its occasionId (Ramadan).",
     "partOf": "The occasion belongs to a longer one (the last ten nights belong to Ramadan); it gets no slot of its own.",
-    "pack": "planned = the data pack ships in that plugin version; absent = brand styling only."
+    "pack": "Instance-level: the id of the occasion pack (carousel-design/occasions) that styles that year's occasion; absent = brand styling only."
   },
   "series": [
     {
@@ -162,7 +162,7 @@
       "note": {"ar": "طول الإجازة الرسمية يختلف بين الدول.", "en": "The length of the official holiday differs by country."},
       "instances": [
         {"year": 2026, "start": "2026-03-20", "end": "2026-03-22", "moonCheck": "2026-03-18", "hijriYear": 1447},
-        {"year": 2027, "start": "2027-03-09", "end": "2027-03-11", "moonCheck": "2027-03-08", "hijriYear": 1448},
+        {"year": 2027, "start": "2027-03-09", "end": "2027-03-11", "moonCheck": "2027-03-08", "hijriYear": 1448, "pack": "ramadan-2027"},
         {"year": 2028, "start": "2028-02-26", "end": "2028-02-28", "moonCheck": "2028-02-25", "hijriYear": 1449}
       ]
     },
@@ -277,14 +277,13 @@
       "timing": {"shift": "after-iftar"},
       "tagAllSlots": true,
       "sensitivities": {"noQuranOnPromo": true, "noShahada": true, "noKaabaForSelling": true},
-      "pack": {"planned": "1.1"},
       "note": {
         "ar": "يبدأ الشهر بعد رؤية الهلال وقد يختلف يومًا بين الدول؛ ثبّت الموعد بعد الإعلان. يتحرك وقت النشر إلى ما بعد الإفطار.",
         "en": "The month starts after moon sighting and can differ by a day between countries; confirm after the announcement. Posting moves to after iftar."
       },
       "instances": [
         {"year": 2026, "start": "2026-02-18", "end": "2026-03-19", "moonCheck": "2026-02-17", "hijriYear": 1447},
-        {"year": 2027, "start": "2027-02-08", "end": "2027-03-08", "moonCheck": "2027-02-06", "hijriYear": 1448},
+        {"year": 2027, "start": "2027-02-08", "end": "2027-03-08", "moonCheck": "2027-02-06", "hijriYear": 1448, "pack": "ramadan-2027"},
         {"year": 2028, "start": "2028-01-28", "end": "2028-02-25", "moonCheck": "2028-01-26", "hijriYear": 1449}
       ]
     },

@@ -1,8 +1,6 @@
 # Style presets (v1)
 
-Three looks ship in this release: `creator`, `notebook`, `poster` (`ships: "1.0"` in `styles/index.json`). `swiss`, `interface` and `heritage` are built but held back for a later update (`ships: "1.2"` in `styles/index.json`): never offer or pick them. When a table, a hook's `styleHint` or a brand points to one, use its stand-in: `swiss` → `poster`, `interface` → `creator`, `heritage` → `poster`. Files: `styles/index.json` (order of the Style tab), `styles/<id>/preset.json` (tokens) and `styles/<id>/decor.css` (the look).
-
-Presence (حضور) is gated to 2.0. Internal builds load it with `CS_ALL_PRESETS=1`. In the 1.2 Style tab the personal-brand option is Creator.
+Seven looks ship in 2.0: `creator`, `notebook`, `poster`, `swiss`, `interface`, `heritage` and `presence` (`ships` in `styles/index.json`; the 1.2 builds show the first three, and `CS_ALL_PRESETS=1` loads all seven in tests and local renders). Files: `styles/index.json` (order of the Style tab), `styles/<id>/preset.json` (tokens, `art`, `tones`) and `styles/<id>/decor.css` (the look). Occasion packs are a separate layer a creator turns on over any look: `occasions.md`.
 
 A preset is **tokens + `decor.css` + variant flags, never a new layout**. Archetype partials own layout, the preset owns colour, type, decoration and the look of every chrome element. How a preset combines with a brand, an occasion and per-post overrides is in `layer-model.md`; the CSS rules are in the contract (section 6.3) and are enforced by `scripts/preset_lint.py`.
 
@@ -32,9 +30,12 @@ Choose only shipped presets, by topic and pre-flight:
 | X vs Y, money, sourced figures | `poster` | ledger and plain numerals; counter/stamp |
 | tools, free vs paid, walkthrough | `creator` | mock cards; counter |
 | teaching a platform or format | `notebook` | annotated keepsake; highlight-sweep |
-| culture, national day, Ramadan, Eid | `poster` | restrained frame; story |
+| culture, national day, history, storytelling | `heritage` | calm ornament, gold keyword; story |
+| bold opinion, a short sharp list | `swiss` | heavy type and one red block; highlight-sweep |
+| walkthrough of a tool or app | `interface` | the slide is a window; reorder/counter |
+| Ramadan, Eid | any look + the Ramadan pack | the pack adds ornament and a greeting; `heritage` or `poster` suit it best |
 
-Run `render.mjs --covers covers.json --spec spec.json --brand brand.json --out cover-lab --presets all` before a hook choice. It renders the survivors of the hook gates across creator/poster/notebook in one browser launch. Read every finding and show fitting images from `covers.png` at feed size and 130 px. A hero below 14 px needs another arrangement or a shorter hook. Empty bands use the current D9 thresholds and rollout severity in the platform data; a NOTE is still useful design advice. Log a forced preset swap. Held brand choices use the opening stand-ins.
+Run `render.mjs --covers covers.json --spec spec.json --brand brand.json --out cover-lab --presets all` before a hook choice. It renders the survivors of the hook gates across creator/poster/notebook in one browser launch. Read every finding and show fitting images from `covers.png` at feed size and 130 px. A hero below 14 px needs another arrangement or a shorter hook. Empty bands use the current D9 thresholds and rollout severity in the platform data; a NOTE is still useful design advice. Log a forced preset swap.
 
 For a style choice on an existing post, run `render.mjs --style-sheet --spec spec.json --brand brand.json --out style-lab --format text`. `style-sheet.png` shows the real cover and slide 2 in every shipped style, labelled with hero size and the preflight findings. No post files or videos are exported. `--preflight` remains the data-only version. Both picture modes accept `--format json|text`, write only their one PNG, and never save the spec; they reject `--save-plan` and `--contact-sheet`.
 
@@ -55,16 +56,17 @@ Ordinary spaces inside a Latin name are legal break points. Each resulting line 
 
 ## 3. The presets
 
-### swiss (سويس) · held back, not in this release
+### swiss (سويس)
 - **Concept.** A grid-first editorial look: type does everything, the page is quiet. One accent, always a fill.
 - **Signature.** A hairline under the header with a heavy tab at its start edge, a hairline above the footer, a small accent square before the handle, a short accent bar before the kicker.
 - **Emphasis.** `bar` (default): a hard-edged accent block with the on-accent colour for the text. Also `marker` (same block, softly rounded), `underline`, `color`.
 - **Numbering.** `ghost` (default) sets the ordinal in muted ink; `pill` is an ink chip; side-number and step pill use an accent chip. `stat` base is ink type, the `bar` variant adds a heavy accent rule under the figure.
 - **Chrome.** Handle at header start, meta at header end, counter centre, swipe at footer end. The save pill is a sharp ink rectangle with a drawn ribbon; it shows on the cta slide only.
 - **Cover.** Hero 120–180 px (target 150), headline width 65–85%, start-aligned, top anchored.
-- **Variants (first = default).** cover `top number center` · item `ghost-number base side-number` · step `ghost-number base pill` · stat `bar base` · compare `columns versus stacked` · myth-fact `columns stacked` · checklist `ruled base boxes` · cta `pill base keyword` (rest in `preset.json`).
+- **Variants (first = default).** cover `top number center` · item `side-number base ghost-number` · step `pill base ghost-number` · stat `bar base` · compare `columns versus stacked` · myth-fact `columns stacked` · checklist `ruled base boxes` · cta `pill base keyword` (rest in `preset.json`).
 - **Motion.** Default `highlight-sweep`; allowed `calm counter highlight-sweep reorder stamp map-dots drop-clock curtain zoom notify split`. Opinion → `highlight-sweep`, numbered lists → `counter`, framework or chaos-to-order → `reorder`.
 - **Avoid.** Card-heavy content (it has almost no cards) and pastel brand accents (the highlight block needs a strong fill).
+- **Art and tones (inner slides).** Square tiles, 3 px butt strokes, no shadow, one cobalt and one slate support colour. `invert` is the ink page, `field` is the accent page with white type. Grid, timeline, big-word, numeral and chart slides use the shared art kit in this look. The save pill is off (the closing slide has its own button).
 
 ### creator (صانع المحتوى)
 - **Concept.** The whole slide is a white sticker on warm paper: 4 px ink border, 44 px radius, a hard shadow falling to the end side, a yellow sticker on the corner. Inside, ink type and yellow only.
@@ -98,7 +100,7 @@ Ordinary spaces inside a Latin name are legal break points. Each resulting line 
 - **Motion.** Default `highlight-sweep`; allowed `calm counter stamp highlight-sweep story map-dots drop-clock curtain zoom notify split`. A verdict or myth-fact → `stamp`; a number → `counter`.
 - **Avoid.** More than one emphasis per slide (rust competes with the rules); a three-line cover of short words in the `top` variant (the hero cannot fill the sheet: use `number` or `center`).
 
-### interface (واجهة) · held back, not in this release
+### interface (واجهة)
 - **Concept.** The slide is a screen. A white window with rounded corners and a title bar sits on a dotted desktop with two sheets stacked beneath it.
 - **Signature.** The title bar holds three muted dots and the **handle as an address pill with a coloured dot**; chips, buttons and nested cards use 12–24 px radii; check boxes are filled rounded squares with a tick; quotes are speech bubbles.
 - **Emphasis.** `marker` (default): a rounded accent chip behind the word. `bar`, `underline`, `color` also exist.
@@ -107,8 +109,9 @@ Ordinary spaces inside a Latin name are legal break points. Each resulting line 
 - **Variants.** item `base side-number media` · step `pill base` · checklist `boxes ruled base` · setup `cards base` · compare `columns versus stacked` · proof `screenshot base`.
 - **Motion.** Default `highlight-sweep`; allowed `calm reorder counter highlight-sweep map-dots drop-clock curtain zoom notify split`. Steps and tool lists → `reorder`.
 - **Avoid.** Full-bleed photos (the window is part of the design).
+- **Art and tones (inner slides).** App tiles, soft shadow, 22 px cards. `invert` is a navy window, `field` an indigo one; the title bar stays a pale veil on both. The save pill is off.
 
-### heritage (تراثي) · held back, not in this release
+### heritage (تراثي)
 - **Concept.** Calm, ornamental and centred. Deep green with a gentle gradient, gold for the keyword and every ornament.
 - **Signature.** An eight-point star lattice that fades toward the text from the top end and bottom start corners, a soft gold disc and rings in the same corners, ornamental hairlines (a diamond at the centre) under the header and above the footer, diamond bullets and counter marks, arch-topped panels and media.
 - **Emphasis.** `color` (default) is gold. `bar`, `marker` and `underline` also exist.
@@ -118,6 +121,7 @@ Ordinary spaces inside a Latin name are legal break points. Each resulting line 
 - **Variants.** cover `top center` · item `base side-number media` · compare `columns stacked versus` · checklist `ruled boxes base` · quote `mark base`. There is no `photo` variant: text never sits on an image here.
 - **Motion.** Default `highlight-sweep`; allowed `calm story highlight-sweep stamp counter map-dots drop-clock curtain zoom notify split`. A story or a national-day post uses `story`.
 - **Avoid.** Light brand palettes (the lattice and gold assume a dark field); more than one kashida word.
+- **Art and tones (inner slides).** Gold-outlined discs, no shadow. `invert` is the cream page with green ink, `field` the gold page with green ink; both drop the gradient and the lattice glow for a flat ground and plain hairlines. The footer ornament sits just above the footer, under the bridge line. The save pill is off.
 
 ## 4. Rules every preset follows
 
@@ -150,7 +154,7 @@ The user, the Studio or an occasion overlay may change: roles, fonts, the type s
 - **Fonts and weights.** Static families need these files: IBM Plex Sans Arabic 700; IBM Plex Sans 400 and 700. The others are variable and cover every weight used (Readex Pro up to 700, Playpen Sans Arabic 700, Alexandria and Noto Kufi up to 800, Reem Kufi 600, El Messiri 500 and 700, Inter 400 and 700). Reem Kufi is display-grade: heritage uses it for headline-size type (cover, slide 2, share) and El Messiri bold for every title and quote.
 - **Previews.** Each preset folder holds a `preview.png` rendered by the real engine (`render.mjs`); `styles/index.json` points at it, and `preset_lint.py` fails when the file is missing.
 
-## 7. Adding a preset (poster editorial, v1.2 scrapbook, later occasion looks)
+## 7. Adding a preset (a new look)
 
 1. Copy a preset folder; set `id`, `version`, `ships`, names, `bestFor`, roles. Check every text pair with `scripts/preset_lint.py` (4.5:1 body, 3:1 large; on-accent included).
 2. Choose type from the registry only; pick weights that exist as files; keep display line height at 1.3 or more and the hero range inside 96–180 px.

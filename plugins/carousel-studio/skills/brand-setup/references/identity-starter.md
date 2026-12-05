@@ -38,7 +38,7 @@ when the user wants the other.
 | playful | creator, notebook, poster | stickers, marker, labels |
 | luxury | poster, creator, notebook | deep colour, rules, one strong accent |
 
-Only `creator`, `notebook` and `poster` ship in this release; `swiss`, `interface` and `heritage` are held back for a later update and are never offered.
+Seven looks ship in 2.0: `creator`, `notebook`, `poster`, `swiss`, `interface`, `heritage` and `presence` (the last needs the creator's photo).
 
 A reference-based pick (`reference-analysis.md`) overrides this table: put the nearest preset first.
 

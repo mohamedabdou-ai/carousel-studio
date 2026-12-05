@@ -17,7 +17,7 @@
     "typography",
     "storytelling"
   ],
-  "ships": "1.2",
+  "ships": "2.0",
   "paintable": true,
   "roles": {
     "bg": "#133B31",
@@ -63,12 +63,12 @@
       "h1": 84,
       "h2": 68,
       "title": [
-        64,
-        72
+        68,
+        88
       ],
       "body": [
-        44,
-        48
+        46,
+        50
       ],
       "small": 34,
       "micro": 30
@@ -125,9 +125,7 @@
     },
     "savePill": {
       "slot": "footer-start",
-      "showOn": [
-        "cta"
-      ]
+      "showOn": []
     }
   },
   "variants": {
@@ -236,5 +234,113 @@
     "meta": 30,
     "contrastBody": 4.5,
     "contrastLarge": 3.0
+  },
+  "art": {
+    "stroke": 2.4,
+    "cap": "round",
+    "join": "round",
+    "container": "square",
+    "radius": {
+      "chip": 999,
+      "tile": 28,
+      "card": 26,
+      "panel": 30,
+      "window": 30
+    },
+    "shadow": {
+      "kind": "none"
+    },
+    "outline": 3,
+    "objectOutline": 0.035,
+    "outlineColor": "accent",
+    "fill": "tint",
+    "wobble": 0,
+    "tilt": 0,
+    "stampTilt": 0,
+    "texture": "pattern",
+    "doodle": "ornament",
+    "colors": {
+      "note": "#F2E3B6",
+      "support": [
+        "#F7F1E3",
+        "#EEBA66"
+      ]
+    },
+    "mark": "outline",
+    "badge": "scallop",
+    "hand": null,
+    "chipOffset": 0,
+    "templates": [
+      "specimen",
+      "ground",
+      "hub"
+    ],
+    "affinity": {
+      "icon": 0.8,
+      "scene": 0.8,
+      "rows": 0.6,
+      "numeral": 0.6,
+      "chart": 0.4,
+      "mock": 0.3,
+      "photo": 0.4,
+      "field": 0.6,
+      "word": 0.7,
+      "pattern": 0.7
+    },
+    "marks": [
+      "stars",
+      "underline",
+      "kashida"
+    ],
+    "rail": {
+      "style": "dots"
+    },
+    "thread": {
+      "style": "none"
+    },
+    "motif": "arch-tab",
+    "fills": {
+      "giant": "surface"
+    }
+  },
+  "tones": {
+    "invert": {
+      "roles": {
+        "bg": "ink",
+        "surface": {
+          "mix": [
+            "ink",
+            "bg",
+            0.02
+          ]
+        },
+        "ink": "bg",
+        "inkMuted": {
+          "muted": 4.7
+        },
+        "accent": {
+          "mix": [
+            "accent",
+            "bg",
+            0.8
+          ]
+        }
+      }
+    },
+    "field": {
+      "roles": {
+        "bg": "accent",
+        "surface": {
+          "mix": [
+            "accent",
+            "bg",
+            0.12
+          ]
+        },
+        "ink": "bg",
+        "inkMuted": "bg",
+        "accent": "bg"
+      }
+    }
   }
 }

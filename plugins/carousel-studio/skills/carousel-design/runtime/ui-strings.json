@@ -287,13 +287,6 @@
    "msa-white": "راجعها",
    "en": "Review"
   },
-  "approve.script.unpresented": {
-   "eg": "اعرض للمبدع في الشات اللي الفريق ضافه الأول، وبعدين اعتمد النص.",
-   "gulf": "اعرض للمبدع في الشات ما أضافه الفريق أولاً، ثم اعتمد النص.",
-   "levant": "اعرض للمبدع بالدردشة شو ضاف الفريق أول، وبعدين اعتمد النص.",
-   "msa-white": "اعرض على المبدع في المحادثة ما أضافه الفريق أولاً، ثم اعتمد النص.",
-   "en": "Show the creator what the team added in chat first, then approve the script."
-  },
   "arch.case-study": {
    "eg": "حالة",
    "gulf": "حالة",
