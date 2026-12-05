@@ -37,7 +37,7 @@ With only the capsule you have the dialect, digits, swipe cue, voice summary and
 | `voice.fingerprint` | `voice_check.py` |
 | `visual.presetId` | provisional `style.presetId` (`<id>@1.0`) and tie-breaker for the art shortlist, never a silent final choice |
 | `ext.styleChoice` | `ask` by default; a shipped preset id only after an explicit standing choice; skips only the style question at checkpoint A (guided checkpoint 2 / ready before art) |
-| `ext.publish` | remembered preference `manual` or `tool`; skips the preference question, never grants permission or selects accounts/platforms |
+| `ext.publish`, `ext.publishRoute` | the creator's route: `ext.publish` is `manual` or `tool` (as in 1.2.0), `ext.publishRoute` adds the tool's name, the creator's profile name there, platforms, staging and what the assistant must never do (`publish_kit.py route`); skips the question, never grants permission or selects accounts/platforms |
 | `strategy.pillars` | pillar fit when scoring angles |
 | `hooks.familyPriors`, `hooks.history` | angle and hook priors; no repeat of the last 2 CTAs or families; the 30 most recent hooks for similarity |
 | `creativeMemory` | the creative team's memory (the last 30 approved posts: idea, winning cover, hook family, move, which pitch won, preset, motion recipe, intent, CTA kind, the panel's result, series, what the creator loved or rejected); the director reads it at the brief so no family, move or recipe repeats three posts running, the CTA kind differs from the last two and no recent cover is echoed (`brand_io.py memory`) |
@@ -54,12 +54,11 @@ Ask one numbered question for dialect and, if a handle is wanted on slides, the 
 ## Standing choices
 The art director's brief supplies a ranked recommendation for the three shipped styles; before the lock the director runs that as a read-only role pass, no art dispatch/design. The creator chooses on `render.mjs --style-sheet --spec spec.json --brand brand.json --out style-lab` with the fitted covers. A brief's `الاتجاه البصري` is a direction, not a preset. A brand default is never “always this style”. Only an explicit standing choice (“always this one”) stores `brand.ext.styleChoice` as `creator`, `notebook` or `poster`; missing means `ask`. Then checkpoint A skips only the style half. A one-post override does not change the standing choice; asking to choose each time stores `ask`.
 
-After approval, ask once in the creator's dialect whether they want manual files or their connected publishing tool. Save `brand.ext.publish` as `manual` or `tool`; missing means ask. A remembered `tool` preference still requires the creator's word each use, named accounts/platforms, and that tool's own instructions/limits. Never assume a platform or ship a tool-specific recipe.
+After approval, ask once in the creator's dialect how they publish. Save it with `python <carousel-design>/scripts/publish_kit.py route --brand <brand.json> --set --kind manual|tool [--tool N --profile P]` (it keeps `brand.ext.publish` as `manual` or `tool`); missing means ask. A saved route still needs the creator's «انشر» to the card each use, named accounts/platforms, and that tool's own instructions/limits. Never assume a platform.
 
 Use brand-setup, with the canonical workspace (`--dir ROOT` when needed):
 ```text
 python <brand-setup>/scripts/brand_io.py set --slug S --path ext.styleChoice --value notebook
-python <brand-setup>/scripts/brand_io.py set --slug S --path ext.publish --value manual
 ```
 Both fit the existing unrestricted `brand.ext` object; no schema change is needed. With only a capsule/no persistent profile, retain the answer for the session and do not claim durable memory.
 
