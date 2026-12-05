@@ -13,4 +13,4 @@ Object.assign(CS.ui._pure, {
 Object.assign(CS.ui._.screens, { preview: PreviewScreen, motion: MotionScreen, copy: CopyScreen, export: ExportScreen, about: AboutScreen });
 
 Object.assign(CS.ui._, { factsPanel: FactsPanel, presentTeamAdds: presentTeamAdds, revealTeamAdds: revealTeamAdds });
-Object.assign(CS.ui._pure, { factsModel: factsModel, factsTexts: factsTexts, teamAddsModel: teamAddsModel, sketchModel: sketchModel, sketchSvg: sketchSvg, needsSketch: needsSketch });
+Object.assign(CS.ui._pure, { factsModel: factsModel, factsTexts: factsTexts, teamAddsModel: teamAddsModel });

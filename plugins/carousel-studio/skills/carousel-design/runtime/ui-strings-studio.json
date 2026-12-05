@@ -30,6 +30,40 @@
    "msa-white": "تصفية الملاحظات",
    "en": "Filter findings"
   },
+  "check.in-facts": {
+   "eg": {
+    "one": "واحدة منهم في «فحص الحقايق» فوق",
+    "two": "اتنين منهم في «فحص الحقايق» فوق",
+    "few": "{n} منهم في «فحص الحقايق» فوق",
+    "many": "{n} منهم في «فحص الحقايق» فوق",
+    "other": "{n} منهم في «فحص الحقايق» فوق"
+   },
+   "gulf": {
+    "one": "واحدة منها في «فحص الحقائق» أعلاه",
+    "two": "اثنتان منها في «فحص الحقائق» أعلاه",
+    "few": "{n} منها في «فحص الحقائق» أعلاه",
+    "many": "{n} منها في «فحص الحقائق» أعلاه",
+    "other": "{n} منها في «فحص الحقائق» أعلاه"
+   },
+   "levant": {
+    "one": "وحدة منن بـ«فحص الحقائق» فوق",
+    "two": "اثنتين منن بـ«فحص الحقائق» فوق",
+    "few": "{n} منن بـ«فحص الحقائق» فوق",
+    "many": "{n} منن بـ«فحص الحقائق» فوق",
+    "other": "{n} منن بـ«فحص الحقائق» فوق"
+   },
+   "msa-white": {
+    "one": "واحدة منها في «فحص الحقائق» أعلاه",
+    "two": "اثنتان منها في «فحص الحقائق» أعلاه",
+    "few": "{n} منها في «فحص الحقائق» أعلاه",
+    "many": "{n} منها في «فحص الحقائق» أعلاه",
+    "other": "{n} منها في «فحص الحقائق» أعلاه"
+   },
+   "en": {
+    "one": "1 of them is in the fact check above",
+    "other": "{n} of them are in the fact check above"
+   }
+  },
   "check.status.notes": {
    "eg": {
     "one": "مفيش حاجة مانعة في الفحص ده، وفيه ملاحظة بسيطة.",
@@ -519,6 +553,13 @@
    "msa-white": "افتح المصدر",
    "en": "Open the source"
   },
+  "facts.all-clear": {
+   "eg": "مفيش جمل مستنية رد منك.",
+   "gulf": "لا توجد جمل تنتظر ردك.",
+   "levant": "ما في جمل بتنتظر ردك.",
+   "msa-white": "لا توجد جمل تنتظر ردك.",
+   "en": "Nothing is waiting for your answer."
+  },
   "facts.caveat": {
    "eg": "تنبيه جاي مع المصدر",
    "gulf": "تنبيه جاء مع المصدر",
@@ -527,11 +568,11 @@
    "en": "A note that came with the source"
   },
   "facts.count.done": {
-   "eg": "متراجعة",
-   "gulf": "تمت مراجعتها",
-   "levant": "تمت مراجعتها",
-   "msa-white": "تمت مراجعتها",
-   "en": "Covered"
+   "eg": "جمل متراجعة",
+   "gulf": "جمل تمت مراجعتها",
+   "levant": "جمل تمت مراجعتها",
+   "msa-white": "جمل تمت مراجعتها",
+   "en": "Covered sentences"
   },
   "facts.count.open": {
    "eg": "لسه ماتراجعتش",
@@ -1065,82 +1106,12 @@
    "msa-white": "اسكتش المنشور قبل التصميم",
    "en": "The post, sketched before design"
   },
-  "sketch.does.checklist": {
-   "eg": "قايمة تعلّم عليها",
-   "gulf": "قائمة تُعلّم عليها",
-   "levant": "قائمة بتعلّم عليها",
-   "msa-white": "قائمة تحقّق يُعلَّم عليها",
-   "en": "A list to tick off"
-  },
-  "sketch.does.compare": {
-   "eg": "مقارنة جنب بعض",
-   "gulf": "مقارنة جنباً إلى جنب",
-   "levant": "مقارنة جنب بعض",
-   "msa-white": "مقارنة جنباً إلى جنب",
-   "en": "Two options side by side"
-  },
-  "sketch.does.cover": {
-   "eg": "يوقّف الإصبع ويقول الوعد",
-   "gulf": "يوقف الإصبع ويعلن الوعد",
-   "levant": "يوقّف الإصبع ويقول الوعد",
-   "msa-white": "يوقف الإصبع ويعلن الوعد",
-   "en": "Stops the thumb and makes the promise"
-  },
-  "sketch.does.cta": {
-   "eg": "الخطوة الجاية اللي تعملها",
-   "gulf": "الخطوة التالية المطلوبة منك",
-   "levant": "الخطوة الجاية اللي بتعملها",
-   "msa-white": "الخطوة التالية المطلوبة منك",
-   "en": "The one next step"
-  },
-  "sketch.does.grid": {
-   "eg": "كذا حاجة جنب بعض",
-   "gulf": "عدة عناصر في شبكة",
-   "levant": "كم شي جنب بعض",
-   "msa-white": "عدة عناصر في شبكة",
-   "en": "Several items in a grid"
-  },
-  "sketch.does.item": {
-   "eg": "نقطة واحدة وتفصيلها",
-   "gulf": "فكرة واحدة مع تفصيلها",
-   "levant": "فكرة وحدة مع تفصيلها",
-   "msa-white": "فكرة واحدة مع تفصيلها",
-   "en": "One point, explained"
-  },
-  "sketch.does.myth-fact": {
-   "eg": "الخرافة وتحتها الحقيقة",
-   "gulf": "الخرافة ثم الحقيقة",
-   "levant": "الخرافة وبعدها الحقيقة",
-   "msa-white": "الخرافة ثم الحقيقة",
-   "en": "The myth, then the fact"
-  },
-  "sketch.does.offer": {
-   "eg": "العرض وسعره",
-   "gulf": "العرض وسعره",
-   "levant": "العرض وسعره",
-   "msa-white": "العرض وسعره",
-   "en": "The offer and its price"
-  },
-  "sketch.does.poster": {
-   "eg": "كلمة واحدة كبيرة",
-   "gulf": "كلمة واحدة كبيرة",
-   "levant": "كلمة وحدة كبيرة",
-   "msa-white": "كلمة واحدة كبيرة",
-   "en": "One big word"
-  },
   "sketch.does.proof": {
    "eg": "دليل بالصورة",
    "gulf": "دليل مصوّر",
    "levant": "دليل بالصورة",
    "msa-white": "دليل مصوّر",
    "en": "Proof you can see"
-  },
-  "sketch.does.quote": {
-   "eg": "جملة بصوت صاحبها",
-   "gulf": "عبارة بصوت قائلها",
-   "levant": "جملة بصوت صاحبها",
-   "msa-white": "عبارة بصوت قائلها",
-   "en": "A line in someone's own voice"
   },
   "sketch.does.rehook": {
    "eg": "يشدّ الفضول ويكمّل الوعد",
@@ -1163,47 +1134,12 @@
    "msa-white": "يطلب مشاركة المنشور",
    "en": "Asks to send it on"
   },
-  "sketch.does.stat": {
-   "eg": "رقم واحد يثبّت الفكرة",
-   "gulf": "رقم واحد يثبّت الفكرة",
-   "levant": "رقم واحد بيثبّت الفكرة",
-   "msa-white": "رقم واحد يثبّت الفكرة",
-   "en": "One number that lands the idea"
-  },
-  "sketch.does.step": {
-   "eg": "خطوة واحدة بترتيبها",
-   "gulf": "خطوة واحدة بترتيبها",
-   "levant": "خطوة وحدة بترتيبها",
-   "msa-white": "خطوة واحدة بترتيبها",
-   "en": "One step, in order"
-  },
   "sketch.does.story-beat": {
    "eg": "مشهد من الحكاية",
    "gulf": "مشهد من الحكاية",
    "levant": "مشهد من الحكاية",
    "msa-white": "مشهد من الحكاية",
    "en": "A scene from the story"
-  },
-  "sketch.does.summary": {
-   "eg": "الخلاصة في نقط",
-   "gulf": "الخلاصة في نقاط",
-   "levant": "الخلاصة بنقاط",
-   "msa-white": "الخلاصة في نقاط",
-   "en": "The takeaways in points"
-  },
-  "sketch.does.testimonial": {
-   "eg": "كلام عميل حقيقي",
-   "gulf": "كلام عميل حقيقي",
-   "levant": "كلام زبون حقيقي",
-   "msa-white": "كلام عميل حقيقي",
-   "en": "A customer's own words"
-  },
-  "sketch.does.timeline": {
-   "eg": "ترتيب على الزمن",
-   "gulf": "ترتيب زمني",
-   "levant": "ترتيب زمني",
-   "msa-white": "ترتيب زمني",
-   "en": "Events in order"
   },
   "sketch.go": {
    "eg": "كمّل للتصميم",
@@ -1232,6 +1168,13 @@
    "levant": "افتح الشريحة بالنص",
    "msa-white": "افتح الشريحة في النص",
    "en": "Open this slide in the text"
+  },
+  "sketch.type.unknown": {
+   "eg": "شريحة",
+   "gulf": "شريحة",
+   "levant": "شريحة",
+   "msa-white": "شريحة",
+   "en": "Slide"
   },
   "style.options": {
    "eg": "ألوان وخطوط وخيارات الستايل",
@@ -1268,6 +1211,13 @@
    "msa-white": "تنبيهات جاءت مع المصادر",
    "en": "Notes that came with sources"
   },
+  "team.adds.cue": {
+   "eg": "اقرا لآخر القايمة عشان تقدر تعتمد.",
+   "gulf": "اقرأ القائمة إلى آخرها لتتمكن من الاعتماد.",
+   "levant": "اقرا القايمة لآخرها لتقدر تعتمد.",
+   "msa-white": "اقرأ القائمة إلى آخرها لتتمكن من الاعتماد.",
+   "en": "Read to the end of the list to approve."
+  },
   "team.adds.decided": {
    "eg": "قرارات الفريق على الأرقام",
    "gulf": "قرارات الفريق على الأرقام",
@@ -1297,11 +1247,38 @@
    "en": "Let me review first"
   },
   "team.adds.title": {
-   "eg": "قبل ما تعتمد النص",
-   "gulf": "قبل اعتماد النص",
-   "levant": "قبل ما تعتمد النص",
-   "msa-white": "قبل اعتماد النص",
-   "en": "Before you approve the script"
+   "eg": {
+    "one": "الفريق ضاف حاجة واحدة",
+    "two": "الفريق ضاف حاجتين",
+    "few": "الفريق ضاف {n} حاجات",
+    "many": "الفريق ضاف {n} حاجة",
+    "other": "الفريق ضاف {n} حاجة"
+   },
+   "gulf": {
+    "one": "الفريق أضاف شيئاً واحداً",
+    "two": "الفريق أضاف شيئين",
+    "few": "الفريق أضاف {n} أشياء",
+    "many": "الفريق أضاف {n} شيئاً",
+    "other": "الفريق أضاف {n} شيء"
+   },
+   "levant": {
+    "one": "الفريق ضاف شي واحد",
+    "two": "الفريق ضاف شيّين",
+    "few": "الفريق ضاف {n} أشياء",
+    "many": "الفريق ضاف {n} شي",
+    "other": "الفريق ضاف {n} شي"
+   },
+   "msa-white": {
+    "one": "أضاف الفريق شيئاً واحداً",
+    "two": "أضاف الفريق شيئين",
+    "few": "أضاف الفريق {n} أشياء",
+    "many": "أضاف الفريق {n} شيئاً",
+    "other": "أضاف الفريق {n} شيء"
+   },
+   "en": {
+    "one": "The team added 1 thing",
+    "other": "The team added {n} things"
+   }
   },
   "team.decided.official": {
    "eg": "اتحط لها مصدر رسمي",

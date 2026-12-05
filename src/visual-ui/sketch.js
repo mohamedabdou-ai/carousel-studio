@@ -1,4 +1,4 @@
-/* brandbook/sketch.js · the sketch before design (feature 10): every slide as a small wireframe, from the spec alone.
+/* visual-ui/sketch.js · the sketch before design (feature 10): every slide as a small wireframe, from the spec alone.
  *
  * Pure: arguments in, shapes out. No DOM, no fonts, no pictures, no slide render, no CS.ui._, so the Studio (Preview, mode «اسكتش») and the
  * chat image (render_contact.mjs --sketch) draw the same thing from the same code. The model says what is on each slide in plain shapes
@@ -62,8 +62,8 @@ function skBoard(H, rtl) {
 }
 
 /** The rows of a list-like slide: a marker on the start side and a bar (or two) next to it. */
-function skRows(d, s, y, marker, count, rowH) {
-  var items = s.items || [];
+function skRows(d, rows, y, marker, count, rowH) {
+  var items = rows;
   for (var i = 0; i < count; i++) {
     var at = y + i * rowH;
     if (marker === "box") { d.rect(SK_PAD, at, 6, 6, "none", { s: "accent", rx: 1.2 }); if (i % 2 === 0) d.tick(SK_PAD + 0.8, at + 0.4, 4.6); }
@@ -72,7 +72,7 @@ function skRows(d, s, y, marker, count, rowH) {
     var indent = marker === "card" ? 4 : 11;
     if (marker === "card") d.rect(SK_PAD + indent, at + 1.2, 6, 6, "accent", { rx: 1.4 });
     var bx = SK_PAD + (marker === "card" ? indent + 9 : indent), bw = 100 - SK_PAD - bx;
-    d.rect(bx, at + 0.2, bw * (items[i] && skLen(items[i].title) ? skClamp(skLen(items[i].title) / 22, 0.45, 1) : 0.62 + (i % 3) * 0.12), 3.8, "strong");
+    d.rect(bx, at + 0.2, bw * (items[i] && skLen(items[i].title) ? skClamp(skLen(items[i].title) / 24, 0.3, 1) : 0.62 + (i % 3) * 0.12), 3.8, "strong");
     if (marker === "card" || items[i] && items[i].text) d.rect(bx, at + 5.3, bw * 0.7, 2.6, "faint");
   }
 }
@@ -85,13 +85,142 @@ function skPictureBelow(d, s, y) {
 
 function skHeadlines(s) { return s.headline || s.title || s.kicker || ""; }
 
+/* ---- what the slide itself says and shows ---------------------------------------------------------------------------------------------------- */
+
+function skPlain(text) { return String(text == null ? "" : text).replace(/==/g, "").split(/\s+/).filter(Boolean).join(" "); }
+
+/** The words of one named field of a slide ("title", "bullets.1", "cta.text", "items.0.title"), as the free designs bind them. */
+function skField(s, name) {
+  var path = String(name || "").split("."), v = s;
+  for (var i = 0; i < path.length && v != null; i++) v = v[path[i]];
+  return typeof v === "string" ? v : "";
+}
+
+/** The card's title: the slide's own first words, trimmed, never invented. */
+function skTitle(s) {
+  var first = [s.headline, s.title, s.kicker, s.sub, s.body, s.cta && s.cta.text, s.bullets && s.bullets[0], s.items && s.items[0] && s.items[0].title, s.sides && s.sides[0] && s.sides[0].text, s.attribution]
+    .map(skPlain).filter(Boolean)[0] || "";
+  if (!first && s.number && s.number.value != null) first = skPlain(s.number.value + (s.number.unit ? " " + s.number.unit : ""));
+  var words = first.split(" "), out = "";
+  for (var i = 0; i < words.length && out.length + words[i].length < 64; i++) out += (out ? " " : "") + words[i];
+  return out + (out.length < first.length ? "…" : "");
+}
+
+function skSafeId(id) { return String(id == null ? "s" : id).replace(/[^A-Za-z0-9_-]/g, "_"); }
+
+function skRealRows(s) {
+  var rows = (s.items || []).filter(Boolean).map(function (i) { return { title: skPlain(i.title), text: skPlain(i.text) }; });
+  if (!rows.length) rows = (s.bullets || []).map(function (b) { return { title: skPlain(b), text: "" }; });
+  return rows;
+}
+
+/** The anchor a design plan chose for the slide, when one is saved: a chart, a mock-up, a photo, a number, an icon. */
+function skAnchor(d, s, y) {
+  var a = s.visual && s.visual.anchor, kind = a && a.kind, room = d.H - 18 - y;
+  if (!kind || kind === "none" || kind === "rows" || room < 18) return false;
+  if (kind === "photo" || kind === "mock") { d.pic(SK_PAD, y, 84, room, kind === "mock" ? "screenshot" : "photo"); return true; }
+  if (kind === "chart") { for (var i = 0; i < 4; i++) d.rect(SK_PAD + 6 + i * 20, y + room - (8 + i * 6) - 2, 14, 8 + i * 6, i === 3 ? "accent" : "faint"); d.line(SK_PAD, y + room, SK_W - SK_PAD, y + room, 0.8, "line"); return true; }
+  d.circle(SK_W / 2, y + room / 2, Math.min(14, room / 2.4), "faint");
+  d.circle(SK_W / 2, y + room / 2, Math.min(7, room / 4.8), "accent");
+  return true;
+}
+
+/** A free design carries its layout in markup. Only its structure is read here (the order of the fields and pictures and how they group), never its CSS. */
+function skFreeTree(html) {
+  var re = /<(\/?)([a-zA-Z][a-zA-Z0-9]*)([^>]*)>/g, stack = [], leaves = [], id = 0, m;
+  while ((m = re.exec(html)) !== null) {
+    var tag = m[2].toLowerCase();
+    if (/^(br|hr|img|input)$/.test(tag)) continue;
+    if (m[1]) { for (var k = stack.length - 1; k >= 0; k--) if (stack[k].tag === tag) { stack.length = k; break; } continue; }
+    var attrs = m[3], pic = /data-picture="([^"]*)"/.exec(attrs), fld = /data-field="([^"]*)"/.exec(attrs);
+    var node = { tag: tag, id: ++id };
+    stack.push(node);
+    if (pic) leaves.push({ kind: "pic", fit: (/data-fit="([^"]*)"/.exec(attrs) || [])[1] || "cover", chain: stack.map(function (n) { return n.id; }) });
+    else if (fld) leaves.push({ kind: "field", field: fld[1], chain: stack.map(function (n) { return n.id; }) });
+  }
+  return leaves;
+}
+
+/** Lay a free slide out from its markup: the title and text as bars, each picture as a box, pictures that share a parent side by side,
+ *  a picture with its caption as a card row. Returns false when the markup holds nothing to draw. */
+function skFree(d, s) {
+  var leaves = skFreeTree(String(s.free && s.free.html || ""));
+  if (!leaves.length) return false;
+  var groups = [], byKey = {};
+  leaves.forEach(function (l) {
+    var key = l.chain.length > 2 ? l.chain[1] : "L" + groups.length;
+    if (!byKey[key]) { byKey[key] = { leaves: [] }; groups.push(byKey[key]); }
+    byKey[key].leaves.push(l);
+  });
+  var P = SK_PAD, y = 15, flex = [], plan = groups.map(function (g) {
+    var pics = g.leaves.filter(function (l) { return l.kind === "pic"; }), fields = g.leaves.filter(function (l) { return l.kind === "field"; });
+    var subs = {}; g.leaves.forEach(function (l) { if (l.chain.length > 3) (subs[l.chain[2]] = subs[l.chain[2]] || []).push(l); });
+    var cards = Object.keys(subs).filter(function (k) { return subs[k].some(function (l) { return l.kind === "pic"; }) && subs[k].some(function (l) { return l.kind === "field"; }); });
+    var item = { pics: pics.length, fields: fields, cards: cards.length ? cards.map(function (k) { return subs[k]; }) : null };
+    item.kind = item.cards ? "cards" : pics.length && !fields.length ? "pics" : pics.length === 1 && fields.length ? "cardrow" : pics.length ? "panel" : "text";
+    return item;
+  });
+  var fixed = 0;
+  plan.forEach(function (it) {
+    if (it.kind === "text") it.h = it.fields.reduce(function (sum, f) {
+      var big = /^(title|headline|kicker)$/.test(f.field), cta = /^cta/.test(f.field), n = skClamp(Math.ceil((skLen(skField(s, f.field)) || 20) / (big ? 17 : 27)), 1, 3);
+      return sum + (cta ? 12 : big ? n * 8.8 + 6 : n * 5.1 + 4);
+    }, 0);
+    else if (it.kind === "cards") it.h = it.cards.length * 19 + 4;
+    else if (it.kind === "cardrow") it.h = 19;
+    else { it.h = 0; flex.push(it); }
+    fixed += it.h || 0;
+  });
+  var avail = d.H - 15 - 22 - fixed, share = flex.length ? skClamp(avail / flex.length - 4, 16, 64) : 0;
+  plan.forEach(function (it) {
+    if (it.kind === "pics" || it.kind === "panel") it.h = share;
+  });
+  var shown = 0;
+  plan.forEach(function (it) {
+    shown++;
+    if (it.kind === "text") {
+      it.fields.forEach(function (f, i) {
+        var name = f.field, text = skField(s, name), big = /^(title|headline|kicker)$/.test(name), cta = /^cta/.test(name);
+        if (cta) { d.button(P, y, 52, 9); y += 12; return; }
+        y = d.text(P, y, big ? 78 : 76, text, big ? 5.6 : 3.2, big ? 3.2 : 2.5, big ? 17 : 27, big ? 3 : 3, big ? "strong" : "mid") + (big ? 6 : 4);
+      });
+    } else if (it.kind === "pics") {
+      var n = skClamp(it.pics, 1, 3), w = (84 - (n - 1) * 3) / n;
+      for (var i = 0; i < n; i++) d.pic(P + i * (w + 3), y, w, it.h, "screenshot");
+      y += it.h + 5;
+    } else if (it.kind === "cardrow") {
+      var cf = it.fields[0], ctext = cf ? skField(s, cf.field) : "";
+      d.rect(P, y, 84, 16, "panel", { s: "line", rx: 1.8 });
+      d.pic(P + 2.5, y + 2.5, 22, 11, "screenshot");
+      d.text(P + 29, y + 4.2, 52, ctext, 3.2, 2.4, 22, 2, "strong");
+      y += 19;
+    } else if (it.kind === "cards") {
+      it.cards.forEach(function (card, ci) {
+        d.rect(P, y, 84, 16, "panel", { s: "line", rx: 1.8 });
+        d.pic(P + 2.5, y + 2.5, 22, 11, "screenshot");
+        var f = card.filter(function (l) { return l.kind === "field"; })[0], text = f ? skField(s, f.field) : "";
+        d.text(P + 29, y + 4.2, 52, text, 3.2, 2.4, 22, 2, "strong");
+        y += 19;
+      });
+      y += 2;
+    } else {
+      d.rect(P, y, 84, it.h, "panel", { s: "line", rx: 2 });
+      var n2 = skClamp(it.pics, 1, 3), w2 = (84 - 6 - (n2 - 1) * 3) / n2;
+      for (var j = 0; j < n2; j++) d.pic(P + 3 + j * (w2 + 3), y + 3, w2, it.h - 6, "screenshot");
+      y += it.h + 5;
+    }
+  });
+  return shown > 0;
+}
+
 /** The shapes of one slide. Every slide type has its own composition; one with a picture, a number or a chat shows them. */
-function skSlide(s, d) {
+function skSlide(s, d, o) {
   var H = d.H, W = SK_W, P = SK_PAD, v = s.variant || "", type = s.type, hasNumber = !!(s.number && s.number.value != null && s.number.value !== "");
   var slot = s.media && s.media.slot, picture = slot && SK_PICTURE_SLOTS[slot], cutout = slot === "cutout";
   var y;
+  if (s.free && s.free.html && type !== "cover" && skFree(d, s)) return;
   function demo(at) {
-    var lines = (s.demo && s.demo.lines) || [], row = at;
+    var lines = ((s.demo && s.demo.lines) || []).filter(Boolean), row = at;
     lines.slice(0, 3).forEach(function (l) {
       var w = skClamp(skLen(l.text) * 1.2 + 18, 28, 66), mine = l.who === "me", mid = l.who === "sys";
       var x = mid ? (W - w) / 2 : mine ? P : W - P - w;
@@ -103,7 +232,7 @@ function skSlide(s, d) {
     return row;
   }
   if (type === "cover") {
-    if (v === "presenter" || cutout) {
+    if (v === "presenter" || cutout || (o && o.person)) {
       d.person(54, H - 52, 44);
       d.rect(P, 20, 28, 3, "accent");
       y = d.text(P, 32, 50, skHeadlines(s), 7.2, 3.4, 11, 4, "strong");
@@ -156,6 +285,14 @@ function skSlide(s, d) {
   }
   if (type === "compare" || type === "myth-fact") {
     var mf = type === "myth-fact", stacked = mf ? v !== "columns" : v === "stacked";
+    if (!mf && v === "table") {
+      d.rect(P, 14, 40, 5, "strong");
+      var tr = skClamp((s.items && s.items.length) || 4, 3, 6), th = (H - 40 - P - 8) / tr;
+      d.rect(P, 26, 84, 7, "panel", { s: "line", rx: 1.6 });
+      d.rect(P + 4, 28.2, 24, 2.6, "strong"); d.rect(P + 52, 28.2, 24, 2.6, "accent");
+      for (var r = 0; r < tr; r++) { d.rect(P, 35 + r * th, 84, th - 1.6, r % 2 ? "none" : "panel", { s: "line", rx: 1.2 }); d.rect(P + 4, 35 + r * th + th / 2 - 1.3, 20 + (r % 3) * 6, 2.6, "mid"); d.rect(P + 52, 35 + r * th + th / 2 - 1.3, 16 + ((r + 1) % 3) * 6, 2.6, "mid"); }
+      return;
+    }
     d.rect(P, 14, 40, 5, "strong");
     var a = (s.sides || [])[0] || {}, b = (s.sides || [])[1] || {};
     if (stacked) {
@@ -204,7 +341,7 @@ function skSlide(s, d) {
   if (type === "checklist" || type === "summary" || type === "setup") {
     d.rect(P, 14, 46, 6, "strong");
     d.rect(P, 24, 22, 2.8, "faint");
-    var rowH = type === "setup" ? 15 : 13, n = skClamp(skList(s), 2, Math.floor((H - 38 - P) / rowH));
+    var rows = skRealRows(s), want = skClamp(rows.length || 4, 2, 8), rowH = Math.min(type === "setup" ? 15 : 13, (H - 38 - P - 8) / want), n = want;
     if (type === "summary" && v === "grid") {
       var cells = Math.min(n, 6), cw = 40;
       for (var g = 0; g < cells; g++) {
@@ -212,7 +349,7 @@ function skSlide(s, d) {
         d.circle(P + (g % 2) * 44 + 7, 34 + Math.floor(g / 2) * 28 + 7, 3.4, "accent");
         d.rect(P + (g % 2) * 44 + 4, 34 + Math.floor(g / 2) * 28 + 15, 26, 3.4, "strong");
       }
-    } else skRows(d, s, 36, type === "checklist" ? "box" : type === "setup" ? "card" : "dot", n, rowH);
+    } else skRows(d, rows, 36, type === "checklist" ? "box" : type === "setup" ? "card" : "dot", n, rowH);
     return;
   }
   if (type === "grid") {
@@ -246,16 +383,19 @@ function skSlide(s, d) {
     return;
   }
   if (type === "share") {
-    y = d.text(P, 34, 84, s.headline || s.title, 7, 3.4, 15, 3, "strong");
+    if (o && o.person) d.person(60, H - 50, 38);
+    y = d.text(P, 34, o && o.person ? 50 : 84, s.headline || s.title, 7, 3.4, 15, 3, "strong");
     for (var q = 0; q < 3; q++) d.circle(P + 6 + q * 17, y + 18, 6, q === 0 ? "accent" : "panel", { s: "line" });
     d.button(P, y + 32, 50, 9);
     return;
   }
   if (type === "cta") {
+    var who = o && o.person;
+    if (who) d.person(60, H - 50, 38);
     d.rect(P, 22, 24, 3, "accent");
-    y = d.text(P, 34, 84, s.headline || s.title || (s.cta && s.cta.text), 7, 3.4, 15, 3, "strong");
-    d.text(P, y + 7, 66, s.body || s.sub, 3.2, 2.4, 28, 2, "mid");
-    d.button(P, y + 32, 56, 10);
+    y = d.text(P, 34, who ? 50 : 84, s.headline || s.title || (s.cta && s.cta.text), 7, 3.4, 15, 3, "strong");
+    d.text(P, y + 7, who ? 50 : 66, s.body || s.sub, 3.2, 2.4, who ? 16 : 28, 2, "mid");
+    d.button(P, y + 32, who ? 46 : 56, 10);
     return;
   }
   if (type === "offer") {
@@ -267,16 +407,20 @@ function skSlide(s, d) {
     d.button(P, H - 28, 52, 10);
     return;
   }
-  /* item and step, and anything else: a title, its explanation, and the picture it came with */
-  var numbered = type === "step" || v === "side-number" || v === "ghost-number" || v === "numeral" || v === "pill" || v === "track" || s.ord != null;
+  /* item and step, and anything else: a title, its explanation, and the picture, number, person or chat it came with */
+  var person = (o && o.person) || cutout, wide = person ? 50 : 80, top = 18;
+  if (person) d.person(60, H - 50, 38);
+  if (hasNumber && (type === "item" || type === "step")) { d.rect(P, 14, 26, 14, "accent", { rx: 2 }); d.rect(P + 30, 22, 10, 3, "mid"); top = 33; }
+  var numbered = !hasNumber && (type === "step" || v === "side-number" || v === "ghost-number" || v === "numeral" || v === "pill" || v === "track" || s.ord != null);
   if (numbered) d.circle(P + 6, 20, 6, "accent");
-  y = d.text(P + (numbered ? 16 : 0), numbered ? 17 : 18, numbered ? 68 : 80, s.title || s.headline, 5.6, 3.2, numbered ? 14 : 17, 2, "strong");
-  var after = (s.demo && s.demo.lines && s.demo.lines.length) ? demo(y + 9) : d.text(P, y + 9, 76, s.body || s.sub, 3.2, 2.6, 26, picture ? 3 : 5, "mid");
+  y = d.text(P + (numbered ? 16 : 0), numbered ? 17 : top, (numbered ? 68 : wide) - (person ? 0 : 0), s.title || s.headline || s.sub, 5.6, 3.2, numbered ? 14 : person ? 10 : 17, person ? 4 : 2, "strong");
+  var after = (s.demo && s.demo.lines && s.demo.lines.length) ? demo(y + 9) : d.text(P, y + 9, person ? 50 : 76, s.body || s.sub, 3.2, 2.6, person ? 16 : 26, picture ? 3 : 5, "mid");
   if ((s.bullets || []).length && !picture) {
     var bl = skClamp(s.bullets.length, 1, 3);
-    for (var m = 0; m < bl; m++) { d.circle(P + 2, after + 9 + m * 8, 1.6, "accent"); d.rect(P + 7, after + 7.6 + m * 8, 52 + (m % 2) * 14, 2.8, "mid"); }
+    for (var m = 0; m < bl; m++) { d.circle(P + 2, after + 9 + m * 8, 1.6, "accent"); d.rect(P + 7, after + 7.6 + m * 8, skClamp(skLen(s.bullets[m]) * 2.2, 24, person ? 40 : 66), 2.8, "mid"); }
   }
   if (picture || (type === "item" && v === "media")) skPictureBelow(d, Object.assign({}, s, { media: { slot: picture ? slot : "photo" } }), after + 10);
+  else if (!person) skAnchor(d, s, after + 10);
 }
 
 var SK_CENTERED = { rehook: 1, item: 1, step: 1, quote: 1, testimonial: 1, cta: 1, share: 1, offer: 1, stat: 1, checklist: 1, summary: 1, setup: 1, timeline: 1, "story-beat": 1 };
@@ -299,18 +443,34 @@ function skFooter(d, last) {
   if (!last) { d.line(SK_W - SK_PAD - 9, d.H - 9.8, SK_W - SK_PAD, d.H - 9.8, 1, "faint"); d.line(SK_W - SK_PAD - 2.6, d.H - 12, SK_W - SK_PAD, d.H - 9.8, 1, "faint"); d.line(SK_W - SK_PAD - 2.6, d.H - 7.6, SK_W - SK_PAD, d.H - 9.8, 1, "faint"); }
 }
 
-/** The model of the whole sketch: {w, h, rtl, slides: [{id, n, type, does, shapes}]}. does is a string key (sketch.does.<type>). */
-function sketchModel(spec) {
+/** Who stands on a slide beside the words. The cover takes the person its look and its portrait give it (a presenter variant, a portrait on the cover, or a Presence look
+ *  with poses in the brand); an inner slide takes one only from the brand's frequency, never on a dense slide (steps, lists, tables, grids). */
+var SK_DENSE = { checklist: 1, summary: 1, setup: 1, compare: 1, "myth-fact": 1, grid: 1, timeline: 1, stat: 1, proof: 1, offer: 1 };
+function skPerson(spec, brand, s, i, count) {
+  var lib = brand && brand.visual && brand.visual.presenter && brand.visual.presenter.version === 1 ? brand.visual.presenter : null;
+  var presence = /^presence/.test(String(spec.style && spec.style.presetId || ""));
+  if (s.type === "cover") return s.variant === "presenter" || !!(spec.cover && spec.cover.presenter && spec.cover.presenter.assetId) || (presence && !!lib);
+  if (!presence || !lib || SK_DENSE[s.type] || (s.free && s.free.html)) return false;
+  var last = i === count - 1;
+  return lib.frequency === "cover-only" ? false : lib.frequency === "cover-closing" ? last : i % 2 === 1;
+}
+
+/** The model of the whole sketch: {w, h, rtl, slides: [{id, n, type, title, role, shapes}]}. title is the slide's own first words; role is a string key
+ *  (sketch.does.<type>) only for the types whose job the type name does not already say. spec.slides entries and fields may be missing: nothing here throws. */
+var SK_ROLES = { rehook: 1, setup: 1, share: 1, proof: 1, "story-beat": 1 };
+function sketchModel(spec, brand) {
+  spec = spec || {};
   var canvas = spec.canvas || {}, H = Math.round(SK_W * (canvas.h || 1440) / (canvas.w || 1080));
   var rtl = !spec.locale || spec.locale.dialect !== "en";
+  var list = (Array.isArray(spec.slides) ? spec.slides : []).filter(function (s) { return s && typeof s === "object"; });
   return {
     w: SK_W, h: H, rtl: rtl,
-    slides: (spec.slides || []).filter(function (s) { return s && typeof s === "object"; }).map(function (s, i, all) {
-      var d = skBoard(H, rtl);
-      skSlide(s, d);
-      if (SK_CENTERED[s.type]) skCenter(d.shapes, H);
-      skFooter(d, i === all.length - 1);
-      return { id: s.id, n: i + 1, type: s.type, does: "sketch.does." + s.type, shapes: d.shapes };
+    slides: list.map(function (s, i) {
+      var d = skBoard(H, rtl), person = skPerson(spec, brand, s, i, list.length);
+      try { skSlide(s, d, { person: person }); if (SK_CENTERED[s.type] && !person) skCenter(d.shapes, H); }
+      catch (e) { d = skBoard(H, rtl); skSlide({ type: "item", title: skTitle(s) }, d, {}); }
+      skFooter(d, i === list.length - 1);
+      return { id: s.id == null ? "s" + (i + 1) : String(s.id), n: i + 1, type: String(s.type || "item"), title: skTitle(s), role: SK_ROLES[s.type] ? "sketch.does." + s.type : "", shapes: d.shapes };
     })
   };
 }
@@ -322,7 +482,7 @@ function skFill(tone) { return SK_TONES[tone] || SK_TONES.none; }
 function sketchSvg(slide, model) {
   var out = ['<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + model.w + " " + model.h + '" class="sk-svg" aria-hidden="true" focusable="false">',
     '<rect x="0.3" y="0.3" width="' + (model.w - 0.6) + '" height="' + (model.h - 0.6) + '" rx="2.4" fill="var(--sk-bg,#fff)" stroke="' + SK_TONES.line + '" stroke-width="0.6"/>',
-    '<clipPath id="sk-c-' + slide.id + '"><rect x="0.3" y="0.3" width="' + (model.w - 0.6) + '" height="' + (model.h - 0.6) + '" rx="2.4"/></clipPath><g clip-path="url(#sk-c-' + slide.id + ')">'];
+    '<clipPath id="sk-c-' + skSafeId(slide.id) + '"><rect x="0.3" y="0.3" width="' + (model.w - 0.6) + '" height="' + (model.h - 0.6) + '" rx="2.4"/></clipPath><g clip-path="url(#sk-c-' + skSafeId(slide.id) + ')">'];
   slide.shapes.forEach(function (p) {
     if (p.t === "r") out.push('<rect x="' + skNum(p.x) + '" y="' + skNum(p.y) + '" width="' + skNum(p.w) + '" height="' + skNum(p.h) + '" rx="' + skNum(p.rx || 0) + '" fill="' + skFill(p.f) + '"' + (p.s && p.s !== "none" ? ' stroke="' + skFill(p.s) + '" stroke-width="0.6"' : "") + "/>");
     else if (p.t === "c") out.push('<circle cx="' + skNum(p.x) + '" cy="' + skNum(p.y) + '" r="' + skNum(p.r) + '" fill="' + skFill(p.f) + '"' + (p.s && p.s !== "none" ? ' stroke="' + skFill(p.s) + '" stroke-width="0.6"' : "") + "/>");
@@ -339,3 +499,6 @@ function needsSketch(spec) {
   if (spec.style && spec.style.planV) return false;
   return !(spec.slides || []).some(function (s) { return s && (s.visual || s.free); });
 }
+
+/* Published for the Studio's Preview (cs-brandbook.js) and for render_contact.mjs, which loads this chunk without a page. */
+if (CS.ui && CS.ui._) { CS.ui._pure = CS.ui._pure || {}; Object.assign(CS.ui._pure, { sketchModel: sketchModel, sketchSvg: sketchSvg, needsSketch: needsSketch }); }

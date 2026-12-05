@@ -39,7 +39,7 @@ var FOCUSABLE = 'a[href],button:not([disabled]),input:not([disabled]),select:not
 
 /**
  * Modal dialog. opts: {title, body: Node|string, actions: [{label, value, kind: "primary"|"danger"|"ghost"}], dismissible, className}.
- * className "ui-dialog--sheet" makes it a bottom sheet on a phone, with its actions kept in view while the body scrolls.
+ * ready({box, buttons}) runs once the dialog is on the page. className "ui-dialog--sheet" makes it a bottom sheet on a phone, with its actions kept in view while the body scrolls.
  * Resolves with the chosen action's value, or null when dismissed.
  */
 function dialog(opts) {
@@ -80,6 +80,7 @@ function dialog(opts) {
     }
     document.addEventListener("keydown", onKey, true);
     getLayer().appendChild(overlay);
+    if (opts.ready) opts.ready({ box: box, buttons: actions });
     var focusTarget = box.querySelector("[data-autofocus]") || actions[actions.length - 1] || box;
     setTimeout(function () { if (focusTarget.focus) focusTarget.focus(); }, 30);
   });

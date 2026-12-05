@@ -93,7 +93,8 @@ function CheckScreen(ctx) {
     var kind = running ? "info" : sum.counts.block ? "bad" : partial || sum.counts.fix ? "warn" : "ok";
     var title = ctx.qa.failed ? t("check.run.failed") : running ? t("check.running") : sum.counts.block ? t("export.blocked.hard", { n: sum.counts.block }) :
       partial ? t("check.partial") : sum.counts.fix + sum.counts.note ? t("check.status.notes", { n: sum.counts.fix + sum.counts.note }) : t("check.empty.title");
-    var sub = running ? t("check.running.hint") : !partial && ctx.qa.at ? t("check.last", { time: new Date(ctx.qa.at).toLocaleTimeString(uiLang() === "en" ? "en-GB" : "ar-EG-u-nu-latn", { hour: "2-digit", minute: "2-digit" }) }) : "";
+    var inFacts = ctx.results().filter(function (r) { return !r.overridden && !listed(r); }).length;
+    var sub = !running && inFacts ? t("check.in-facts", { n: inFacts }) : running ? t("check.running.hint") : !partial && ctx.qa.at ? t("check.last", { time: new Date(ctx.qa.at).toLocaleTimeString(uiLang() === "en" ? "en-GB" : "ar-EG-u-nu-latn", { hour: "2-digit", minute: "2-digit" }) }) : "";
     banner.className = "ui-checkbanner ui-checkbanner--" + kind;
     banner.appendChild(h("div", { class: "ui-checkbanner-main" },
       running ? h("span", { class: "ui-spinner", "aria-hidden": "true" }) : icon(kind === "ok" ? "shield-check" : kind === "warn" ? "triangle-alert" : "circle-alert"),
@@ -114,7 +115,7 @@ function CheckScreen(ctx) {
 
   function paintFilters() {
     clear(filterHost);
-    var all = ctx.results().filter(function (r) { return !r.overridden && listed(r); });
+    var all = ctx.results().filter(function (r) { return !r.overridden; });   // the same count as the banner and the header: facts-panel items included
     ["all", "BLOCK", "FIX", "NOTE"].forEach(function (sev) {
       var n = sev === "all" ? all.length : all.filter(function (r) { return r.sev === sev; }).length;
       filterHost.appendChild(h("button", {
@@ -168,6 +169,8 @@ function CheckScreen(ctx) {
       return;
     }
     active.forEach(function (r) { list.appendChild(findingCard(r)); });
+    var hidden = ctx.results().filter(function (r) { return !r.overridden && !listed(r) && (filter === "all" || filter === r.sev); }).length;
+    if (hidden) list.appendChild(h("p", { class: "ui-hint ui-findings-facts", dataset: { csFactsNote: "" } }, icon("info"), t("check.in-facts", { n: hidden })));
     if (!active.length && !ctx.qa.running) list.appendChild(h("p", { class: "ui-empty" }, t("check.filtered")));
     if (over.length) {
       list.appendChild(h("h2", { class: "ui-h2 ui-h2--sec" }, t("check.overrides")));

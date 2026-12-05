@@ -519,6 +519,7 @@ for (const [label, viewport] of [["phone", { width: 390, height: 844 }], ["deskt
     eq(Boolean((await spec(page)).approvals && (await spec(page)).approvals.script), false, "reviewing does not approve");
     await page.locator('[data-cs-action="approve-script"]').first().click();
     await page.waitForSelector(".ui-dialog--sheet");
+    await page.evaluate(() => { const l = document.querySelectorAll(".ui-add"); l[l.length - 1].focus(); });   // the end of the list, by focus
     await page.locator(".ui-dialog--sheet .ui-btn--primary").click();
     await page.waitForTimeout(900);
     if (await page.locator(".ui-dialog .ui-btn--primary").count()) { await page.locator(".ui-dialog .ui-btn--primary").click(); await page.waitForTimeout(900); }   // the figure gate may ask "approve anyway": a different question
@@ -527,7 +528,34 @@ for (const [label, viewport] of [["phone", { width: 390, height: 844 }], ["deskt
     eq(await page.evaluate(() => { const u = CS.core.approval.unpresented(CS.ui.current.getSpec()); return u.added.length + u.caveats.length + u.decided.length; }), 0, "marked as presented in the same step");
     eq(await page.evaluate(() => CS.ui.current._ctx.screen), "design", "goes on to design");
   });
-  await scenario(`${label}: the sketch leads Preview while the script is approved and no design is built, from the spec, with no slide render`, viewport, async (page) => {
+  await scenario(`${label}: a long list of additions cannot be confirmed before its end is reached; the title says how many`, viewport, async (page) => {
+    await ready(page, "/studio.html?mock=");
+    const sp = withClaims(await spec(page));
+    sp.slides.slice(2, 7).forEach((x, k) => { x.body = [1, 2, 3].map((j) => "جملة " + (k * 3 + j) + " من الفريق.").join(" "); });
+    await page.evaluate((x) => CS.ui.current.setSpec(x), sp);
+    await page.evaluate(() => CS.ui.current._ctx.go("script"));
+    await page.locator('[data-cs-action="approve-script"]').first().click();
+    await page.waitForSelector(".ui-dialog--sheet");
+    await page.waitForTimeout(600);
+    const title = await page.locator(".ui-dialog-title").innerText();
+    if (!/\d{2}/.test(title)) throw new Error("the title does not say how many: " + title);
+    const go = page.locator(".ui-dialog--sheet .ui-btn--primary");
+    eq(await go.isDisabled(), true, "disabled before the end");
+    if (!(await page.locator(".ui-adds-cue").isVisible())) throw new Error("no cue while disabled");
+    await page.evaluate(() => { const s = document.querySelector("[data-adds-scroll]"); s.scrollTop = s.scrollHeight; });
+    await page.waitForTimeout(300);
+    eq(await go.isDisabled(), false, "enabled at the end");
+    // by focus: a second open, walked with the keyboard to the last item
+    await page.locator(".ui-dialog--sheet .ui-btn--ghost").click();
+    await page.waitForTimeout(400);
+    await page.locator('[data-cs-action="approve-script"]').first().click();
+    await page.waitForSelector(".ui-dialog--sheet");
+    await page.waitForTimeout(500);
+    await page.evaluate(() => { const l = document.querySelectorAll(".ui-add"); l[l.length - 1].focus(); });
+    await page.waitForTimeout(200);
+    eq(await page.locator(".ui-dialog--sheet .ui-btn--primary").isDisabled(), false, "focus on the last item opens it");
+  });
+  if (realEngine) await scenario(`${label}: the sketch leads Preview while the script is approved and no design is built, from the spec, with no slide render`, viewport, async (page) => {
     await ready(page, "/studio.html?mock=");
     const sp = await spec(page);
     sp.approvals = { script: { at: "2026-12-05T10:00:00Z", rev: sp.rev } };

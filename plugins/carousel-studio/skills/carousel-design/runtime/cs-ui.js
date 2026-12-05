@@ -392,7 +392,7 @@ var FOCUSABLE = 'a[href],button:not([disabled]),input:not([disabled]),select:not
 
 /**
  * Modal dialog. opts: {title, body: Node|string, actions: [{label, value, kind: "primary"|"danger"|"ghost"}], dismissible, className}.
- * className "ui-dialog--sheet" makes it a bottom sheet on a phone, with its actions kept in view while the body scrolls.
+ * ready({box, buttons}) runs once the dialog is on the page. className "ui-dialog--sheet" makes it a bottom sheet on a phone, with its actions kept in view while the body scrolls.
  * Resolves with the chosen action's value, or null when dismissed.
  */
 function dialog(opts) {
@@ -433,6 +433,7 @@ function dialog(opts) {
     }
     document.addEventListener("keydown", onKey, true);
     getLayer().appendChild(overlay);
+    if (opts.ready) opts.ready({ box: box, buttons: actions });
     var focusTarget = box.querySelector("[data-autofocus]") || actions[actions.length - 1] || box;
     setTimeout(function () { if (focusTarget.focus) focusTarget.focus(); }, 30);
   });
@@ -3918,7 +3919,8 @@ function CheckScreen(ctx) {
     var kind = running ? "info" : sum.counts.block ? "bad" : partial || sum.counts.fix ? "warn" : "ok";
     var title = ctx.qa.failed ? t("check.run.failed") : running ? t("check.running") : sum.counts.block ? t("export.blocked.hard", { n: sum.counts.block }) :
       partial ? t("check.partial") : sum.counts.fix + sum.counts.note ? t("check.status.notes", { n: sum.counts.fix + sum.counts.note }) : t("check.empty.title");
-    var sub = running ? t("check.running.hint") : !partial && ctx.qa.at ? t("check.last", { time: new Date(ctx.qa.at).toLocaleTimeString(uiLang() === "en" ? "en-GB" : "ar-EG-u-nu-latn", { hour: "2-digit", minute: "2-digit" }) }) : "";
+    var inFacts = ctx.results().filter(function (r) { return !r.overridden && !listed(r); }).length;
+    var sub = !running && inFacts ? t("check.in-facts", { n: inFacts }) : running ? t("check.running.hint") : !partial && ctx.qa.at ? t("check.last", { time: new Date(ctx.qa.at).toLocaleTimeString(uiLang() === "en" ? "en-GB" : "ar-EG-u-nu-latn", { hour: "2-digit", minute: "2-digit" }) }) : "";
     banner.className = "ui-checkbanner ui-checkbanner--" + kind;
     banner.appendChild(h("div", { class: "ui-checkbanner-main" },
       running ? h("span", { class: "ui-spinner", "aria-hidden": "true" }) : icon(kind === "ok" ? "shield-check" : kind === "warn" ? "triangle-alert" : "circle-alert"),
@@ -3939,7 +3941,7 @@ function CheckScreen(ctx) {
 
   function paintFilters() {
     clear(filterHost);
-    var all = ctx.results().filter(function (r) { return !r.overridden && listed(r); });
+    var all = ctx.results().filter(function (r) { return !r.overridden; });   // the same count as the banner and the header: facts-panel items included
     ["all", "BLOCK", "FIX", "NOTE"].forEach(function (sev) {
       var n = sev === "all" ? all.length : all.filter(function (r) { return r.sev === sev; }).length;
       filterHost.appendChild(h("button", {
@@ -3993,6 +3995,8 @@ function CheckScreen(ctx) {
       return;
     }
     active.forEach(function (r) { list.appendChild(findingCard(r)); });
+    var hidden = ctx.results().filter(function (r) { return !r.overridden && !listed(r) && (filter === "all" || filter === r.sev); }).length;
+    if (hidden) list.appendChild(h("p", { class: "ui-hint ui-findings-facts", dataset: { csFactsNote: "" } }, icon("info"), t("check.in-facts", { n: hidden })));
     if (!active.length && !ctx.qa.running) list.appendChild(h("p", { class: "ui-empty" }, t("check.filtered")));
     if (over.length) {
       list.appendChild(h("h2", { class: "ui-h2 ui-h2--sec" }, t("check.overrides")));
@@ -4215,11 +4219,10 @@ function mountStudio(root, data, opts) {
     clear(chrome.qa);
     chrome.qa.appendChild(icon("shield-check"));
     chrome.qa.appendChild(h("span", { class: "ui-qa-label" }, t("nav.check")));
-    // The chip and rail both count the most urgent open severity.
-    var count = counts.block || counts.fix || counts.note;
+    // The chip and rail count every open item, the same number as the banner and the chips on the Check screen.
+    var count = counts.block + counts.fix + counts.note;   // the one count: the banner, the chips and this badge all show the total
     if (count) chrome.qa.appendChild(h("span", { class: "ui-qa-count" }, String(count)));
-    var severity = counts.block ? "BLOCK" : counts.fix ? "FIX" : "NOTE";
-    chrome.qa.title = t("top.qa.open") + (count ? " · " + t("sev." + severity) + " (" + count + ")" : "");
+    chrome.qa.title = t("top.qa.open") + (count ? " · " + count : "");
     chrome.qa.setAttribute("aria-label", chrome.qa.title);
     clear(chrome.save);
     chrome.save.appendChild(ctx.busy.save ? h("span", { class: "ui-spinner", "aria-hidden": "true" }) : icon("save"));
@@ -4287,7 +4290,8 @@ function mountStudio(root, data, opts) {
       b.textContent = text || "";
       b.className = "ui-nav-badge" + (kind ? " ui-nav-badge--" + kind : "");
     }
-    badge("check", sum.counts.block ? String(sum.counts.block) : sum.counts.fix ? String(sum.counts.fix) : "", sum.counts.block ? "bad" : "warn");
+    var open = sum.counts.block + sum.counts.fix + sum.counts.note;
+    badge("check", open ? String(open) : "", sum.counts.block ? "bad" : "warn");
     badge("script", ctx.spec.approvals && ctx.spec.approvals.script ? "✓" : "", "ok");
     badge("design", ctx.spec.frozen ? "✓" : "", "ok");
   }

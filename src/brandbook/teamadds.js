@@ -33,12 +33,12 @@ function teamAddsBody(model) {
       h("ul", { class: "ui-adds-list" }, rows.map(build)));
   }
   function item(place, sentence, extra) {
-    return h("li", { class: "ui-add" },
+    return h("li", { class: "ui-add", tabindex: "0" },
       h("p", { class: "ui-add-text", dir: "auto" }, "«" + sentence + "»"),
       extra || null,
       placeLabel(place) ? h("span", { class: "ui-add-where" }, placeLabel(place)) : null);
   }
-  var body = h("div", { class: "ui-dialog-scroll ui-adds" }, h("p", { class: "ui-dialog-text" }, t("team.adds.lede")));
+  var body = h("div", { class: "ui-dialog-scroll ui-adds", tabindex: "0", dataset: { addsScroll: "" } }, h("p", { class: "ui-dialog-text" }, t("team.adds.lede")));
   [
     section("added", model.added, function (r) { return item(r.place, r.text); }),
     section("caveats", model.caveats, function (r) { return item(r.place, r.text, h("p", { class: "ui-fact-caveat" }, icon("info"), h("span", { dir: "auto" }, r.note))); }),
@@ -50,12 +50,29 @@ function teamAddsBody(model) {
   return body;
 }
 
-/** The sheet. Resolves "go", "review", or null when it was dismissed. */
+/** True when a scroll box shows its end: scrolled down to it, or its whole content fits. */
+function reachedEnd(box) { return box.scrollTop + box.clientHeight >= box.scrollHeight - 2; }
+
+/** The sheet. It cannot be confirmed before its end is seen: the confirm button waits until the list has been scrolled to its end, or fits, or its
+ *  last item has had focus (a keyboard or screen-reader user walks the items). Resolves "go", "review", or null when it was dismissed. */
 function presentTeamAdds(ctx, pending) {
-  var model = teamAddsModel(ctx.spec, pending);
+  var model = teamAddsModel(ctx.spec, pending), scroll = teamAddsBody(model), cueId = uid("adds-cue");
+  var cue = h("p", { class: "ui-adds-cue", id: cueId, role: "status" }, icon("arrow-down"), t("team.adds.cue"));
+  var wrap = h("div", { class: "ui-adds-wrap" }, scroll, cue);
   return dialog({
-    title: t("team.adds.title"), body: teamAddsBody(model), className: "ui-dialog--sheet",
-    actions: [{ label: t("team.adds.review"), value: "review", kind: "ghost" }, { label: t("team.adds.go"), value: "go", kind: "primary" }]
+    title: t("team.adds.title", { n: model.count }), body: wrap, className: "ui-dialog--sheet",
+    actions: [{ label: t("team.adds.review"), value: "review", kind: "ghost" }, { label: t("team.adds.go"), value: "go", kind: "primary" }],
+    ready: function (dlg) {
+      var go = dlg.buttons[1], items = scroll.querySelectorAll(".ui-add"), last = items[items.length - 1], seen = false;
+      function open() { if (seen) return; seen = true; go.disabled = false; go.removeAttribute("aria-describedby"); cue.hidden = true; }
+      function check() { if (!seen && reachedEnd(scroll)) open(); }
+      go.disabled = true;
+      go.setAttribute("aria-describedby", cueId);
+      scroll.addEventListener("scroll", check, { passive: true });
+      if (last) last.addEventListener("focus", open);
+      setTimeout(check, 60);
+      setTimeout(check, 400);
+    }
   });
 }
 
@@ -82,6 +99,8 @@ function revealTeamAdds(ctx, pending) {
   ctx.go("check");
   raf().then(function () {
     var row = claim && ctx.root.querySelector('[data-cs-screen="check"] [data-fact="' + claim.id + '"]');
+    var group = row && row.closest("details");
+    if (group) group.open = true;   // a settled or set-aside item lives in a closed group
     if (row) { row.scrollIntoView({ block: "center" }); row.focus({ preventScroll: true }); }
   });
 }
