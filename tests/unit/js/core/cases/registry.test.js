@@ -79,6 +79,20 @@
     await CST.throwsCode("E_USAGE", function () { CS.core.registry.getPreset("does-not-exist"); });
     await CST.throwsCode("E_USAGE", function () { CS.core.registry.getArchetype("nope"); });
   });
+  test("registry: a look's declared chrome rows keep their edge insets across native heights", async function () {
+    await FX.setup();
+    var reg = CS.core.registry;
+    var preset = structuredClone(reg.getPreset("swiss"));
+    preset.id = "row-probe";
+    preset.chromeRows = { header: { x: 240, y: 72, w: 600, h: 46 }, footer: { x: 180, y: 1320, w: 720, h: 48 } };
+    reg.registerPreset(preset, "");
+    for (var h of [1350, 1440]) {
+      var g = reg.geometry(h, { presetId: preset.id });
+      CST.deepEq(g.header, { x: 240, y: 72, w: 600, h: 46 });
+      CST.deepEq(g.footer, { x: 180, y: h - 120, w: 720, h: 48 });
+    }
+  });
+
   test("registry v2: inner footer and padded zone follow both canvases without mutating cover", async function () {
     await FX.setup();
     [1440, 1350].forEach(function (h) {

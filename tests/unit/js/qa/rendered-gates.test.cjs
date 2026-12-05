@@ -124,6 +124,42 @@ test("D2 reports a bridge crossing the keep-out while a fitting story beat keeps
   } finally { await page.close(); }
 });
 
+test("D2 accepts Creator's native 1350 footer and blocks text inside its raised bottom corner", opts, async () => {
+  const { openGeometryPage } = await import("../../../geometry/page.mjs");
+  const studio = await openGeometryPage();
+  try {
+    const spec = structuredClone(require("../../../fixtures/spec.eg.8slides.json"));
+    spec.style.presetId = "creator@1.0";
+    spec.canvas = { ...spec.canvas, preset: "ig-4x5", h: 1350, safe: [34, 45, 1012, 1260] };
+    const result = await studio.page.evaluate(async spec => {
+      const slide = await CS.core.render.slide(spec, null, 0, { mode: "export", useFrozen: false });
+      try {
+        const findings = () => CS.qa.runRendered({ spec, deck: { slides: [slide] } }, { gates: ["D2"] });
+        const clean = await findings();
+        // The native bottom-left overlay begins at 1165. This word ends above the old 1255 edge.
+        const note = document.createElement("span");
+        note.dataset.slot = "note";
+        note.textContent = "x";
+        note.style.cssText = "position:absolute;left:130px;top:1180px;font:24px/24px Arial";
+        slide.el.append(note);
+        const corner = await findings();
+        note.remove();
+        // Return the footer to its 1440 position while keeping the same 1350 slide.
+        slide.el.querySelector(".cs-footer").style.transform = "translateY(90px)";
+        const footer = await findings();
+        return { preset: slide.el.dataset.preset, height: slide.el.offsetHeight,
+          declared: !!CS.core.registry.getPreset("creator").chromeRows, clean, corner, footer };
+      } finally { slide.el.remove(); }
+    }, spec);
+    assert.equal(result.preset, "creator");
+    assert.equal(result.height, 1350);
+    assert.equal(result.declared, false);
+    assert.deepEqual(result.clean, []);
+    assert.ok(result.corner.some(f => f.rule === "D2.keep-out" && f.el === "s01.note" && f.sev === "BLOCK"));
+    assert.ok(result.footer.some(f => f.rule === "D2.chrome-band" && f.el === "s01.counter" && f.sev === "BLOCK"));
+  } finally { await studio.close(); }
+});
+
 test("D2 measures the registered chrome rows and their corner edges at both native heights", opts, () => {
   out = out || runScenario();
   for (const height of [1440, 1350]) {

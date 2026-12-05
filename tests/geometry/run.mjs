@@ -49,6 +49,7 @@ const DRAFT = {
 };
 /** Spec S-1: on inner slides (not the cover) the footer sits lower and narrower, clear of the two bottom keep-outs (x < 174, x > 906). Edge-relative like the rest. */
 const INNER = { footer: { x: 174, y: 1275, w: 732, h: 80 }, body: { x: 114, y: 261, w: 852, h: 998 }, vars: { "--cs-pad-bottom": "85px", "--cs-footer-pad-x": "60px" }, padX: 60 };
+// Independent oracle for the approved Presence chrome, including accidental edits to its preset.
 const PRESENCE_ROWS = { header: { x: 234, y: 69, w: 612, h: 49 }, footer: { x: 174, y: 1322, w: 732, h: 49 } };
 /** Chrome that a preset deliberately draws inside the header band, with the clause of the spec that allows it: { presetId: [{ edges: [y, ...], vlines: [x, ...], why }] }. Empty on purpose:
  *  a decoration edge or line in y 165-245 is a failure for every preset (spec S-7: this assertion is live now). Do not add a preset to hide a defect; fix its decor.css. */
