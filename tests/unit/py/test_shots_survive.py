@@ -32,6 +32,17 @@ PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0l
 
 
 def shot_asset():
+    sys.path.insert(0, str(support.SKILLS / "carousel-design" / "scripts"))
+    try:
+        from _cs import approval
+    finally:
+        sys.path.pop(0)
+    asset = _shot_asset()
+    asset["shot"]["output"] = {"hash": approval.image_hash(asset)}
+    return asset
+
+
+def _shot_asset():
     return {"id": "shot-1", "kind": "image", "ref": PNG, "mime": "image/png", "width": 1, "height": 1, "aiGenerated": False, "mirror": "never",
             "shot": {"v": 1, "kind": "screenshot", "step": 1, "source": {"by": "creator"}, "original": {"file": "shots/original/shot-1.png", "sha256": "a" * 64, "width": 1000, "height": 600},
                      "textPx": 30, "steps": [{"op": "crop", "rect": {"x": 0, "y": 0, "w": 800, "h": 500}}],
@@ -125,6 +136,14 @@ class ShotsSurviveTests(unittest.TestCase):
         edited["slides"][1]["free"]["html"] = edited["slides"][1]["free"]["html"].replace("دوس هنا", "اضغط هنا")
         self.assertEqual([approval.fingerprint(moved, k) != b for k, b in zip(("script", "design"), base)], [False, True])
         self.assertEqual([approval.fingerprint(edited, k) != b for k, b in zip(("script", "design"), base)], [True, True])
+
+    def test_a_design_cannot_be_approved_over_a_screenshot_whose_original_is_gone(self):
+        self.place()
+        brand = Path(__file__).resolve().parents[3] / "docs" / "examples" / "brand.example.json"
+        res = subprocess.run([sys.executable, str(EDITOR), "--spec", str(self.spec), "--brand", str(brand), "approve", "design"], capture_output=True, text=True, encoding="utf-8", env=ENV, timeout=90)
+        self.assertNotEqual(res.returncode, 0, res.stdout)
+        self.assertIn("shots/original", res.stderr)
+        self.assertNotIn("design", self.read().get("approvals", {}))
 
 
 if __name__ == "__main__":

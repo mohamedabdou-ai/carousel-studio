@@ -142,3 +142,63 @@ test("the shared rules printed in free-design.md are the ones place writes", () 
   const made = (L.SKELETON_CSS + L.SHOT_CSS).replace(/\}/g, "}\n").split("\n").map(l => l.trim()).filter(Boolean);
   assert.deepEqual(block, made);
 });
+
+const boxes = layout => layout.flatMap(e => [["target", e.target], ["pin", e.pin], ["arrow", e.arrowBox], ["inset", e.inset]].filter(x => x[1]).map(([k, r]) => ({ id: e.id, k, r })));
+const hit = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+
+test("a pin sits outside its own box, never on another callout's target, and nothing leaves the frame (measured on the boxes)", () => {
+  for (const rtl of [true, false]) for (const [W, H] of [[852, 520], [640, 400], [900, 640]]) {
+    const a = mk();
+    a.shot.callouts = [
+      { id: "c1", kind: "box", at: { x: 0.06, y: 0.06, w: 0.5, h: 0.12 }, n: 1 },        // near the top-start corner
+      { id: "c2", kind: "box", at: { x: 0.06, y: 0.24, w: 0.5, h: 0.12 }, n: 2 },        // right under the first
+      { id: "c3", kind: "arrow", at: { x: 0.8, y: 0.5, w: 0.1, h: 0.1 }, n: 3 }];
+    const layout = L.layoutCallouts(a.shot, { w: W, h: H }, { rtl });
+    const all = boxes(layout);
+    for (const e of layout) {
+      for (const { id, k, r } of all.filter(x => x.id === e.id)) assert.ok(r.x >= 0 && r.y >= 0 && r.x + r.w <= W + 0.5 && r.y + r.h <= H + 0.5, `${e.id} ${k} stays in the frame`);
+      if (e.target) assert.ok(!hit(e.pin, e.target), `${e.id}: the pin is outside its own box (${W}x${H}, ${rtl})`);
+      for (const other of layout) if (other !== e) {
+        if (other.target) assert.ok(!hit(e.pin, other.target), `${e.id}'s pin is not on ${other.id}'s target`);
+        assert.ok(!hit(e.pin, other.pin), `${e.id} and ${other.id} pins do not touch`);
+      }
+    }
+  }
+});
+
+test("a zoom inset takes free room, shrinking until no target, pin or arrow is under it", () => {
+  const a = mk(); a.shot.callouts = [{ id: "c1", kind: "box", at: { x: 0.05, y: 0.05, w: 0.9, h: 0.5 }, n: 1 }, { id: "c2", kind: "zoom", at: { x: 0.1, y: 0.7, w: 0.1, h: 0.1 }, n: 2, zoom: { asset: "z" } }];
+  const layout = L.layoutCallouts(a.shot, { w: 800, h: 500 }, { zoomRatios: { c2: 1.6 } });
+  const inset = layout.find(e => e.id === "c2").inset;
+  assert.ok(inset.clear, "a corner below the big box is free");
+  for (const e of layout) { if (e.target) assert.ok(!hit(inset, e.target)); assert.ok(!hit(inset, e.pin)); }
+  assert.ok(inset.x >= 0 && inset.y >= 0 && inset.x + inset.w <= 800 && inset.y + inset.h <= 500);
+});
+
+test("the smallest text is read from the pixels: the low percentile of the runs that look like lines of text", () => {
+  assert.equal(L.estimateTextPx([2, 3, 38, 40, 41, 44, 300], 1080), 38);
+  assert.equal(L.estimateTextPx([1, 2, 500], 1080), null, "borders and a big block are not text");
+  const s = mk().shot, frame = 852;
+  s.textPx = 38; s.textPxFrom = "measured";
+  assert.deepEqual([L.textOnSlide(s, frame).source, L.textOnSlide(s, frame).assumed], ["measured", true]);
+  s.textPxFrom = "stated"; assert.equal(L.textOnSlide(s, frame).assumed, false);
+  assert.ok(L.BLOCK_TEXT_SLIDE_PX < L.MIN_TEXT_SLIDE_PX);
+});
+
+test("a pair goes side by side when that keeps the text of the pictures larger", () => {
+  const a = mk(), b = mk(); b.id = "shot-2"; const byId = { [a.id]: a, [b.id]: b };
+  a.shot.callouts = []; b.shot.callouts = [];
+  const wide = L.buildSlide({ recipe: "pair", slide, assets: [a, b], byId, stage: { w: 960, h: 420 } });
+  assert.match(wide.html, /f-stack f-side/);
+  const tall = L.buildSlide({ recipe: "pair", slide, assets: [a, b], byId, stage: { w: 600, h: 900 } });
+  assert.doesNotMatch(tall.html, /f-side/);
+});
+
+test("pins and legend numbers follow the brand's digit system", () => {
+  const a = mk(), byId = { [a.id]: a };
+  const western = L.buildSlide({ recipe: "step", slide, assets: [a], byId, stage: { w: 852, h: 650 } });
+  const indic = L.buildSlide({ recipe: "step", slide, assets: [a], byId, stage: { w: 852, h: 650 }, digits: "arabic-indic" });
+  assert.match(western.html, /f-pin f-c1p" data-role="small">1</);
+  assert.match(indic.html, /f-pin f-c1p" data-role="small">١</);
+  assert.doesNotMatch(indic.html, /f-mk[^>]*>[0-9]</);
+});

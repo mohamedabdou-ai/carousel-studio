@@ -1,17 +1,104 @@
 {
-  "specVersion": 1, "id": "post-20261205-0001", "rev": 3, "style": {"presetId": "creator@1.0"}, "locale": {"dialect": "eg"},
+  "specVersion": 1,
+  "id": "post-20261205-0001",
+  "rev": 3,
+  "style": {
+    "presetId": "creator@1.0"
+  },
+  "locale": {
+    "dialect": "eg"
+  },
   "slides": [
-    {"id": "s01", "type": "cover", "headline": "افتح الإعدادات"},
-    {"id": "s02", "type": "step", "ord": 1, "title": "اضغط على الزرار", "body": "من القايمة.",
-     "free": {"html": "<div class=\"f-root\"><h2 data-field=\"title\"></h2><div class=\"f-shot\" dir=\"ltr\"><div class=\"f-area\"><div class=\"f-pic\" data-picture=\"shot-1\" data-fit=\"contain\"></div><div class=\"f-bx f-c1\"></div></div></div><p data-field=\"body\"></p><p class=\"f-chip\" data-edit=\"label-c1\">دوس هنا</p></div>",
-              "css": ".f-bx{position:absolute}.f-c1{inset-inline-start:20%;inset-block-start:30%;inline-size:40%;block-size:20%}"}}
+    {
+      "id": "s01",
+      "type": "cover",
+      "headline": "افتح الإعدادات"
+    },
+    {
+      "id": "s02",
+      "type": "step",
+      "ord": 1,
+      "title": "اضغط على الزرار",
+      "body": "من القايمة.",
+      "free": {
+        "html": "<div class=\"f-root\"><h2 data-field=\"title\"></h2><div class=\"f-shot\" dir=\"ltr\"><div class=\"f-area\"><div class=\"f-pic\" data-picture=\"shot-1\" data-fit=\"contain\"></div><div class=\"f-bx f-c1\"></div></div></div><p data-field=\"body\"></p><p class=\"f-chip\" data-edit=\"label-c1\">دوس هنا</p></div>",
+        "css": ".f-bx{position:absolute}.f-c1{inset-inline-start:20%;inset-block-start:30%;inline-size:40%;block-size:20%}"
+      }
+    }
   ],
-  "captionPack": {"firstLine": "خطوات الإعدادات", "body": "شرح"},
-  "assets": [{"id": "shot-1", "kind": "image", "ref": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=", "mime": "image/png", "width": 1, "height": 1, "aiGenerated": false, "mirror": "never",
-    "shot": {"v": 1, "kind": "screenshot", "step": 1, "source": {"by": "creator", "page": "https://tool.example/settings"}, "listed": {"page": "https://tool.example/settings", "screen": "الإعدادات", "control": "الزرار"},
-      "original": {"file": "shots/original/shot-1.png", "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "width": 1000, "height": 600}, "textPx": 30,
-      "steps": [{"op": "crop", "rect": {"x": 0, "y": 0, "w": 800, "h": 500}}],
-      "callouts": [{"id": "c1", "kind": "box", "at": {"x": 0.2, "y": 0.3, "w": 0.4, "h": 0.2}, "n": 1, "label": "دوس هنا"}],
-      "layout": {"recipe": "step", "slide": "s02"}}}],
-  "cover": {"motion": {"recipe": "story"}}
+  "captionPack": {
+    "firstLine": "خطوات الإعدادات",
+    "body": "شرح"
+  },
+  "assets": [
+    {
+      "id": "shot-1",
+      "kind": "image",
+      "ref": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+      "mime": "image/png",
+      "width": 1,
+      "height": 1,
+      "aiGenerated": false,
+      "mirror": "never",
+      "shot": {
+        "v": 1,
+        "kind": "screenshot",
+        "step": 1,
+        "source": {
+          "by": "creator",
+          "page": "https://tool.example/settings"
+        },
+        "listed": {
+          "page": "https://tool.example/settings",
+          "screen": "الإعدادات",
+          "control": "الزرار"
+        },
+        "original": {
+          "file": "shots/original/shot-1.png",
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "width": 1000,
+          "height": 600
+        },
+        "textPx": 30,
+        "steps": [
+          {
+            "op": "crop",
+            "rect": {
+              "x": 0,
+              "y": 0,
+              "w": 800,
+              "h": 500
+            }
+          }
+        ],
+        "callouts": [
+          {
+            "id": "c1",
+            "kind": "box",
+            "at": {
+              "x": 0.2,
+              "y": 0.3,
+              "w": 0.4,
+              "h": 0.2
+            },
+            "n": 1,
+            "label": "دوس هنا"
+          }
+        ],
+        "layout": {
+          "recipe": "step",
+          "slide": "s02"
+        },
+        "output": {
+          "hash": "888b3ac6abdf639a"
+        },
+        "textPxFrom": "stated"
+      }
+    }
+  ],
+  "cover": {
+    "motion": {
+      "recipe": "story"
+    }
+  }
 }

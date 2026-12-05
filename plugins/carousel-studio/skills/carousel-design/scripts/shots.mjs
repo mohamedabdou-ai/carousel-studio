@@ -3,7 +3,7 @@
  *   list      --dir POST                                  the shot list the art director wrote (shots/shot-list.json) and what is registered
  *   register  --dir POST --file IMG --step N --source creator|captured [--page URL] [--text-px N] [--id ID] [--alt TEXT]
  *   crop      --dir POST --asset ID (--rect x,y,w,h | --region x,y,w,h | --reset) [--ratio W:H]
- *   cover     --dir POST --asset ID (--rect x,y,w,h [--color #RRGGBB] | --clear)
+ *   cover     --dir POST --asset ID (--rect x,y,w,h | --clear)   the block takes the look's ink
  *   scale     --dir POST --asset ID --width PX [--max-upscale N]
  *   callout   --dir POST --asset ID add|move|remove --id c1 [--rect x,y,w,h] [--kind box|arrow|zoom] [--n N] [--label TEXT]
  *   place     --dir POST --slide s03 --asset ID [--with ID2] [--recipe step|zoom|pair] [--replace]
@@ -27,26 +27,28 @@ import * as L from "./shots-lib.mjs";
 const SK = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const COMMANDS = ["list", "register", "crop", "cover", "scale", "callout", "place", "replace", "check"];
 const FLAGS = new Set(["reset", "clear", "headed", "replace"]);
-const VALUE = ["dir", "spec", "brand", "file", "step", "source", "page", "text-px", "id", "alt", "asset", "rect", "region", "ratio", "color", "width", "max-upscale", "kind", "n", "label", "slide", "with", "recipe", "format", "timeout", "chromium"];
+const VALUE = ["dir", "spec", "brand", "file", "step", "source", "page", "text-px", "id", "alt", "asset", "rect", "region", "ratio", "width", "max-upscale", "kind", "n", "label", "slide", "with", "recipe", "format", "timeout", "chromium"];
 export const USAGE = "usage: node plates.mjs shot list|register|crop|cover|scale|callout|place|check --dir POST ...  (see plates.md, section Screenshots)";
-const fail = (msg, code = EXIT.BLOCK) => { throw new LaneError(code === EXIT.USAGE ? "E_USAGE" : "E_SCHEMA", msg, code); };
+// every message is Arabic first and English after it (the repo's pattern); a message already written in both is left alone
+const lead = code => code === EXIT.USAGE ? "استخدام غلط: " : code === 75 ? "تعارض: " : code === EXIT.NOINPUT ? "ملف أو سجل ناقص: " : "مشكلة في اللقطة: ";
+const fail = (msg, code = EXIT.BLOCK) => { throw new LaneError(code === EXIT.USAGE ? "E_USAGE" : "E_SCHEMA", /[؀-ۿ]/.test(msg) ? msg : lead(code) + msg, code); };
 
 export function parseShotArgs(argv) {
   const o = { command: argv[0], format: "json", timeout: 180000 };
-  if (!COMMANDS.includes(o.command)) fail("choose " + COMMANDS.join(", "), EXIT.USAGE);
+  if (!COMMANDS.includes(o.command)) fail("اختار أمر من: " + COMMANDS.join(", ") + " (choose " + COMMANDS.join(", ") + ")", EXIT.USAGE);
   let i = 1;
   if (o.command === "callout") { o.action = argv[1]; i = 2; if (!["add", "move", "remove"].includes(o.action)) fail("callout needs add, move or remove", EXIT.USAGE); }
   for (; i < argv.length; i++) {
     const a = argv[i];
-    if (!a.startsWith("--")) fail("unknown argument " + a, EXIT.USAGE);
+    if (!a.startsWith("--")) fail("خيار مش معروف: " + a + " (unknown argument)", EXIT.USAGE);
     const name = a.slice(2);
     if (FLAGS.has(name)) { o[name] = true; continue; }
-    if (!VALUE.includes(name)) fail("unknown argument " + a, EXIT.USAGE);
+    if (!VALUE.includes(name)) fail("خيار مش معروف: " + a + " (unknown argument)", EXIT.USAGE);
     const v = argv[++i];
-    if (v === undefined || (v.startsWith("--") && name !== "label")) fail("missing value for " + a, EXIT.USAGE);
+    if (v === undefined || (v.startsWith("--") && name !== "label")) fail("القيمة ناقصة بعد " + a + " (missing value)", EXIT.USAGE);
     o[name.replace(/-([a-z])/g, (_, c) => c.toUpperCase())] = v;
   }
-  if (!["text", "json"].includes(o.format)) fail("--format is text or json", EXIT.USAGE);
+  if (!["text", "json"].includes(o.format)) fail("--format يا text يا json (--format is text or json)", EXIT.USAGE);
   o.timeout = Number(o.timeout);
   return o;
 }
@@ -68,7 +70,7 @@ function schemaRuntime() {
   for (const chunk of ["core", "approval"]) vm.runInContext(fs.readFileSync(path.join(SK, `runtime/cs-${chunk}.js`), "utf8"), box, { timeout: 10000 });
   const schema = readPlanSource(path.join(SK, "schemas/spec.schema.json")).value;
   box.CS.core.schema.register("spec", schema);
-  return { schema, validate: spec => { const c = box.CS.core.schema.validateAgainst(schema, spec); return c.ok ? box.CS.core.spec.validate(spec) : { ...c, structure: [] }; } };
+  return { schema, hashBytes: bytes => box.CS.core.canon.hashBytes(new Uint8Array(bytes)), validate: spec => { const c = box.CS.core.schema.validateAgainst(schema, spec); return c.ok ? box.CS.core.spec.validate(spec) : { ...c, structure: [] }; } };
 }
 
 function post(o) {
@@ -85,10 +87,10 @@ const byId = spec => Object.fromEntries((spec.assets || []).map(a => [a.id, a]))
 
 function originalFile(p, shot) {
   const file = path.resolve(p.dir, shot.original.file);
-  if (!contained(path.join(p.dir, "shots"), file)) fail("the original must stay inside shots/");
+  if (!contained(path.join(p.dir, "shots"), file)) fail("الأصل لازم يفضل جوه shots/ (the original must stay inside shots/)");
   if (!fs.existsSync(file)) fail(`the original ${shot.original.file} is missing; put it back (its fingerprint is ${shot.original.sha256.slice(0, 12)})`, EXIT.NOINPUT);
   // a link inside shots/ must not lead out of the post folder
-  if (!contained(fs.realpathSync(p.dir), fs.realpathSync(file))) fail("the original must stay inside the post folder");
+  if (!contained(fs.realpathSync(p.dir), fs.realpathSync(file))) fail("الأصل لازم يفضل جوه فولدر البوست (the original must stay inside the post folder)");
   const bytes = fs.readFileSync(file);
   if (L.sha256(bytes) !== shot.original.sha256) fail(`the original ${shot.original.file} changed since it was registered; register the new file instead of editing the original`, 75);
   return { file, bytes, ref: `data:${MIME[path.extname(file).toLowerCase()]};base64,` + bytes.toString("base64") };
@@ -117,6 +119,20 @@ async function prepare(page, ref, steps, cap) {
       const r = crop.rect, n = document.createElement("canvas"); n.width = Math.round(r.w); n.height = Math.round(r.h);
       n.getContext("2d").drawImage(c, Math.round(r.x), Math.round(r.y), n.width, n.height, 0, 0, n.width, n.height); c = n;
     }
+    // row projection on the prepared pixels (before any scaling): runs of rows that carry ink, as heights in original pixels
+    const runs = (() => {
+      const w = c.width, h = c.height, d = c.getContext("2d", { willReadFrequently: true }).getImageData(0, 0, w, h).data, out = [];
+      let run = 0;
+      for (let y = 0; y < h; y++) {
+        const lum = new Uint8Array(w);
+        for (let x = 0; x < w; x++) lum[x] = (d[(y * w + x) * 4] * 0.2126 + d[(y * w + x) * 4 + 1] * 0.7152 + d[(y * w + x) * 4 + 2] * 0.0722) | 0;
+        const sorted = Array.from(lum).sort((a, b) => a - b), med = sorted[w >> 1];
+        let ink = 0; for (let x = 0; x < w; x++) if (Math.abs(lum[x] - med) > 70) ink++;
+        if (ink >= 3 && ink < w * 0.45) run++; else { if (run) out.push(run); run = 0; }
+      }
+      if (run) out.push(run);
+      return out;
+    })();
     const down = (src, width) => {
       let cur = src;
       while (cur.width > width) {
@@ -136,7 +152,7 @@ async function prepare(page, ref, steps, cap) {
     while (out.length > cap && width > 64) { width = Math.floor(width * 0.85); c = down(c, width); out = c.toDataURL("image/png"); }
     if (out.length > cap) throw new Error("cannot encode the picture within the asset cap");
     const body = out.slice(out.indexOf(",") + 1), pad = (body.match(/=+$/) || [""])[0].length;
-    return { ref: out, width: c.width, height: c.height, bytes: body.length * 3 / 4 - pad };
+    return { ref: out, width: c.width, height: c.height, bytes: body.length * 3 / 4 - pad, runs };
   }, { ref, steps, cap });
 }
 
@@ -174,6 +190,24 @@ async function openStudio(o, p, spec, work, log) {
   } catch (e) { if (context) await context.close(); await browser.close(); if (server) await server.close(); throw e; }
 }
 
+/** The look's ink as #RRGGBB, read from a rendered slide of the post (the resolved --cs-ink token). */
+async function lookInk(o, p, log) {
+  const work = fs.mkdtempSync(path.join(os.tmpdir(), "cs-shots-"));
+  let session;
+  try {
+    session = await openStudio(o, p, p.spec, work, log);
+    return await session.page.evaluate(async ({ spec, brand }) => {
+      const id = (spec.slides.find(s => s.type !== "cover") || spec.slides[0]).id;
+      const deck = await CS.core.render.deck(spec, brand, { mode: "export", useFrozen: false, slideIds: [id] });
+      try {
+        const c = getComputedStyle(deck.slides[0].el).getPropertyValue("--cs-ink").trim(), t = document.createElement("canvas").getContext("2d");
+        t.fillStyle = c || "#2B2B2B"; const v = t.fillStyle;
+        return /^#[0-9a-f]{6}$/i.test(v) ? v : "#2B2B2B";
+      } finally { deck.dispose(); }
+    }, { spec: p.spec, brand: p.brand });
+  } finally { if (session) await session.close(); fs.rmSync(work, { recursive: true, force: true }); }
+}
+
 /** Renders one slide of `spec` and measures what the callers ask for, in slide pixels. */
 async function measure(page, spec, brand, slideId, selectors) {
   return page.evaluate(async ({ spec, brand, slideId, selectors }) => {
@@ -204,12 +238,14 @@ const rtlOf = spec => (spec.locale?.dialect || "") !== "en";
 
 function note(...lines) { return lines.filter(Boolean); }
 
-function requireAsset(p, o) { if (!o.asset) fail("--asset is required", EXIT.USAGE); return assetOf(p.spec, o.asset); }
+function requireAsset(p, o) { if (!o.asset) fail("--asset ناقص (--asset is required)", EXIT.USAGE); return assetOf(p.spec, o.asset); }
 
 async function rebuildPicture(page, p, a, cap) {
   const orig = originalFile(p, a.shot), steps = a.shot.steps;
   const out = await prepare(page, orig.ref, steps, cap);
   Object.assign(a, { ref: out.ref, mime: "image/png", width: out.width, height: out.height, bytes: Math.round(out.bytes) });
+  if (a.shot.textPxFrom !== "stated") { const m = L.estimateTextPx(out.runs, out.height); if (m) { a.shot.textPx = m; a.shot.textPxFrom = "measured"; } }
+  a.shot.output = { hash: p.runtime.hashBytes(Buffer.from(out.ref.slice(out.ref.indexOf(",") + 1), "base64")) };
   // a picture scaled down to fit the asset cap says so in its steps
   const sc = steps.find(s => s.op === "scale"), reach = sc ? sc.width : L.view(a.shot).w;
   if (out.width < reach) a.shot.steps = L.setStep(steps, { op: "scale", width: out.width, limit: sc?.limit ?? 1 });
@@ -217,13 +253,13 @@ async function rebuildPicture(page, p, a, cap) {
 }
 
 async function doRegister(o, p, log) {
-  if (!o.file || !o.step || !o.source) fail("register needs --file, --step and --source creator|captured", EXIT.USAGE);
+  if (!o.file || !o.step || !o.source) fail("التسجيل محتاج --file و--step و--source creator|captured (register needs --file, --step and --source)", EXIT.USAGE);
   if (!["creator", "captured"].includes(o.source)) fail("--source is creator or captured", EXIT.USAGE);
-  if (o.source === "captured" && !o.page) fail("a captured shot needs --page: the address the creator named", EXIT.USAGE);
+  if (o.source === "captured" && !o.page) fail("اللقطة المأخوذة محتاجة --page: العنوان اللي المبدع حدده (a captured shot needs --page: the address the creator named)", EXIT.USAGE);
   const step = Number(o.step);
   if (!Number.isInteger(step) || step < 1 || step > 20) fail("--step is a number from 1 to 20", EXIT.USAGE);
   const file = path.resolve(o.file), ext = path.extname(file).toLowerCase();
-  if (!MIME[ext]) fail("the picture must be PNG, JPEG or WebP");
+  if (!MIME[ext]) fail("الصورة لازم تكون PNG أو JPEG أو WebP (the picture must be PNG, JPEG or WebP)");
   if (!fs.statSync(file, { throwIfNoEntry: false })?.isFile()) fail("picture not found: " + o.file, EXIT.NOINPUT);
   const bytes = fs.readFileSync(file), id = o.id || "shot-" + step;
   if (!/^[a-z0-9][a-z0-9_-]{0,31}$/.test(id)) fail("--id is lowercase letters, digits, - or _", EXIT.USAGE);
@@ -236,20 +272,22 @@ async function doRegister(o, p, log) {
     const size = await imageSize(page, ref);
     if (size.width > 16384 || size.height > 16384) fail("the picture is larger than 16384 px a side");
     const shot = { v: 1, kind: "screenshot", step, source: { by: o.source, ...(o.page ? { page: o.page } : {}) }, original: { file: rel, sha256: L.sha256(bytes), width: size.width, height: size.height }, steps: [], callouts: [] };
-    if (o.textPx) { shot.textPx = Number(o.textPx); if (!(shot.textPx > 0)) fail("--text-px is the height of the smallest text, in pixels of the original", EXIT.USAGE); }
-    else { shot.textPx = Math.max(1, Math.round(size.height * L.TEXT_RATIO)); shot.textPxAssumed = true; }
+    if (o.textPx) { shot.textPx = Number(o.textPx); shot.textPxFrom = "stated"; if (!(shot.textPx > 0)) fail("--text-px هو ارتفاع أصغر نص بالبكسل (the height of the smallest text, in pixels of the original)", EXIT.USAGE); }
+    else { shot.textPx = Math.max(1, Math.round(size.height * L.TEXT_RATIO)); shot.textPxFrom = "assumed"; }
     if (row) shot.listed = { ...(row.page ? { page: row.page } : {}), screen: row.screen, control: row.control, ...(row.hide?.length ? { hide: row.hide } : {}) };
     const a = { id, kind: "image", ref, mime: MIME[ext], width: size.width, height: size.height, bytes: bytes.length, aiGenerated: false, mirror: "never", tool: "screenshot", ...(o.alt ? { alt: o.alt } : {}), shot };
     const out = await prepare(page, ref, [], cap);
+    if (!o.textPx) { const m = L.estimateTextPx(out.runs, out.height); if (m) { shot.textPx = m; shot.textPxFrom = "measured"; } }
     // a picture over the cap is scaled down once, and the record says so
     if (out.width < size.width) shot.steps.push({ op: "scale", width: out.width, limit: 1 });
     Object.assign(a, { ref: out.ref, mime: "image/png", width: out.width, height: out.height, bytes: Math.round(out.bytes) });
+    shot.output = { hash: p.runtime.hashBytes(Buffer.from(out.ref.slice(out.ref.indexOf(",") + 1), "base64")) };
     return a;
   });
   atomicWrite(dest, bytes);
   (p.spec.assets ||= []).push(result);
   const msgs = note(`سجّلنا اللقطة ${id} للخطوة ${step} (${result.shot.original.width} × ${result.shot.original.height}). الملف الأصلي اتحفظ في ${rel}.`,
-    result.shot.textPxAssumed ? `أصغر نص في اللقطة اتقدّر بـ ${result.shot.textPx} بكسل. لو تعرف الرقم الحقيقي، سجّله بـ --text-px.` : null,
+    result.shot.textPxFrom !== "stated" ? `أصغر نص في اللقطة اتقاس من البكسلات: ${result.shot.textPx} بكسل. لو تعرف الرقم الحقيقي، سجّله بـ --text-px.` : null,
     row?.page && o.page && !L.samePage(row.page, o.page) ? `ملحوظة: الصفحة (${o.page}) غير الصفحة المكتوبة في قايمة اللقطات (${row.page}).` : null,
     "بص على اللقطة بنفسك: لو فيها إيميل أو اسم أو مفتاح، غطّيه بالأمر cover قبل ما تكمل.");
   return { changed: true, assetId: id, ratio: result.width / result.height, messages: msgs, noteCodes: row?.page && o.page && !L.samePage(row.page, o.page) ? ["page-differs"] : [] };
@@ -272,13 +310,13 @@ async function doCrop(o, p) {
     messages: note(`القص بقى ${now.w} × ${now.h} من الأصل.`, lost.length ? `التعليقات ${lost.join("، ")} بقت خارج الصورة بعد القص: حرّكها أو وسّع القص.` : null) };
 }
 
-async function doCover(o, p) {
+async function doCover(o, p, log) {
   const a = requireAsset(p, o), shot = a.shot;
   if (o.clear) shot.steps = L.dropSteps(shot.steps, "cover");
   else {
     if (!o.rect) fail("cover needs --rect or --clear", EXIT.USAGE);
-    const color = o.color || L.COVER_COLOR;
-    if (!/^#[0-9a-fA-F]{6}$/.test(color)) fail("--color is #RRGGBB", EXIT.USAGE);
+    // the block takes the look's own ink (a resolved token), never a free colour
+    const color = await lookInk(o, p, log);
     const rect = Object.fromEntries(Object.entries(L.parseRect(o.rect)).map(([k, v]) => [k, Math.round(v)]));
     if (!L.validRect(rect, shot.original)) fail("the block leaves the original", EXIT.USAGE);
     shot.steps = L.setStep(shot.steps, { op: "cover", rect, color });
@@ -324,7 +362,7 @@ async function doCallout(o, p) {
     const px = L.parseRect(o.rect);
     if (!L.validRect(px, shot.original)) fail("the callout leaves the original (" + shot.original.width + " × " + shot.original.height + ")", EXIT.USAGE);
     c.at = L.toNormal(px, shot.original);
-  } else if (o.action === "add") fail("--rect is required", EXIT.USAGE);
+  } else if (o.action === "add") fail("--rect ناقص (--rect is required)", EXIT.USAGE);
   if (o.n !== undefined) c.n = Number(o.n); else if (c.n === undefined) c.n = shot.callouts.filter(x => x.n).length + 1;
   if (o.label !== undefined) { c.label = o.label; (p.relabel ||= {})[a.id] = { ...(p.relabel?.[a.id] || {}), [c.id]: o.label }; }
   if (o.action === "add") shot.callouts.push(c);
@@ -336,7 +374,7 @@ async function doCallout(o, p) {
     const m = Math.max(px.w, px.h) * 0.12, ratio = Math.min(3.2, Math.max(1.2, (px.w + 2 * m) / (px.h + 2 * m)));
     const grown = L.withRatio({ x: px.x - m, y: px.y - m, w: px.w + 2 * m, h: px.h + 2 * m }, ratio, shot.original);
     let z = p.spec.assets.find(x => x.id === zid);
-    if (!z) { z = { id: zid, kind: "image", ref: a.ref, mime: a.mime, width: 1, height: 1, aiGenerated: false, mirror: "never", tool: "screenshot", shot: { ...structuredClone({ v: 1, kind: "screenshot", source: shot.source, original: shot.original, textPx: shot.textPx, textPxAssumed: shot.textPxAssumed }), step: shot.step, zoomOf: a.id, steps: [], callouts: [] } }; p.spec.assets.push(z); }
+    if (!z) { z = { id: zid, kind: "image", ref: a.ref, mime: a.mime, width: 1, height: 1, aiGenerated: false, mirror: "never", tool: "screenshot", shot: { ...structuredClone({ v: 1, kind: "screenshot", source: shot.source, original: shot.original, textPx: shot.textPx, textPxFrom: shot.textPxFrom }), step: shot.step, zoomOf: a.id, steps: [], callouts: [] } }; p.spec.assets.push(z); }
     z.shot.steps = [...shot.steps.filter(s => s.op === "cover"), { op: "crop", rect: grown }];
     c.zoom = { asset: zid };
     await withPage(o, page => rebuildPicture(page, p, z, cap));
@@ -352,7 +390,7 @@ async function doCallout(o, p) {
 
 async function placeSlide(o, p, session, slideId, recipe, assetIds, log) {
   const slide = p.spec.slides.find(s => s.id === slideId) || fail(`no slide ${slideId}`, EXIT.NOINPUT);
-  if (slide.type === "cover" || slide.type === "poster") fail("a cover cannot hold a screenshot layout; use an inner slide");
+  if (slide.type === "cover" || slide.type === "poster") fail("الغلاف مايشيلش لقطة، استخدم شريحة داخلية (a cover cannot hold a screenshot layout; use an inner slide)");
   if (slide.free && !/class="f-shot/.test(slide.free.html || "") && !o.replace) fail(`slide ${slideId} already has a layout that is not a screenshot layout; add --replace to lay it out again from its fields`, 75);
   const assets = assetIds.map(id => assetOf(p.spec, id)), map = byId(p.spec), rtl = rtlOf(p.spec);
   if (recipe === "zoom" && !map[assets[0].shot.zoomOf]) fail("the zoom recipe needs a picture cut with callout --kind zoom (its parent is shown as the locator)");
@@ -364,14 +402,21 @@ async function placeSlide(o, p, session, slideId, recipe, assetIds, log) {
   const tabs = [labels["tab-a"] ?? (rtl ? "قبل" : "Before"), labels["tab-b"] ?? (rtl ? "بعد" : "After")];
   const css = html => BASE + html;
   const withFree = free => { const s = structuredClone(p.spec); s.slides.find(x => x.id === slideId).free = free; return s; };
-  // 1. the room: the slide with its own text and an empty stage
-  const probe = withFree({ html: L.skeletonHtml(recipe, slide), css: css(L.SKELETON_CSS) });
-  const m1 = await measure(session.page, probe, p.brand, slideId, { stage: recipe === "pair" ? ".f-stack" : ".f-stage" });
-  const stage = m1.stage[0]; if (!stage) fail("could not measure the room for the picture");
+  // 1. the room: the slide with its own text and an empty stage, in EVERY look that is installed; the frame is sized for the tightest one,
+  // so a restyle never needs the layout measured again (the callouts are percentages of the picture, the frame only has to fit)
+  const probe = look => { const sp = withFree({ html: L.skeletonHtml(recipe, slide), css: css(L.SKELETON_CSS) }); sp.style = { ...sp.style, presetId: look + "@1.0" }; return sp; };
+  const looks = ["creator", "notebook", "poster", "swiss", "interface", "heritage", "presence"], rooms = {};
+  for (const look of looks) {
+    try { const m = await measure(session.page, probe(look), p.brand, slideId, { stage: recipe === "pair" ? ".f-stack" : ".f-stage" }); if (m.stage[0] && m.stage[0].w > 0) rooms[look] = m.stage[0]; } catch (e) { /* a look that is not installed in this build */ }
+  }
+  const own = (p.spec.style?.presetId || "").split("@")[0];
+  if (!rooms[own]) { const m = await measure(session.page, withFree({ html: L.skeletonHtml(recipe, slide), css: css(L.SKELETON_CSS) }), p.brand, slideId, { stage: recipe === "pair" ? ".f-stack" : ".f-stage" }); if (m.stage[0]) rooms[own] = m.stage[0]; }
+  const all = Object.values(rooms); if (!all.length) fail("could not measure the room for the picture");
+  const stage = { w: Math.min(...all.map(r => r.w)), h: Math.min(...all.map(r => r.h)) }, tightest = Object.entries(rooms).sort((a, b) => a[1].h - b[1].h)[0][0];
   // 2. a first layout with estimated labels, rendered to read the real width of every label
   const grids = {};
   for (const a of [...assets, ...assets.flatMap(x => (x.shot.zoomOf ? [map[x.shot.zoomOf]] : []))]) grids[a.id] = await lumaGrid(session.page, a.ref);
-  const args = extra => ({ recipe, slide, assets, byId: map, stage: { w: stage.w, h: stage.h }, rtl, labels, tabs, grids, ...extra });
+  const args = extra => ({ recipe, slide, assets, byId: map, stage: { w: stage.w, h: stage.h }, rtl, labels, tabs, grids, digits: p.spec.locale?.digits, ...extra });
   let built = L.buildSlide(args({}));
   const m2 = await measure(session.page, withFree({ html: built.html, css: css(built.css) }), p.brand, slideId, { chips: ".f-chip" });
   const chips = {};
@@ -388,11 +433,11 @@ async function placeSlide(o, p, session, slideId, recipe, assetIds, log) {
   });
   const m3 = await measure(session.page, withFree(free), p.brand, slideId, { pics: ".f-pic", rows: ".f-row" });
   const small = built.frames.map(f => ({ id: f.id, slide: slideId, ...L.textOnSlide(assetOf(p.spec, f.id).shot, f.w) })).filter(t => t.slidePx < L.MIN_TEXT_SLIDE_PX);
-  return { slideId, recipe, unreadable: small, stage: { w: Math.round(stage.w), h: Math.round(stage.h) }, stageRatio: Math.round(stage.w / stage.h * 1000) / 1000, frames: built.frames.map(f => ({ id: f.id, w: f.w, h: f.h, band: f.band, ratio: Math.round(f.w / f.h * 1000) / 1000, insetClear: f.layout.every(e => !e.inset || e.inset.clear) && (f.locator ? f.locator.clear : true) })), measured: { pictures: m3.pics.length, rows: m3.rows.length }, free: { htmlBytes: Buffer.byteLength(free.html), cssBytes: Buffer.byteLength(free.css) } };
+  return { slideId, recipe, unreadable: small, stage: { w: Math.round(stage.w), h: Math.round(stage.h) }, tightest, looksMeasured: Object.keys(rooms), stageRatio: Math.round(stage.w / stage.h * 1000) / 1000, frames: built.frames.map(f => ({ id: f.id, w: f.w, h: f.h, band: f.band, ratio: Math.round(f.w / f.h * 1000) / 1000, insetClear: f.layout.every(e => !e.inset || e.inset.clear) && (f.locator ? f.locator.clear : true) })), measured: { pictures: m3.pics.length, rows: m3.rows.length }, free: { htmlBytes: Buffer.byteLength(free.html), cssBytes: Buffer.byteLength(free.css) } };
 }
 
 async function doPlace(o, p, log) {
-  if (!o.slide || !o.asset) fail("place needs --slide and --asset", EXIT.USAGE);
+  if (!o.slide || !o.asset) fail("الأمر place محتاج --slide و--asset (place needs --slide and --asset)", EXIT.USAGE);
   const recipe = o.recipe || (assetOf(p.spec, o.asset).shot.zoomOf ? "zoom" : o.with ? "pair" : "step");
   const work = fs.mkdtempSync(path.join(os.tmpdir(), "cs-shots-"));
   let session;
@@ -455,6 +500,7 @@ function doCheck(o, p) {
   const findings = [], assets = (p.spec.assets || []).filter(a => a.shot);
   for (const a of assets) {
     validateOne(a, p.spec).forEach(m => findings.push({ asset: a.id, severity: "BLOCK", message: m }));
+    try { originalFile(p, a.shot); } catch (e) { findings.push({ asset: a.id, severity: "BLOCK", message: e.message }); }
     L.flagged(a.shot).forEach(id => findings.push({ asset: a.id, severity: "BLOCK", message: `callout ${id} leaves the picture` }));
     if (a.shot.callouts.length > L.MAX_CALLOUTS) findings.push({ asset: a.id, severity: "FIX", message: `${a.shot.callouts.length} callouts on one picture (at most ${L.MAX_CALLOUTS})` });
     if (a.shot.listed?.page && a.shot.source.page && !L.samePage(a.shot.listed.page, a.shot.source.page)) findings.push({ asset: a.id, severity: "NOTE", message: `taken from ${a.shot.source.page}, the shot list names ${a.shot.listed.page}` });
@@ -481,7 +527,7 @@ export async function runShot(argv, { log = m => process.stderr.write(m + "\n") 
   if (result.changed) {
     const problems = p.runtime.validate(p.spec);
     if (!problems.ok) fail("the spec would stop matching its schema: " + JSON.stringify([...problems.errors, ...(problems.structure || [])].slice(0, 3)));
-    for (const a of p.spec.assets || []) if (a.shot) { const bad = validateOne(a, p.spec); if (bad.length) fail(bad.join("; ")); }
+    for (const a of p.spec.assets || []) if (a.shot) { const bad = validateOne(a, p.spec); if (bad.length) fail(bad.join("; ")); originalFile(p, a.shot); }
     const saved = savePlanSpec(p.specFile, p.spec, p.input.raw);
     result.saved = saved;
   }

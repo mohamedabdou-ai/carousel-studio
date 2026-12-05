@@ -1146,8 +1146,28 @@
               "maximum": 400,
               "description": "Height in original pixels of the smallest text this step needs the viewer to read."
             },
-            "textPxAssumed": {
-              "type": "boolean"
+            "textPxFrom": {
+              "type": "string",
+              "enum": [
+                "measured",
+                "stated",
+                "assumed"
+              ],
+              "description": "measured: a row projection of the prepared pixels; stated: the art director's own number; assumed: a share of the original's height."
+            },
+            "output": {
+              "type": "object",
+              "description": "Fingerprint of the prepared picture's bytes (the engine's FNV-1a 64 of the PNG): the record is a screenshot's only while the asset still holds these bytes.",
+              "properties": {
+                "hash": {
+                  "type": "string",
+                  "pattern": "^[a-f0-9]{16}$"
+                }
+              },
+              "required": [
+                "hash"
+              ],
+              "additionalProperties": false
             },
             "steps": {
               "type": "array",

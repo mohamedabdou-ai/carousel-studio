@@ -413,16 +413,18 @@ Scope `rendered`.
 
 #### SS1 · Screenshots · لقطات الشاشة
 
-Scope `rendered` (the record checks also run at spec scope). A picture is a screenshot when its asset carries a complete `shot` record (`plates.md`, Screenshots); every other picture is not read by this gate.
+Scope `rendered`; the record rules also run at spec scope in both engines. A picture is a screenshot when its asset carries a complete `shot` record (`plates.md`, Screenshots); every other picture is not read by this gate.
 
 | Rule | Sev | Ovr | Auto-fix | Engine | Condition |
 |---|---|---|---|---|---|
-| `SS1.callout-outside` | BLOCK |  |  | js | A callout of a screenshot (box, numbered pin, arrow or zoom inset) leaves the picture: its record falls outside what the prepared picture shows after a re-crop, or a drawn callout extends past the picture's edge. Params: `tolerancePx` = 2. |
+| `SS1.callout-outside` | BLOCK |  |  | py+js | A callout of a screenshot (box, numbered pin, arrow or zoom inset) leaves the picture: its record falls outside what the prepared picture shows after a re-crop, or a drawn callout extends past the picture's edge. Params: `tolerancePx` = 2. |
 | `SS1.callout-headline` | BLOCK |  |  | js | Rendered: a callout, its numbered pin or the label band of a screenshot overlaps the slide's headline. |
-| `SS1.unreadable` | BLOCK |  |  | js | Rendered: the smallest text the step needs (shot.textPx, in pixels of the original; or params.textRatio of the original's height when not stated) is drawn smaller than params.minSlidePx on the 1080 px slide, which is under about 8 px on a phone 390 px wide. The measure is textPx times the displayed width of the picture over the width of the part of the original it shows. Params: `minSlidePx` = 22, `phoneWidth` = 390, `textRatio` = 0.0135. |
-| `SS1.too-many` | FIX |  |  | js | A screenshot carries more than params.max callouts. Params: `max` = 3. |
+| `SS1.unreadable` | FIX |  |  | py+js | Rendered: the smallest text of the shot (shot.textPx, in pixels of the original: measured from the prepared pixels by a row projection, or the art director's stated value) is drawn smaller than params.minSlidePx on the 1080 px slide, which is under about 8 px on a phone 390 px wide: FIX. Under params.blockBelowPx (4 px on a phone, where letters merge) no text in the shot can be read: BLOCK. The measure is textPx times the displayed width of the picture over the width of the part of the original it shows. Params: `minSlidePx` = 22, `blockBelowPx` = 12, `phoneWidth` = 390, `textRatio` = 0.0135. |
+| `SS1.too-many` | FIX |  |  | py+js | A slide that carries a screenshot draws more than params.max pins (one per callout) in its free layout. Params: `max` = 3. |
 | `SS1.wide-uncropped` | FIX |  |  | js | Rendered: a screenshot wider than its frame is cut at the sides by the frame (data-fit cover) while its record holds no crop. |
-| `SS1.page-differs` | NOTE |  |  | js | A screenshot's source page differs from the page named for its step in the shot list. |
+| `SS1.page-differs` | NOTE |  |  | py+js | A screenshot's source page differs from the page named for its step in the shot list. |
+
+**Why 22 and 12.** The slide is 1080 px wide and a phone shows it about 390 px wide, so slide px x 0.361 = phone px. Text under about 8 phone px (22 slide px) can be read only by pinching in, which Instagram allows on a screenshot: a FIX that names the remedy (crop tighter, or add a zoom inset). Under 4 phone px (12 slide px) the strokes of Arabic and Latin letters merge at any zoom a viewer will use: nothing in the picture can be read, a BLOCK. The smallest text is measured from the prepared pixels (a row projection, no OCR) unless the art director states it.
 
 #### A1 · AI imagery · الصور المولّدة
 

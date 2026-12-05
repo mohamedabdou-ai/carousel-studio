@@ -524,6 +524,10 @@ def main(argv=None):
                 # Approval is an observation of the current file, never replayable editing intent.
                 previous = copy.deepcopy(spec)
                 media = approval.media_digests(spec, spec_path.parent, required=args.stage == "design")
+                if args.stage == "design" and approval.verify_shots(spec, spec_path.parent):
+                    bad = approval.verify_shots(spec, spec_path.parent)
+                    raise CSError("E_INPUT", "لقطة الشاشة (%s) مش مطابقة لأصلها المحفوظ في shots/original أو لسجلها: سجّلها من جديد بالأمر shot register. "
+                                  "A screenshot (%s) does not match the original kept in shots/original or its record: register it again with shot register." % ("، ".join(bad), ", ".join(bad)))
                 lane.bump(spec, previous, brand, spec_path.parent)
                 spec["approvals"][args.stage] = approval.stamp(spec, args.stage, lane.now(), "chat", brand, media)
                 approval.clear_pending(spec, args.stage)

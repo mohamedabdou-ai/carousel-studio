@@ -284,7 +284,7 @@ A screenshot is a real picture of a tool, supplied by the creator or taken by Cl
 
 **What a callout is.** A *box* (the accent outline over the control), a numbered *pin* on it, an *arrow* (axis-aligned, its pin at the tail) and a *zoom inset* (a second picture cut from the same original at full resolution, in the quietest corner). The labels are never over the picture: they sit in a *legend band* above it, a numbered pin and a label for each callout, so a label cannot hide part of the screenshot. Boxes, pins and insets stay inside the picture and the headline stays clear. Coordinates are stored on the picture's record as rectangles of the original file, so a re-crop moves them with the pixels or flags the ones it leaves out.
 
-**Rules.** At most three callouts on a slide. Labels are real text (a short action in the brand's voice, for example «اختار Notifications»), at least 34 px, editable in the Studio (`data-edit="label-c1"`). The smallest text of the picture must be drawn at 22 px or more on the slide (gate `SS1.unreadable`): crop to the part that matters, or add a zoom inset on a small control. The picture fills the room the text leaves: `place` prints the room's ratio, crop to it so the slide has no dead space.
+**Rules.** At most three callouts on a slide. Labels are real text (a short action in the brand's voice, for example «اختار Notifications»), at least 34 px, editable in the Studio (`data-edit="label-c1"`). The smallest text of the picture (measured from its pixels) should be drawn at 22 px or more on the slide (gate `SS1.unreadable`, a FIX that names the remedy; a BLOCK under 12 px): crop to the part that matters, or add a zoom inset on a small control. The picture fills the room the text leaves: `place` prints the room's ratio, crop to it so the slide has no dead space.
 
 **Shared rules**, once per slide after the base of section 7.6 (about 3.4 KB, so a slide's own rules stay under 1 KB):
 ```css
@@ -293,6 +293,8 @@ A screenshot is a real picture of a tool, supplied by the creator or taken by Cl
 .f-stage{flex:1;min-block-size:0;display:flex;align-items:center;justify-content:center}
 .f-stack{flex:1;min-block-size:0;display:flex;flex-direction:column;justify-content:center;gap:48px}
 .f-slot{position:relative;display:flex;justify-content:center}
+.f-stack.f-side{flex-direction:row;align-items:center;gap:24px}
+.f-side .f-slot{flex:1;min-inline-size:0}
 .f-tab{position:absolute;inset-block-start:-26px;inset-inline-end:16px;z-index:4;margin:0;padding:6px 26px 10px;background:var(--cs-ink);color:var(--cs-bg);font-size:var(--cs-fs-small);font-weight:700;line-height:1.1;border-radius:10px}
 .f-shot{display:flex;flex-direction:column;background:var(--cs-ink);border-radius:14px;box-shadow:0 0 0 4px var(--cs-ink)}
 .f-band{display:flex;flex-wrap:wrap;gap:16px;padding:16px;box-sizing:border-box}
@@ -366,7 +368,7 @@ An arrow replaces the box and moves the pin to its tail: `<div class="f-ar f-ar-
 .f-shot .f-hb{inset-inline-start:3.47%;inset-block-start:44.39%;inline-size:78.47%;block-size:48.08%}
 ```
 
-**Before and after: a pair.** Two frames in a column, each with its own legend band and a tab word («قبل», «بعد»; "Before", "After" in English) in the corner. Each frame is the step recipe with its classes prefixed (`f-ashot`, `f-bshot`, `f-ac1`, `f-bc1`):
+**Before and after: a pair.** Two frames, in a column (or side by side, `f-stack f-side`, when that keeps the text of the pictures larger in this room), each with its own legend band and a tab word («قبل», «بعد»; "Before", "After" in English) in the corner. Each frame is the step recipe with its classes prefixed (`f-ashot`, `f-bshot`, `f-ac1`, `f-bc1`):
 ```html
 <div class="f-stack">
  <div class="f-slot">
@@ -379,4 +381,4 @@ An arrow replaces the box and moves the pin to its tail: `<div class="f-ar f-ar-
  </div>
 </div>
 ```
-In every look the accent is the callout colour and the ink is its outline and the band, so the same markup reads on a yellow, a rust and a red-pen palette. A baked frame width belongs to the look it was laid out in: after a restyle or a text edit run `plates.mjs shot replace --dir POST` (or `plates.mjs restyle`) so each frame is measured again.
+In every look the accent is the callout colour and the ink is its outline and the band, so the same markup reads on a yellow, a rust and a red-pen palette. The frame is sized by `place` for the tightest installed look (an `inline-size` in px with `max-inline-size:100%` and an `aspect-ratio`), and the callouts are percentages of the picture, so a restyle needs no new layout.

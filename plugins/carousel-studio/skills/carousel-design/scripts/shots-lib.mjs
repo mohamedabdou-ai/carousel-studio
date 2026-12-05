@@ -5,7 +5,8 @@
 import { createHash } from "node:crypto";
 
 export const MAX_CALLOUTS = 3;            // more than this on one slide is a FIX
-export const MIN_TEXT_SLIDE_PX = 22;      // the smallest text a step needs, as drawn on the 1080 px slide (8 px on a 390 px phone)
+export const MIN_TEXT_SLIDE_PX = 22;      // FIX floor: the smallest text of a shot, as drawn on the 1080 px slide (about 8 px on a 390 px phone)
+export const BLOCK_TEXT_SLIDE_PX = 12;    // BLOCK floor: under this no text in the shot can be read (4 px on a phone)
 export const PHONE_WIDTH = 390;
 export const SLIDE_WIDTH = 1080;
 export const TEXT_RATIO = 0.0135;         // assumed height of the smallest interface text, as a share of the original's height
@@ -88,7 +89,15 @@ export function scaleStep(shot, width, limit = 1) {
 export function textOnSlide(shot, frameWidth) {
   const text = shot.textPx || Math.max(1, Math.round(shot.original.height * TEXT_RATIO));
   const slidePx = text * frameWidth / view(shot).w;
-  return { slidePx: round(slidePx, 1), phonePx: round(slidePx * PHONE_WIDTH / SLIDE_WIDTH, 1), assumed: !shot.textPx || shot.textPxAssumed === true };
+  return { slidePx: round(slidePx, 1), phonePx: round(slidePx * PHONE_WIDTH / SLIDE_WIDTH, 1), source: shot.textPxFrom || (shot.textPxAssumed ? "assumed" : "stated"), assumed: (shot.textPxFrom || "assumed") !== "stated" };
+}
+
+/** The smallest text height of a shot from its pixels: `runs` are the heights of the runs of rows that carry ink (what the browser's row
+ * projection found on the prepared picture); a text line is a run between 6 px and a tenth of the picture, and the smallest of the usual
+ * lines is a low percentile of them (a stray icon or border is not the smallest text). Returns null when no run looks like text. */
+export function estimateTextPx(runs, height) {
+  const lines = (runs || []).filter(r => r >= 6 && r <= Math.max(24, height * 0.1)).sort((a, b) => a - b);
+  return lines.length ? lines[Math.floor((lines.length - 1) * 0.2)] : null;
 }
 
 /* ------------------------------------------------------------------ validation of a record */
@@ -192,8 +201,10 @@ export function layoutCallouts(shot, frame, { rtl = true, zoomRatios = {}, grid 
     const p = toPicture(shot, c.at);
     if (!p.inside) continue;
     const t = px(p), e = { id: c.id, kind: c.kind, n: c.n, target: t, arrow: null };
-    const topY = t.y - PIN / 2, botY = t.y + t.h - PIN / 2, near = rtl ? t.x + t.w - PIN / 2 + 8 : t.x - PIN / 2 - 8, far = rtl ? t.x - PIN / 2 - 8 : t.x + t.w - PIN / 2 + 8;
-    const corners = [{ x: near, y: topY }, { x: far, y: topY }, { x: near, y: botY }, { x: far, y: botY }, { x: t.x + t.w / 2 - PIN / 2, y: topY }];
+    // a pin sits OUTSIDE its box (a small gap away), on the side with free room: never on the box, never on another callout's target
+    const g = 6, nearX = rtl ? t.x + t.w - PIN : t.x, farX = rtl ? t.x : t.x + t.w - PIN, midY = t.y + t.h / 2 - PIN / 2, midX = t.x + t.w / 2 - PIN / 2;
+    const corners = [{ x: nearX, y: t.y - PIN - g }, { x: farX, y: t.y - PIN - g }, { x: nearX, y: t.y + t.h + g }, { x: farX, y: t.y + t.h + g },
+      { x: rtl ? t.x + t.w + g : t.x - PIN - g, y: midY }, { x: rtl ? t.x - PIN - g : t.x + t.w + g, y: midY }, { x: midX, y: t.y - PIN - g }, { x: midX, y: t.y + t.h + g }];
     let pinAt = corners[0];
     if (c.kind === "arrow") {
       // an arrow comes in from the side where the picture is quietest and has room: its pin is the tail
@@ -208,13 +219,15 @@ export function layoutCallouts(shot, frame, { rtl = true, zoomRatios = {}, grid 
       const pick = ok[0] || tries[0];
       e.arrow = { dir: pick.dir, len }; e.arrowBox = pick.box; pinAt = pick.pin; e.target = null; e.aim = t;
     } else {
-      // the pin goes where it hides the least: of the free spots around the box, the one over the quietest part of the picture
-      const free = corners.map((k, i) => ({ x: clamp(k.x, 0, Math.max(0, W - PIN)), y: clamp(k.y, 0, Math.max(0, H - PIN)), w: PIN, h: PIN, i }))
-        .filter(k => !pins.some(o => intersects(k, o, 24)) && !out.some(o => o.arrowBox && intersects(k, o.arrowBox, 24)))
-        .map(k => ({ ...k, score: busyness(grid, { x: k.x / W, y: k.y / H, w: PIN / W, h: PIN / H }) + (k.i ? 6 : 0) })).sort((a, b) => a.score - b.score || a.i - b.i)[0];
+      // of the free spots, the one over the quietest part of the picture (kept 8 px inside the frame)
+      const others = ordered.filter(x => x !== c && toPicture(shot, x.at).inside).map(x => px(toPicture(shot, x.at)));
+      const free = corners.map((k, i) => ({ x: k.x, y: k.y, w: PIN, h: PIN, i }))
+        .filter(k => k.x >= 8 && k.y >= 8 && k.x + PIN <= W - 8 && k.y + PIN <= H - 8)
+        .filter(k => !intersects(k, t, 2) && !others.some(o => intersects(k, o, 2)) && !pins.some(o => intersects(k, o, 24)) && !out.some(o => o.arrowBox && intersects(k, o.arrowBox, 24)))
+        .map(k => ({ ...k, score: busyness(grid, { x: k.x / W, y: k.y / H, w: PIN / W, h: PIN / H }) + (k.i ? 2 : 0) })).sort((a, b) => a.score - b.score || a.i - b.i)[0];
       if (free) pinAt = free;
     }
-    let pin = { x: clamp(pinAt.x, 0, Math.max(0, W - PIN)), y: clamp(pinAt.y, 0, Math.max(0, H - PIN)), w: PIN, h: PIN };
+    let pin = { x: clamp(pinAt.x, 8, Math.max(8, W - PIN - 8)), y: clamp(pinAt.y, 8, Math.max(8, H - PIN - 8)), w: PIN, h: PIN };
     for (const o of pins) if (intersects(pin, o, 4)) pin = { ...pin, y: clamp(o.y + o.h + 6, 0, H - PIN) };
     e.pin = pin; pins.push(pin);
     out.push(e);
@@ -223,11 +236,17 @@ export function layoutCallouts(shot, frame, { rtl = true, zoomRatios = {}, grid 
   out.forEach(e => {
     const c = shot.callouts.find(x => x.id === e.id);
     if (c.kind !== "zoom") return;
-    const ratio = zoomRatios[e.id] || 1.6, ih = Math.min(Math.round(W * 0.46 / ratio), Math.round(H * 0.42)), iw2 = Math.round(ih * ratio), m = 14;
-    const corners = [{ x: W - iw2 - m, y: H - ih - m }, { x: m, y: H - ih - m }, { x: W - iw2 - m, y: m }, { x: m, y: m }];
-    const clear = corners.filter(k => out.every(o => (!o.target || !intersects({ ...k, w: iw2, h: ih }, o.target, 10)) && !intersects({ ...k, w: iw2, h: ih }, o.pin, 10) && (!o.arrowBox || !intersects({ ...k, w: iw2, h: ih }, o.arrowBox, 10))))
-      .map((k, i) => ({ ...k, i, score: busyness(grid, { x: k.x / W, y: k.y / H, w: iw2 / W, h: ih / H }) })).sort((a, b) => a.score - b.score || a.i - b.i);
-    const pick = clear[0] || corners[0];
+    const ratio = zoomRatios[e.id] || 1.6, m = 14;
+    let pick = null, iw2 = 0, ih = 0, clear = [];
+    for (const share of [0.46, 0.38, 0.3, 0.24]) {
+      ih = Math.min(Math.round(W * share / ratio), Math.round(H * 0.42)); iw2 = Math.round(ih * ratio);
+      const corners = [{ x: W - iw2 - m, y: H - ih - m }, { x: m, y: H - ih - m }, { x: W - iw2 - m, y: m }, { x: m, y: m }];
+      const box = k => ({ ...k, w: iw2, h: ih });
+      clear = corners.filter(k => out.every(o => (!o.target || !intersects(box(k), o.target, 10)) && !intersects(box(k), o.pin, 10) && (!o.arrowBox || !intersects(box(k), o.arrowBox, 10)) && (!o.aim || !intersects(box(k), o.aim, 10))))
+        .map((k, i) => ({ ...k, i, score: busyness(grid, { x: k.x / W, y: k.y / H, w: iw2 / W, h: ih / H }) })).sort((a, b) => a.score - b.score || a.i - b.i);
+      pick = clear[0] || corners[0];
+      if (clear.length) break;
+    }
     e.inset = { x: pick.x, y: pick.y, w: iw2, h: ih, clear: !!clear.length };
   });
   return out;
@@ -257,14 +276,15 @@ const field = (path, cls) => {
 
 /** One framed picture: a legend band with the numbered labels above, then the picture with its boxes, pins, arrows and insets over it.
  * `ratio` is width / height of the prepared picture; `width` the frame width in slide px; `tag` keeps several frames on one slide apart. */
-export function frameParts(asset, { frame, layout, tag = "", rtl = true, ratio, width = null, labels = {}, locator = null }) {
+export function frameParts(asset, { frame, layout, tag = "", rtl = true, ratio, width = null, labels = {}, locator = null, digits = "western" }) {
+  const num = n => n === undefined || n === null ? "" : digits === "arabic-indic" ? String(n).replace(/[0-9]/g, d => String.fromCharCode(0x660 + Number(d))) : String(n);
   const shot = asset.shot, cls = n => `f-${tag}${n}`, w = tag ? `.f-${tag}shot` : ".f-shot";
   const html = [], css = [], dirAttr = rtl ? ' dir="rtl"' : "";
   const legend = layout.map(e => ({ e, c: shot.callouts.find(x => x.id === e.id) })).map(x => ({ ...x, label: labels[tag + x.c.id] ?? labels[x.c.id] ?? x.c.label ?? "" })).filter(x => x.label);
   html.push(`<div class="f-shot${tag ? ` f-${tag}shot` : ""}" dir="ltr">`);
   if (legend.length) {
     html.push(` <div class="f-band${rtl ? " f-rev" : ""}">`);
-    legend.forEach(x => html.push(`  <div class="f-leg${rtl ? " f-rev" : ""}">`, `   <div class="f-mk" data-role="small">${x.c.n ?? ""}</div>`, `   <p class="f-chip" data-role="small"${dirAttr} data-edit="label-${tag}${x.c.id}">${esc(x.label)}</p>`, "  </div>"));
+    legend.forEach(x => html.push(`  <div class="f-leg${rtl ? " f-rev" : ""}">`, `   <div class="f-mk" data-role="small">${num(x.c.n)}</div>`, `   <p class="f-chip" data-role="small"${dirAttr} data-edit="label-${tag}${x.c.id}">${esc(x.label)}</p>`, "  </div>"));
     html.push(" </div>");
   }
   html.push(` <div class="f-area${tag ? ` f-${tag}area` : ""}">`, `  <div class="f-pic" data-picture="${asset.id}" data-fit="contain"></div>`);
@@ -281,7 +301,7 @@ export function frameParts(asset, { frame, layout, tag = "", rtl = true, ratio, 
       html.push(`  <div class="f-ar f-ar-${dir} ${ar}"></div>`);
       css.push(`${w} .${ar}{inset-inline-start:${pct(a.x / frame.w)};inset-block-start:${pct(a.y / frame.h)};${vertical ? `block-size:${pct(a.h / frame.h)}` : `inline-size:${pct(a.w / frame.w)}`}}`);
     }
-    html.push(`  <div class="f-mk f-pin ${id}p" data-role="small">${c.n ?? ""}</div>`);
+    html.push(`  <div class="f-mk f-pin ${id}p" data-role="small">${num(c.n)}</div>`);
     css.push(`${w} .${id}p{inset-inline-start:${pct(e.pin.x / frame.w)};inset-block-start:${pct(e.pin.y / frame.h)}}`);
     if (e.inset) {
       html.push(`  <div class="f-zm ${id}z"><div class="f-zpic" data-picture="${c.zoom.asset}" data-fit="contain"></div></div>`);
@@ -334,6 +354,8 @@ export const SKELETON_CSS = [
   ".f-stage{flex:1;min-block-size:0;display:flex;align-items:center;justify-content:center}",
   ".f-stack{flex:1;min-block-size:0;display:flex;flex-direction:column;justify-content:center;gap:48px}",
   ".f-slot{position:relative;display:flex;justify-content:center}",
+  ".f-stack.f-side{flex-direction:row;align-items:center;gap:24px}",
+  ".f-side .f-slot{flex:1;min-inline-size:0}",
   ".f-tab{position:absolute;inset-block-start:-26px;inset-inline-end:16px;z-index:4;margin:0;padding:6px 26px 10px;background:var(--cs-ink);color:var(--cs-bg);font-size:var(--cs-fs-small);font-weight:700;line-height:1.1;border-radius:10px}"
 ].join("");
 
@@ -372,25 +394,28 @@ function sizeFrame(asset, room, rtl, chips, labels, tag) {
 
 /** The free layout of a slide, from its fields and the shots it shows. `stage` is the measured room for the picture (slide px). `chips` and
  * `labels` are keyed like the layout's own edit names: "c1", or "ac1" and "bc1" on a pair. */
-export function buildSlide({ recipe, slide, assets, byId, stage, rtl = true, chips = {}, labels = {}, tabs = ["Before", "After"], grids = {} }) {
+export function buildSlide({ recipe, slide, assets, byId, stage, rtl = true, chips = {}, labels = {}, tabs = ["Before", "After"], grids = {}, digits = "western" }) {
   const { top, tail } = textBlocks(slide);
   const html = ['<div class="f-root">', ...top.map(l => " " + l)], css = [SKELETON_CSS, SHOT_CSS], frames = [];
   const one = (a, tag, room, extra = {}) => {
     const size = sizeFrame(a, room, rtl, chips, labels, tag), r = ratioOf(a);
     const layout = layoutCallouts(a.shot, { w: size.w, h: size.h }, { rtl, zoomRatios: zoomRatios(a, byId), grid: grids[a.id] });
-    return { size, layout, part: frameParts(a, { frame: { w: size.w, h: size.h }, layout, tag, rtl, ratio: r, width: size.w, labels, ...extra }) };
+    return { size, layout, part: frameParts(a, { frame: { w: size.w, h: size.h }, layout, tag, rtl, ratio: r, width: size.w, labels, digits, ...extra }) };
   };
   if (recipe === "step") {
     const a = assets[0], f = one(a, "", stage);
     html.push(' <div class="f-stage">', ...f.part.html.map(l => "  " + l), " </div>");
     css.push(...f.part.css); frames.push({ id: a.id, w: f.size.w, h: f.size.h, band: f.size.band, layout: f.layout });
   } else if (recipe === "pair") {
-    html.push(' <div class="f-stack">');
-    const half = { w: stage.w, h: Math.floor((stage.h - 48) / 2) };
+    // two frames: stacked, or side by side when that keeps the text of the pictures larger in this room
+    const tags = ["a", "b"], stacked = { w: stage.w, h: Math.floor((stage.h - 48) / 2) }, side = { w: Math.floor((stage.w - 24) / 2), h: stage.h };
+    const width = room => Math.min(...assets.map((a, i) => sizeFrame(a, room, rtl, chips, labels, tags[i]).w));
+    const sideBySide = width(side) > width(stacked), roomOf = sideBySide ? side : stacked;
+    html.push(` <div class="f-stack${sideBySide ? " f-side" : ""}">`);
     assets.forEach((a, i) => {
-      const tag = i ? "b" : "a", f = one(a, tag, half);
+      const tag = tags[i], f = one(a, tag, roomOf);
       html.push(' <div class="f-slot">', `  <p class="f-tab" data-role="small"${rtl ? ' dir="rtl"' : ""} data-edit="tab-${tag}">${esc(tabs[i])}</p>`, ...f.part.html.map(l => "  " + l), " </div>");
-      css.push(...f.part.css); frames.push({ id: a.id, w: f.size.w, h: f.size.h, band: f.size.band, layout: f.layout });
+      css.push(...f.part.css); frames.push({ id: a.id, w: f.size.w, h: f.size.h, band: f.size.band, layout: f.layout, side: sideBySide });
     });
     html.push(" </div>");
   } else if (recipe === "zoom") {

@@ -152,6 +152,8 @@ jobs:
         run: node tests/golden/run.mjs
       - name: Nothing about the viewer reaches a spec, a kit or a published page
         run: node tests/privacy/run.mjs
+      - name: Screenshots on how-to slides (commands, every SS1 rule with its planted defect, edits keep the shots, an old post renders byte-identical)
+        run: npm run test:shots
       - name: Cover video lane
         run: node tests/video/run.mjs
       # The cover baseline of 1.0 is checked in its own job below, on the platform it was captured on.

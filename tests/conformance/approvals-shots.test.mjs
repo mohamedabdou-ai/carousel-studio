@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { spawnSync } from "node:child_process";
+import { createRequire } from "node:module";
+const require = createRequire(import.meta.url);
 import test from "node:test";
 import { loadPlanner } from "../../plugins/carousel-studio/skills/carousel-design/scripts/plan.mjs";
 
@@ -69,6 +71,10 @@ test("one decision names a screenshot, and both engines make it the same way", (
     ["wrong kind of record", { ...good, shot: { ...good.shot, kind: "photo" } }, false],
     ["a video", { ...good, kind: "video" }, false],
     ["a record that is not an object", { ...good, shot: "screenshot" }, false],
+    ["prepared bytes that are not the recorded ones (a hand-written record on another picture)", { ...good, ref: good.ref.replace("AAAA", "AAAB") }, false],
+    ["no fingerprint of the prepared bytes", { ...good, shot: { ...good.shot, output: undefined } }, false],
+    ["a wrong fingerprint", { ...good, shot: { ...good.shot, output: { hash: "0000000000000000" } } }, false],
+    ["a hosted picture", { ...good, ref: "asset:abc", shot: good.shot }, false],
     ["a record in ext only", { id: "plate-s02", kind: "image", ref: good.ref, aiGenerated: false, ext: { shot: good.shot } }, false]
   ];
   const js = corpus.map(([, a]) => api().isScreenshot(a));
@@ -80,4 +86,24 @@ test("one decision names a screenshot, and both engines make it the same way", (
   assert.equal(api().holds({ ...good, aiGenerated: true }, undefined), false);
   assert.equal(api().holds({ id: "plate-s02", kind: "image", ref: good.ref, aiGenerated: true }, undefined), false);
   assert.equal(api().holds({ id: "plate-s02", kind: "image", ref: good.ref, aiGenerated: true }, { textChecked: true }), true);
+});
+
+test("with the post folder, the original kept in shots/original must be the recorded file (Python lane, the one that approves)", () => {
+  const os = require("node:os"), path = require("node:path"), crypto = require("node:crypto");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cs-shot-root-"));
+  try {
+    const bytes = Buffer.from("an original");
+    fs.mkdirSync(path.join(dir, "shots/original"), { recursive: true });
+    fs.writeFileSync(path.join(dir, "shots/original/shot-1.png"), bytes);
+    const good = structuredClone(base.assets[0]);
+    good.shot.original.sha256 = crypto.createHash("sha256").update(bytes).digest("hex");
+    const code = ["import json,sys", "sys.path.insert(0,sys.argv[1])", "from _cs.approval import is_screenshot, verify_shots", "d=json.load(sys.stdin)",
+      "print(json.dumps([is_screenshot(d['asset'],d['root']), verify_shots({'assets':[d['asset']]},d['root'])]))"].join(String.fromCharCode(10));
+    const ask = () => python(code, { asset: good, root: dir });
+    assert.deepEqual(ask(), [true, []]);
+    fs.writeFileSync(path.join(dir, "shots/original/shot-1.png"), "edited");
+    assert.deepEqual(ask(), [false, ["shot-1"]], "a changed original");
+    fs.rmSync(path.join(dir, "shots/original/shot-1.png"));
+    assert.deepEqual(ask(), [false, ["shot-1"]], "a missing original");
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });

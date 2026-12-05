@@ -1194,9 +1194,89 @@ def gate_sen1(ctx: Ctx, out: list) -> None:
 
 
 # ---- run ----------------------------------------------------------------------------------------------------------------
+# ---- SS1: screenshots (the checks that need only the spec and the shot records; the pixel and layout checks run in the rendered gates) ----
+_SS1_PIN = re.compile(r'class="f-mk f-pin')
+_SS1_PICTURE = re.compile(r'data-picture\s*=\s*"([^"]*)"')
+
+
+def _ss1_view(shot: dict) -> dict:
+    for step in shot.get("steps") or []:
+        if step.get("op") == "crop":
+            return step["rect"]
+    o = shot["original"]
+    return {"x": 0, "y": 0, "w": o["width"], "h": o["height"]}
+
+
+def _ss1_inside(shot: dict, at: dict) -> bool:
+    v, o, e = _ss1_view(shot), shot["original"], 0.002
+    x, y = (at["x"] * o["width"] - v["x"]) / v["w"], (at["y"] * o["height"] - v["y"]) / v["h"]
+    w, h = at["w"] * o["width"] / v["w"], at["h"] * o["height"] / v["h"]
+    return x >= -e and y >= -e and x + w <= 1 + e and y + h <= 1 + e
+
+
+def _ss1_page(url) -> str:
+    from urllib.parse import urlsplit
+    try:
+        u = urlsplit(str(url))
+        if u.scheme and (u.netloc or u.scheme == "file"):
+            origin = (u.scheme + "://" + u.netloc) if u.scheme in ("http", "https", "ftp", "ws", "wss") else "null"
+            return (origin + u.path).rstrip("/").lower()
+    except ValueError:
+        pass
+    return str(url or "").strip().rstrip("/").lower()
+
+
+def _ss1_width(css: str, asset_id: str, html: str):
+    """The frame width the layout bakes for the picture (inline-size in px on its .f-shot rule), the one layout fact the spec holds."""
+    tag = ""
+    m = re.search(r'<div class="f-shot( f-([a-z])shot)?"[^>]*>(?:(?!<div class="f-shot)[\s\S])*?data-picture="%s"' % re.escape(asset_id), html)
+    if m and m.group(2):
+        tag = m.group(2)
+    rule = re.search(r"\.f-%sshot\{[^}]*?inline-size:([0-9.]+)px" % re.escape(tag), css) if tag else re.search(r"\.f-shot\{[^}]*?inline-size:([0-9.]+)px", css)
+    return float(rule.group(1)) if rule else None
+
+
+def gate_ss1(ctx: Ctx, out: list) -> None:
+    by_id = {a.get("id"): a for a in ctx.spec.get("assets", []) if is_obj(a)}
+    for slide in ctx.slides:
+        free = slide.get("free") if is_obj(slide) else None
+        html = free.get("html") if is_obj(free) and isinstance(free.get("html"), str) else ""
+        shots, seen = [], set()
+        for pid in _SS1_PICTURE.findall(html):
+            a = by_id.get(pid)
+            if a and is_obj(a.get("shot")) and pid not in seen:
+                seen.add(pid)
+                shots.append(a)
+        if not shots:
+            continue
+        sid = slide.get("id")
+        pins = len(_SS1_PIN.findall(html))
+        p = ctx.param("SS1.too-many") if ctx.active("SS1.too-many", slide) else None
+        if p and pins > p["max"]:
+            emit(ctx, out, "SS1.too-many", slide=sid, el=sid + ".callouts", vars={"count": pins, "max": p["max"]})
+        for a in shots:
+            shot = a["shot"]
+            lost = [c["id"] for c in shot.get("callouts") or [] if not _ss1_inside(shot, c["at"])]
+            if lost and ctx.active("SS1.callout-outside", slide):
+                emit(ctx, out, "SS1.callout-outside", slide=sid, el="%s.%s.record" % (sid, a["id"]), vars={"el": a["id"], "ids": ", ".join(lost)})
+            width = _ss1_width(free.get("css") or "", a["id"], html)
+            read = ctx.param("SS1.unreadable") if width and not shot.get("zoomOf") and ctx.active("SS1.unreadable", slide) else None
+            if read and shot.get("textPx"):
+                view = _ss1_view(shot)
+                px = shot["textPx"] * width / view["w"]
+                if px < read["minSlidePx"]:
+                    emit(ctx, out, "SS1.unreadable", slide=sid, el="%s.%s" % (sid, a["id"]), sev="BLOCK" if px < read["blockBelowPx"] else None,
+                         vars={"el": a["id"], "px": int(px * 10 + 0.5) / 10, "phone": int(px * read["phoneWidth"] / 1080 * 10 + 0.5) / 10, "min": read["minSlidePx"],
+                               "assumed": "" if shot.get("textPxFrom") == "stated" else " (%s)" % ("measured" if shot.get("textPxFrom") == "measured" else "assumed")})
+            listed, source = (shot.get("listed") or {}).get("page"), (shot.get("source") or {}).get("page")
+            if listed and source and _ss1_page(listed) != _ss1_page(source) and ctx.active("SS1.page-differs", slide):
+                emit(ctx, out, "SS1.page-differs", slide=sid, el="%s.%s" % (sid, a["id"]), vars={"el": a["id"], "page": source, "listed": listed})
+
+
+
 TEXT_GATES = (("C1", gate_c1), ("C2", gate_c2), ("C3", gate_c3), ("C4", gate_c4), ("C5", gate_c5), ("C6", gate_c6), ("C7", gate_c7),
               ("C8", gate_c8), ("C9", gate_c9), ("C10", gate_c10), ("O1", gate_o1), ("N1", gate_n1), ("B1", gate_b1_text),
-              ("B2", gate_b2), ("SRC1", gate_src1), ("SEN1", gate_sen1), ("D8", gate_d8))
+              ("B2", gate_b2), ("SRC1", gate_src1), ("SEN1", gate_sen1), ("D8", gate_d8), ("SS1", gate_ss1))
 
 
 def _finding_key(f: dict) -> str:

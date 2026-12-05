@@ -2043,9 +2043,8 @@ function gateA1(ctx,out) {
     const a=assets.get(m.assetId),flagged=a?.aiGenerated===true,ai=m.ai===true||flagged;
     const put=r=>active(ctx,"A1."+r,s)&&emit(ctx,out,"A1."+r,{slide:s.id,el,vars:{el,asset:m.assetId}});
     if (m.assetId&&!assets.has(m.assetId)) put("asset-missing");
-    if (a&&CS.core.approval?.isScreenshot?.(a)) return;   // a real screenshot has text inside by nature: the one decision lives in CS.core.approval
     if (m.ai===true&&!flagged) put("flag");
-    const held=isObj(checks[m.assetId])&&(CS.core.approval?CS.core.approval.holds(a,checks[m.assetId],ctx.spec.approvals?.design?.mediaDigests):"unbound");
+    const held=(a&&CS.core.approval?.isScreenshot?.(a))||isObj(checks[m.assetId])&&(CS.core.approval?CS.core.approval.holds(a,checks[m.assetId],ctx.spec.approvals?.design?.mediaDigests):"unbound");
     if (ai&&m.assetId&&!held) put("text-check");
     else if (ai&&held==="unbound") put("check-unbound");
     if ((m.slot==="plate"||ai)&&slideHasText(s)&&(!m.calmZone||m.calmZone==="none")) put("calm-zone");

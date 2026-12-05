@@ -2239,7 +2239,8 @@
         {
           "id": "SS1.callout-outside",
           "sev": "BLOCK",
-          "engines": ["js"],
+          "scope": "spec",
+          "engines": ["py", "js"],
           "params": {"tolerancePx": 2},
           "autofix": null,
           "when": "A callout of a screenshot (box, numbered pin, arrow or zoom inset) leaves the picture: its record falls outside what the prepared picture shows after a re-crop, or a drawn callout extends past the picture's edge.",
@@ -2259,11 +2260,13 @@
         },
         {
           "id": "SS1.unreadable",
-          "sev": "BLOCK",
-          "engines": ["js"],
-          "params": {"minSlidePx": 22, "phoneWidth": 390, "textRatio": 0.0135},
+          "sev": "FIX",
+          "sevs": ["FIX", "BLOCK"],
+          "scope": "spec",
+          "engines": ["py", "js"],
+          "params": {"minSlidePx": 22, "blockBelowPx": 12, "phoneWidth": 390, "textRatio": 0.0135},
           "autofix": null,
-          "when": "Rendered: the smallest text the step needs (shot.textPx, in pixels of the original; or params.textRatio of the original's height when not stated) is drawn smaller than params.minSlidePx on the 1080 px slide, which is under about 8 px on a phone 390 px wide. The measure is textPx times the displayed width of the picture over the width of the part of the original it shows.",
+          "when": "Rendered: the smallest text of the shot (shot.textPx, in pixels of the original: measured from the prepared pixels by a row projection, or the art director's stated value) is drawn smaller than params.minSlidePx on the 1080 px slide, which is under about 8 px on a phone 390 px wide: FIX. Under params.blockBelowPx (4 px on a phone, where letters merge) no text in the shot can be read: BLOCK. The measure is textPx times the displayed width of the picture over the width of the part of the original it shows.",
           "msg": {"ar": "نص اللقطة صغير جدا على الموبايل: {px} بكسل على الشريحة ({phone} على الموبايل) والحد {min}{assumed}.", "en": "The screenshot's text is too small for a phone: {px} px on the slide ({phone} on a phone); the floor is {min}{assumed}."},
           "fix": {"ar": "قصّ اللقطة على المنطقة المهمة بس (shot crop) أو استخدم تكبير (callout --kind zoom).", "en": "Crop the screenshot to the part that matters (shot crop) or add a zoom inset (callout --kind zoom)."},
           "vars": ["el", "px", "phone", "min", "assumed"]
@@ -2271,10 +2274,11 @@
         {
           "id": "SS1.too-many",
           "sev": "FIX",
-          "engines": ["js"],
+          "scope": "spec",
+          "engines": ["py", "js"],
           "params": {"max": 3},
           "autofix": null,
-          "when": "A screenshot carries more than params.max callouts.",
+          "when": "A slide that carries a screenshot draws more than params.max pins (one per callout) in its free layout.",
           "msg": {"ar": "{count} تعليقات على لقطة واحدة والحد {max}.", "en": "{count} callouts on one screenshot; the limit is {max}."},
           "fix": {"ar": "خلّي كل شريحة على خطوة واحدة أو شيل تعليقات.", "en": "Give each step its own slide or remove callouts."},
           "vars": ["count", "max"]
@@ -2292,7 +2296,8 @@
         {
           "id": "SS1.page-differs",
           "sev": "NOTE",
-          "engines": ["js"],
+          "scope": "spec",
+          "engines": ["py", "js"],
           "autofix": null,
           "when": "A screenshot's source page differs from the page named for its step in the shot list.",
           "msg": {"ar": "اللقطة اتاخدت من صفحة غير المكتوبة في قايمة اللقطات ({el}).", "en": "The screenshot came from a different page than the shot list names ({el})."},

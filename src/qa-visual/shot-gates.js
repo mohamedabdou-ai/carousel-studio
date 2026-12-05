@@ -36,13 +36,29 @@
   }
   var slideRef = function (s) { return { id: s.id }; };
 
+  /* The frame width the layout bakes for a picture (inline-size in px on its .f-shot rule): the one layout fact the spec holds. */
+  function bakedWidth(css, id, html) {
+    // asset ids are lowercase letters, digits, - and _ (schema), so they need no escaping
+    var m = new RegExp('<div class="f-shot(?: f-([a-z])shot)?"[^>]*>(?:(?!<div class="f-shot)[\s\S])*?data-picture="' + id + '"').exec(html || "");
+    var tag = m && m[1] ? m[1] : "", rule = new RegExp("\.f-" + tag + "shot\{[^}]*?inline-size:([0-9.]+)px").exec(css || "");
+    return rule ? parseFloat(rule[1]) : null;
+  }
+
   /* ---- spec scope: the record alone ---- */
-  Q.add("text", { id: "SS1.static", ids: ["SS1.callout-outside", "SS1.page-differs"], run: function (ctx) {
-    var out = [];
+  Q.add("text", { id: "SS1.static", ids: ["SS1.callout-outside", "SS1.page-differs", "SS1.too-many", "SS1.unreadable"], run: function (ctx) {
+    var out = [], max = (params(ctx, "SS1.too-many") || { max: 3 }).max;
     ctx.slides.forEach(function (s) {
+      // one pin sits on every callout a layout draws: more than params.max pins on a slide that carries a screenshot is too many
+      var html = s.free && typeof s.free.html === "string" ? s.free.html : "", pins = (html.match(/class="f-mk f-pin/g) || []).length;
+      if (pins > max && shotsOnSlide(ctx.spec, s).length) emit(ctx, out, "SS1.too-many", slideRef(s), null, { count: pins, max: max }, s.id + ".callouts");
       shotsOnSlide(ctx.spec, s).forEach(function (a) {
         var shot = a.shot, lost = arr(shot.callouts).filter(function (c) { return !toPicture(shot, c.at).inside; }).map(function (c) { return c.id; });
         if (lost.length) emit(ctx, out, "SS1.callout-outside", slideRef(s), null, { el: a.id, ids: lost.join(", ") }, s.id + "." + a.id + ".record");
+        var width = bakedWidth(s.free && s.free.css, a.id, html), read = params(ctx, "SS1.unreadable");
+        if (width && !shot.zoomOf && shot.textPx && read) {
+          var px = shot.textPx * width / view(shot).w;
+          if (px < read.minSlidePx) emit(ctx, out, "SS1.unreadable", slideRef(s), px < read.blockBelowPx ? "BLOCK" : null, { el: a.id, px: Math.round(px * 10) / 10, phone: Math.round(px * read.phoneWidth / 1080 * 10) / 10, min: read.minSlidePx, assumed: shot.textPxFrom === "stated" ? "" : " (" + (shot.textPxFrom === "measured" ? "measured" : "assumed") + ")" }, s.id + "." + a.id);
+        }
         if (shot.listed && shot.listed.page && shot.source && shot.source.page && !samePage(shot.listed.page, shot.source.page)) emit(ctx, out, "SS1.page-differs", slideRef(s), null, { el: a.id, page: shot.source.page, listed: shot.listed.page }, s.id + "." + a.id);
       });
     });
@@ -53,25 +69,23 @@
   var CALLOUT = ".f-bx,.f-ar,.f-pin,.f-zm,.f-loc";
   function box(el, root, scale) { var b = el.getBoundingClientRect(); return { x: (b.left - root.left) / scale, y: (b.top - root.top) / scale, w: b.width / scale, h: b.height / scale }; }
   var inter = function (a, b) { return Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x) > 4 && Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y) > 4; };
-  Q.add("rendered", { id: "SS1.rendered", ids: ["SS1.callout-outside", "SS1.callout-headline", "SS1.unreadable", "SS1.wide-uncropped", "SS1.too-many"], run: function (ctx) {
+  Q.add("rendered", { id: "SS1.rendered", ids: ["SS1.callout-outside", "SS1.callout-headline", "SS1.unreadable", "SS1.wide-uncropped"], run: function (ctx) {
     var out = [], by = assetsOf(ctx.spec), tol = (params(ctx, "SS1.callout-outside") || {}).tolerancePx || 2;
     var read = params(ctx, "SS1.unreadable") || { minSlidePx: 22, phoneWidth: 390, textRatio: 0.0135 };
     (ctx.S || []).forEach(function (S) {
       if (ctx.slideFilter && !ctx.slideFilter.has(S.id)) return;
       var root = S.el.getBoundingClientRect(), scale = root.width / (S.W || 1080), head = S.el.querySelector('[data-field="title"],[data-field="headline"]');
-      var hb = head ? box(head, root, scale) : null, max = (params(ctx, "SS1.too-many") || { max: 3 }).max;
-      // one pin sits on every callout the slide draws: more than params.max of them on one slide is too many
-      var drawn = S.el.querySelectorAll(".f-pin").length;
-      if (drawn > max) emit(ctx, out, "SS1.too-many", S, null, { count: drawn, max: max }, S.id + ".callouts");
+      var hb = head ? box(head, root, scale) : null;
       Array.prototype.forEach.call(S.el.querySelectorAll("[data-picture]"), function (pic) {
         var a = by[pic.getAttribute("data-picture")]; if (!a || !a.shot) return;
         var pb = box(pic, root, scale), area = pic.closest(".f-area"), inset = pic.closest(".f-zm,.f-loc");
         // the picture a person looks at must show its text at a size a phone can read
         var shot = a.shot, ratio = (a.width || 1) / (a.height || 1), shown = Math.min(pb.w, pb.h * ratio);
         // the locator is a thumbnail of the whole screen that only says where the close-up came from: its text is not for reading
-        if (shown > 0 && !pic.closest(".f-loc")) {
+        var baked = inset ? null : bakedWidth(S.slide && S.slide.free && S.slide.free.css, a.id, S.slide && S.slide.free && S.slide.free.html);
+        if (shown > 0 && !pic.closest(".f-loc") && (inset || !baked || shown < baked * 0.97)) {
           var text = shot.textPx || Math.max(1, Math.round(shot.original.height * read.textRatio)), sp = text * shown / view(shot).w;
-          if (sp < read.minSlidePx) emit(ctx, out, "SS1.unreadable", S, null, { el: a.id, px: Math.round(sp * 10) / 10, phone: Math.round(sp * read.phoneWidth / (S.W || 1080) * 10) / 10, min: read.minSlidePx, assumed: shot.textPxAssumed ? " (assumed)" : "" }, S.id + "." + a.id);
+          if (sp < read.minSlidePx) emit(ctx, out, "SS1.unreadable", S, sp < read.blockBelowPx ? "BLOCK" : "FIX", { el: a.id, px: Math.round(sp * 10) / 10, phone: Math.round(sp * read.phoneWidth / (S.W || 1080) * 10) / 10, min: read.minSlidePx, assumed: shot.textPxFrom === "stated" ? "" : " (" + (shot.textPxFrom === "measured" ? "measured" : "assumed") + ")" }, S.id + "." + a.id);
         }
         if (!inset) {
           var fit = pic.getAttribute("data-fit") || "cover", crop = arr(shot.steps).some(function (x) { return x.op === "crop"; });

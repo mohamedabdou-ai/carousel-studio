@@ -80,6 +80,11 @@ test("screenshots: register, prepare, callouts, place, the gates, and what a res
     shot(dir, ["register", "--file", A, "--step", "1", "--source", "creator", "--id", "shot-1"], 75);
     shot(dir, ["register", "--file", B, "--step", "2", "--source", "creator", "--text-px", "34"]);
     assert.equal(asset().shot.source.by, "captured");
+    // without --text-px the smallest text is measured from the pixels (the drawn rows are 24 css px at 2x: about 48 px lines)
+    const measured = shot(dir, ["register", "--file", B, "--step", "2", "--source", "creator", "--id", "shot-m"]);
+    const mrec = read(path.join(dir, "spec.json")).assets.find(a => a.id === "shot-m").shot;
+    assert.equal(mrec.textPxFrom, "measured"); assert.ok(mrec.textPx >= 20 && mrec.textPx <= 80, "measured " + mrec.textPx);
+    assert.match(mrec.output.hash, /^[a-f0-9]{16}$/);
     // a different page than the shot list names is a NOTE, never a block
     const note = shot(dir, ["register", "--file", B, "--step", "2", "--source", "captured", "--page", "https://other.example/quiet", "--id", "shot-2b", "--text-px", "34"]);
     assert.deepEqual(note.noteCodes, ["page-differs"]);
@@ -133,7 +138,8 @@ test("screenshots: register, prepare, callouts, place, the gates, and what a res
     };
     await planted("outside", s => { s.assets[0].shot.steps = s.assets[0].shot.steps.map(x => x.op === "crop" ? { ...x, rect: { x: 0, y: 0, w: 1100, h: 300 } } : x); }, ["BLOCK SS1.callout-outside"]);
     await planted("headline", s => { s.slides[1].free.css += ".f-shot{margin-block-start:-420px}"; }, ["BLOCK SS1.callout-headline"]);
-    await planted("small", s => { s.assets[0].shot.textPx = 12; delete s.assets[0].shot.textPxAssumed; }, ["BLOCK SS1.unreadable"]);
+    await planted("small", s => { s.assets[0].shot.textPx = 12; s.assets[0].shot.textPxFrom = "stated"; }, ["BLOCK SS1.unreadable"]);   // no text can be read
+    await planted("small-fix", s => { s.assets[0].shot.textPx = 19; s.assets[0].shot.textPxFrom = "stated"; }, ["FIX SS1.unreadable"]);    // readable only zoomed: a FIX that names the remedy
     // three more callouts through the real commands: the slide is laid out again and draws four pins
     await planted("many", () => {}, ["FIX SS1.too-many"], copy => { for (const [i, rect] of ["30,230,400,50", "500,230,400,50", "30,700,400,50"].entries()) shot(copy, ["callout", "add", "--asset", "shot-1", "--id", "c" + (i + 2), "--kind", "box", "--rect", rect, "--label", "نقطة " + (i + 2)]); });
     await planted("wide", s => { s.slides[1].free.html = s.slides[1].free.html.replace(/data-fit="contain"/, 'data-fit="cover"'); s.assets[0].shot.steps = s.assets[0].shot.steps.filter(x => x.op !== "crop"); s.slides[1].free.css += ".f-shot .f-area{aspect-ratio:1}"; }, ["FIX SS1.wide-uncropped"]);

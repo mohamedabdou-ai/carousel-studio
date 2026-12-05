@@ -117,7 +117,8 @@ export function attachPlate(spec, record, asset) {
 }
 
 /** `isShot` is CS.core.approval.isScreenshot: the one decision that a picture is a real screenshot, which has text inside by nature. */
-export function plateFindings(spec, frames, cap, isShot = () => false) {
+export function plateFindings(spec, frames, cap, isShot) {
+  if (typeof isShot !== "function") throw new Error("plateFindings needs isShot (CS.core.approval.isScreenshot): the screenshot exemption is decided in one place");
   const out = [], byId = new Map((frames || []).map(f => [f.slideId, f]));
   const add = (slideId, code, message, severity = "BLOCK") => out.push({ slideId, code, severity, message });
   for (const slide of Array.isArray(spec?.slides) ? spec.slides : []) {
