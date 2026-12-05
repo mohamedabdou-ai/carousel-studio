@@ -493,6 +493,20 @@ class OpeningQuestionTests(unittest.TestCase):
         presets = re.search(r"PRESETS = \(([^)]*)\)", editor.read_text(encoding="utf-8")).group(1)
         self.assertEqual(set(brand_io.OPENING_QUESTIONS["look"]["values"]) - {"ask"}, set(re.findall(r'"([a-z]+)"', presets)))
 
+    def test_the_look_question_offers_every_look_the_build_accepts_in_every_dialect_it_has(self):
+        sys.path.insert(0, str(SCRIPT.parent))
+        try:
+            import brand_io
+        finally:
+            sys.path.remove(str(SCRIPT.parent))
+        index = json.loads((SKILLS / "carousel-design" / "styles" / "index.json").read_text(encoding="utf-8"))
+        names = {p["id"]: p["name"] for p in index["presets"]}
+        question = brand_io.OPENING_QUESTIONS["look"]
+        for dialect, text in question["ask"].items():
+            for look in set(question["values"]) - {"ask"}:
+                name = names[look]["en" if dialect == "en" else "ar"].lower()
+                self.assertIn(name, text.lower(), "the %s look question does not offer %s" % (dialect, look))
+
     def test_the_route_is_answered_by_either_of_its_two_homes_and_has_its_own_command(self):
         self.new()
         self.cli("set", "--slug", "demo-brand", "--path", "ext.publish", "--value", "manual")
