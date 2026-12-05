@@ -56,7 +56,7 @@
   --ui-top-h: 56px;
   --ui-mark: 14px; --ui-dot: 9px;
   --ui-sheet-fallback: 200px; --ui-sheet-open: 54%; --ui-sheet-open-max: 520px; --ui-sheet-open-key: 340px; --ui-sheet-open-min: 300px;
-  --ui-tile: 76px; --ui-tile-look: 92px; --ui-thumb: 58px; --ui-thumb-row: 72px; --ui-quick-h: 140px; --ui-cover-card: 168px; --ui-mtile-min: 160px; --ui-mtile-w: 112px;
+  --ui-tile: 76px; --ui-tile-look: 92px; --ui-thumb: 58px; --ui-thumb-row: 72px; --ui-quick-h: 140px; --ui-cover-card: 168px; --ui-mtile-min: 160px; --ui-mtile-w: 216px; --ui-mtile-pic: 72px;
   --ui-measure: 540px;
   --ui-sketch-cell: 190px; --ui-modal-w: 560px; --ui-modal-h: 720px; --ui-lede-w: 280px; --ui-bar: 4px;
   --ui-nav-h: 64px;
@@ -614,7 +614,7 @@ textarea.ui-input:not(.ui-text) { resize: vertical; }
 .ui-mtiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--ui-mtile-min), 1fr)); gap: var(--ui-s-3); align-items: stretch; }
 .ui-mtile-wrap { position: relative; display: grid; min-width: 0; }
 .ui-mtile { display: grid; gap: var(--ui-s-2); align-content: start; text-align: start; min-width: 0; padding: var(--ui-s-2); border-radius: var(--ui-r-2); border: 1.5px solid var(--ui-line); background: var(--ui-surface); color: var(--ui-ink); }
-.ui-mtile:hover:not(:disabled) { border-color: var(--ui-line-2); }
+.ui-mtile:hover:not([aria-disabled="true"]) { border-color: var(--ui-line-2); }
 .ui-mtile[aria-pressed="true"] { border-color: var(--ui-accent); background: var(--ui-accent-soft); }
 .ui-mtile-frame { pointer-events: none; border-radius: var(--ui-r-1); overflow: hidden; box-shadow: 0 0 0 1px var(--ui-line); }
 .ui-mtile-meta { display: grid; gap: var(--ui-s-1); min-width: 0; padding-inline: var(--ui-s-1); padding-bottom: var(--ui-s-1); }
@@ -627,7 +627,7 @@ textarea.ui-input:not(.ui-text) { resize: vertical; }
 .ui-mtiles-off { display: grid; gap: var(--ui-s-2); }
 .ui-mtiles-off:empty { display: none; }
 .ui-mtiles-off-title { color: var(--ui-muted); }
-.ui-mtile-wrap.is-off .ui-mtile { background: var(--ui-surface-2); border-style: dashed; padding: var(--ui-s-3); opacity: 1; }
+.ui-mtile-wrap.is-off .ui-mtile { background: var(--ui-surface-2); border-style: dashed; padding: var(--ui-s-3); opacity: 1; cursor: default; }
 .ui-mtile-wrap.is-off .ui-mtile-frame { display: none; }
 .ui-mtile-wrap.is-off .ui-mtile-meta { padding: 0; }
 .ui-mtile-wrap.is-off strong { color: var(--ui-ink-2); }
@@ -888,7 +888,7 @@ textarea.ui-input:not(.ui-text) { resize: vertical; }
 .ui-film-frame, .ui-film-n { transition: box-shadow var(--ui-t-fast), color var(--ui-t-fast); }
 
 /* Pressed and disabled for the choice controls (hover and selected are set with each control) */
-.ui-preset:active, .ui-mtile:active:not(:disabled), .ui-radio:active:not(:disabled), .ui-fontpair:active:not(:disabled), .ui-single:active:not(:disabled), .ui-chip-btn:active:not(:disabled) { background: var(--ui-well); }
+.ui-preset:active, .ui-mtile:active:not([aria-disabled="true"]), .ui-radio:active:not(:disabled), .ui-fontpair:active:not(:disabled), .ui-single:active:not(:disabled), .ui-chip-btn:active:not(:disabled) { background: var(--ui-well); }
 .ui-chip-btn:disabled, .ui-seg-btn:disabled, .ui-tab:disabled { opacity: .5; }
 .ui-input:disabled, .ui-select:disabled { background: var(--ui-surface-2); color: var(--ui-muted); cursor: not-allowed; }
 .ui-input::placeholder { color: var(--ui-muted); opacity: 1; }
@@ -1250,7 +1250,11 @@ textarea.ui-input:not(.ui-text) { resize: vertical; }
   .ui-motion-body { flex: 1 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: var(--ui-s-2) var(--ui-s-4) var(--ui-s-6); }
   .ui-motion-right[data-sheet="collapsed"] .ui-mtiles:not(.ui-mtiles--off) { display: flex; gap: var(--ui-s-2); overflow-x: auto; scroll-snap-type: x proximity; padding-bottom: var(--ui-s-1); }
   .ui-motion-right[data-sheet="collapsed"] .ui-mtile-wrap { flex: 0 0 var(--ui-mtile-w); scroll-snap-align: start; }
-  .ui-motion-right[data-sheet="collapsed"] :is(.ui-mtiles-off, .ui-motion-info, .ui-motion-suggest, .ui-mtile-fit, .ui-mtile-why, .ui-mtile-reason) { display: none; }
+  .ui-motion-right[data-sheet="collapsed"] :is(.ui-mtiles-off, .ui-motion-info) { display: none; }
+  /* closed: the suggestion in words above one row of side-by-side tiles (the picture at one side, the name and the line saying when it fits at the other) */
+  .ui-motion-right[data-sheet="collapsed"] .ui-motion-suggest { padding: 0 0 var(--ui-s-2); background: none; }
+  .ui-motion-right[data-sheet="collapsed"] .ui-mtile { grid-template-columns: var(--ui-mtile-pic) minmax(0, 1fr); align-items: start; height: 100%; }
+  .ui-motion-right[data-sheet="collapsed"] .ui-mtile-why { display: none; }
   .ui-motion-right[data-sheet="expanded"] .ui-mtiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 

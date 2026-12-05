@@ -203,6 +203,12 @@ await scenario("checks, override and kit export", { width: 1280, height: 860 }, 
   eq(await page.evaluate(() => CS.ui.current.getSpec().checkpoint), "exported", "checkpoint");
   const made = await page.evaluate(() => { const c = document.querySelector("[data-cs-made]"); return c ? { items: [...c.querySelectorAll("[data-made]")].map((n) => n.dataset.made), text: c.textContent.length } : null; });
   eq(made && made.items, ["slides", "video", "caption", "alt"], "the Export screen says what the kit holds, item by item");
+  // What is drawn, not the data string: a size such as 1080×1440 reads left to right in the Arabic paragraph (the first number is to the left of the second).
+  const drawn = await page.evaluate(() => [...document.querySelectorAll('[data-made="slides"] bdi')].filter((b) => /\d+×\d+/.test(b.textContent)).map((b) => {
+    const t = b.firstChild, m = /(\d+)×(\d+)/.exec(b.textContent), at = (i) => { const r = document.createRange(); r.setStart(t, i); r.setEnd(t, i + 1); return r.getBoundingClientRect().left; };
+    return { dir: getComputedStyle(b).direction, w: at(0) < at(m[0].length - 1), text: m[0] };
+  }));
+  if ((realEngine && !drawn.length) || drawn.some((d) => d.dir !== "ltr" || !d.w)) throw new Error("slide sizes are drawn reversed or missing: " + JSON.stringify(drawn));       // the stub engine measures no sizes, so only the real one has them to draw
 });
 
 await scenario("an AI image blocks the kit until the person confirms it has no letters; a replaced image must be confirmed again", { width: 1280, height: 860 }, async (page) => {
@@ -377,7 +383,7 @@ for (const [label, viewport] of [["phone", { width: 390, height: 844 }], ["deskt
     const first = await page.evaluate(() => {
       const spec = CS.ui.current.getSpec(), headline = spec.slides[0].headline.replace(/==/g, "");
       const tiles = [...document.querySelectorAll(".ui-mtile-wrap:not(.is-off)")], off = [...document.querySelectorAll(".ui-mtile-wrap.is-off")];
-      return { usable: tiles.map((w) => w.querySelector("[data-recipe]").dataset.recipe), off: off.map((w) => [w.querySelector("[data-recipe]").dataset.recipe, w.querySelector(".ui-mtile-reason").textContent.trim(), w.querySelector("button").disabled]),
+      return { usable: tiles.map((w) => w.querySelector("[data-recipe]").dataset.recipe), off: off.map((w) => [w.querySelector("[data-recipe]").dataset.recipe, w.querySelector(".ui-mtile-reason").textContent.trim(), w.querySelector("button").getAttribute("aria-disabled") === "true" && !w.querySelector("button").disabled]),
         own: tiles.every((w) => w.querySelector(".cs-slide")?.textContent.replace(/\s+/g, "").includes(headline.replace(/\s+/g, "").slice(0, 8))), fits: tiles.every((w) => w.querySelector(".ui-mtile-fit")?.textContent.trim().length > 8),
         suggested: tiles.filter((w) => w.querySelector("[data-state=suggested]")).length, suggestedFirst: tiles[0].querySelector("[data-state]").dataset.state, whyText: (document.querySelector("[data-cs-suggest]")?.textContent.length || 0) > 20 && !document.querySelector("[data-cs-suggest]").hidden, chosen: tiles.filter((w) => w.querySelector("[aria-pressed=true]")).length };
     });
@@ -460,6 +466,100 @@ if (realEngine) await scenario("Motion with reduced motion: every tile shows the
     return { plays: plays.length, tiles: tiles.length, named: plays.every((n) => n.getAttribute("aria-label").length > 3), still: a.every((x, i) => x === b[i]) };
   });
   eq([r.plays, r.named, r.still], [r.tiles, true, true], "a play control on every motion tile, named, and nothing moves on its own");
+});
+if (realEngine) await scenario("Motion: a tile at rest shows the poster, no id repeats in the page, a tile that cannot be used is on the keyboard's path and says why", { width: 1440, height: 900 }, async (page) => {
+  await ready(page, "/studio.html?mock=");
+  await page.evaluate(() => CS.ui.current._ctx.go("motion"));
+  await page.waitForSelector(".ui-mtile-wrap:not(.is-off) .cs-slide", { timeout: 20000 });
+  await page.waitForTimeout(1200);
+  const r = await page.evaluate(async () => {
+    const ids = [...document.querySelectorAll("[id]")].map((n) => n.id), dup = ids.filter((id, i) => ids.indexOf(id) !== i);
+    // a tile that is not playing: every word at full strength and in place (the finished cover), whenever we look
+    const rows = []; let resting = 0;
+    for (let k = 0; k < 6; k++) {
+      document.querySelectorAll(".ui-mtile-wrap:not(.is-off)").forEach((w) => {
+        const words = [...w.querySelectorAll(".w")]; if (!words.length) return;
+        const moving = words.some((n) => { const st = getComputedStyle(n); return parseFloat(st.opacity) < 0.999 || (st.transform !== "none" && st.transform !== "matrix(1, 0, 0, 1, 0, 0)"); });
+        if (!moving) resting++; else rows.push([w.querySelector("[data-recipe]").dataset.recipe, k]);
+      });
+      await new Promise((res) => setTimeout(res, 330));
+    }
+    return { dup, resting, moving: rows.length };
+  });
+  eq(r.dup, [], "ids repeated in the page");
+  const synthetic = await page.evaluate(() => {      // a slide that carries ids and references to them (a clip path, a gradient, a label): two copies beside the original share none
+    const host = document.createElement("div");
+    host.innerHTML = '<svg width="4" height="4"><defs><clipPath id="cp"><rect width="4" height="4"/></clipPath><linearGradient id="lg"/></defs><rect clip-path="url(#cp)" fill="url(#lg)" width="4" height="4"/><use href="#cp"/></svg><label for="in1">x</label><input id="in1" aria-describedby="in1"><style>#cp{opacity:1}</style>';
+    document.body.appendChild(host);
+    const a = CS.ui._.cloneUnique(host), b = CS.ui._.cloneUnique(host); document.body.append(a, b);
+    const ids = [...document.querySelectorAll("[id]")].map((n) => n.id), dup = ids.filter((id, i) => ids.indexOf(id) !== i);
+    const refs = [...a.querySelectorAll("rect")].map((n) => n.getAttribute("clip-path") + n.getAttribute("fill")).join("|"), inputId = a.querySelector("input").id;
+    const own = a.querySelector("input").getAttribute("aria-describedby") === inputId && a.querySelector("label").getAttribute("for") === inputId && a.querySelector("use").getAttribute("href") === "#" + a.querySelector("clipPath").id;
+    const out = { dup, refsFollow: /url\(#cp-m\d+\)url\(#lg-m\d+\)/.test(refs), own, original: host.querySelector("clipPath").id, style: /#cp-m\d+/.test(a.querySelector("style").textContent) };
+    host.remove(); a.remove(); b.remove(); return out;
+  });
+  eq([synthetic.dup, synthetic.refsFollow, synthetic.own, synthetic.original, synthetic.style], [[], true, true, "cp", true], "a clone's ids and the references to them are its own");
+  if (!r.resting) throw new Error("no tile ever showed the poster");
+  const off = await page.evaluate(() => { const b = [...document.querySelectorAll(".ui-mtile-wrap.is-off button")]; b[0].focus(); return { n: b.length, focus: document.activeElement === b[0], tab: b.every((x) => x.tabIndex >= 0 && !x.disabled), named: b.every((x) => x.getAttribute("aria-label").includes(" · ") && x.getAttribute("aria-label").includes(x.parentElement.querySelector(".ui-mtile-reason").textContent.trim())) }; });
+  eq([off.focus, off.tab, off.named], [true, true, true], "unavailable tiles are focusable, aria-disabled and read out with their reason");
+  await page.evaluate(() => document.querySelector(".ui-mtile-wrap.is-off button").click());
+  eq(await page.evaluate(() => CS.ui.current.getSpec().cover.motion.recipe), (await spec(page)).cover.motion.recipe, "pressing an unavailable tile changes nothing");
+});
+if (realEngine) await scenario("Motion: a proposal for a motion this cover cannot use marks the engine's own suggestion; a proposal that arrives while the screen is open repaints the line", { width: 1440, height: 900 }, async (page) => {
+  await ready(page, "/studio.html?mock=");
+  await page.evaluate(() => CS.ui.current._ctx.go("motion"));
+  await page.waitForSelector(".ui-mtile-wrap:not(.is-off) .cs-slide", { timeout: 20000 });
+  const mark = () => page.evaluate(() => ({ tile: document.querySelector("[data-state=suggested]")?.dataset.recipe || null, line: document.querySelector("[data-cs-suggest]")?.hidden ? "" : document.querySelector("[data-cs-suggest]")?.textContent }));
+  const engine = await mark();
+  if (!engine.tile) throw new Error("without a proposal the engine's suggestion is marked");
+  await page.evaluate(() => CS.ui.current._ctx.setMotion({ proposal: { recipe: "reorder", why: "سبب جديد وصل والشاشة مفتوحة" } }));
+  await page.waitForFunction(() => document.querySelector("[data-cs-suggest]")?.textContent.includes("سبب جديد وصل"));
+  eq((await mark()).tile, "reorder", "the proposal that arrived is now marked");
+  await page.evaluate(() => CS.ui.current._ctx.setMotion({ proposal: { recipe: "arrive", why: "مقترح مش متاح هنا" } }));       // arrive needs a person: this look has none
+  await page.waitForFunction(() => !document.querySelector("[data-cs-suggest]")?.textContent.includes("سبب جديد وصل"));
+  const after = await mark();
+  eq(after.tile, engine.tile, "an unusable proposal leaves the engine's suggestion marked, not nothing");
+  if (!after.line || after.line.includes("مقترح مش متاح")) throw new Error("the engine's own reason is shown: " + after.line);
+});
+if (realEngine) for (const [label, dialect, dark] of [["Arabic light", "ar", false], ["English dark", "en", true]]) await scenario(`phone Motion, sheet closed (${label}): the suggested motion and why, and every tile's fit line, are in words on the default state`, { width: 390, height: 844 }, async (page, context) => {
+  await page.emulateMedia({ colorScheme: dark ? "dark" : "light" });
+  await ready(page, "/studio.html?mock=");
+  if (dialect === "en") { await page.evaluate(() => localStorage.setItem("cs-ui-dialect", "en")); await page.reload(); await page.waitForFunction(() => window.__csReady === true); }
+  await page.evaluate(() => CS.ui.current._ctx.go("motion"));
+  await page.waitForSelector(".ui-mtile-wrap:not(.is-off) .cs-slide", { timeout: 20000 });
+  await page.waitForTimeout(600);
+  eq(await page.locator(".ui-motion-right").getAttribute("data-sheet"), "collapsed", "the sheet starts closed");
+  const r = await page.evaluate(() => {
+    const vis = (n) => { if (!n) return false; const b = n.getBoundingClientRect(), st = getComputedStyle(n); return st.display !== "none" && st.visibility !== "hidden" && b.width > 0 && b.height > 0; };
+    const line = document.querySelector("[data-cs-suggest]"), sheet = document.querySelector(".ui-motion-right").getBoundingClientRect();
+    const tiles = [...document.querySelectorAll(".ui-mtiles:not(.ui-mtiles--off) .ui-mtile-wrap")];
+    const fits = tiles.map((w) => { const n = w.querySelector(".ui-mtile-fit"), b = n.getBoundingClientRect(); return { show: vis(n), cut: n.scrollHeight > n.clientHeight + 1, inside: b.bottom <= sheet.bottom + 1 }; });
+    const star = document.querySelector("[data-state=suggested] .ui-mtile-star");
+    return { line: vis(line) && line.textContent.trim().length > 12 && /^(مقترح|Suggested) · /.test(line.textContent.trim()), lineText: line && line.textContent.trim(), fits: fits.every((f) => f.show && !f.cut && f.inside), n: fits.length, star: vis(star) };
+  });
+  eq([r.line, r.fits, r.star], [true, true, true], "the suggestion line (the word, the motion's name, why), every tile's fit line and the star on the suggested tile (" + JSON.stringify(r) + ")");
+  await page.screenshot({ path: path.join(process.env.CS_SHOT_DIR || os.tmpdir(), `phone-motion-closed-${dialect}-${dark ? "dark" : "light"}.png`) });
+});
+if (realEngine) await scenario("phone Motion: at most two tile loops at once, and a tile scrolled out of view gives its loop back", { width: 390, height: 844 }, async (page) => {
+  await ready(page, "/studio.html?mock=");
+  await page.evaluate(() => {
+    const orig = CS.motion.mount; window.__loops = new Set();
+    CS.motion.mount = (node, tl, o) => { const p = orig(node, tl, o), d = p.destroy; p.__tile = !!(node.closest && node.closest(".ui-mtile-frame")); window.__loops.add(p); p.destroy = () => { window.__loops.delete(p); return d.call(p); }; return p; };
+    CS.ui.current._ctx.go("motion");
+  });
+  await page.waitForSelector(".ui-mtile-wrap:not(.is-off) .cs-slide", { timeout: 20000 });
+  const alive = () => page.evaluate(() => ({ tiles: [...window.__loops].filter((p) => p.__tile).length, playing: [...window.__loops].filter((p) => p.__tile && p.playing).length }));
+  await page.waitForTimeout(1500);
+  const a = await alive();
+  if (!(a.playing >= 1 && a.tiles <= 2)) throw new Error("on a phone at most two tile loops are alive: " + JSON.stringify(a));
+  await page.locator('[data-cs-sheet="toggle"]').click(); await page.waitForTimeout(500);
+  await page.evaluate(() => { document.querySelector(".ui-motion-body").scrollTop = 220; }); await page.waitForTimeout(1500);
+  const b = await alive();
+  if (b.tiles > 2) throw new Error("scrolling must not leave more than two tile loops alive: " + JSON.stringify(b));
+  await page.evaluate(() => { document.querySelector(".ui-motion-body").scrollTop = 99999; }); await page.waitForTimeout(1500);
+  const c = await alive(), hidden = await page.evaluate(() => [...document.querySelectorAll(".ui-mtiles:not(.ui-mtiles--off) .ui-mtile-wrap")].slice(0, 2).map((w) => [...w.querySelectorAll(".w")].every((n) => n.style.opacity === "" && !n.style.transform)));
+  if (c.tiles > 2) throw new Error("at the end of the list: " + JSON.stringify(c));
+  eq(hidden, [true, true], "the tiles scrolled away from show the poster again, loop given back");
 });
 await scenario("phone top bar: one row, every control reachable and named", { width: 390, height: 844 }, async (page) => {
   await ready(page, "/studio.html?mock=");

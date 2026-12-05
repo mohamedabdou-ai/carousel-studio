@@ -2028,10 +2028,32 @@ function coverStage(ctx) {
 
 U.coverStage = coverStage;
 
+var CLONES = 0;
+/** A copy of the rendered slide that can sit in the page beside the original: every id in it gets a suffix of its own and the references to it follow (url(#id), href, for, aria-*). */
+function cloneUnique(node) {
+  var copy = node.cloneNode(true), tag = "-m" + (++CLONES), ids = {};
+  Array.prototype.forEach.call(copy.querySelectorAll("[id]"), function (n) { ids[n.id] = 1; });
+  if (copy.id) ids[copy.id] = 1;
+  var names = Object.keys(ids);
+  if (!names.length) return copy;
+  function fix(text) { return names.reduce(function (t, id) { return t.split("#" + id).join("#" + id + tag); }, text); }
+  var all = Array.prototype.slice.call(copy.querySelectorAll("*")); all.unshift(copy);
+  all.forEach(function (n) {
+    if (n.id && ids[n.id]) n.id = n.id + tag;
+    Array.prototype.forEach.call(n.attributes, function (a) {
+      if (a.name === "id") return;
+      if (/^(for|aria-labelledby|aria-describedby|aria-controls|list)$/.test(a.name)) { n.setAttribute(a.name, a.value.split(/\s+/).map(function (v) { return ids[v] ? v + tag : v; }).join(" ")); return; }
+      if (a.value.indexOf("#") >= 0) { var v = fix(a.value); if (v !== a.value) n.setAttribute(a.name, v); }
+    });
+    if (n.tagName && n.tagName.toLowerCase() === "style" && n.textContent.indexOf("#") >= 0) n.textContent = fix(n.textContent);
+  });
+  return copy;
+}
+U.cloneUnique = cloneUnique;
+
 /* ------------------------------------------------------------------ the gallery's logic (pure) */
 
-var TILE_LOOPS = { phone: 3, desktop: 6 };      // loops that play at once, each a render loop on a cover clone
-var STORY_AT = 1.9;                              // seconds: the frame a tile at rest shows, in the middle of its story
+var TILE_LOOPS = { phone: 2, desktop: 6 };      // loops that play at once, each a render loop on a cover clone
 var GALLERY_ORDER = ["highlight-sweep", "read-along", "tally", "counter", "stamp", "reorder", "split", "curtain", "notify", "arrive", "zoom", "story", "map-dots", "drop-clock", "calm"];
 
 /**
@@ -2150,7 +2172,7 @@ function MotionScreen(ctx) {
     clear(stageHost); clear(controls); clear(badgeHost);
     var c = ctx.canvas(), f = makeFrame(c.w, c.h, "ui-motion-frame");
     stageHost.appendChild(f.frame);
-    var m = coverMotion(ctx), node = pristine.cloneNode(true);
+    var m = coverMotion(ctx), node = cloneUnique(pristine);
     f.inner.appendChild(node);
     if (m.clip || m.recipe === "none") {
       var clipState = node.dataset.coverVideo;
@@ -2158,7 +2180,7 @@ function MotionScreen(ctx) {
       controls.appendChild(h("p", { class: "ui-note" }, icon("info"), h("span", { html: bidi(t(m.clip ? note : "motion.static")) })));
       return;
     }
-    var poster = pristine.cloneNode(true), rec = guard("motion.recommend", function () { return CS.motion.recommend(ctx.spec); }, null) || {};
+    var poster = cloneUnique(pristine), rec = guard("motion.recommend", function () { return CS.motion.recommend(ctx.spec); }, null) || {};
     try {
       var playback = mountRecipeLoop(node, { recipe: m.recipe, seconds: m.seconds, feel: m.feel, rec: rec, reduced: reduced && !fullMotion, autoplay: !(reduced && !fullMotion) });
       timeline = playback.timeline; player = playback.player;
@@ -2191,7 +2213,7 @@ function MotionScreen(ctx) {
     clear(badgeHost);
     if (!player) return;
     badgeHost.appendChild(h("div", { class: "ui-verdict" }, h("span", { class: "ui-spinner", "aria-hidden": "true" }), h("span", {}, t("motion.loop.checking"))));
-    var slideEl = poster.cloneNode(true), m = coverMotion(ctx), rec = guard("motion.recommend", function () { return CS.motion.recommend(ctx.spec); }, null) || {};
+    var slideEl = cloneUnique(poster), m = coverMotion(ctx), rec = guard("motion.recommend", function () { return CS.motion.recommend(ctx.spec); }, null) || {};
     var tmp = h("div", { class: "ui-offscreen", inert: true, "aria-hidden": "true" }, slideEl, poster);
     var res = null, proof = null;
     stageHost.appendChild(tmp);
@@ -2232,41 +2254,46 @@ function MotionScreen(ctx) {
   }
   function pick(tile) {
     var motion = coverMotion(ctx);
-    if (motion.recipe === tile.id) return;
+    if (tile.off || tile.failed || motion.recipe === tile.id) return;       // a tile that cannot be used is still on the keyboard's path: it only says why
     var name = msgOf(tile.label);
     if (ctx.setMotion({ recipe: tile.id, feel: tile.feel || "calm", source: "internal" })) toast(t("motion.applied", { name: name }), "ok", { action: { label: t("common.undo"), fn: function () { ctx.undo(); } } });
   }
-  /** Build the tile's loop the first time it is needed. A recipe the engine cannot lay out on this cover quietly says so. */
+  /** Build the tile's loop when it takes a turn to play. A recipe the engine cannot lay out on this cover quietly says so. */
   function ensureLoop(tile) {
     if (tile.player || tile.failed || tile.off || !pristine) return !!tile.player;
-    var node = pristine.cloneNode(true), rec = painted.rec;
+    var node = cloneUnique(pristine), rec = painted.rec;
     clear(tile.inner); tile.inner.appendChild(node);
     try {
       var run = mountRecipeLoop(node, { recipe: tile.id, seconds: painted.seconds, feel: tile.feel, rec: rec, reduced: quiet(), autoplay: false });
       tile.timeline = run.timeline; tile.player = run.player; tile.last = 0;
       tile.player.onframe = function (tm) {
-        if (tile.player && tile.player.playing && tm < tile.last - 0.5) { rest(tile); if (scheduler) scheduler.finish(tile.id); sync(); }
+        if (tile.player && tile.player.playing && tm < tile.last - 0.5 && (quiet() || (scheduler && scheduler.waiting().length))) {    // the loop is over and someone waits for the turn
+          Promise.resolve().then(function () { if (scheduler) scheduler.finish(tile.id); showPoster(tile); sync(); });
+        }
         tile.last = tm;
       };
-      rest(tile);
       return true;
     } catch (e) {
-      tile.failed = true; dropLoop(tile); clear(tile.inner);
-      tile.inner.appendChild(pristine.cloneNode(true));
-      tile.wrap.classList.add("is-off"); tile.button.disabled = true;
+      tile.failed = true; showPoster(tile);
+      tile.wrap.classList.add("is-off"); tile.button.setAttribute("aria-disabled", "true"); tile.button.dataset.state = "fit";
       tile.reasonEl.textContent = t("motion.reason.fit"); tile.reasonEl.hidden = false; tile.fitEl.hidden = true;
+      tile.button.setAttribute("aria-label", msgOf(tile.label) + " · " + t("motion.reason.fit"));
       return false;
     }
   }
-  /** A tile at rest shows the middle of its story (with reduced motion: the poster, so nothing looks like it moves). */
-  function rest(tile) { if (tile.player) { tile.player.pause(); tile.player.seek(quiet() ? 0 : Math.min(STORY_AT, tile.timeline.duration - 0.5)); } }
+  /** A tile that is not playing shows the poster, the finished cover, never a frame from the middle of its story; its loop is given back. */
+  function showPoster(tile) {
+    dropLoop(tile); tile.manual = false;
+    clear(tile.inner);
+    if (pristine) tile.inner.appendChild(cloneUnique(pristine));
+  }
   function sync() {
     if (!scheduler) return;
     var live = scheduler.playing();
     tiles.forEach(function (tile) {
       var on = live.indexOf(tile.id) >= 0 && !document.hidden && !quiet();
-      if (on && ensureLoop(tile)) { if (!tile.player.playing) { tile.player.seek(0); tile.last = 0; tile.player.play(); } }
-      else if (tile.player && tile.player.playing) rest(tile);
+      if (on) { if (ensureLoop(tile) && !tile.player.playing) { tile.player.seek(0); tile.last = 0; tile.player.play(); } }
+      else if (tile.player && !tile.manual) showPoster(tile);
     });
   }
   function retarget() { if (scheduler) scheduler.reset(); tiles.forEach(function (tile) { if (tile.visible && scheduler) scheduler.show(tile.id); }); sync(); }
@@ -2278,7 +2305,7 @@ function MotionScreen(ctx) {
         var tile = tiles.filter(function (x) { return x.wrap === entry.target; })[0];
         if (!tile) return;
         tile.visible = entry.isIntersecting;
-        if (tile.visible) { if (!quiet()) ensureLoop(tile); scheduler.show(tile.id); } else scheduler.hide(tile.id);
+        if (tile.visible) scheduler.show(tile.id); else scheduler.hide(tile.id);
       });
       sync();
     }, { threshold: 0.25 });
@@ -2295,15 +2322,15 @@ function MotionScreen(ctx) {
     var why = entry.reason ? h("small", { class: "ui-mtile-reason" }, t("motion.reason." + entry.reason)) : h("small", { class: "ui-mtile-reason", hidden: true });
     var meta = h("span", { class: "ui-mtile-meta" }, h("span", { class: "ui-mtile-name" }, h("strong", {}, name), entry.suggested ? icon("sparkles", "ui-mtile-star") : null, entry.chosen ? icon("circle-check", "ui-mtile-check") : null),
       entry.suggested ? h("span", { class: "ui-mtile-why" }, pill(t("motion.recommended"), "ok", "sparkles")) : null, off ? null : fit, why);
-    var button = h("button", { type: "button", class: "ui-mtile", "aria-pressed": String(entry.chosen), disabled: off, dataset: { recipe: entry.id, state: off ? entry.reason : entry.suggested ? "suggested" : "ok" },
+    var button = h("button", { type: "button", class: "ui-mtile", "aria-pressed": String(entry.chosen), "aria-disabled": off ? "true" : null, dataset: { recipe: entry.id, state: off ? entry.reason : entry.suggested ? "suggested" : "ok" },
       "aria-label": name + (off ? " · " + t("motion.reason." + entry.reason) : (entry.suggested ? " · " + t("motion.recommended") : "") + " · " + t("motion.fit." + entry.id)), onclick: function () { pick(tile); } }, f.frame, meta);
     var wrap = h("div", { class: "ui-mtile-wrap" + (off ? " is-off" : "") + (entry.chosen ? " is-chosen" : "") }, button);
     var tile = { id: entry.id, off: off, label: entry.label, feel: entry.feel, wrap: wrap, button: button, inner: f.inner, reasonEl: why, fitEl: fit, player: null, timeline: null, visible: false, failed: false, last: 0 };
-    if (!off) f.inner.appendChild(pristine.cloneNode(true));          // the poster until the loop is built
+    if (!off) f.inner.appendChild(cloneUnique(pristine));            // the poster until the tile takes its turn
     if (quiet() && !off && entry.id !== "none") {
       wrap.appendChild(h("button", { type: "button", class: "ui-btn ui-btn--secondary ui-btn--icon ui-mtile-play", "aria-label": t("motion.tile.play", { name: name }), title: t("motion.tile.play", { name: name }), onclick: function () {
         if (!ensureLoop(tile)) return;
-        tile.player.seek(0); tile.last = 0; tile.player.play();
+        tile.manual = true; tile.player.seek(0); tile.last = 0; tile.player.play();
       } }, icon("play")));
     }
     return tile;
@@ -2323,16 +2350,19 @@ function MotionScreen(ctx) {
     var onPresenter = !!(compose && compose.presenterCover && guard("motion.presenter", function () { return compose.presenterCover(spec, brand); }, false));
     var presetId = onPresenter && motionApi.presenter ? guard("motion.preset", function () { return motionApi.presenter.presetIdOf(spec, brand); }, "") : "";
     var engine = guard("motion.recommend", function () { return CS.motion.recommend(spec, brand); }, null);
-    // The motion designer's own proposal (cover.motion.proposal: recipe and reason) is what is marked; without one, the engine's suggestion for the cover.
-    var proposal = m.proposal && m.proposal.recipe && m.proposal.why ? { recipe: m.proposal.recipe, why: { ar: m.proposal.why, en: m.proposal.why } } : null, rec = proposal || engine;
     var recipes = guard("motion.list", function () { return CS.motion.list({ shippedOnly: true, all: true }); }, []).filter(function (r) { return r.id !== "none"; });
     recipes.push({ id: "none", label: { ar: "من غير حركة", en: "No motion" }, feel: "calm" });
-    var model = galleryModel({ recipes: recipes, allowed: preset && preset.motion && preset.motion.allowed, onPresenter: onPresenter,
-      excluded: onPresenter ? guard("motion.excluded", function () { return CS.core.registry.getPreset(presetId).motion.presenterExcluded || []; }, []) : [],
-      inspect: motionApi.inspect ? guard("motion.inspect", function () { return motionApi.inspect(pristine); }, { number: true, presenter: true }) : { number: true, presenter: true }, rec: rec, current: m.recipe || "none" });
-    painted = { rec: engine || {}, seconds: m.seconds || 6, model: model };
+    // A proposal names a shipped recipe (anything else is ignored: it is advice that cannot be followed).
+    var proposal = m.proposal && m.proposal.why && m.proposal.recipe !== "none" && recipes.some(function (r) { return r.id === m.proposal.recipe; }) ? { recipe: m.proposal.recipe, why: { ar: m.proposal.why, en: m.proposal.why } } : null;
+    var excluded = onPresenter ? guard("motion.excluded", function () { return CS.core.registry.getPreset(presetId).motion.presenterExcluded || []; }, []) : [];
+    var inspect = motionApi.inspect ? guard("motion.inspect", function () { return motionApi.inspect(pristine); }, { number: true, presenter: true }) : { number: true, presenter: true };
+    function modelFor(rec) { return galleryModel({ recipes: recipes, allowed: preset && preset.motion && preset.motion.allowed, onPresenter: onPresenter, excluded: excluded, inspect: inspect, rec: rec, current: m.recipe || "none" }); }
+    // The designer's own proposal is what is marked; when the cover cannot use it, or there is none, the engine's suggestion for the cover.
+    var model = modelFor(proposal || engine);
+    if (proposal && !model.tiles.some(function (x) { return x.suggested; })) model = modelFor(engine);
+    painted = { rec: engine || {}, seconds: m.seconds || 6, model: model, proposal: JSON.stringify(m.proposal || null) };
     var lead = model.tiles.filter(function (x) { return x.suggested; })[0];
-    if (lead) { suggestHost.hidden = false; suggestHost.appendChild(icon("lightbulb")); suggestHost.appendChild(h("span", {}, h("strong", {}, msgOf(lead.label)), " · ", msgOf(lead.why))); }
+    if (lead) { suggestHost.hidden = false; suggestHost.appendChild(icon("lightbulb")); suggestHost.appendChild(h("span", {}, h("strong", {}, t("motion.recommended") + " · " + msgOf(lead.label)), " — ", msgOf(lead.why))); }
     var first = true;
     model.tiles.forEach(function (entry) {
       var tile = tileFor(entry, model);
@@ -2386,6 +2416,7 @@ function MotionScreen(ctx) {
     var m = coverMotion(ctx);
     if (d.path === "/cover/motion" && pristine && painted && painted.seconds === (m.seconds || 6) && !m.clip && !d.structure && d.slides !== "all") {
       ++gen; markChosen(); mountStage(gen);                    // only the recipe changed
+      if (painted.proposal !== JSON.stringify(m.proposal || null)) paintGallery();    // a proposal that arrives now repaints the suggestion and its mark
       return;
     }
     stale = false; start();

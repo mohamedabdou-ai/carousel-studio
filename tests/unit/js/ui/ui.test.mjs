@@ -164,6 +164,7 @@ test("bidi() escapes text and isolates LTR runs without eating punctuation", () 
   assert.equal(U.bidi("<img src=x onerror=1>"), '&lt;<bdi dir="ltr">img src</bdi>=<bdi dir="ltr">x onerror</bdi>=<bdi dir="ltr">1</bdi>&gt;');
   assert.equal(U.bidi("Claude for Google Workspace: التفعيل"), '<bdi dir="ltr">Claude for Google Workspace:</bdi> التفعيل');
   assert.equal(U.bidi(null), "");
+  assert.equal(U.bidi("٣ شرايح بمقاس 1080×1440"), '٣ شرايح بمقاس <bdi dir="ltr">1080×1440</bdi>');   // a size is one left-to-right run, not two numbers around a sign
   assert.equal(U.esc('"q"'), "&quot;q&quot;");
 });
 
@@ -1483,7 +1484,7 @@ test("tile scheduler: at most `max` loops at once, a finished tile goes to the b
   s.finish("b"); assert.deepEqual(plain(s.playing()), ["d", "b"], "with room to spare a tile simply loops again");
   for (let i = 0; i < 40; i++) { s.show("t" + i); if (i % 3 === 0) s.finish(s.playing()[0]); assert.ok(s.playing().length <= 3, "never more than max at once"); }
   s.reset(); assert.deepEqual([plain(s.playing()), plain(s.waiting())], [[], []]);
-  assert.deepEqual(plain(P.TILE_LOOPS), { phone: 3, desktop: 6 }, "the measured numbers of simultaneous loops");
+  assert.deepEqual(plain(P.TILE_LOOPS), { phone: 2, desktop: 6 }, "the measured numbers of simultaneous loops (a phone: 3 tile loops took the large player under 30 frames a second at 4x CPU throttle, 2 keep it above 40)");
 });
 
 test("gallery strings: every recipe has its one-line fit, every reason its text, in all five dialect fields", () => {
