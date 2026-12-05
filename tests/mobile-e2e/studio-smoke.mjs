@@ -669,6 +669,37 @@ for (const [vw, vh] of [[360, 640], [390, 844]]) if (realEngine) for (const [lab
     await page.screenshot({ path: path.join(process.env.CS_SHOT_DIR || os.tmpdir(), `phone-reduced-motion-${vw}x${vh}-${state === "closed" ? "closed" : "open"}-${dialect}-${dark ? "dark" : "light"}.png`) });
   }
 });
+// A short phone with reduced motion: the "play the full motion" notice is one line (its title and the switch), its explanation is the switch's accessible description, and the large player keeps its size. At 390 by 844 nothing changes: the explanation is still drawn.
+for (const [vw, vh, minPlayer] of [[360, 640, 150], [360, 700, 170], [390, 844, 0]]) if (realEngine) for (const [label, dialect, dark] of [["Arabic light", "ar", false], ["English dark", "en", true]]) await scenario(`${vh < 760 ? "short " : ""}phone Motion ${vw} by ${vh} with reduced motion (${label}): ${vh < 760 ? `the notice is one line with its explanation as the switch's description, the large player is at least ${minPlayer} px wide, targets stay 44 px` : "the notice keeps its explanation"}`, { width: vw, height: vh }, async (page) => {
+  await page.emulateMedia({ colorScheme: dark ? "dark" : "light", reducedMotion: "reduce" });
+  await ready(page, "/studio.html?mock=");
+  if (dialect === "en") { await page.evaluate(() => localStorage.setItem("cs-ui-dialect", "en")); await page.reload(); await page.waitForFunction(() => window.__csReady === true); }
+  await page.evaluate(() => CS.ui.current._ctx.go("motion"));
+  await page.waitForSelector(".ui-motion-left .ui-switch", { timeout: 20000 });
+  await page.waitForSelector(".ui-mtile-wrap:not(.is-off) .cs-slide", { timeout: 20000 });
+  await page.waitForFunction(() => { const f = document.querySelector(".ui-motion-stage .ui-motion-frame"), w = f && f.getBoundingClientRect().width, last = window.__lastPlayerW; window.__lastPlayerW = w; return !!w && last === w; }, null, { polling: 300, timeout: 20000 });   // the sheet and the loop line settle after the tiles paint: read the player when its width has stopped changing
+  const probe = () => page.evaluate(() => {
+    const sw = document.querySelector(".ui-motion-left .ui-switch"), input = sw.querySelector("input"), hint = sw.querySelector(".ui-hint"), title = sw.querySelector(".ui-switch-text > span"), frame = document.querySelector(".ui-motion-stage .ui-motion-frame");
+    const box = (n) => { const b = n.getBoundingClientRect(); return { w: Math.round(b.width * 10) / 10, h: Math.round(b.height * 10) / 10 }; };
+    const rg = document.createRange(); rg.selectNodeContents(title);
+    const described = input.getAttribute("aria-describedby"), target = described && document.getElementById(described);
+    const ctl = [...document.querySelectorAll(".ui-motion-left button, .ui-motion-left input[type=range]")].filter((n) => n.getBoundingClientRect().height > 0).map((n) => ({ name: n.getAttribute("aria-label") || n.type, ...box(n) }));
+    return { switch: box(sw), hint: box(hint), titleLines: new Set([...rg.getClientRects()].filter((q) => q.width > 0).map((q) => Math.round(q.top))).size, hintText: hint.textContent.trim().length, describedBy: !!target && target === hint, player: box(frame), ctl, doc: document.documentElement.scrollHeight, H: innerHeight };
+  });
+  const shot = (n) => page.screenshot({ path: path.join(process.env.CS_SHOT_DIR || os.tmpdir(), `phone-reduced-notice-${vw}x${vh}-${n}-${dialect}-${dark ? "dark" : "light"}.png`) });
+  for (const state of ["closed", "pulled up"]) {
+    if (state === "pulled up") { await page.locator('[data-cs-sheet="toggle"]').click(); await page.waitForTimeout(700); }
+    const r = await probe();
+    await shot(state === "closed" ? "closed" : "open");
+    if (!r.describedBy || !r.hintText) throw new Error(`${state}: the explanation is not the switch's accessible description (${JSON.stringify(r)})`);
+    if (vh < 760) {
+      if (!(r.titleLines === 1 && r.switch.h < 56 && r.hint.w <= 2 && r.hint.h <= 2)) throw new Error(`${state}: the notice is not one line, or its explanation is still drawn (${JSON.stringify(r)})`);
+      if (r.switch.h < 43.99 || r.switch.w < 43.99 || r.ctl.some((x) => x.w < 43.99 || x.h < 43.99)) throw new Error(`${state}: a control is under 44 by 44 css px (${JSON.stringify(r)})`);
+      if (state === "closed" && !(r.player.w >= minPlayer)) throw new Error(`closed: the large player is ${r.player.w} px wide, under ${minPlayer} (${JSON.stringify(r)})`);
+    } else if (!(r.hint.h > 12 && r.hint.w > 100)) throw new Error(`${state}: at 390 by 844 the explanation is drawn as before (${JSON.stringify(r)})`);
+    console.log(`#   ${vw}x${vh} ${label} ${state}: player ${r.player.w} px wide, switch ${r.switch.w}x${r.switch.h}, hint ${r.hint.w}x${r.hint.h}`);
+  }
+});
 if (realEngine) await scenario("phone Motion: at most two tile loops at once, and a tile scrolled out of view gives its loop back", { width: 390, height: 844 }, async (page) => {
   await ready(page, "/studio.html?mock=");
   await page.evaluate(() => {
