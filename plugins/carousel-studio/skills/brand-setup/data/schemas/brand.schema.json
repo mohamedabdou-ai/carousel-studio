@@ -1328,6 +1328,10 @@
             "h"
           ],
           "additionalProperties": false
+        },
+        "generated": {
+          "type": "boolean",
+          "description": "true when the creator made this pose with an image tool from their own photos and confirmed it is them. Recorded, never shown on a slide."
         }
       },
       "anyOf": [

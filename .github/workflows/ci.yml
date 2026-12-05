@@ -106,13 +106,12 @@ jobs:
           python tests/corpus-bad/run.py
       - name: Build tooling (chunk names, ceilings, skeleton)
         run: node --test "tests/unit/js/build/*.test.mjs"
-      # The visual-language suites below are npm scripts that the integration beats add as their test files arrive (test:icons, test:visual,
-      # test:vui). `npm run --if-present` does nothing until a script exists, so this workflow needs no edit when they do.
-      - name: Icon library, planner and visual panel logic (node only)
+      # Every name below is an npm script of package.json; a name that is not there fails the step (a test in tests/unit/py checks it).
+      - name: Icon library, planner, visual panel logic and marks (node only)
         run: |
-          npm run --if-present test:icons
-          npm run --if-present test:visual
-          npm run --if-present test:vui
+          npm run test:icons
+          npm run test:visual
+          npm run test:marks
 
   browser:
     name: Browser tests
@@ -157,14 +156,12 @@ jobs:
       - name: Cover video lane
         run: node tests/video/run.mjs
       # The cover baseline of 1.0 is checked in its own job below, on the platform it was captured on.
-      # Browser suites of the visual language (art builders, rendered gates, automatic-plan acceptance, calibration): npm scripts added by the
-      # integration beats as the files arrive; nothing runs until a script exists.
-      - name: Visual language in the browser
-        run: |
-          npm run --if-present test:art
-          npm run --if-present test:qav
-          npm run --if-present test:auto
-          npm run --if-present test:calibration
+      - name: Visual language in the browser (art builders)
+        run: npm run test:art
+      - name: Rendered gates and interface panel
+        run: npm run test:rendered
+      - name: Export, MP4, painter, motion and HyperFrames engines
+        run: npm run test:engine
       - name: Keep the outputs of a failed run
         if: failure()
         uses: actions/upload-artifact@v4

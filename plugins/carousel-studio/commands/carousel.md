@@ -9,8 +9,8 @@ The first matching row wins (the same router as `carousel-create/SKILL.md`):
 
 | What the creator brought | Lane |
 |---|---|
-| An existing post to change (copy, style, export) | `spec_edit.py` on the extracted spec → QA export → fresh Creative Director compact review → republish to the same URL |
-| Translated script and slide map from `arabize-post` | ready-script from step 2; keep the translated cover and approved order |
+| An existing post to change (copy, style, export): the redesign lane | `spec_edit.py` on the extracted spec → QA export → fresh Creative Director compact review → republish to the same URL |
+| A translated script and slide map from `arabize-post` | ready-script from step 2; keep the translated cover and approved order |
 | A finished script (numbered slides, sections split by `---`, «ده السكريبت») | ready-script lane |
 | Their own Reel or post to turn into a carousel | ready-script lane from step 2 |
 | A request for options or the full team («بالفريق كله»), including supplied material | guided team lane (five rounds) |

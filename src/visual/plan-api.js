@@ -39,7 +39,7 @@
     const D = V._.block("cs-art-direction"), key = JSON.stringify([spec.id, preset, brand?.visual?.art, spec.slides, spec.locale, spec.style, spec.canvas, V.caps?.(), D && (ids.get(D) || (ids.set(D, ++seq), seq))]), byId = {};
     if (last?.key === key) return last.out;
     for (const s of plan(spec, brand, preset, null).slides) byId[s.id] = s.visual;
-    last = { key, out: (spec.slides || []).map((s) => (s.visual || V.free?.active(s) ? null : byId[s.id] || null)) };
+    last = { key, out: (spec.slides || []).map((s) => ((s.visual && !(s.visual.person && Object.keys(s.visual).length === 1)) || V.free?.active(s) ? null : byId[s.id] || null)) };
     return last.out;
   }
 

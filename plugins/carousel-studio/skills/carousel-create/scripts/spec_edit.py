@@ -15,6 +15,7 @@ import re
 import sys
 
 import hook_features as hooks
+from team_budget import CREATOR_HEADING, CREATOR_ID, read_notes
 import script_to_spec as lane
 from _cs import CSError, paths, schema, text as cstext
 from _cs import approval, claims as csclaims
@@ -128,12 +129,45 @@ def parser():
     for flag in ("text", "title", "slide", "keyword", "description", "reason"):
         cta.add_argument("--" + flag)
     cta.add_argument("--delivery", choices=("instant", "manual"))
+    cta.add_argument("--creator-words", help="the creator asked for this closing: what he typed in this conversation, exactly; the variety checks then do not repeat it")
     override = command("override", "set one supported scalar token override")
     override.add_argument("target", help="post or a slide id")
     override.add_argument("assignment", help="key=value; use --help for the command shape")
     keep = command("keep", "record the creator's decision on an overridable copy finding")
     keep.add_argument("rule", help="a rule id, optionally @sNN")
     keep.add_argument("--reason", default=lane.KEEP_REASON)
+    # Presence part 3 (own block): the creator's choice for the person on one slide, written to slide.visual.person.
+    person = command("person", "Presence: choose the pose, the side, or no person on one slide (what you do not name is dropped; --auto clears the choice)")
+    person.add_argument("slide")
+    person.add_argument("--pose", choices=("arms-crossed", "presenting", "pointing", "thinking", "talking"))
+    person.add_argument("--side", choices=("left", "right"), help="the edge the person stands on; not on the cover or a hand-designed slide")
+    shown = person.add_mutually_exclusive_group()
+    shown.add_argument("--hide", action="store_true", help="no person on this slide")
+    shown.add_argument("--add", action="store_true", help="add the person where the layout has room")
+    shown.add_argument("--auto", action="store_true", help="back to the engine's own choice")
+    note = command("note", "save what the creator said while the team works, word for word, in the post's board.md")
+    note.add_argument("words", help="exactly what the creator wrote")
+    command("notes", "print the creator's words saved so far; paste them at the top of every dispatch brief")
+    items = command("items", "add, change or remove one row of a slide's item list")
+    items.add_argument("slide")
+    which = items.add_mutually_exclusive_group(required=True)
+    which.add_argument("--add", metavar="TITLE", help="append a row with this title")
+    which.add_argument("--set", type=int, metavar="N", help="change row N (from 1)")
+    which.add_argument("--remove", type=int, metavar="N", help="remove row N (from 1)")
+    items.add_argument("--title")
+    items.add_argument("--text", help="the row's second line")
+    bullets = command("bullets", "replace a slide's bullet list")
+    bullets.add_argument("slide")
+    bullets.add_argument("lines", nargs="+")
+    teamlog = command("log", "set one line of the team log the Studio shows (spec.ext.teamLog)")
+    teamlog.add_argument("key", choices=("director", "pitch", "duel", "swipe", "editor", "design"))
+    teamlog.add_argument("text")
+    known = command("accept-note", "accept a NOTE the team has seen: later reports give it one line, not a row each run")
+    known.add_argument("rule", help="a rule id, optionally @sNN (V1.still-hold, D6.orphan-connector@s05)")
+    known.add_argument("--reason", required=True, help="why it is accepted, in a few words")
+    link = command("studio-url", "record the Studio link (and the Brand Home link) in the spec")
+    link.add_argument("url")
+    link.add_argument("--brand-home")
     apply = command("apply", "import approved design fields, assets or media from a JSON file")
     apply.add_argument("--file", required=True, help='{"post": {...}, "slides": {"s02": {...}}}; no ids, rev, frozen or QA fields')
     return p
@@ -199,6 +233,11 @@ def hook_check(ctx, row, checks, dialect):
     return ok, "%s %s | %s | %s | %s" % (family["code"], family["label"][lang], family["fails"][lang], items, label)
 
 
+def plain_title(value):
+    """The hook's text and cover are shown as titles (the PDF's, the report's): no emphasis marks in them. `fitted` keeps the cover's own fields."""
+    return " ".join(cstext.strip_markup(value or "").split())
+
+
 def chosen_hook(args, spec):
     if (spec.get("ext") or {}).get("source") == "creator-script":
         usage("The ready-script opening is kept at import. Use check-hook to review it.")
@@ -234,8 +273,8 @@ def chosen_hook(args, spec):
             args.hook_check_line = line
         fields = row["fit"]["fields"]
         hid = row.get("templateId") or "free-" + cid
-        choice = {"id": hid, "candidateId": cid, "family": row["family"], "text": row["text"] or row["coverText"],
-                  "cover": row["coverText"], "slide2": row["slide2"], "fitted": fields,
+        choice = {"id": hid, "candidateId": cid, "family": row["family"], "text": plain_title(row["text"] or row["coverText"]),
+                  "cover": plain_title(row["coverText"]), "slide2": row["slide2"], "fitted": fields,
                   "score": {"R": row["rules"]["R"], "P": row["prior"]["P"], "J": row["J"], "total": row["total"]}}
         choice.update({k: row[k] for k in ("source", "templateId", "pack", "freeReason") if k in row})
         choices.append(choice)
@@ -337,7 +376,35 @@ def claim_result(args, spec):
     return {"claims": spec.get("claims", [])}
 
 
-def edit_for(args, spec):
+def person_edit(args, spec, fields):
+    """slide.visual.person from the flags alone: the old choice is replaced, never merged into (a replay of the record merges, so every
+    key the old choice had and the new one lacks is sent as null, which removes it)."""
+    slide = lane.find_slide(spec, args.slide)
+    old = ((slide.get("visual") or {}).get("person")) or {}
+    if args.auto:
+        if not old:
+            usage("slide %s has no choice to clear" % args.slide)
+        # a visual left holding nothing would read as a stored (empty) plan: drop it with the choice
+        return fields(slide, {"visual": None} if set(slide.get("visual") or {}) == {"person"} else {"visual": {"person": None}})
+    new = {}
+    if args.pose:
+        new["pose"] = args.pose
+    if args.side:
+        new["side"] = args.side
+    if args.hide:
+        new["show"] = False
+    elif args.add:
+        new["show"] = True
+    if not new:
+        usage("name a pose, a side, --hide, --add or --auto")
+    if new.get("show") is False and (new.get("pose") or new.get("side")):
+        usage("--hide cannot be combined with --pose or --side")
+    if slide.get("type") == "cover" and (new.get("show") is False or new.get("side")):
+        usage("the cover keeps its person and its side; change its layout in the Studio instead")
+    return fields(slide, {"visual": {"person": {key: new.get(key) for key in set(old) | set(new) if key in new or key in old}}})
+
+
+def edit_for(args, spec, brand_ext=None):
     digits = spec["locale"]["digits"]
     def text(value):
         return cstext.convert_digits(value, digits)
@@ -410,6 +477,10 @@ def edit_for(args, spec):
             usage("cta needs --text and a --title when the last slide has no title")
         edit = fields(slide, {"type": "cta", "title": text(title), "cta": {"kind": args.kind, "text": text(args.text)}})
         edit["post"] = {"captionPack": {"cta": text(args.text)}}
+        if args.creator_words:
+            edit["post"]["ext"] = {"ctaChoice": {"by": "creator", "kind": args.kind, "words": " ".join(args.creator_words.split())[:300]}}
+        elif (brand_ext or {}).get("ctaKind") == args.kind:
+            edit["post"]["ext"] = {"ctaChoice": {"by": "brand", "kind": args.kind}}   # the brand's standing kind: nobody sets a flag by hand
         if args.kind == "keyword-dm":
             asset = copy.deepcopy((spec.get("captionPack") or {}).get("asset") or {})
             asset.update({k: getattr(args, k) for k in ("keyword", "delivery", "description") if getattr(args, k) is not None})
@@ -417,6 +488,65 @@ def edit_for(args, spec):
                 usage("keyword-dm needs --keyword and --delivery (instant or manual)")
             edit["post"]["captionPack"]["asset"] = asset
         return edit
+    if args.command == "items":
+        slide = lane.find_slide(spec, args.slide)
+        rows = copy.deepcopy(slide.get("items") or [])
+        if args.add is not None:
+            row = {"title": text(args.add)}
+            if args.text:
+                row["text"] = text(args.text)
+            rows.append(row)
+        else:
+            number = args.set if args.set is not None else args.remove
+            if not 1 <= number <= len(rows):
+                usage("%s has %d item row(s); row %s does not exist" % (slide["id"], len(rows), number))
+            if args.remove is not None:
+                del rows[number - 1]
+                if not rows:
+                    usage("a slide cannot end with no rows; use text to change the slide instead")
+            else:
+                if args.title is None and args.text is None:
+                    usage("items --set needs --title or --text")
+                if args.title is not None:
+                    rows[number - 1]["title"] = text(args.title)
+                if args.text is not None:
+                    rows[number - 1]["text"] = text(args.text)
+        if len(rows) > 6:
+            usage("a slide holds at most 6 item rows")
+        return fields(slide, {"items": rows})
+    if args.command == "bullets":
+        return fields(lane.find_slide(spec, args.slide), {"bullets": [text(line) for line in args.lines]})
+    if args.command == "log":
+        line = " ".join(args.text.split())
+        if not line or len(line) > 160:
+            usage("a team-log line is a decision and its reason, at most 160 characters")
+        current = [e for e in ((spec.get("ext") or {}).get("teamLog") or []) if isinstance(e, dict) and e.get("k") != args.key]
+        current.append({"k": args.key, "t": line})
+        order = ("director", "pitch", "duel", "swipe", "editor", "design")
+        current.sort(key=lambda e: order.index(e["k"]) if e["k"] in order else len(order))
+        return {"kind": "fields", "post": {"ext": {"teamLog": current}}}
+    if args.command == "accept-note":
+        rule, _, slide = args.rule.partition("@")
+        if not re.fullmatch(r"[A-Z]{1,3}[0-9]{1,2}(?:\.[a-z0-9-]+)?", rule):
+            usage("%r is not a rule id (V1.still-hold, D6.orphan-connector)" % rule)
+        if slide:
+            lane.find_slide(spec, slide)
+        reason = " ".join(args.reason.split())
+        if not reason:
+            usage("say why the note is accepted")
+        entry = {"rule": rule, "reason": reason[:200], "at": lane.now()}
+        if slide:
+            entry["slide"] = slide
+        current = [k for k in ((spec.get("ext") or {}).get("knownNotes") or []) if isinstance(k, dict) and (k.get("rule"), k.get("slide")) != (rule, slide or None)]
+        return {"kind": "fields", "post": {"ext": {"knownNotes": current + [entry]}}}
+    if args.command == "studio-url":
+        meta = {"studioUrl": args.url}
+        if args.brand_home:
+            meta["brandHomeUrl"] = args.brand_home
+        for value in meta.values():
+            if not re.fullmatch(r"https://\S{4,480}", value):
+                usage("the link must be an https address")
+        return {"kind": "fields", "post": {"meta": meta}}
     if args.command == "override":
         key, value = scalar_override(args.assignment)
         if args.target == "post":
@@ -429,13 +559,15 @@ def edit_for(args, spec):
         if slide:
             lane.find_slide(spec, slide)
         return {"kind": "keep", "rule": rule, "slide": slide, "reason": args.reason, "at": lane.now()}
+    if args.command == "person":
+        return person_edit(args, spec, fields)
     if args.command == "apply":
         data = lane.read_json(Path(args.file))
         if not isinstance(data, dict) or set(data) - {"post", "slides"} or not data:
             usage('apply expects {"post": {...}, "slides": {"s02": {...}}}')
         post, slides = data.get("post", {}), data.get("slides", {})
-        if not isinstance(post, dict) or set(post) - {"style", "cover", "captionPack", "sources", "assets", "compat", "meta", "ext"}:
-            usage("apply post fields: style, cover, captionPack, sources, assets, compat, meta, ext")
+        if not isinstance(post, dict) or set(post) - {"style", "cover", "captionPack", "sources", "assets", "compat", "meta", "ext", "hook"}:
+            usage("apply post fields: style, cover, captionPack, sources, assets, compat, meta, ext, hook")
         if post.get("ext") is not None and (not isinstance(post["ext"], dict) or set(post["ext"]) & set(lane.TRUST_EXT)):
             usage("apply cannot write %s in ext: they belong to the approval and claims commands (approve, claim)"
                   % ", ".join(sorted(set(lane.TRUST_EXT))))
@@ -454,6 +586,49 @@ def edit_for(args, spec):
                     scalar_override(key + "=" + json.dumps(value, ensure_ascii=False))
         return {"kind": "fields", **data}
     usage("unknown command")
+
+
+def board_path(spec_path):
+    return spec_path.parent / "board.md"
+
+
+def add_note(board_text, words, at, title):
+    """The board with one more creator entry. The section is created when the board has none (three of four lanes keep no other
+    board), and an existing board keeps everything else untouched."""
+    entry = "- [%s] %s" % (at, words.replace("\r\n", "\n").replace("\n", "\n  "))
+    text = board_text.replace("\r\n", "\n")
+    if not text.strip():
+        text = "# لوحة الإنتاج — %s\n<!-- cs-board v1 -->\n" % title
+    lines = text.rstrip("\n").split("\n")
+    start = next((i for i, line in enumerate(lines) if line.startswith("## ") and CREATOR_ID in line), None)
+    if start is None:
+        return "\n".join(lines + ["", CREATOR_HEADING, entry]) + "\n"
+    end = next((i for i in range(start + 1, len(lines)) if lines[i].startswith("## ")), len(lines))
+    while end > start + 1 and not lines[end - 1].strip():
+        end -= 1
+    return "\n".join(lines[:end] + [entry] + lines[end:]) + "\n"
+
+
+def board_notes(args, spec_path):
+    """note / notes: the creator's mid-work messages, kept in the post's board.md and read back for every dispatch brief."""
+    board = board_path(spec_path)
+    with paths.post_lock(spec_path, wait=3.0):
+        old = paths.read_text(board) if board.exists() else ""
+        if args.command == "note":
+            if not args.words.strip():
+                usage("note needs the creator's words, exactly as written")
+            paths.write_text(board, add_note(old, args.words.strip("\r\n"), lane.now(), spec_path.parent.name))
+            old = paths.read_text(board)
+    notes = read_notes(old)
+    if args.format == "json":
+        lane.output_json({"notes": notes})
+    elif args.command == "note":
+        lane.output("saved note %d in %s\n" % (len(notes), board))
+    elif notes:
+        lane.output("كلام المبدع لحد دلوقتي (حرفيًا):\n" + "\n\n".join(n["text"] for n in notes) + "\n")
+    else:
+        lane.output("none\n")
+    return 0
 
 
 def outline(spec, rep):
@@ -479,8 +654,12 @@ def main(argv=None):
         cli.error("unrecognized arguments: " + " ".join(extra))
     if not args.spec:
         cli.error("the following arguments are required: --spec FILE (before or after the command)")
-    spec_path = Path(args.spec).resolve()
+    raw_spec = Path(args.spec)
+    spec_path = raw_spec.resolve()
     try:
+        paths.refuse_foreign_link(raw_spec, "the spec")
+        if args.command in ("note", "notes"):
+            return board_notes(args, spec_path)
         brand = lane.read_json(Path(args.brand)) if args.brand else None
         if brand is not None and not isinstance(brand, dict):
             raise CSError("E_INPUT", "the brand must be a JSON object")
@@ -556,7 +735,7 @@ def main(argv=None):
                 else:
                     lane.reconcile_fill(spec, record, managed)
                     lane.capture_design(spec, spec, record, managed=managed)
-                edit = edit_for(args, spec)
+                edit = edit_for(args, spec, (brand or {}).get("ext"))
                 if edit.get("kind") == "keep-cta" or (args.command == "cta" and args.kind):
                     record["edits"] = [e for e in record["edits"] if e.get("kind") != "keep-cta"]
                 record["edits"].append(edit)

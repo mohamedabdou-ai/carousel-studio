@@ -27,8 +27,8 @@ test("presenter checks use visible face geometry, stacking and actual deck adjac
   assert.deepEqual(out["presenter-rhythm"].filter(x => x.startsWith("D6.presenter-repeat")), ["D6.presenter-repeat@s02.presenter"]);
   assert.equal(sev("presenter-rhythm", "D6.presenter-repeat"), "NOTE");
   const wording = out["presenter-rhythm:msg"].find(x => x.startsWith("D6.presenter-repeat=")).split("=").slice(1).join("=");
-  assert.match(wording, /التفكير/, "the Arabic message names the pose in Arabic");
-  assert.match(wording, /thinking pose/, "the English message names the pose in English");
+  assert.match(wording, /تفكير/, "the Arabic message names the pose in Arabic");
+  assert.match(wording, /“thinking” pose/, "the English message names the pose in English");
   assert.doesNotMatch(wording, /\{pose|arms-crossed|undefined/, "no raw id or empty slot");
 });
 
@@ -205,5 +205,7 @@ test("D7: default look is a NOTE and respects the brand's own font choice", opts
   assert.equal(rules("default-look").filter((r) => r === "D7.default-fonts").length, 2);
   assert.equal(sev("default-look", "D7.no-brand"), "NOTE");
   assert.deepEqual(out["default-look-brand"], [], "a brand-chosen Cairo is not a default look");
+  assert.equal(has("default-look-passed-brand", "D7.no-brand"), true, "a brand that binds no token is still the default look: the note is true, so it stays (a real brand with no palette or fonts raised it; accept it once with spec_edit.py accept-note)");
+  assert.ok(has("default-look-passed-brand", "D7.default-fonts"), "its default fonts are still noted");
   assert.ok(has("overflow", "D7.default-layout"), "one untouched slide is 100% default layout");
 });

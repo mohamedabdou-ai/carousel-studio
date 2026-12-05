@@ -32,6 +32,7 @@
     "test:e2e": "node tests/mobile-e2e/studio-smoke.mjs && node tests/mobile-e2e/studio-smoke.mjs --real-engine",
     "traffic": "python tools/traffic_snapshot.py --dry-run",
     "test:cover": "node tests/cover-baseline/run.mjs --check",
+    "test:engine": "node --test \"tests/unit/js/export/*.test.mjs\" \"tests/unit/js/mp4/*.test.mjs\" \"tests/unit/js/paint/*.test.mjs\" \"tests/unit/js/motion/*.test.mjs\" \"tests/unit/js/hf/*.test.mjs\"",
     "test:marks": "node --test \"tests/unit/js/marks/*.test.mjs\"",
     "test:visual": "node --test \"tests/unit/js/visual/*.test.mjs\"",
     "test:art": "node tests/unit/js/art/run.mjs",

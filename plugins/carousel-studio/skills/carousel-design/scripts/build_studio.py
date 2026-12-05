@@ -34,6 +34,7 @@ try:  # _cs belongs to the validation package; the builder must still start with
 
     _cs_paths.ensure_utf8_stdio()
 except Exception:  # pragma: no cover - exercised only when _cs is absent
+    _cs_paths = None
     for _stream in (sys.stdout, sys.stderr):
         try:
             _stream.reconfigure(encoding="utf-8")
@@ -286,6 +287,8 @@ def font_face_css(family: dict, fonts_dir: Path, check_hash: bool) -> str:
     rules = []
     for item in family.get("files", []):
         path = fonts_dir / item["file"]
+        if _cs_paths is not None and not _cs_paths.inside(fonts_dir, path):
+            raise BuildError("E_FONT_MISSING", f"font file {item['file']} is outside the font folder", EX_INVALID)
         if not path.exists():
             raise BuildError("E_FONT_MISSING", f"font file missing: {path}", EX_MISSING)
         data = path.read_bytes()

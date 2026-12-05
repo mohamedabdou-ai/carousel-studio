@@ -31,7 +31,7 @@ import os from "node:os";
 import path from "node:path";
 import vm from "node:vm";
 import { pathToFileURL, fileURLToPath } from "node:url";
-import { EXIT, LaneError, buildStudioPage, haveTool, launchChromium, openStudio, presenterInputs, renderCoverVideo, attachCoverClip, attachExportProgress, HYPERFRAMES_VERSION } from "./cover_video.mjs";
+import { EXIT, LaneError, buildStudioPage, haveTool, launchChromium, openStudio, presenterInputs, renderCoverVideo, attachCoverClip, attachExportProgress, HYPERFRAMES_VERSION, insideFile } from "./cover_video.mjs";
 import { planSpec, savePlanSpec, readPlanSource, loadPlanner } from "./plan.mjs";
 import { drawContact } from "./render_contact.mjs";
 
@@ -423,7 +423,7 @@ async function main(argv) {
     const written = [];
     for (const f of result.files) {
       if (!wanted(f.path, o)) continue;
-      const dest = path.join(outDir, f.path);
+      const dest = insideFile(outDir, f.path);    // the names come from the page: never a path outside --out
       if (videos.some((v) => v.path === f.path)) { written.push({ path: f.path, bytes: f.bytes }); continue; }     // the HyperFrames file is already on disk
       fs.mkdirSync(path.dirname(dest), { recursive: true });
       try { fs.writeFileSync(dest, await pullFile(page, f.path, f.bytes)); } catch (e) { throw new LaneError("E_USAGE", `Cannot write ${dest}: ${e.message}`, EXIT.NOWRITE); }

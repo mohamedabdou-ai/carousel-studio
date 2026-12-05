@@ -36,12 +36,17 @@ With only the capsule you have the dialect, digits, swipe cue, voice summary and
 | `voice.allow` | words the proofreader must not flag (dialect spellings the user confirmed) |
 | `voice.fingerprint` | `voice_check.py` |
 | `visual.presetId` | provisional `style.presetId` (`<id>@1.0`) and tie-breaker for the art shortlist, never a silent final choice |
+| `ext.savedLook` | `{ name, presetId, overrides }` is the creator's personal look (an older `{ palette }` is not). The Style tab lists it first. Applying it to a post sets `style.presetId` to its base and `style.overrides` to its overrides, nothing else; it is the creator's choice, never a silent default. |
 | `ext.styleChoice` | `ask` by default; a shipped preset id only after an explicit standing choice; skips only the style question at checkpoint A (guided checkpoint 2 / ready before art) |
+| `ext.coverKind`, `ext.logoChoice`, `ext.ctaKind`, `ext.firstComment` | standing answers to the opening questions: a moving cover (`video`) or a still one, the logo on the slides (`show`/`hide`), the kind of call to action every post ends on, a first comment with every post (`write`/`skip`). `ask` means the creator wants to be asked each time. A kind in `ext.ctaKind` is the creator's choice: the variety checks do not repeat it (`spec.ext.ctaChoice`) |
 | `ext.publish`, `ext.publishRoute` | the creator's route: `ext.publish` is `manual` or `tool` (as in 1.2.0), `ext.publishRoute` adds the tool's name, the creator's profile name there, platforms, staging and what the assistant must never do (`publish_kit.py route`); skips the question, never grants permission or selects accounts/platforms |
 | `strategy.pillars` | pillar fit when scoring angles |
 | `hooks.familyPriors`, `hooks.history` | angle and hook priors; no repeat of the last 2 CTAs or families; the 30 most recent hooks for similarity |
 | `creativeMemory` | the creative team's memory (the last 30 approved posts: idea, winning cover, hook family, move, which pitch won, preset, motion recipe, intent, CTA kind, the panel's result, series, what the creator loved or rejected); the director reads it at the brief so no family, move or recipe repeats three posts running, the CTA kind differs from the last two and no recent cover is echoed (`brand_io.py memory`) |
 | `tools.caps` | whether to offer generated visuals at all (visual-prompts decides) |
+
+## Ask once
+`brand_io.py questions --slug S` lists the opening choices this brand has not answered yet: look, dialect, digits, cover kind, logo, kind of call to action, first comment, publishing route. Ask those in one message, in the brand's `uiDialect`, and nothing else: never a question whose answer is in the brand or in the creator's message. Save each answer with `brand_io.py answer --slug S --id <id> --value <v>` (the route has its own command, below); one sentence from the creator changes any of them, and the next post asks nothing. A brand made before 2.0 has none of these answers: it is asked once, then remembered. With only a capsule, keep the answers for the session and do not claim durable memory.
 
 ## Per-post choices that do not touch the brand
 - **Dialect for this post**: the user's words («بالخليجي المرة دي») or `--dialect`. It goes in `spec.locale.dialect` only. Digits and swipe cue stay the brand's; the proofreader, the hook skeletons, the deny markers and the CTA wording follow the post's dialect.

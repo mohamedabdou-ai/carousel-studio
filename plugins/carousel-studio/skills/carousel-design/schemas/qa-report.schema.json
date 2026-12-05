@@ -104,6 +104,28 @@
       ],
       "additionalProperties": false
     },
+    "known": {
+      "type": "array",
+      "description": "NOTE findings the team accepted (spec.ext.knownNotes): one line each rule, left out of results.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "rule": {
+            "$ref": "#/$defs/ruleId"
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "rule",
+          "count"
+        ],
+        "additionalProperties": false
+      },
+      "maxItems": 100
+    },
     "overrides": {
       "type": "array",
       "items": {

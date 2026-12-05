@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import argparse
 import copy
+import contextlib
 import json
 import os
 import re
@@ -31,6 +32,7 @@ try:  # _cs belongs to the validation package; this script still works without i
 
     _cs_paths.ensure_utf8_stdio()
 except Exception:  # pragma: no cover
+    _cs_paths = None
     for _stream in (sys.stdout, sys.stderr):
         try:
             _stream.reconfigure(encoding="utf-8")
@@ -241,17 +243,8 @@ def save_summary(doc, decided) -> str:
     return "\n".join(lines)
 
 
-def main(argv=None) -> int:
-    parser = Parser(prog="extract_spec.py", description="Extract data from a built Studio page or apply a Studio patch to a spec.")
-    parser.add_argument("page", nargs="?", help="built studio.html or brand-home.html")
-    parser.add_argument("--kind", choices=list(BLOCK_IDS), default="spec")
-    parser.add_argument("-o", "--out", help="write here instead of stdout")
-    parser.add_argument("--expect-rev", type=int, help="exit 75 when the page's spec has another rev")
-    parser.add_argument("--apply-patch", help="a carouselStudioPatch envelope (JSON file)")
-    parser.add_argument("--spec", help="the spec the patch applies to (with --apply-patch)")
-    parser.add_argument("--format", choices=["text", "json"], default="text")
-    try:
-        args = parser.parse_args(argv)
+def run_extract(args) -> int:
+    if True:
         if args.apply_patch:
             if not args.spec:
                 raise ExtractError("E_USAGE", "--apply-patch needs --spec", EX_USAGE)
@@ -286,6 +279,36 @@ def main(argv=None) -> int:
             print(json.dumps({"kind": kind, "id": doc.get("id") if isinstance(doc, dict) else None, "rev": doc.get("rev") if isinstance(doc, dict) else None,
                               "out": args.out, "overrides": decided}, ensure_ascii=False))
         return EX_OK
+
+
+def main(argv=None) -> int:
+    parser = Parser(prog="extract_spec.py", description="Extract data from a built Studio page or apply a Studio patch to a spec.")
+    parser.add_argument("page", nargs="?", help="built studio.html or brand-home.html")
+    parser.add_argument("--kind", choices=list(BLOCK_IDS), default="spec")
+    parser.add_argument("-o", "--out", help="write here instead of stdout")
+    parser.add_argument("--expect-rev", type=int, help="exit 75 when the page's spec has another rev")
+    parser.add_argument("--apply-patch", help="a carouselStudioPatch envelope (JSON file)")
+    parser.add_argument("--spec", help="the spec the patch applies to (with --apply-patch)")
+    parser.add_argument("--format", choices=["text", "json"], default="text")
+    try:
+        args = parser.parse_args(argv)
+        guard = contextlib.nullcontext()
+        if args.out and (args.apply_patch or args.kind == "spec") and _cs_paths is not None:
+            # A post's spec is written under the post's one lock (read and written inside it, so the revision check holds), and only inside the
+            # folder of the page or spec it comes from.
+            try:
+                if args.apply_patch and args.spec:
+                    _cs_paths.confine(args.out, Path(args.spec).resolve().parent, "the output")
+                _cs_paths.refuse_foreign_link(args.out, "the output")
+                guard = _cs_paths.post_lock(Path(args.out), wait=3.0)
+                with guard:
+                    return run_extract(args)
+            except Exception as exc:
+                code = getattr(exc, "code", "")
+                if code in ("E_CONFLICT", "E_USAGE") and not isinstance(exc, ExtractError):
+                    raise ExtractError(code, str(exc), EX_CONFLICT if code == "E_CONFLICT" else EX_USAGE)
+                raise
+        return run_extract(args)
     except ExtractError as exc:
         print(f"cs-error: {exc.code}: {exc}", file=sys.stderr)
         return exc.exit_code

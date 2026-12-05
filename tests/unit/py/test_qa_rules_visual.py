@@ -941,7 +941,7 @@ class ChromeDriftInsideItsBand(unittest.TestCase):
 
 class Budget(unittest.TestCase):
     def test_sizes(self) -> None:
-        self.assertLessEqual((SK / "data" / "qa-rules.json").stat().st_size, 182_700, "qa-rules.json: 134 KB -> about 162 KB, +5.0 KB in wave 2b for the gate VA9 and four checks (r3b-1); 2.0 added the SRC1 claims gates, the presenter gates, the keyword checks and the tuned claim markers: 176,149 B measured + 1,000 B; the screenshot gate SS1 (six rules, Arabic and English messages) adds 5,547 B: 181,696 B measured + 1,000 B")
+        self.assertLessEqual((SK / "data" / "qa-rules.json").stat().st_size, 185_250, "qa-rules.json: 134 KB -> about 162 KB, +5.0 KB in wave 2b for the gate VA9 and four checks (r3b-1); 2.0 added the SRC1 claims gates, the presenter gates, the keyword checks and the tuned claim markers: 176,149 B measured + 1,000 B; the screenshot gate SS1 (six rules, Arabic and English messages) adds 5,547 B: 181,696 B measured + 1,000 B; with Presence part 3's notes and the lighter team's accepted-note rules the merged file is 184,245 B, budget 185,250")
         self.assertLess((SK / "data" / "platform-instagram.json").stat().st_size, 256 * 1024)
 
     def test_the_bundle_loads_twice_the_same(self) -> None:

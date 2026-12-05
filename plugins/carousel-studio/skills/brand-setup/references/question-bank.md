@@ -316,6 +316,30 @@ Branch only · 1 yes (colours and fonts exist) · 2 no (use the starter). *Why:*
 - msa-white: أين تظهر؟ 1. كل شريحة مناسبة 2. الغلاف والختام 3. الغلاف فقط
 - en: Where should you appear? 1. Every fitting slide 2. Cover and closing 3. Cover only
 
+#### VI-15 · make a missing pose (only when the catalog has `presence`, a pose is missing and an image tool is connected)
+`visual.presenter.poses[*].generated` · yes or no for the poses named · asked once per post or once in brand setup, in one message, never twice. *Why:* a pose the library lacks can be made from the creator's own photos, never required, and nothing is made without a yes each time. Fill `{poses}` with the pose names in the creator's words.
+- eg: مكتبتك مفيهاش: {poses}. أعملها من صورك بأداة صور متوصّلة؟ هتشوف كل واحدة وتأكّد إنها إنت قبل ما تتحفظ.
+- gulf: مكتبتك ما فيها: {poses}. أسويها من صورك بأداة صور متصلة؟ بتشوف كل وحدة وتأكد إنها أنت قبل الحفظ.
+- levant: مكتبتك ما فيها: {poses}. بعملها من صورك بأداة صور موصولة؟ بتشوف كل وحدة وبتأكد إنها إنت قبل الحفظ.
+- msa-white: مكتبتك لا تضم: {poses}. هل أصنعها من صورك بأداة صور متصلة؟ سترى كل واحدة وتؤكد أنها أنت قبل حفظها.
+- en: Your library lacks: {poses}. Make them from your photos with your image tool? You approve each one first.
+
+#### VI-16 · no image tool for a missing pose (a note, not a question)
+*Why:* when no image tool is connected the offer is one line, and the post goes on with the nearest pose.
+- eg: مفيش أداة صور متوصّلة دلوقتي، فهكمّل بأقرب وضعية عندك.
+- gulf: ما فيه أداة صور متصلة الحين، فبكمل بأقرب وضعية عندك.
+- levant: ما في أداة صور موصولة هلق، فبكمّل بأقرب وضعية عندك.
+- msa-white: لا توجد أداة صور متصلة الآن، فسأكمل بأقرب وضعية لديك.
+- en: No image tool is connected, so I'll continue with your nearest pose.
+
+#### VI-17 · a personal look from posts you like (optional, asked once)
+`ext.savedLook` (saved by `brand_io.py look-save` after the creator approves the trait sheet) · yes or later. *Why:* a few posts you like can become a style of your own; only measurable traits are taken, never words, logos or pictures.
+- eg: عايز ستايل مخصوص ليك؟ ابعتلي 3 بوستات أو أكتر عجبوك من صنّاع مختلفين (اتنين على الأقل)، وأنا باخد منهم الألوان والخطوط والإيقاع بس، من غير كلام ولا لوجو ولا صور. أو قول «بعدين».
+- gulf: تبي ستايل خاص فيك؟ أرسل لي 3 بوستات أو أكثر عجبتك من صنّاع مختلفين (اثنين على الأقل)، وأنا آخذ منها الألوان والخطوط والإيقاع بس، بدون كلام ولا شعار ولا صور. أو قل «بعدين».
+- levant: بدك ستايل خاص فيك؟ ابعتلي 3 بوستات أو أكتر عجبوك من صنّاع مختلفين (اتنين عالأقل)، وأنا باخد منهم الألوان والخطوط والإيقاع بس، بلا كلام ولا لوغو ولا صور. أو قول «بعدين».
+- msa-white: هل تريد أسلوبًا خاصًا بك؟ أرسل 3 منشورات أو أكثر أعجبتك من صنّاع مختلفين (اثنان على الأقل)، وآخذ منها الألوان والخطوط والإيقاع فقط، دون نصوص أو شعارات أو صور. أو قل «لاحقًا».
+- en: Want a style of your own? Send 3 or more posts you like from different creators (at least two), and I take only colours, type and rhythm from them: no words, logos or pictures. Or say "later".
+
 #### VI-06 · your own work (references, kind own)
 `references[]` kind `own` · 3 to 8 screenshots. *Why:* your best work shows the look you already use.
 - eg: ابعت 3 لـ8 سكرين شوت من أحسن كاروسيلات أو بوستات عملتها. هقرا أسلوبها وأقترح عليك الستايل الأقرب.

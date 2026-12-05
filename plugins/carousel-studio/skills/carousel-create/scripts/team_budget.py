@@ -1,0 +1,246 @@
+#!/usr/bin/env python3
+"""The team's budget for one post: what a lane may spend, and how much this post has spent.
+
+The ceilings are data (data/lane-budget.json): dispatches (Agent calls, resumes included) and rounds per lane. The director runs
+`dispatch` before every Agent call and `round` before every pass. At a ceiling the command refuses, and the director stops adding
+work, ships what passes and says in one line what was left out. The record is `<post>/team-budget.json`.
+
+Usage:
+    python team_budget.py --post POST_DIR --lane ready|fast|guided|redesign dispatch ROLE [--resume]
+    python team_budget.py --post POST_DIR --lane L round NAME
+    python team_budget.py --post POST_DIR --lane L status
+    python team_budget.py --post POST_DIR --lane L report [--dialect eg] [--left TEXT --why TEXT]
+
+Exit codes: 0 allowed (or printed); 3 refused: at a ceiling or over a per-round limit; 64 usage; 65 bad record; 75 the post is busy.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _cs import CSError, paths  # noqa: E402
+
+paths.ensure_utf8_stdio()
+
+BUDGET = Path(__file__).resolve().parents[1] / "data" / "lane-budget.json"
+RECORD = "team-budget.json"
+EXIT_REFUSED = 3
+ROLES = ("cs-creative-director", "cs-strategist", "cs-copywriter", "cs-arabic-editor", "cs-art-director", "cs-motion-designer",
+         "cs-visual-artist", "cs-audience-panel", "cs-qa-producer")   # the nine agents of team/charter.md; a typo must not skip a per-round rule
+
+CREATOR_ID = "{#creator}"
+CREATOR_HEADING = "## كلام المبدع " + CREATOR_ID
+
+
+def read_notes(board_text):
+    """The entries of the board's creator section: [{"at", "text"}], the words exactly as saved, oldest first."""
+    notes, inside, current = [], False, None
+    for line in board_text.replace("\r\n", "\n").split("\n"):
+        if line.startswith("## "):
+            inside, current = CREATOR_ID in line, None
+            continue
+        if not inside:
+            continue
+        entry = re.match(r"^- \[([^\]]+)\] (.*)$", line)
+        if entry:
+            current = {"at": entry.group(1), "text": entry.group(2)}
+            notes.append(current)
+        elif current is not None and line.startswith("  "):
+            current["text"] += "\n" + line[2:]
+    return notes
+
+
+def post_notes(post: Path) -> list:
+    board = post / "board.md"
+    return read_notes(board.read_text(encoding="utf-8-sig")) if board.exists() else []
+
+
+def block(post: Path, budget: dict, lane: str, record: dict, dialect: str = "eg") -> str:
+    """What every dispatch brief starts with: the creator's words so far, newest first and word for word, and the lane's budget line."""
+    notes = post_notes(post)
+    lines = ["كلام المبدع لحد دلوقتي (حرفيًا، الأحدث أول):"]
+    lines += ["%d. %s" % (i, n["text"]) for i, n in enumerate(reversed(notes), 1)] if notes else ["مفيش"]
+    lines.append(used_line(budget, lane, record, dialect))
+    return "\n".join(lines)
+
+
+def load_budget() -> dict:
+    return json.loads(BUDGET.read_text(encoding="utf-8"))
+
+
+def record_path(post: Path) -> Path:
+    return post / RECORD
+
+
+def read_record(post: Path, lane: str) -> dict:
+    path = record_path(post)
+    if not path.exists():
+        return {"schemaVersion": 1, "lane": lane, "dispatches": [], "rounds": []}
+    try:
+        record = json.loads(path.read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError) as exc:
+        raise CSError("E_INPUT", "cannot read %s: %s" % (path, exc)) from exc
+    if not isinstance(record, dict) or not isinstance(record.get("dispatches"), list) or not isinstance(record.get("rounds"), list):
+        raise CSError("E_INPUT", "%s is not a team budget record" % path)
+    return record
+
+
+def ceilings(budget: dict, lane: str) -> dict:
+    if lane not in budget["lanes"]:
+        raise CSError("E_USAGE", "unknown lane %r; lanes: %s" % (lane, ", ".join(budget["lanes"])))
+    return budget["lanes"][lane]
+
+
+def counts(record: dict) -> tuple[int, int]:
+    return len(record["dispatches"]), len(record["rounds"])
+
+
+def current_round(record: dict) -> int:
+    return len(record["rounds"])
+
+
+def check_dispatch(budget: dict, lane: str, record: dict, role: str, resume: bool) -> str | None:
+    """None when the dispatch may go, else the reason it may not (one line)."""
+    cap = ceilings(budget, lane)["dispatches"]
+    used, _ = counts(record)
+    reserve = budget["reserve"]
+    if used >= cap:
+        return "the %s lane is at its ceiling of %d dispatches" % (lane, cap)
+    if role not in reserve:
+        spent_outside = sum(1 for d in record["dispatches"] if d["role"] not in reserve)
+        if spent_outside >= cap - len(reserve):
+            return "the last %d dispatches of the %s lane are kept for QA and the reviewer" % (len(reserve), lane)
+    rnd = current_round(record)
+    in_round = [d for d in record["dispatches"] if d.get("round") == rnd and d["role"] == role]
+    allowed_resume = budget.get("resumePerRound", {}).get(role, 0)
+    if resume:
+        if not any(not d.get("resume") for d in in_round):
+            return "%s has no pass in this round to resume" % role
+        if sum(1 for d in in_round if d.get("resume")) >= allowed_resume:
+            return "%s has no resume left in this round" % role
+        return None
+    limit = budget.get("perRound", {}).get(role)
+    if limit is not None and sum(1 for d in in_round if not d.get("resume")) >= limit:
+        return "%s runs once per round; this round already has its pass" % role
+    return None
+
+
+def stamp() -> str:
+    from datetime import datetime, timezone
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def used_line(budget: dict, lane: str, record: dict, dialect: str) -> str:
+    cap = ceilings(budget, lane)
+    used, rounds = counts(record)
+    templates = budget["lines"]["used"]
+    return templates.get(dialect, templates["eg"]).format(d=used, D=cap["dispatches"], r=rounds, R=cap["rounds"])
+
+
+def over_ceiling(budget: dict, lane: str, record: dict) -> list[str]:
+    cap = ceilings(budget, lane)
+    used, rounds = counts(record)
+    problems = []
+    if used > cap["dispatches"]:
+        problems.append("%d dispatches against a ceiling of %d" % (used, cap["dispatches"]))
+    if rounds > cap["rounds"]:
+        problems.append("%d rounds against a ceiling of %d" % (rounds, cap["rounds"]))
+    return problems
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(prog="team_budget.py", description=__doc__.split("\n\n")[0])
+    ap.add_argument("--post", required=True, help="the post folder (the one with spec.json)")
+    ap.add_argument("--lane", required=True, help="ready, fast, guided or redesign")
+    ap.add_argument("--format", choices=("text", "json"), default="text")
+    sub = ap.add_subparsers(dest="command", required=True)
+    d = sub.add_parser("dispatch", help="record one Agent call, or refuse it at a ceiling")
+    d.add_argument("role")
+    d.add_argument("--resume", action="store_true", help="a re-check by the same reviewer after REVISE (counts as a dispatch)")
+    r = sub.add_parser("round", help="open the next round, or refuse at the ceiling")
+    r.add_argument("name")
+    sub.add_parser("status", help="print what has been used")
+    i = sub.add_parser("init", help="start the post's budget record (a post made by 2.0 is expected to have one)")
+    i.add_argument("--no-agents", action="store_true", help="the Agent tool is not available: the roles are played as role passes")
+    b = sub.add_parser("brief", help="print the block every dispatch brief starts with (the creator's words, the budget line)")
+    b.add_argument("--dialect", default="eg", choices=("eg", "gulf", "levant", "msa-white", "en"))
+    rep = sub.add_parser("report", help="the one line for the creator-facing report")
+    rep.add_argument("--dialect", default="eg", choices=("eg", "gulf", "levant", "msa-white", "en"))
+    rep.add_argument("--left", help="what was left out because a ceiling was reached")
+    rep.add_argument("--why", help="why shipping what passes was the right call")
+    try:
+        args = ap.parse_args(argv)
+    except SystemExit as exc:
+        return 64 if exc.code else 0
+    post = Path(args.post).resolve()
+    try:
+        budget = load_budget()
+        ceilings(budget, args.lane)
+        spec = post / "spec.json"
+        paths.refuse_foreign_link(record_path(post), "the budget record")
+        paths.refuse_foreign_link(spec, "the spec")
+        if args.command == "dispatch" and args.role not in ROLES:
+            sys.stderr.write("cs-error: E_USAGE: %r is not one of the team's roles: %s\n" % (args.role, ", ".join(ROLES)))
+            return 64
+        shown = ""
+        if args.command in ("dispatch", "round", "init"):
+            with paths.post_lock(spec, wait=3.0):
+                record = read_record(post, args.lane)
+                record["lane"] = args.lane
+                if args.command == "init":
+                    record["agents"] = not args.no_agents
+                elif args.command == "dispatch":
+                    why = check_dispatch(budget, args.lane, record, args.role, args.resume)
+                    if why:
+                        return refuse(args, why)
+                    carried = len(post_notes(post))
+                    record["dispatches"].append({"role": args.role, "round": current_round(record), "resume": bool(args.resume), "at": stamp(), "carried": carried})
+                    shown = block(post, budget, args.lane, record)
+                else:
+                    if len(record["rounds"]) >= ceilings(budget, args.lane)["rounds"]:
+                        return refuse(args, "the %s lane is at its ceiling of %d rounds" % (args.lane, ceilings(budget, args.lane)["rounds"]))
+                    record["rounds"].append({"name": args.name, "at": stamp()})
+                paths.write_json(record_path(post), record)
+        else:
+            record = read_record(post, args.lane)
+        if args.command == "brief":
+            print(block(post, budget, args.lane, record, args.dialect))
+            return 0
+        cap = ceilings(budget, args.lane)
+        used, rounds = counts(record)
+        out = {"lane": args.lane, "dispatches": used, "dispatchCeiling": cap["dispatches"], "rounds": rounds, "roundCeiling": cap["rounds"],
+               "atCeiling": used >= cap["dispatches"] or rounds >= cap["rounds"]}
+        if args.command == "report":
+            lines = [used_line(budget, args.lane, record, args.dialect)]
+            if args.left and args.why:
+                stopped = budget["lines"]["stopped"]
+                lines.append(stopped.get(args.dialect, stopped["eg"]).format(left=args.left, why=args.why))
+            out["lines"] = lines
+        if args.format == "json":
+            print(json.dumps(out, ensure_ascii=False))
+        elif args.command == "report":
+            print("\n".join(out["lines"]))
+        else:
+            print("dispatches %d of %d · rounds %d of %d%s" % (used, cap["dispatches"], rounds, cap["rounds"], " · at a ceiling" if out["atCeiling"] else ""))
+            if shown:
+                print("--- paste this at the top of the brief ---" + chr(10) + shown)
+        return 0
+    except CSError as exc:
+        sys.stderr.write("cs-error: %s: %s\n" % (exc.code, exc))
+        return 75 if exc.code == "E_CONFLICT" else 65 if exc.code == "E_INPUT" else 64
+    except OSError as exc:
+        sys.stderr.write("cs-error: E_WRITE: %s\n" % exc)
+        return 73
+
+
+def refuse(args, why: str) -> int:
+    sys.stdout.write("REFUSED: %s. Stop adding work: ship what passes and tell the creator, in one line, what was left out and why (`report --left … --why …`).\n" % why)
+    return EXIT_REFUSED
+
+
+if __name__ == "__main__":
+    sys.exit(main())

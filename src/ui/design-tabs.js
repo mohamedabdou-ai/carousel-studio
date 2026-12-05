@@ -224,7 +224,9 @@ function VisualTab(ctx) {
     clear(el);
     var s = ctx.slide();
     if (!s) return;
-    var media = s.media || { slot: "none" };
+    var media = s.media || { slot: "none" }, ext = CS.ui._.panels.visual || {}, later = {};
+    if (ext.person) runExtensions(el, { person: ext.person }, ctx, s);   /* Presence: the creator's own photo comes first */
+    Object.keys(ext).forEach(function (k) { if (k !== "person") later[k] = ext[k]; });
     var slotSel = selectBox(MEDIA_SLOTS.map(function (v) { return { value: v, label: t("media.slot." + v) }; }), media.slot, function (v) {
       ctx.setSlide(s.id, { media: Object.assign({}, s.media, { slot: v }) }, { origin: "form" });
       build();   /* a form edit does not rebuild the tab, but the upload and AI controls depend on the slot */
@@ -269,7 +271,7 @@ function VisualTab(ctx) {
     if (ctx.anyAi()) el.appendChild(h("p", { class: "ui-note ui-note--warn" }, icon("triangle-alert"), h("span", { html: bidi(t("visual.ai.label")) })));
     el.appendChild(h("p", { class: "ui-hint" }, t("visual.no-ai-text")));
     el.appendChild(fileInput);
-    runExtensions(el, CS.ui._.panels.visual, ctx, s);
+    runExtensions(el, later, ctx, s);
   }
   build();
   return { el: el, refresh: build };

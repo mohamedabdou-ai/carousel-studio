@@ -1356,8 +1356,11 @@ function gateC7(ctx, out) {
   const kind = postCtaKind(ctx);
   const family = isObj(ctx.spec.hook) ? ctx.spec.hook.family : null;
   const varietySev = ctx.spec.ext && ctx.spec.ext.source === "creator-script" ? "NOTE" : undefined;
+  // A closing the creator asked for, or the one the brand fixes (ext.ctaKind), is their choice: repeating it is not a variety defect.
+  const choice = ctx.spec.ext && ctx.spec.ext.ctaChoice;
+  const asked = isObj(choice) && (choice.by === "brand" || (choice.by === "creator" && typeof choice.words === "string" && choice.words.trim() !== "")) && choice.kind === kind;
 
-  if (kind && active(ctx, "C7.cta-repeat")) {
+  if (kind && !asked && active(ctx, "C7.cta-repeat")) {
     const recent = hist.slice(-param(ctx, "C7.cta-repeat").window);
     if (recent.some((e) => e.cta === kind)) {
       emit(ctx, out, "C7.cta-repeat", { sev: varietySev, vars: { kindAr: kindName(kind, "ar"), kindEn: kindName(kind, "en") } });
@@ -2021,18 +2024,25 @@ const slideHasText = (s) => slideFields(s).some((f) => f.field !== "number");
 
 function a1Media(s,spec,rendered,presence) {
   const refs=isObj(s.media)&&s.media.slot!=="none"?[[s.media,s.id+".media"]]:[];
-  const add=(id,key)=>{if (id&&!refs.some(r=>r[0].assetId===id)) refs.push([{slot:"photo",assetId:id,calmZone:"bottom"},s.id+"."+key]);};
+  const add=(id,key,pose)=>{if (id&&!refs.some(r=>r[0].assetId===id)) refs.push([{slot:"photo",assetId:id,calmZone:"bottom",pose:pose===true},s.id+"."+key]);};
   if (s.type==="cover") {
     add(spec.cover?.logo?.assetId,"logo");
-    if (presence && rendered?.querySelector('[data-slot="presenter"] img')) add(rendered.querySelector('[data-slot="presenter"]').dataset.asset,"presenter");
+    if (presence && rendered?.querySelector('[data-slot="presenter"] img')) add(rendered.querySelector('[data-slot="presenter"]').dataset.asset,"presenter",true);
   }
   else if (typeof s.free?.html==="string") for (const m of s.free.html.matchAll(/<div\b[^>]*?\sdata-picture\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))[^>]*>/gi)) {
     const id=(m[1] ?? m[2] ?? m[3]).replace(/&#(x[0-9a-f]+|[0-9]+);/gi,(_,n)=>String.fromCodePoint(Math.min(1114111,+("0"+n))));
     if (presence && id === "presenter" && /\bcs-presence-pose\b/.test(m[0])) {
-      add(rendered?.querySelector(".cs-presence-pose[data-asset]")?.dataset.asset,"presenter");
+      add(rendered?.querySelector(".cs-presence-pose[data-asset]")?.dataset.asset,"presenter",true);
     } else add(id,"picture."+id);
   }
   return refs;
+}
+
+/** The pose of the brand's own library that holds this asset, or null: the one place that decides whether a picture in the presenter slot is a pose. */
+function libraryPose(brand,id) {
+  const lib=brand?.visual?.presenter;
+  if (!id||!lib||lib.version!==1) return null;
+  return Object.values(lib.poses||{}).find(p=>isObj(p)&&(p.portraitAssetId===id||p.cutoutByFadeEdge?.left===id||p.cutoutByFadeEdge?.right===id))||null;
 }
 
 function gateA1(ctx,out) {
@@ -2045,8 +2055,12 @@ function gateA1(ctx,out) {
     if (m.assetId&&!assets.has(m.assetId)) put("asset-missing");
     if (m.ai===true&&!flagged) put("flag");
     const held=(a&&CS.core.approval?.isScreenshot?.(a))||isObj(checks[m.assetId])&&(CS.core.approval?CS.core.approval.holds(a,checks[m.assetId],ctx.spec.approvals?.design?.mediaDigests):"unbound");
-    if (ai&&m.assetId&&!held) put("text-check");
-    else if (ai&&held==="unbound") put("check-unbound");
+    // A pose of the creator's own library that an image tool made is accepted by the creator looking at it (brand setup): no per-asset text check.
+    // Exempt only a picture that is really a pose of the brand's library (a generated one only when the library records it as generated and confirmed): the
+    // presenter slot can hold any asset a spec names, and an ordinary AI picture there still needs its text check.
+    const pose=m.pose&&libraryPose(ctx.brand,m.assetId),exempt=!!pose&&(!flagged||pose.generated===true);
+    if (ai&&m.assetId&&!held&&!exempt) put("text-check");
+    else if (ai&&held==="unbound"&&!exempt) put("check-unbound");
     if ((m.slot==="plate"||ai)&&slideHasText(s)&&(!m.calmZone||m.calmZone==="none")) put("calm-zone");
   }));
 }
@@ -3040,20 +3054,37 @@ function slotWordRects(S, slotName, skipAnchor) {
 }
 
 // The creator reads these, never the pose ids.
-const POSE_LABELS = {
-  "arms-crossed": { ar: "تكتيف الإيدين", en: "arms-crossed" }, presenting: { ar: "الكف المفتوح", en: "open-palm" },
-  pointing: { ar: "التشاوير", en: "pointing" }, thinking: { ar: "التفكير", en: "thinking" }, talking: { ar: "الكلام", en: "talking" }
-};
+// The words of CS.visual.person.NAMES, one name per pose per dialect (the picker and brand setup say the same). A QA run without cs-visual says them in white Arabic and English.
+const POSE_FALLBACK = { presenting: ["عرض", "presenting"], pointing: ["إشارة", "pointing"], thinking: ["تفكير", "thinking"], "arms-crossed": ["ذراعان متقاطعتان", "arms crossed"], talking: ["حديث", "talking"] };
+function poseWords(rc, key) {
+  const P = CS.visual?.person, dialect = rc.dialect === "en" ? "msa-white" : rc.dialect, f = POSE_FALLBACK[key] || ["الصورة", "same picture"];
+  return { ar: P ? P.name(key, dialect) : f[0], en: P ? P.name(key, "en") : f[1] };
+}
 function gateD6(rc) {
   const out = rc.out;
   const families = new Set();
   let lastPerson, lastIndex;
+  // The creator's pose, or the pose the layout rules wanted, is not in the brand's library: the nearest one is shown. Said in a note.
+  const shown = new Set(rc.S.map((S) => S.id));
+  let gaps = [];
+  try { gaps = (rc.brand && CS.visual?.person?.gaps(rc.spec, rc.brand)) || []; } catch (e) { gaps = []; }
+  rc.slides.forEach((s) => {   // a person taken off a slide that was designed around them leaves the empty area the dead-space gate will find: name the cause
+    const hand = typeof s.free?.html === "string" && /cs-presence-pose/.test(s.free.html);
+    if (s.visual?.person?.show === false && hand && shown.has(s.id) && active(rc, "D6.presenter-removed", s)) emit(rc, out, "D6.presenter-removed", { slide: s.id, el: s.id + ".presenter", vars: {} });
+  });
+  gaps.forEach((g) => {
+    const rule = g.explicit ? "D6.presenter-choice" : "D6.presenter-missing";
+    if (shown.has(g.slide) && active(rc, rule, rc.slides[rc.pos[g.slide]])) {
+      const want = poseWords(rc, g.want), now = poseWords(rc, g.shown);
+      emit(rc, out, rule, { slide: g.slide, el: g.slide + ".presenter", vars: { want_ar: want.ar, want_en: want.en, shown_ar: now.ar, shown_en: now.en } });
+    }
+  });
   rc.S.forEach((S) => {
     if (active(rc, "D6.presenter-repeat", S.slide)) {
       const person = visiblePresenter(S), pose = person?.pose, index = rc.pos[S.id];
       if (pose && lastPerson && index === lastIndex + 1 && (pose === lastPerson.pose ||
           person.img.currentSrc && person.img.currentSrc === lastPerson.img.currentSrc)) {
-        emit(rc, out, "D6.presenter-repeat", { slide: S.id, el: S.id + ".presenter", vars: { pose_ar: POSE_LABELS[pose]?.ar || "الصورة", pose_en: POSE_LABELS[pose]?.en || "same picture" } });
+        emit(rc, out, "D6.presenter-repeat", { slide: S.id, el: S.id + ".presenter", vars: { pose_ar: poseWords(rc, pose).ar, pose_en: poseWords(rc, pose).en } });
       }
       lastPerson = person; lastIndex = index;
     }
@@ -4271,6 +4302,18 @@ function reportJSON(spec, results, env) {
   rep.status = sum.status;
   rep.exitCode = sum.exitCode;
   rep.counts = sum.counts;
+  // A NOTE the team accepted (spec.ext.knownNotes) is reported once, in one line, not as a row on every run.
+  const accepted = (spec.ext && Array.isArray(spec.ext.knownNotes) ? spec.ext.knownNotes : []).filter(isObj);
+  const isKnown = (r) => r.sev === "NOTE" && !isObj(r.overridden) && accepted.some((k) => k.rule === r.rule && (!k.slide || k.slide === r.slide));
+  const known = {};
+  results.filter(isKnown).forEach((r) => { known[r.rule] = (known[r.rule] || 0) + 1; });
+  if (Object.keys(known).length) {
+    rep.counts = Object.assign({}, rep.counts, { note: rep.counts.note - results.filter(isKnown).length });
+    rep.known = Object.keys(known).sort().map((rule) => ({ rule, count: known[rule] }));
+    const stats = results.stats;
+    results = results.filter((r) => !isKnown(r));
+    if (stats) results.stats = stats;
+  }
   rep.results = results.slice(0, CAP_RESULTS).map((r) => deepClone(r));
   rep.stats = deepClone(results.stats || env.stats || { gates: {} });
   if (results.stats) rep.results.stats = deepClone(results.stats);
@@ -4310,6 +4353,7 @@ const MD_LABELS = {
     count: "العدد",
     none: "لا توجد ملاحظات.",
     overrides: "تجاوزات",
+    known: "ملاحظات معروفة ومقبولة",
     environment: "البيئة",
     painter: "الرس\u0651ام",
     dialect: "اللهجة",
@@ -4327,6 +4371,7 @@ const MD_LABELS = {
     count: "Count",
     none: "No findings.",
     overrides: "Overrides",
+    known: "Known and accepted notes",
     environment: "Environment",
     painter: "Painter",
     dialect: "Dialect",
@@ -4355,13 +4400,14 @@ function reportMarkdown(report, lang) {
   lines.push("| NOTE | " + report.counts.note + " |");
   lines.push("");
   const open = report.results.filter((r) => !isObj(r.overridden));
-  if (!open.length) {
+  if (!open.length && !(report.known || []).length) {
     lines.push(L.none);
     lines.push("");
   }
   ["BLOCK", "FIX", "NOTE"].forEach((sev) => {
     const list = open.filter((r) => r.sev === sev);
-    if (!list.length) return;
+    const known = sev === "NOTE" && Array.isArray(report.known) ? report.known : [];
+    if (!list.length && !known.length) return;
     lines.push("## " + sev);
     lines.push("");
     list.forEach((r) => {
@@ -4369,6 +4415,7 @@ function reportMarkdown(report, lang) {
       if (r.fix) s += " — " + r.fix[code];
       lines.push(s);
     });
+    if (known.length) lines.push("- " + L.known + " (" + known.reduce((n, k) => n + k.count, 0) + "): " + known.map((k) => k.rule + " ×" + k.count).join(", "));
     lines.push("");
   });
   const ov = report.overrides || [];
