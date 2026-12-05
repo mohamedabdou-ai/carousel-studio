@@ -27,7 +27,7 @@ PACKAGE_VERSION = json.loads((REPO / "package.json").read_text(encoding="utf-8")
 SKILL = REPO / "plugins" / "carousel-studio" / "skills" / "carousel-design"
 SRC_DIRS = [REPO / "src" / "ui", REPO / "src" / "brandbook"]
 OWNER_STRINGS = ["محمد عبده", "Mohamed Abdou", "mohamed.abdou90", "mohamedabdou", "pyraai"]
-BASE_CHUNKS = ["core", "qa", "paint", "motion", "hf", "mp4", "export", "ui", "brandbook"]
+BASE_CHUNKS = ["core", "approval", "qa", "paint", "motion", "hf", "mp4", "export", "ui", "brandbook"]
 VISUAL_CHUNKS = ["art", "visual", "qa-visual", "visual-ui"]
 CHUNKS = BASE_CHUNKS + VISUAL_CHUNKS            # IS-1 load order
 DIALECTS = ["eg", "gulf", "levant", "msa-white", "en"]
@@ -101,7 +101,7 @@ PLAN = {"schemaVersion": 1, "id": "plan-demo-2026-12", "brandSlug": "demo-brand"
 
 
 def make_root(base: Path, chunk_overrides: dict | None = None, chunks: list | None = None) -> Path:
-    """A minimal skill root: real templates, tiny everything else. `chunks` limits which runtime chunks exist (default: all thirteen)."""
+    """A minimal skill root: real templates, tiny everything else. `chunks` limits which runtime chunks exist (default: all fourteen)."""
     root = base / "skill"
     (root / "runtime").mkdir(parents=True)
     for name in (CHUNKS if chunks is None else chunks):
@@ -309,17 +309,17 @@ class TestBuild(BuilderCase):
 
 
 class TestVisualChunks(BuilderCase):
-    """IS-1: thirteen chunks in a fixed order; the four of the visual language are optional until they are built."""
+    """IS-1: fourteen chunks (thirteen until the approval chunk of 2.0) in a fixed order; the four of the visual language are optional until they are built."""
 
     @staticmethod
     def chunk_ids(page: str) -> list:
         return re.findall(r'<script id="cs-chunk-([a-z0-9-]+)">', page)
 
-    def test_thirteen_chunks_in_the_load_order_of_is_1(self):
+    def test_fourteen_chunks_in_the_load_order_of_is_1(self):
         run = self.build("--view", "design")
         self.assertEqual(run.code, 0, run.err)
         self.assertEqual(self.chunk_ids(run.page), CHUNKS)
-        self.assertEqual(len(self.chunk_ids(run.page)), 13)
+        self.assertEqual(len(self.chunk_ids(run.page)), 14)
         self.assertEqual(run.err, "", "a complete tree builds without a word on stderr")
         for name in VISUAL_CHUNKS:
             self.assertIn("window.__chunk_%s = 1" % name.replace("-", "_"), run.page)
@@ -354,7 +354,7 @@ class TestVisualChunks(BuilderCase):
         self.assertNotIn("cs-art.js", run.err)
 
     def test_text_output_counts_the_chunks(self):
-        self.assertIn("chunks=13", self.build("--view", "design").out)
+        self.assertIn("chunks=14", self.build("--view", "design").out)
 
     def test_a_missing_1_0_chunk_is_still_an_error(self):
         root = make_root(self.tmp / "nocore", chunks=[n for n in CHUNKS if n != "ui"])
