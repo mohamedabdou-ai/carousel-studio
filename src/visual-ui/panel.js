@@ -79,7 +79,7 @@ CS.vui = CS.vui || {};
       var work = Object.assign({}, ctx.spec, { slides: ctx.spec.slides.map(function (s) {
         var w = Object.assign({}, s), k = seeds[s.id];
         if (k === undefined) w.visual = Object.assign({}, s.visual, { lock: true });
-        else if (k) w.visual = k; else if (s.visual && s.visual.person) w.visual = { person: s.visual.person }; else delete w.visual;   /* the creator's person choice outlives a re-plan */
+        else if (k) w.visual = k; else if (s.visual?.person) w.visual = { person: s.visual.person }; else delete w.visual;
         return w;
       }) });
       res = U.guard("plan", function () { return P(work, ctx.brand, ctx.preset(), null, { caps: CS.visual.caps && CS.visual.caps() }); }, null);
