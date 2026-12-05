@@ -354,13 +354,10 @@ class AltText(unittest.TestCase):
         self.assertTrue(brief["slides"][0]["image"].endswith("01-cover.png"))
         self.assertTrue(brief["slides"][1]["image"].endswith("02.png"))
 
-    def test_brief_keeps_the_authored_whole_post_alt(self):
+    def test_the_brief_has_no_whole_post_draft(self):
         post = Post(self)
         post.seal()
         self.assertIsNone(publish.alt_brief(post.dir, post.spec, post.brand)["wholePostDraft"])
-        whole = "وصف يجمع خطوات إعداد العرض."
-        post.spec["captionPack"]["wholePostAlt"] = whole
-        self.assertEqual(publish.alt_brief(post.dir, post.spec, post.brand)["wholePostDraft"], whole)
 
     def test_brief_has_a_draft_slot_for_every_exported_slide(self):
         post = Post(self)

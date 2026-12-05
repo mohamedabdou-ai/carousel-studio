@@ -149,7 +149,7 @@ Added it in the Claude app? It reaches Claude Code on its own the next time you 
 /plugin install carousel-studio@mohamed-abdou
 ```
 
-For automatic updates, open `/plugin`, go to the **Marketplaces** tab, select `mohamed-abdou`, then **Enable auto-update**. Rendering on your own computer, or batching several posts, needs Node.js 22 or newer, Chrome or Edge, and the `playwright-core` package.
+For automatic updates, open `/plugin`, go to the **Marketplaces** tab, select `mohamed-abdou`, then **Enable auto-update**. Rendering on your own computer, or batching several posts, needs Node.js 22 or newer, Chrome or Edge, the `playwright-core` package, and `ffmpeg` with `ffprobe` to check the video cover.
 
 </details>
 
@@ -158,7 +158,7 @@ For automatic updates, open `/plugin`, go to the **Marketplaces** tab, select `m
 - **The update reaches you on its own** if you turned on **Sync automatically**, or click **Check for updates**.
 - **The four new looks work at once.** No setting and no extra command.
 - **Your brand stays as it is.** You don't set it up again, and the team only asks what it is missing.
-- **If you approved the design in 1.2,** open the post and approve the design again with one tap before export. For a fast-mode post, approve the text once as well.
+- **If you approved the design in 1.2,** open the post and approve the design again with one tap before export. If the Studio also asks for the text, approve it once.
 - **Cover videos are encoded differently**, so a video exported by 2.0 differs from the one 1.2 made.
 - **Three new commands:** `/news`, `/arabize` and `/ad`.
 - **The slide limit is still 10.**

@@ -30,7 +30,7 @@ Check supported media, ratio, mixed photo/video, alt text and AI labelling again
 ## 5. Things to repeat when relevant
 - **Original content**: a repurposed post must be transformed, not reposted; attribute quoted material in the caption (the originality gate C10 compares the post with the user's sources).
 - **No bait**: a bare «اكتب كلمة…» request can cost recommendations; a keyword-to-DM call to action only works when the file really arrives instantly.
-- **Omit tool credits.** Keep Carousel Studio and its author out of the caption and slides. A product ad may promote the creator’s own product.
+- **Omit tool credits.** Keep Carousel Studio and its author out of the caption and slides. A product ad promotes only the product the creator chose.
 - **Alt text** matters more than it seems: only about 6% of Arabic carousels have a custom one.
 - Third-party watermarks, other people's screenshots and logos are flagged in the QA report.
 

@@ -1,11 +1,11 @@
 # Route: manual posting in the Instagram app
 
-The creator posts in Instagram on their own phone. Use the files from the export they just approved.
+The creator posts in Instagram on their own phone. Use the files from the latest export of the approved design.
 
 ## Before the steps
 - **Claude Code.** Start after the creator replies «انشر» to the card from `publish_kit.py card`. The files, in order, are in `publish/3x4/` (the video first when there is one, never the still cover beside it) and the words are `publish/caption.txt`, `publish/alt-text.txt` (one description per line, in posting order, nothing to delete before pasting) and `publish/alt-text-post.txt` (one for the whole post). They are the same bytes the card described.
   Transfer that checked `publish/` folder to the phone, including the caption and alt text. Use those files for this post.
-- **Claude app or Cowork.** Save and unzip the Studio kit on the phone. Use its `3x4/` files in slide order, `caption.txt` and the per-slide descriptions in `alt-text.txt`. Read each description against its slide. The creator posts directly, with no card.
+- **Claude app or Cowork.** On the phone, tap «احفظ في الصور» to save the slides to Photos, or save and unzip the Studio kit ZIP and use its `3x4/` files. Select the slides in order. The kit includes `caption.txt` and the per-slide descriptions in `alt-text.txt`. Read each description against its slide. The creator posts directly, with no card.
 - The creator signs in to Instagram themself.
 
 ## The steps, one message each, in the creator's dialect

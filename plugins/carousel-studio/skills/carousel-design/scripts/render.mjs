@@ -206,7 +206,7 @@ async function coverLab(page, spec, brand, options = {}) {
     if (mode !== "preflight" && Math.ceil(previews.length * ids.length / columns) * ch + gap > 60000)
       return { usageError: "The preview sheet would exceed 60000 px. Split the covers file into smaller batches." };
     const round = n => Math.round(n * 100) / 100;
-    const rec = CS.motion.recommend(spec), wanted = spec.cover?.motion?.recipe || rec.recipe;
+    const rec = CS.motion.recommend(spec, brand), wanted = spec.cover?.motion?.recipe || rec.recipe;
     function arrangedFields(slide, el, fit) {
       const fields = Object.fromEntries(["headline", "sub", "kicker"].filter(k => slide[k] !== undefined).map(k => [k, slide[k]]));
       if (!fit.cover?.movedSecondBeat) return fields;

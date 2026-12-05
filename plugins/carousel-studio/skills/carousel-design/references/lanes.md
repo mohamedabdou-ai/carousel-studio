@@ -18,12 +18,12 @@ These are execution surfaces, not the content router's four lanes. In every cont
 - Nothing persists on disk between sessions. The published Studio is the durable copy of a post; Brand Home holds the brand.
 
 ## 2. Claude Code
-Preflight, once per session, before any `render` or video step. Check the tools the requested export needs. For each missing tool, give the install step before continuing.
+Preflight, once per session, before any `render` or video step. Check the tools the requested export needs. If a required tool is missing, stop, give the install step and wait. If only the video check is blocked, offer `--video none` for a still cover.
 
 | Check | Command | Fix line to print |
 |---|---|---|
 | Node 22 or newer | `node --version` | install Node 22+ |
-| ffmpeg and ffprobe for a checked kit with a video cover, including the default | `ffmpeg -version`, `ffprobe -version` | Install FFmpeg (on Windows, `winget install --id Gyan.FFmpeg --exact`), put both tools on PATH and rerun the checks. For a still-only kit, use `--video none`. |
+| ffmpeg and ffprobe for a checked kit with a video cover, including the default | `ffmpeg -version`, `ffprobe -version` | On Windows, install ffmpeg from ffmpeg.org. On macOS, run `brew install ffmpeg`. Put both tools on PATH and rerun both version checks. |
 | a Chromium for Playwright | resolved by `render.mjs` | `npx playwright install chromium`; ask before running it |
 | `playwright-core` (npm) | `render.mjs` and `cover_video.mjs` import it | `npm install playwright-core` in the project folder; ask before running it |
 | HyperFrames (explicit only) | `--video hyperframes` | pinned npm package; no download prompt; never the default |

@@ -66,9 +66,10 @@ CIRCLED_ONLY = re.compile(r"^\s*(?:#{1,6}\s*)?(?:\*\*|__)?\s*[%s]" % CIRCLED)
 BOLD_LINE = re.compile(r"^\s*(?:\*\*|__)(?P<rest>.+?)(?:\*\*|__)\s*$")
 HEADING = re.compile(r"^\s*#{1,6}\s+(?P<rest>.+?)\s*$")
 BULLET = re.compile(r"^\s*(?:[-•·▪◦–]|\*(?!\*))\s+(?P<rest>.+)$")
-COVER_ROLE = r"(?:الغلاف|غلاف|الكوفر|كوفر|الكافر|كافر|الكفر|الكڤر|الهوك|هوك|البداية|cover|hook|intro)"
+COVER_WORD = r"(?:الغلاف|غلاف|الكوفر|كوفر|الكافر|كافر|الكفر|الكڤر|cover)"
+COVER_ROLE = rf"(?:{COVER_WORD}|الهوك|هوك|البداية|hook|intro)"
 COVER_LABEL = re.compile(COVER_ROLE + r"\s*[:：.\-–—]?", re.IGNORECASE)
-COVER_PREFIX = re.compile(r"^(?:[0-9٠-٩]{1,2}\s*\.\s*)?" + COVER_ROLE + r"\s*[:：]\s*", re.IGNORECASE)
+COVER_PREFIX = re.compile(rf"^(?:{COVER_WORD}|[0-9٠-٩]{{1,2}}\s*\.\s*{COVER_ROLE})\s*[:：]\s*", re.IGNORECASE)
 END_LABEL = re.compile(r"^(?:(?:الـ|ال)?\s*CTA|call\s+to\s+action|الخاتمة|الختام|القفلة|السلايد الأخير|السلايد الاخير|الأخير|outro)\s*[:.\-–—]?$", re.IGNORECASE)
 CAPTION_LABEL = re.compile(r"^\s*(?:#{1,6}\s*)?(?:\*\*|__)?\s*(?:caption|الكابشن|كابشن)\s*[:：]?\s*(?:\*\*|__)?\s*$", re.IGNORECASE)
 EMOJI = re.compile("[\U0001F000-\U0001FAFF☀-➿⬀-⯿⌚⌛⏩-⏺️‍⃣]")
@@ -299,6 +300,11 @@ def parse_section(lines: list[str], digits: str, removed: list, first: bool, emo
             head = clean(h, digits, removed)
             if COVER_LABEL.fullmatch(head) or END_LABEL.fullmatch(head):
                 head = ""  # the heading names the slide; its own words follow
+            elif first:
+                # In «1. Hook: …» the slide marker is also the number of the role label.
+                marker = BARE_NUMBER.match(body[0].lstrip(" \t#*_"))
+                if marker and COVER_PREFIX.match(marker[0] + head):
+                    head = marker[0] + head
             opened, body = body[0].count("**") % 2 == 1, body[1:]
             if opened:  # a bold title over two or three lines («**مستنّي ردّك؟» / «بيئة التنفيذ تاخد استراحة.**») stays one title
                 close = next((i for i, l in enumerate(body[:2]) if "**" in l), None)

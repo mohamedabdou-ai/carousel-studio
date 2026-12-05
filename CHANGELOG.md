@@ -86,12 +86,12 @@ Thirteen things a creator can do now that 1.2 could not.
 ### Breaking changes and how old posts carry over
 
 - **Looks.** Nothing to set: a 2.0 build loads all seven. A build that is older than a look's `ships` version does not load it.
-- **Posts made with 1.2.** When you open a post whose design you approved in 1.2, the Studio asks you to approve the design again with one tap before export. A fast-mode post also needs its text approved once. Export encodes the moving cover again, so the video file differs from the 1.2 export. When a post has alternate covers, `slide-captions.txt` lists them. Keyword calls to action get a new check for the word readers should comment and what they’ll receive in reply.
+- **Posts made with 1.2.** When you open a post whose design you approved in 1.2, the Studio asks you to approve the design again with one tap before export. If the Studio also asks for the text, approve it once. When a post has alternate covers, `slide-captions.txt` lists them. Keyword calls to action get a new check for the word readers should comment and what they’ll receive in reply.
 - **The kit folder.** An export writes `<post>/kit/` and moves the previous kit with its `publish/` folder into `kit-archive/`. Anything that read an older kit beside the current one must read `kit/`.
 - **Cover videos** exported by 2.0 differ in bytes from the ones 1.2 made.
 - **Slide limit.** Unchanged: ten slides at most, cover and closing included.
 - **Brands from 1.2** keep working; the opening questions are asked once and saved.
-- **PRIVACY.** The publishing row now says the plugin ships short written recipes for the publishing tool you connect. Its scripts still make no network request and never ask for, store or pass a key, token or password.
+- **PRIVACY.** A shared Presence page includes every photo in the pose library. With your approval, Claude sends two or three of your photos to your image tool to make a pose. Screenshots cover only the page you request. The publishing row now says the plugin ships short written recipes for the publishing tool you connect. Its scripts still make no network request and never ask for, store or pass a key, token or password.
 
 
 ## [1.2.0] - 2026-11-12

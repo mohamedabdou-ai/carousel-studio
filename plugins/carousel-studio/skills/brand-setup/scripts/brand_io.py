@@ -1147,7 +1147,7 @@ OPENING_QUESTIONS = {
                          "en": "What should the last slide always ask: save, send, a question, a comment keyword or follow?"}},
     "first-comment": {"path": "ext.firstComment", "values": ("write", "skip", "ask"),
                       "ask": {"eg": "أكتبلك أول كومنت مع كل بوست؟", "msa-white": "هل أكتب لك أول تعليق مع كل منشور؟", "en": "Write a first comment with every post?"}},
-    "publish-route": {"path": "ext.publishRoute", "alsoAnswered": ("ext.publish",), "values": (),
+    "publish-route": {"path": "ext.publishRoute", "alsoAnswered": ("ext.publish",), "values": (), "host": "Claude Code",
                       "ask": {"eg": "بتنشر إزاي؟ بإيدك ولا بأداة متوصّلة؟", "msa-white": "كيف تنشر؟ بنفسك أم بأداة متصلة؟",
                               "en": "How do you publish: by hand or through a connected tool?"}},
 }
@@ -1176,10 +1176,20 @@ def cmd_questions(args):
     status = opening_status(brand)
     ui = (brand.get("locale") or {}).get("uiDialect") or (brand.get("locale") or {}).get("dialect") or "eg"
     lang = ui if ui in ("eg", "en") else "msa-white"
-    pending = [{"id": qid, "path": OPENING_QUESTIONS[qid]["path"], "values": list(OPENING_QUESTIONS[qid]["values"]),
-                "ask": OPENING_QUESTIONS[qid]["ask"][lang]} for qid, v in status.items() if v is None]
+    pending = []
+    lines = []
+    for qid, q in OPENING_QUESTIONS.items():
+        if status[qid] is not None:
+            continue
+        entry = {"id": qid, "path": q["path"], "values": list(q["values"]), "ask": q["ask"][lang]}
+        label = qid
+        if "host" in q:
+            entry["host"] = q["host"]
+            label += " (%s %s)" % (q["host"], "only" if lang == "en" else "فقط")
+        pending.append(entry)
+        lines.append("%s — %s" % (label, entry["ask"]))
     answered = {qid: v for qid, v in status.items() if v is not None}
-    text = "\n".join(["%s — %s" % (p["id"], p["ask"]) for p in pending]) or "كل أسئلة البداية متجاوبة"
+    text = "\n".join(lines) or "كل أسئلة البداية متجاوبة"
     emit(args, {"ok": True, "slug": args.slug, "ask": pending, "answered": answered}, text)
     return EXIT_OK
 
