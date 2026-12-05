@@ -59,13 +59,13 @@ Ask one numbered question for dialect and, if a handle is wanted on slides, the 
 ## Standing choices
 The art director's brief supplies a ranked recommendation among the core looks (creator, notebook, poster; the style sheet offers all seven); before the lock the director runs that as a read-only role pass, no art dispatch/design. The creator chooses on `render.mjs --style-sheet --spec spec.json --brand brand.json --out style-lab` with the fitted covers. A brief's `الاتجاه البصري` is a direction, not a preset. A brand default is never “always this style”. Only an explicit standing choice (“always this one”) stores `brand.ext.styleChoice` as one look's name (`creator`, `notebook`, `poster`, `swiss`, `interface`, `heritage` or `presence`); missing means `ask`. Then checkpoint A skips only the style half. A one-post override does not change the standing choice; asking to choose each time stores `ask`.
 
-After approval, ask once in the creator's dialect how they publish. Save it with `python <carousel-design>/scripts/publish_kit.py route --brand <brand.json> --set --kind manual|tool [--tool N --profile P]` (it keeps `brand.ext.publish` as `manual` or `tool`); missing means ask. A saved route still needs the creator's «انشر» to the card each use, named accounts/platforms, and that tool's own instructions/limits. Never assume a platform.
+In Claude Code, after approval, ask once in the creator's dialect how they publish. Save it with `python <carousel-design>/scripts/publish_kit.py route --brand <brand.json> --set --kind manual|tool [--tool N --profile P]` (it keeps `brand.ext.publish` as `manual` or `tool`); missing means ask. A saved route still needs the creator's «انشر» to the card each use, named accounts/platforms, and that tool's own instructions/limits. Never assume a platform.
 
 Use brand-setup, with the canonical workspace (`--dir ROOT` when needed):
 ```text
 python <brand-setup>/scripts/brand_io.py set --slug S --path ext.styleChoice --value notebook
 ```
-Both fit the existing unrestricted `brand.ext` object; no schema change is needed. With only a capsule/no persistent profile, retain the answer for the session and do not claim durable memory.
+With only a capsule/no persistent profile, retain the answer for the session and do not claim durable memory.
 
 ## Privacy
 Use the profile, not people. Do not copy private details (client names, phone numbers, emails) into copy, specs or captions; use roles. Brand data stays in the user's own artifact or folder; do not send it anywhere, and do not echo secrets (a pasted key is never used or stored).

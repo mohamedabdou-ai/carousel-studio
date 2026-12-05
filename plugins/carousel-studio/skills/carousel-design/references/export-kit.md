@@ -6,7 +6,7 @@ At most 10 slides, including the still or video cover: Instagram’s publishing 
 
 `qa-report.md` and `qa-report.json` are always written, even with `--formats png`. JSON `qa.exitCode` describes the findings; top-level `exitCode` describes the export.
 
-When the creator picks from three covers, `slide-captions.txt` ends with «أغلفة بديلة» and the other two fitted covers for a later re-post.
+When the creator picks from three covers, `slide-captions.txt` lists the other two fitted covers for reposting under the alternate-covers heading in the post’s language.
 
 ## 1. File specifications
 | File | Spec |
@@ -25,7 +25,7 @@ When the creator picks from three covers, `slide-captions.txt` ends with «أغ�
 Single posts (`format: "single"`) use `3x4/post.png` and `4x5/post.jpg` instead of numbered slides and have no video.
 
 ## 2. The kit («حزمة النشر»)
-A ZIP named `<spec.id>-kit.zip`, rooted at `carousel-kit/`. The default kit is the **light** one, made to move to a phone and save through the share sheet: **about 3 MB for eight slides** (target ≤ 4 MB; measured 2.78 MB on the 8-slide Egyptian fixture: PNGs 0.52, JPEGs 0.53, both MP4s 1.19, PDF 0.52, text 0.01). It was 14.4 MiB when the source files travelled with it.
+A ZIP named `<spec.id>-kit.zip`, rooted at `carousel-kit/`. The default kit is the **light** one, made to move to a phone and save through the share sheet: **about 3 MB for eight slides** (target ≤ 4 MB; measured 2.78 MB on the 8-slide Egyptian fixture: PNGs 0.52, JPEGs 0.53, both MP4s 1.19, PDF 0.52, text 0.01). The default carousel kit includes the moving cover. Checking that video in Claude Code requires ffmpeg and ffprobe (`lanes.md`, preflight). Use `--video none` for a still-only kit.
 
 ```
 carousel-kit/
@@ -49,7 +49,7 @@ The kit is the default save because `downloads` prompts once per file. A request
 ## 4. How the user saves
 Save order (automatic): **Web Share with files** on a touch device after a tap → the page's `downloads` capability (one ZIP when there are more than three files) → a plain download link. A declined prompt is not an error. If `downloads` is not enabled the files are offered one by one.
 
-On a phone the fastest path is «احفظ في الصور» (share sheet → Save to Photos), then the posting steps in `posting-guide.md`. On a computer download the ZIP.
+For a Studio export on a phone use «احفظ في الصور» or save the kit ZIP. On a computer download the ZIP. In the Claude app and Cowork the creator posts these files by hand (`routes/manual.md`), with no card. For a checked Claude Code handoff, transfer the files from `publish/` to the phone.
 
 ## 5. Claude Code lane
 `render.mjs --spec spec.json --out DIR --formats png,jpeg,pdf,zip,qa --variants 3x4,4x5` writes the same tree and runs the export-scope QA (add `source` to `--formats` for the three source files); its exit code is 0 when completed with pass or FIX, 2 for BLOCK, and nonzero for a real failure; add `--strict` to restore FIX = 1. `--video internal` uses the Studio exporter instead of HyperFrames; `--video none` skips the cover video. Details and preflight: `lanes.md`.
@@ -58,7 +58,7 @@ On a phone the fastest path is «احفظ في الصور» (share sheet → Sav
 In the Claude Code lane, export with `publish_kit.py export` (it runs `render.mjs`): the creator reads the one verdict line it prints, then where the files are, whether anything was skipped or is still a FIX, and the first posting step, in the user's dialect. Do not repeat the file list; point to `posting-guide.md`. If the post uses AI imagery, add the AI-label step. Add no credit or promotional line.
 
 ## 6a. One kit per revision, checked (`publish-flow.md`)
-`publish_kit.py export` writes `<post>/kit/` only after checking it; the previous kit moves to `<post>/kit-archive/` with its `publish/` folder, and there is never a `kit.1` beside the current one. The kit is bound to the post's script and design fingerprints: after the words or the look change, the manifest says `stale` and every later step refuses it. The check covers the kit's own files (count and order of slides, pixel sizes, alpha, JPEG limits, the MP4 decoded and judged by `check_video.mjs`, caption length, hashtag count, alt text present, files nobody wrote); red or waiting-for-alt means the kit is not handed over. The final alt text is written after the last export from the slides as exported and kept beside the post (`alt-final.json`); `alt-text.txt` inside the kit stays the caption pack's draft and is not what gets posted. A kit made by the Studio in the browser is not checked this way: the Studio shows no kit verdict yet (see `CONTRACT.md` 8.10).
+`publish_kit.py export` writes `<post>/kit/` only after checking it; the previous kit moves to `<post>/kit-archive/` with its `publish/` folder, and there is never a `kit.1` beside the current one. The kit is bound to the post's script and design fingerprints: after the words or the look change, the manifest says `stale` and every later step refuses it. The check covers the kit's own files (count and order of slides, pixel sizes, alpha, JPEG limits, the MP4 decoded and judged by `check_video.mjs`, caption length, hashtag count, alt text present, files nobody wrote); red or waiting-for-alt means the kit is not handed over. After export, `publish_kit.py alt` saves the final descriptions in `alt-final.json`, writes one per slide to `kit/alt-text.txt` and the whole-post description to `kit/alt-text-post.txt`, and updates both entries in the ZIP. The handoff uses those descriptions. A browser Studio export uses the caption pack’s per-slide alt text and shows no kit verdict (`CONTRACT.md` 8.10).
 
 ## 7. Troubleshooting
 | Symptom | Cause and fix |

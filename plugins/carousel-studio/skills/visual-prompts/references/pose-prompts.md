@@ -6,7 +6,7 @@ For a pose of the creator's own pose library (`arms-crossed`, `presenting`, `poi
 The creator's own photos only: two or three of the poses already in the library (the clearest face, different angles) as reference images, never a stranger's photo. Say once that the photos and the prompt go to the connected provider and use credits from the creator's account. A tool that takes no reference image cannot keep the person's likeness: say so in one line and stop; do not generate a look-alike from words.
 
 ## The prompt card
-The creator says yes to each pose separately and every time a pose is generated: a yes to one pose is not a yes to the next, and not to a second try after a rejected result unless the creator said so.
+When asking in the creator’s dialect, name the pose and explain that their yes covers one attempt. Ask again before each retry (up to three retries) or a different pose.
 
 Write it in English for the tool (most image tools follow it best); keep the card in `spec.ext.visualPrompts` and the creator's words for the pose in the chat.
 
@@ -31,7 +31,7 @@ Fill `<direction>` and `<pose by meaning>` from this table; never name another p
 Match the creator's own clothes: describe what the reference photos show, in plain words, not a new outfit. A cut-out looks best on a plain background: ask for the same background colour across the poses of one library.
 
 ## The creator decides
-1. Open the result yourself first: reject a result with any letter, logo, watermark, a changed face, extra fingers or cut-off hands and regenerate (up to three times, each with the creator's yes already given for this pose).
+1. Open the result yourself first: discard a result with any letter, logo, watermark, a changed face, extra fingers or cut-off hands. Tell the creator what went wrong before offering another attempt.
 2. Show the creator the picture. Ask once, in plain words, whether it is them. A «لأ» discards it; only «أيوه، ده أنا» keeps it. Never save a result the creator has not seen.
 3. Cut-out: a tool that removes backgrounds may be used with the creator's yes; otherwise the framed original is used.
 4. Save with `brand_io.py pose-add --slug S --pose NAME --file RESULT --generated --creator-confirmed` (the second flag only after step 2; add `--face x,y,w,h` when the face rectangle is known). It goes through the same preparation as an uploaded photo; the Studio then runs the same face check (`D2.presenter-face`) on every slide that shows it.

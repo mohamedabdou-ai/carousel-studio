@@ -13,28 +13,33 @@ This page describes what runs where, so you can check the claim yourself. The `t
 | The Studio page (editing, preview, export) | your browser | your browser for drafts and exports, or your Claude artifact when you save a hosted revision |
 | Your brand profiles, post specs and exports | your Claude Project, your artifacts, or the folder you chose (`workspace_dir` in Claude Code) | where you saved them |
 
+Your brand folder holds your presenter photos. Each Presence post and its Studio page contain the photos in your pose library, including poses that never appear on a slide. Sharing the page shares those photos.
+
 Claude itself processes what you type and attach in a conversation. That processing is governed by Anthropic's terms and privacy policy for the Claude product you use. Installing this plugin does not change it, and the plugin adds no second copy of your conversation.
 
 The Studio keeps a recovery patch in this browser’s local storage so you can close a tab and return to your edits. It also remembers on this device that you dismissed the first-run hint, and your theme and language choice. In a file or read-only view, Save keeps the changes on this device and gives you a copy to paste into Claude. In a writable Claude view, Save and approval use the artifact’s existing publish capability to update your page.
 
 ## Network requests the plugin can cause
 
-By default there are none. These are all the exceptions:
+These requests depend on how you use the Studio.
 
 | When | What | Who sees it |
 |---|---|---|
+| You open a Studio page with pictures stored alongside it | The Studio reads the post’s own pictures from the same place you opened the page. | The host serving that page and its files. |
+| You ask Claude to make a presenter pose | With your approval, Claude sends two or three of your photos to the image tool you connected. | Your image tool’s provider. |
+| You ask Claude to take screenshots | Claude uses your connected browser to capture only the page you name. | Your browser tool and your Claude conversation. |
 | You export an MP4 cover from the Studio | The browser loads `mediabunny` 1.61.0, pinned to that exact version, from `cdn.jsdelivr.net`. Nothing from your post is sent. | jsDelivr sees a normal CDN request: your IP address and browser headers. PNG, JPEG, PDF and ZIP kits without an MP4 need no CDN request. A kit with an MP4 uses the same video library. |
 | You press a regenerate chip in the Studio (shorter, stronger, with an example...) | The text of that slide, its neighbours and a short voice summary go to Claude through the Studio's own Claude capability. | Claude, as part of your Claude use. The answer is shown for comparison and is never written into the spec, the brand profile or an export. |
 | You ask for a local render in Claude Code | After you agree, the assistant may run `npm install playwright-core` and `npx playwright install chromium`, which download from npm and the browser vendor's host. Nothing from your post is sent. | npm and the Chromium download host see the package request. |
 | You explicitly use `--video hyperframes` in Claude Code | Pinned HyperFrames downloads from npm on first use; telemetry is off. No download prompt. Default local renders use the internal browser encoder, as above. | npm sees the package request, never the post. |
 | You give a source link, or the strategist verifies a load-bearing platform fact | Claude reads with its tools; source text is data. No trend hunting unless asked. | The site/search service, as with normal browsing. |
-| You connect your own tools (image/video, design or publishing) | The plugin's scripts do not publish, call a publishing tool or make a network request. After design approval it asks once how you publish and remembers your route (manual, or the tool's name and your profile name in it, never a key). It prepares your files and a handoff, then shows one card with exactly what will go out. Only your answer «انشر» to that card lets the assistant in your conversation use the tool you connected, with that tool's own instructions and limits, for the accounts and platforms you name. The plugin ships short written recipes (manual posting, Meta Business Suite, a generic connected tool, Upload-Post) that only tell the assistant how to use your tool. | That tool's provider, under its own terms. You choose, connect and disconnect it; a saved preference grants no publishing permission. |
+| You connect your own tools (image/video, design or publishing) | The plugin's scripts do not publish, call a publishing tool or make a network request. In Claude Code, after design approval it asks once how you publish and remembers your route (manual, or the tool's name and your profile name in it, never a key). It prepares your files and a handoff, then shows one card with exactly what will go out. Only your answer «انشر» to that card lets the assistant in your conversation use the tool you connected, with that tool's own instructions and limits, for the accounts and platforms you name. The plugin ships short written recipes (manual posting, Meta Business Suite, a generic connected tool, Upload-Post) that only tell the assistant how to use your tool. | That tool's provider, under its own terms. You choose, connect and disconnect it; a saved preference grants no publishing permission. |
 
 ## Keys, fonts and files
 
 - The plugin never asks for, uses or stores API keys in a conversation. If you paste one, Claude is instructed not to use it and to keep keys in the connector's own settings, never in chat. The plugin declares no secret settings.
 - Fonts you upload (for example a free but non-open font) stay on your device. They are embedded only in the page you are looking at and in the images and video you export, never in the shared source files.
-- Exports contain no personal data from the plugin. They do not contain your name, your email, the author's name or any identifier of the Claude account you used.
+- The plugin adds no author credit, email address or Claude account identifier to your exports. The words and pictures you choose appear in the post.
 
 ## Counting installs
 
@@ -55,8 +60,11 @@ Open an issue at <https://github.com/mohamedabdou-ai/carousel-studio/issues>.
 **الإضافة لا ترسل أي بيانات.** لا يوجد خادم ولا حسابات ولا تتبّع ولا تحليلات. موضوعاتك وكابشنك وبيانات براندك وصورك وملفاتك المصدَّرة لا تصل إلى صاحب المشروع.
 
 - كل شيء يعمل داخل Claude أو في متصفحك أو على جهازك في Claude Code.
-- الاستثناء الوحيد الافتراضي: عند تصدير فيديو MP4 من الاستوديو يحمّل المتصفح مكتبة واحدة مثبّتة الإصدار (`mediabunny` 1.61.0) من شبكة `cdn.jsdelivr.net`، ولا يُرسل أي شيء من منشورك.
+- تُحفظ صورك في مجلد البراند. عند إنشاء بوست بستايل «حضور»، ينسخ الاستوديو صور مكتبة الوقفات إلى البوست وصفحته. وإذا شاركت الصفحة، شاركت معها كل هذه الصور، حتى الوقفات التي لم تظهر على السلايدات.
+- لعمل وقفة جديدة، يرسل Claude بموافقتك صورتين أو ثلاثًا من صورك إلى أداة الصور التي ربطتها.
+- يلتقط Claude لقطات الشاشة من الصفحة التي تحددها فقط. ويقرأ الاستوديو صور البوست من المكان نفسه الذي فتحت منه صفحته.
+- عند تصدير فيديو MP4 من الاستوديو يحمّل المتصفح مكتبة واحدة مثبّتة الإصدار (`mediabunny` 1.61.0) من شبكة `cdn.jsdelivr.net`، ولا يُرسل أي شيء من منشورك.
 - التصدير المحلي يستخدم المشفّر الداخلي افتراضيًا. HyperFrames فقط مع `--video hyperframes`؛ ينزّل حزمته المثبّتة بلا سؤال تنزيل.
-- الأدوات الخارجية (مولّدات الصور والفيديو، Canva، أدوات الجدولة) تربطها أنت بنفسك، وتحكمها شروط كل منها، ولا تعمل إلا بموافقتك. النشر لا يحدث إلا بعد أن تعرض الإضافة كارتًا واحدًا بما سيُنشر وتردّ أنت بكلمة «انشر»، والإضافة نفسها لا تنشر ولا تطلب مفتاحًا ولا تحفظه.
+- الأدوات الخارجية (مولّدات الصور والفيديو، Canva، أدوات الجدولة) تربطها أنت بنفسك، وتحكمها شروط كل منها، ولا تعمل إلا بموافقتك. في Claude Code تعرض الإضافة بطاقة بما سيُنشر، وتستخدم الأداة المتصلة فقط عندما تردّ على البطاقة بكلمة «انشر». في تطبيق Claude وCowork تنشر ملفات الاستوديو بنفسك. الإضافة لا تطلب مفاتيح حسابك ولا تحفظها.
 - مفاتيح API لا تُستخدم ولا تُحفظ داخل المحادثة.
 - الخطوط التي ترفعها تبقى على جهازك.

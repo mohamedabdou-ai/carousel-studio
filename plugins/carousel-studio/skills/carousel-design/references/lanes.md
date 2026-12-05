@@ -18,18 +18,18 @@ These are execution surfaces, not the content router's four lanes. In every cont
 - Nothing persists on disk between sessions. The published Studio is the durable copy of a post; Brand Home holds the brand.
 
 ## 2. Claude Code
-Preflight, once per session, before any `render` or video step. Check, then print one line per missing item and stop:
+Preflight, once per session, before any `render` or video step. Check the tools the requested export needs. For each missing tool, give the install step before continuing.
 
 | Check | Command | Fix line to print |
 |---|---|---|
 | Node 22 or newer | `node --version` | install Node 22+ |
-| ffmpeg and ffprobe (optional) | `ffmpeg -version`, `ffprobe -version` | only for the HyperFrames fallback and `check_video.mjs`; the default MP4 needs neither |
+| ffmpeg and ffprobe for a checked kit with a video cover, including the default | `ffmpeg -version`, `ffprobe -version` | Install FFmpeg (on Windows, `winget install --id Gyan.FFmpeg --exact`), put both tools on PATH and rerun the checks. For a still-only kit, use `--video none`. |
 | a Chromium for Playwright | resolved by `render.mjs` | `npx playwright install chromium`; ask before running it |
 | `playwright-core` (npm) | `render.mjs` and `cover_video.mjs` import it | `npm install playwright-core` in the project folder; ask before running it |
 | HyperFrames (explicit only) | `--video hyperframes` | pinned npm package; no download prompt; never the default |
 
 Rules for the lane:
-- Run these only when the user asked for a local render (`/studio render`, or the MP4 or a batch run locally). The internal encoder needs no download.
+- Run these only when the user asked for a local render or checked kit (`/studio render`, a local MP4, a batch or a publish handoff). The internal encoder needs no download.
 - `HYPERFRAMES_NO_TELEMETRY=1` is set by the scripts for every HyperFrames call; keep it if you ever call the CLI yourself.
 - The Studio is served over a loopback address (127.0.0.1) and opened there, never opened as a local file (Windows paths break fonts and fetches). All files are read and written as UTF-8.
 - Python: `python` or `python3`; Windows consoles may default to a legacy code page, so the scripts switch stdout to UTF-8 themselves.
