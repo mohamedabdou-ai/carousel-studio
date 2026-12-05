@@ -677,6 +677,7 @@ for (const [vw, vh, minPlayer] of [[360, 640, 150], [360, 700, 170], [390, 844, 
   await page.evaluate(() => CS.ui.current._ctx.go("motion"));
   await page.waitForSelector(".ui-motion-left .ui-switch", { timeout: 20000 });
   await page.waitForSelector(".ui-mtile-wrap:not(.is-off) .cs-slide", { timeout: 20000 });
+  await page.waitForSelector(".ui-loopbadge strong", { timeout: 30000 });   // the loop line is part of the notice's neighbourhood: measure with it in place
   await page.waitForFunction(() => { const f = document.querySelector(".ui-motion-stage .ui-motion-frame"), w = f && f.getBoundingClientRect().width, last = window.__lastPlayerW; window.__lastPlayerW = w; return !!w && last === w; }, null, { polling: 300, timeout: 20000 });   // the sheet and the loop line settle after the tiles paint: read the player when its width has stopped changing
   const probe = () => page.evaluate(() => {
     const sw = document.querySelector(".ui-motion-left .ui-switch"), input = sw.querySelector("input"), hint = sw.querySelector(".ui-hint"), title = sw.querySelector(".ui-switch-text > span"), frame = document.querySelector(".ui-motion-stage .ui-motion-frame");
