@@ -83,6 +83,10 @@ try {
           const others = [...root.querySelectorAll(".cs-header *, .cs-footer *, [data-slot], [data-presenter-pose], [data-presenter-pictures] *")].filter((n) => !n.closest("[data-occasion-box]") && n.getBoundingClientRect().width > 0 && n.textContent.trim() !== "" || n.matches("[data-presenter-pose], img")).map(box);
           if (!orn.length && !(root.dataset.type === "cover" && root.dataset.preset === "presence")) res.overlaps.push(dialect + " " + r.id + ": no ornament");
           for (const o of orn) for (const c of others) if (o.l < c.r - 1 && c.l < o.r - 1 && o.t < c.b - 1 && c.t < o.b - 1) res.overlaps.push(dialect + " " + r.id + " " + root.dataset.type + ": ornament " + [o.l, o.t, o.r, o.b].map(Math.round) + " meets " + [c.l, c.t, c.r, c.b].map(Math.round));
+          // the large ground motif may pass under text, never under the person or a picture
+          const gr = [...root.querySelectorAll("[data-occasion-ground]")].map(box), people = [...root.querySelectorAll("[data-presenter-pose], [data-presenter-pictures] img, .cs-media-slot img, [data-picture] img")].map(box).filter((c) => c.r - c.l > 20);
+          if (!gr.length && (root.dataset.type === "cover" || root.dataset.type === "cta")) res.overlaps.push(dialect + " " + r.id + ": no ground motif");
+          for (const o of gr) for (const c of people) if (o.l < c.r - 1 && c.l < o.r - 1 && o.t < c.b - 1 && c.t < o.b - 1) res.overlaps.push(dialect + " " + r.id + ": ground motif under a person or picture " + [c.l, c.t, c.r, c.b].map(Math.round));
           const txt = root.textContent;
           if (root.dataset.type === "cta" && !/رمضان|Ramadan/.test(txt)) res.overlaps.push(dialect + " " + r.id + ": no greeting on the closing slide");
         }

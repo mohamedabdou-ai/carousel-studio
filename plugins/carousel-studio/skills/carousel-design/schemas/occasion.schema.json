@@ -355,6 +355,11 @@
         "line": {
           "type": "string",
           "pattern": "^#[0-9A-Fa-f]{6}$"
+        },
+        "motif": {
+          "type": "string",
+          "pattern": "^#[0-9A-Fa-f]{6}$",
+          "description": "A shade of the ground close enough to it (contrast 1.1 to 1.4) for the large ground motif."
         }
       },
       "required": [

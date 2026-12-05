@@ -79,7 +79,7 @@ class PackData(unittest.TestCase):
         # the palette is data (preset_lint checks every pair); the ornament is drawn by the engine from token colours, so the pack ships no stylesheet
         self.assertFalse((PACK / "decor.css").exists())
         pal = self.pack["palette"]
-        self.assertEqual(sorted(pal), sorted(["ground", "surface", "ink", "inkMuted", "accent", "onAccent", "line"]))
+        self.assertEqual(sorted(pal), sorted(["ground", "surface", "ink", "inkMuted", "accent", "onAccent", "line", "motif"]))
         self.assertEqual(self.pack["overlay"]["tokens"]["roles.accent2"], pal["accent"])
 
 

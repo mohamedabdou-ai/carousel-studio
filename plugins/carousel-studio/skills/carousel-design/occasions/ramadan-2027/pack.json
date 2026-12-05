@@ -286,6 +286,7 @@
     "inkMuted": "#C9C2AE",
     "accent": "#E3B948",
     "onAccent": "#101B33",
-    "line": "#3B4F78"
+    "line": "#3B4F78",
+    "motif": "#1F3052"
   }
 }

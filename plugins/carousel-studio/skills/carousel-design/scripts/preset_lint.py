@@ -1368,6 +1368,11 @@ def lint_occasion(odir, shipped):
             ratio = color.contrast(pal[fg], pal[bg])
             if ratio < floor:
                 findings.append(Finding("ERROR", "palette.contrast", "palette.%s on %s" % (fg, bg), "%.2f:1 is below %.1f:1" % (ratio, floor)))
+        if pal.get("motif"):
+            for bg in ("ground", "surface"):
+                ratio = color.contrast(pal["motif"], pal[bg])
+                if not 1.05 <= ratio <= 1.4:
+                    findings.append(Finding("ERROR", "palette.motif", "palette.motif on %s" % bg, "%.2f:1 is outside 1.05 to 1.4 (tone on tone)" % ratio))
     for svg in odir.rglob("*.svg"):
         text = svg.read_text(encoding="utf-8")
         if re.search(r"<script|href\s*=\s*[\"']https?:|xlink:href\s*=\s*[\"']https?:|url\(\s*https?:", text, re.I):

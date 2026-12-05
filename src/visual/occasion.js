@@ -48,6 +48,15 @@
     if (ch.grain) d.push('<path d="M0 304H852M0 308H852" stroke="' + ACC + '" stroke-width="1.5" fill="none"/>');
     return d.join("");
   }
+  /** The large ground motif, 560 x 760: a crescent arc, two hanging lanterns and a scatter of stars, in one flat shade of the night ground. */
+  function ground(ch, c) {
+    var L1 = lantern(150, 0, 64, 150), L2 = lantern(330, 0, 52, 120), d = [], sw = ch.sw ? 5 : 0, st = ch.solid ? "none" : c, f = ch.solid ? c : "none";
+    function shape(path) { return '<path d="' + path + '" fill="' + f + '" stroke="' + st + '" stroke-width="' + (ch.solid ? 0 : 5) + '" stroke-linejoin="round" stroke-linecap="round"/>'; }
+    d.push(shape(crescent(250, 430, 250, 0)), shape(star8(430, 400, 46, 27)), shape(L1.body), shape(L1.base), shape(L2.body), shape(L2.base));
+    d.push('<path d="' + L1.line + L2.line + '" fill="none" stroke="' + c + '" stroke-width="4" stroke-linecap="round"/>');
+    [[90, 230, 16], [520, 250, 20], [470, 620, 16], [60, 640, 14], [310, 700, 12], [520, 460, 12]].forEach(function (q) { d.push('<path d="' + star4(q[0], q[1], q[2]) + '" fill="' + c + '"/>'); });
+    return d.join("");
+  }
   function markBody(ch) {
     var ACC = "var(--cs-accent)";
     return '<path d="' + crescent(20, 26, 15, 0) + '" fill="' + (ch.solid ? ACC : "none") + '" stroke="' + ACC + '" stroke-width="' + (ch.sw ? Math.min(ch.sw, 2.4) : 1.6) + '" stroke-linejoin="round"/><path d="' + star8(35, 22, 8, 4.6) + '" fill="' + ACC + '"/>';
@@ -90,6 +99,14 @@
         PALETTE.forEach(function (k) { root.style.setProperty("--cs-" + k, v[k]); });
         root.style.setProperty("--cs-bg-image", "none");
         root.dataset.occasionGround = "1";
+      }
+      if (pal && pal.motif && (cx.type === "cover" || cx.type === "cta")) {   // ground decoration: under the text, above the card; at the end side of the slide, mirrored in English
+        var gm = svg("cs-occasion-ground", 560, 760, ground(ch, pal.motif), "ground"), pr = cx.tokens.presetId === "presence";
+        gm.removeAttribute("data-occasion-box"); gm.setAttribute("data-occasion-ground", "1");
+        gm.style.zIndex = "1"; var pc = pr && cx.type === "cover";   // Presence cover: above the portrait, whose box starts at y 642
+        gm.style.top = (pc ? 100 : 330) + "px"; gm.style.width = (pc ? 310 : 560) + "px"; gm.style.height = (pc ? 420 : 760) + "px";
+        gm.style[rtl ? "left" : "right"] = (pc ? "-40px" : "-150px");
+        var dec = root.querySelector(".cs-decor"); if (dec && dec.nextSibling) root.insertBefore(gm, dec.nextSibling); else root.appendChild(gm);
       }
       var counter = root.querySelector(".cs-counter");
       if (pal && cx.type === "cta" && counter) counter.style.color = pal.ink;
