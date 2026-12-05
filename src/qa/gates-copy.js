@@ -325,8 +325,11 @@ function gateC7(ctx, out) {
   const kind = postCtaKind(ctx);
   const family = isObj(ctx.spec.hook) ? ctx.spec.hook.family : null;
   const varietySev = ctx.spec.ext && ctx.spec.ext.source === "creator-script" ? "NOTE" : undefined;
+  // A closing the creator asked for, or the one the brand fixes (ext.ctaKind), is their choice: repeating it is not a variety defect.
+  const choice = ctx.spec.ext && ctx.spec.ext.ctaChoice;
+  const asked = isObj(choice) && (choice.by === "creator" || choice.by === "brand") && choice.kind === kind;
 
-  if (kind && active(ctx, "C7.cta-repeat")) {
+  if (kind && !asked && active(ctx, "C7.cta-repeat")) {
     const recent = hist.slice(-param(ctx, "C7.cta-repeat").window);
     if (recent.some((e) => e.cta === kind)) {
       emit(ctx, out, "C7.cta-repeat", { sev: varietySev, vars: { kindAr: kindName(kind, "ar"), kindEn: kindName(kind, "en") } });

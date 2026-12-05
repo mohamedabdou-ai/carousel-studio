@@ -426,6 +426,19 @@ class TextGateTests(unittest.TestCase):
             found = cs.qa.run_text_gates(spec, history=[{"cta": "save"}], gates=["C7"])
             self.assertIn(("C7.cta-repeat", "FIX"), {(r["rule"], r["sev"]) for r in found})
 
+    def test_a_closing_the_creator_asked_for_or_the_brand_fixes_is_not_repeated_at_them(self) -> None:
+        def repeats(ext):
+            spec = load("spec.eg.8slides.json")
+            spec["ext"] = ext
+            spec["slides"][-1]["cta"] = {"kind": "save", "text": "احفظ الخطوات"}
+            found = cs.qa.run_text_gates(spec, history=[{"cta": "save"}], gates=["C7"])
+            return [r for r in found if r["rule"] == "C7.cta-repeat"]
+        self.assertEqual(len(repeats({})), 1, "an unmarked repeat is still reported")
+        self.assertEqual(repeats({"ctaChoice": {"by": "creator", "kind": "save"}}), [])
+        self.assertEqual(repeats({"ctaChoice": {"by": "brand", "kind": "save"}}), [])
+        self.assertEqual(len(repeats({"ctaChoice": {"by": "creator", "kind": "send"}})), 1, "a mark for another kind excuses nothing")
+        self.assertEqual(len(repeats({"ctaChoice": {"by": "team", "kind": "save"}})), 1, "only the creator or the brand can ask")
+
     def test_clean_decks_pass(self) -> None:
         brand = load("brand.eg.creator.json")
         for name in ("spec.eg.8slides.json", "spec.gulf.9slides.json", "spec.levant.10slides.json"):
@@ -772,6 +785,30 @@ class ReportTests(unittest.TestCase):
         report = cs.report.to_report(spec, cs.qa.run_text_gates(spec, load("brand.eg.creator.json")))
         self.assertIn("C1.hero-words", cs.report.to_markdown(report, "ar"))
         self.assertIn("C1.hero-words", cs.report.to_markdown(report, "en"))
+
+
+    def test_a_known_accepted_note_is_one_line_and_the_twin_agrees_with_the_schema(self) -> None:
+        spec = load("spec.eg.8slides.json")
+        def note(rule, slide=None, sev="NOTE"):
+            row = {"gate": rule.split(".")[0], "rule": rule, "sev": sev, "msg": {"ar": "ملاحظة " + rule, "en": "note " + rule}}
+            if slide:
+                row["slide"] = slide
+            return row
+        results = [note("V1.still-hold"), note("D6.orphan-connector", "s05"), note("D6.orphan-connector", "s08"), note("D9.fill", "s03")]
+        plain = cs.report.to_report(spec, results)
+        self.assertNotIn("known", plain, "nothing accepted: the report is the one it always was")
+        self.assertEqual(plain["counts"]["note"], 4)
+        spec["ext"] = {"knownNotes": [{"rule": "V1.still-hold", "reason": "seen"}, {"rule": "D6.orphan-connector", "reason": "seen"}]}
+        report = cs.report.to_report(spec, results)
+        self.assertEqual(cs.schema.validate_named("qa-report", report), [])
+        self.assertEqual(report["known"], [{"rule": "D6.orphan-connector", "count": 2}, {"rule": "V1.still-hold", "count": 1}])
+        self.assertEqual((report["counts"]["note"], [r["rule"] for r in report["results"]]), (1, ["D9.fill"]))
+        md = cs.report.to_markdown(report, "en")
+        self.assertIn("- Known and accepted notes (3): D6.orphan-connector ×2, V1.still-hold ×1\n", md)
+        self.assertEqual(md.count("D6.orphan-connector"), 1)
+        fix = note("D6.orphan-connector", "s05", "FIX")
+        self.assertNotIn("known", cs.report.to_report(spec, [fix]), "a FIX is never hidden by accepting a note")
+        self.assertIn("ملاحظات معروفة ومقبولة (3)", cs.report.to_markdown(report, "ar"))
 
 
 if __name__ == "__main__":

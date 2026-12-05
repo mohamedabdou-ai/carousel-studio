@@ -104,6 +104,20 @@
       ],
       "additionalProperties": false
     },
+    "known": {
+      "type": "array",
+      "description": "NOTE findings the team accepted (spec.ext.knownNotes): counted once per rule here and left out of results, so a known note is one line in the report and not a row on every run.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "rule": { "$ref": "#/$defs/ruleId" },
+          "count": { "type": "integer", "minimum": 1 }
+        },
+        "required": ["rule", "count"],
+        "additionalProperties": false
+      },
+      "maxItems": 100
+    },
     "overrides": {
       "type": "array",
       "items": {

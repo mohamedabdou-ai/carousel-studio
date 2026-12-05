@@ -1113,7 +1113,8 @@ function gateD7(rc) {
   if (!t) return;
   const prov = t.provenance;
   if (isObj(prov) && active(rc, "D7.no-brand")) {
-    const fromBrand = Object.keys(prov).some((k) => prov[k] === "brand");
+    // A brand that reached the check is a brand: a style that keeps its own palette is not "no brand".
+    const fromBrand = isObj(rc.brand) || Object.keys(prov).some((k) => prov[k] === "brand");
     if (!fromBrand) emit(rc, out, "D7.no-brand", {});
   }
   if (isObj(prov) && active(rc, "D7.default-fonts") && t.type) {

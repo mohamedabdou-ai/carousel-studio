@@ -29,8 +29,8 @@ import path from "node:path";
 import http from "node:http";
 import { spawn } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { EXIT, LaneError, run, launchChromium } from "./chromium.mjs";
-export { EXIT, LaneError, run, loadPlaywright, findInstalledChromium, launchChromium } from "./chromium.mjs";
+import { EXIT, LaneError, run, launchChromium, isInside } from "./chromium.mjs";
+export { EXIT, LaneError, run, loadPlaywright, findInstalledChromium, launchChromium, isInside, insideFile } from "./chromium.mjs";
 import { checkVideo } from "./check_video.mjs";
 
 /** Pinned HyperFrames CLI. 0.8.185 was the newest release on 2026-10-22 and passed the smoke render of this script the same day. */
@@ -67,10 +67,12 @@ const MIME = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; cha
 /** Serves `dir` on the loopback address (127.0.0.1) at a random port. (Never file://: Windows blocks module and font loading there.) */
 export async function serveDirectory(dir) {
   const server = http.createServer((req, res) => {
-    const rel = decodeURIComponent((req.url || "/").split("?")[0]).replace(/^\/+/, "") || "studio.html";
+    let rel;
+    try { rel = decodeURIComponent((req.url || "/").split("?")[0]).replace(/^\/+/, "") || "studio.html"; }
+    catch { res.writeHead(400); res.end(); return; }
     if (rel === "favicon.ico") { res.writeHead(204); res.end(); return; }   // the browser asks for it once; answer quietly so the console stays clean
     const file = path.resolve(dir, rel);
-    if (!file.startsWith(path.resolve(dir))) { res.writeHead(403); res.end(); return; }
+    if (!isInside(dir, file)) { res.writeHead(403); res.end(); return; }    // by path parts and after links, not by the first letters of the name
     fs.readFile(file, (err, data) => {
       if (err) { res.writeHead(404); res.end("not found"); return; }
       res.writeHead(200, { "content-type": MIME[path.extname(file)] || "application/octet-stream", "cache-control": "no-store" });

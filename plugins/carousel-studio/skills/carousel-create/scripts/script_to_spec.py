@@ -359,7 +359,7 @@ def one_line(s: str) -> str:
 
 # ---------------------------------------------------------------- building
 
-def build_slides(sections: list[dict], split2: bool, notes: list, split_more: bool = True) -> list[dict]:
+def build_slides(sections: list[dict], split2: bool, notes: list, split_more: bool = True, english: bool = False) -> list[dict]:
     slides = []
     limit = max_slides()
     cover = sections[0]
@@ -368,7 +368,14 @@ def build_slides(sections: list[dict], split2: bool, notes: list, split_more: bo
         headline, sub = head, (one_line(paras.pop(0)) if paras else None)
     else:
         headline = paras.pop(0) if paras else (head or "")
-        sub = one_line(paras.pop(0)) if paras else None
+        # Two lines typed under one another with no paragraph after them are the cover's two beats: the first is the headline, the rest the
+        # sub. Left in the headline they overflowed the hero and showed twice (cover and title). A creator who wrote a paragraph for the sub
+        # (a blank line) already said which line is what, and a break inside one bold or marked span is their own break in the headline.
+        first, _, below = headline.strip().partition("\n")
+        if below.strip() and not paras and first.count("**") % 2 == 0 and first.count("==") % 2 == 0:
+            headline, sub = first, one_line(below)
+        else:
+            sub = one_line(paras.pop(0)) if paras else None
     s = {"type": "cover", "headline": headline.strip()}
     if sub:
         s["sub"] = sub
@@ -381,7 +388,7 @@ def build_slides(sections: list[dict], split2: bool, notes: list, split_more: bo
     for sec in middle:
         slides.append(content_slide(sec))
     if last is not None:
-        closing = closing_slides(last, limit - len(slides), split_more, notes)
+        closing = closing_slides(last, limit - len(slides), split_more, notes, english)
         for slide in closing:
             slide["_sources"] = last.get("sources", [])
         slides.extend(closing)
@@ -432,7 +439,7 @@ def build_slides(sections: list[dict], split2: bool, notes: list, split_more: bo
     return [dict([("id", s["id"]), ("n", s["n"])] + [(k, v) for k, v in s.items() if k not in ("id", "n")]) for s in slides]
 
 
-def closing_slides(section: dict, available: int, may_split: bool, notes: list) -> list[dict]:
+def closing_slides(section: dict, available: int, may_split: bool, notes: list, english: bool = False) -> list[dict]:
     """Map the ending in its reading order: title, optional body, then the creator's action lines. Never add copy."""
     blocks = section.get("ordered") or [("para", p) for p in section["paras"]] + [("bullet", b) for b in section["bullets"]]
     lines = ([section["head"]] if section["head"] else []) + [l for _, block in blocks for l in block.split("\n") if l.strip()]
@@ -456,7 +463,8 @@ def closing_slides(section: dict, available: int, may_split: bool, notes: list) 
         title, body = before[0], " ".join(one_line(l) for l in before[1:])
     else:
         # Keep the action intact in its CTA slot; the title is a neutral label.
-        title, body = ("الخلاصة" if re.search(r"[ء-ي]", after[0]) else "Next step"), ""
+        # The label follows the post's language, not the letters of the ask: an Arabic post with a Latin keyword in its last line is still Arabic.
+        title, body = ("Next step" if english else "الخلاصة"), ""
     text = " ".join(one_line(l) for l in after)
     if len(text) > 160:
         notes.append("last slide: the action is longer than the CTA field; offer one shorter closing line, never truncate it")
@@ -694,7 +702,8 @@ def make_spec(args, raw: str, brand: dict) -> tuple[dict, list]:
         notes.extend("source mention (not verified): %s; supply a reference with spec_edit.py source add" % s for s in section.get("mentions", []))
     if len(sections) < 2:
         fail("E_SCRIPT", "found %d section(s); number the slides (①, 1., Slide 1) or split them with a line of ---" % len(sections))
-    slides = build_slides(sections, not (args.no_split2 or args.no_split), notes, not args.no_split)
+    post_dialect = args.dialect or (brand.get("locale") or {}).get("dialect") or "eg"
+    slides = build_slides(sections, not (args.no_split2 or args.no_split), notes, not args.no_split, post_dialect == "en")
     if removed:
         notes.append("emoji removed from the slides (no emoji on slides; keep them for the caption)")
     warn_below = int(cs_rules.platform("plugin.slides.warnBelow", 4))
@@ -809,21 +818,10 @@ def read_json(path: Path):
 
 
 @contextmanager
-def post_lock(spec_path: Path):
-    """Both writers use the same exclusive lock; a busy or abandoned lock is a conflict, never silently stolen."""
-    spec_path = spec_path.resolve()
-    spec_path.parent.mkdir(parents=True, exist_ok=True)
-    lock = spec_path.with_name(spec_path.name + ".lock")
-    try:
-        fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
-    except FileExistsError as exc:
-        raise CSError("E_CONFLICT", "another writer holds %s; retry after it finishes (inspect an abandoned lock before removing it)" % lock) from exc
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as handle:
-            handle.write(str(os.getpid()) + "\n")
+def post_lock(spec_path: Path, wait: float = 0.0):
+    """Every writer of a post uses this one lock (``paths.post_lock``); a busy or abandoned lock is a conflict, never silently stolen."""
+    with paths.post_lock(spec_path, wait):
         yield
-    finally:
-        lock.unlink()
 
 
 def record_path(spec_path: Path) -> Path:

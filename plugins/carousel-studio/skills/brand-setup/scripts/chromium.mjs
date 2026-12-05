@@ -73,3 +73,30 @@ export async function launchChromium({ chromium: exe, headed = false, channelFir
   }
   throw new LaneError("E_NO_CAPABILITY", `No Chromium could be started (${String(lastError && lastError.message).split("\n")[0]}). Fix: pass --chromium PATH, or install Chrome.`, EXIT.INTERNAL);
 }
+
+/** True when `target` is `base` or sits inside it. Both are resolved first (links followed, as far as the target exists), then
+ *  compared by path parts: a sibling folder that only starts with the same letters, a `..` and a link that points out are all outside. */
+export function isInside(base, target) {
+  let root;
+  try { root = fs.realpathSync(base); } catch { return false; }
+  let real = path.resolve(target), rest = "";
+  for (;;) {
+    try { real = path.join(fs.realpathSync(real), rest); break; }
+    catch (e) {
+      const up = path.dirname(real);
+      if (e.code !== "ENOENT" || up === real) return false;
+      rest = path.join(path.basename(real), rest); real = up;
+    }
+  }
+  const rel = path.relative(root, real);
+  return rel === "" || (rel !== ".." && !rel.startsWith(".." + path.sep) && !path.isAbsolute(rel));
+}
+
+/** The file a name from outside (a page's export list, a manifest) means inside `root`: relative, no `..`, no drive or backslash,
+ *  and still inside after links are followed. Anything else is a LaneError, never a write elsewhere. */
+export function insideFile(root, name) {
+  const bad = typeof name !== "string" || !name || /[\\:\u0000-\u001f]/.test(name) || name.startsWith("/") || name.split("/").some((part) => !part || part === "..");
+  const file = bad ? null : path.resolve(root, name);
+  if (!file || !isInside(root, file)) throw new LaneError("E_SCHEMA", `${JSON.stringify(String(name).slice(0, 80))} is not a file inside ${root}`, EXIT.DATA);
+  return file;
+}

@@ -181,7 +181,8 @@ def make_finding(ctx: Ctx, check_id: str, slide=None, el=None, vars=None, sev=No
     v = dict(vars or {})
     if v.get("text") is not None:
         v["text"] = snippet(v["text"], 40)
-    if sev is None and (ctx.spec.get("ext") or {}).get("source") == "creator-script":
+    ext = ctx.spec.get("ext")
+    if sev is None and is_obj(ext) and ext.get("source") == "creator-script":
         sev = e["def"].get("creatorScriptSev")
     f = {"gate": e["gate"]["id"], "rule": rule or check_id, "sev": sev if sev in SEV_RANK else e["def"]["sev"]}
     if slide:
@@ -613,7 +614,10 @@ def gate_c7(ctx: Ctx, out: list) -> None:
     family = hook.get("family") if is_obj(hook) else None
     ext = ctx.spec.get("ext")
     variety_sev = "NOTE" if is_obj(ext) and ext.get("source") == "creator-script" else None
-    if kind and ctx.active("C7.cta-repeat"):
+    # A closing the creator asked for, or the one the brand fixes (ext.ctaKind), is their choice: repeating it is not a variety defect.
+    choice = ext.get("ctaChoice") if is_obj(ext) else None
+    asked = is_obj(choice) and choice.get("by") in ("creator", "brand") and choice.get("kind") == kind
+    if kind and not asked and ctx.active("C7.cta-repeat"):
         recent = hist[-ctx.param("C7.cta-repeat")["window"]:]
         if any(e.get("cta") == kind for e in recent):
             emit(ctx, out, "C7.cta-repeat", sev=variety_sev, vars={"kindAr": _kind_name(kind, "ar"), "kindEn": _kind_name(kind, "en")})

@@ -31,6 +31,7 @@ try:  # _cs belongs to the validation package; this script still works without i
 
     _cs_paths.ensure_utf8_stdio()
 except Exception:  # pragma: no cover
+    _cs_paths = None
     for _stream in (sys.stdout, sys.stderr):
         try:
             _stream.reconfigure(encoding="utf-8")
@@ -277,7 +278,17 @@ def main(argv=None) -> int:
         text = json.dumps(doc, ensure_ascii=False, indent=2) + "\n"
         decided = creator_overrides(doc) if kind == "spec" else []
         if args.out:
-            write_atomic(Path(args.out), text)
+            # A post's spec is written under the post's one lock, like every other writer of it (spec_edit.py, merge-free.mjs ...).
+            if kind == "spec" and _cs_paths is not None:
+                try:
+                    with _cs_paths.post_lock(Path(args.out), wait=3.0):
+                        write_atomic(Path(args.out), text)
+                except Exception as exc:
+                    if getattr(exc, "code", "") == "E_CONFLICT":
+                        raise ExtractError("E_CONFLICT", str(exc), EX_CONFLICT)
+                    raise
+            else:
+                write_atomic(Path(args.out), text)
             if args.format == "text":
                 print(save_summary(doc, decided))
         elif args.format == "text":

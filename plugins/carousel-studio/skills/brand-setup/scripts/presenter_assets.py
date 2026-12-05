@@ -151,8 +151,8 @@ def materialize(spec, brand, brand_file, archived_assets=()):
 if __name__ == "__main__":
     # render.mjs can reuse an existing Studio with a different post, so resolve its actual inputs.
     try:
-        sys.stdin.reconfigure(encoding="utf-8")
-        sys.stdout.reconfigure(encoding="utf-8")
+        for stream in (sys.stdin, sys.stdout, sys.stderr):
+            stream.reconfigure(encoding="utf-8")
         doc = json.load(sys.stdin)
         warnings = materialize(doc["spec"], doc["brand"], doc.get("brandFile"), doc.get("archivedAssets", []))
         print(json.dumps({"assets": doc["spec"].get("assets", []), "presenter": doc["brand"]["visual"]["presenter"],

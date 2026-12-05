@@ -668,5 +668,35 @@ class ScriptToSpecTests(unittest.TestCase):
         self.assertTrue({("C2.body-words", "s03"), ("C2.cta-words", "s04")} <= kept, kept)
         self.assertEqual(len(spec["slides"][2]["body"].split()), 27)                  # every word stays
 
+
+class NoiseCaseTests(unittest.TestCase):
+    """Item 8: the cases from the sessions' evidence that the script import used to get wrong. Invented text only."""
+    parse = PastedFormatsTests.parse
+
+    def test_the_two_cover_lines_become_headline_and_sub_not_one_headline(self):
+        spec, _ = self.parse("١ | الغلاف\nالخطة جاهزة… بس فين الدليل؟\nجرّبنا ثلاث طرق ومعانا النتيجة.\n٢ | البداية\nرتّب الأدوات في مكان واحد.\n٣ | الخلاصة\nاحفظ المنشور", no_split=True)
+        cover = spec["slides"][0]
+        self.assertEqual(cover["headline"], "الخطة جاهزة… بس فين الدليل؟")
+        self.assertEqual(cover["sub"], "جرّبنا ثلاث طرق ومعانا النتيجة.")
+        self.assertEqual(spec["hook"]["cover"].split(), "الخطة جاهزة… بس فين الدليل؟ جرّبنا ثلاث طرق ومعانا النتيجة.".split(), "every word, in order")
+
+    def test_a_headline_the_creator_broke_over_two_lines_stays_when_they_wrote_the_sub_as_its_own_paragraph(self):
+        spec, _ = self.parse("١ | الغلاف\nوكلاء اتواصلوا…\nمن غير إنترنت!\n\nإيه اللي حصل في الاختبارات؟\n٢ | الثانية\nنص.\n٣ | الخلاصة\nاحفظ المنشور", no_split=True)
+        self.assertEqual(spec["slides"][0]["headline"], "وكلاء اتواصلوا…\nمن غير إنترنت!")
+        self.assertEqual(spec["slides"][0]["sub"], "إيه اللي حصل في الاختبارات؟")
+
+    def test_a_third_cover_line_is_kept_after_the_second(self):
+        spec, _ = self.parse("١ | الغلاف\nسطر أول\nسطر ثان\nسطر ثالث\n٢ | الثانية\nنص.\n٣ | الخلاصة\nاحفظ المنشور", no_split=True)
+        self.assertEqual(spec["slides"][0]["headline"], "سطر أول")
+        self.assertEqual(spec["slides"][0]["sub"].replace("\n", " "), "سطر ثان سطر ثالث")
+
+    def test_the_closing_label_follows_the_posts_language_not_the_letters_of_the_ask(self):
+        arabic, _ = self.parse("فكرة واضحة\n---\nتفصيل مفيد\n---\nSave this post", no_split=True, dialect="eg")
+        self.assertEqual(arabic["slides"][-1]["type"], "cta")
+        self.assertEqual(arabic["slides"][-1]["title"], "الخلاصة", "an Arabic post never gets an English label")
+        english, _ = self.parse("A clear idea\n---\nA useful detail\n---\nSave this post", no_split=True, dialect="en")
+        self.assertEqual(english["slides"][-1]["title"], "Next step", "an English post keeps it")
+
+
 if __name__ == "__main__":
     unittest.main()

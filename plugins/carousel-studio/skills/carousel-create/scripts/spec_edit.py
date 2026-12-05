@@ -223,6 +223,11 @@ def hook_check(ctx, row, checks, dialect):
     return ok, "%s %s | %s | %s | %s" % (family["code"], family["label"][lang], family["fails"][lang], items, label)
 
 
+def plain_title(value):
+    """The hook's text and cover are shown as titles (the PDF's, the report's): no emphasis marks in them. `fitted` keeps the cover's own fields."""
+    return " ".join(cstext.strip_markup(value or "").split())
+
+
 def chosen_hook(args, spec):
     if (spec.get("ext") or {}).get("source") == "creator-script":
         usage("The ready-script opening is kept at import. Use check-hook to review it.")
@@ -258,8 +263,8 @@ def chosen_hook(args, spec):
             args.hook_check_line = line
         fields = row["fit"]["fields"]
         hid = row.get("templateId") or "free-" + cid
-        choice = {"id": hid, "candidateId": cid, "family": row["family"], "text": row["text"] or row["coverText"],
-                  "cover": row["coverText"], "slide2": row["slide2"], "fitted": fields,
+        choice = {"id": hid, "candidateId": cid, "family": row["family"], "text": plain_title(row["text"] or row["coverText"]),
+                  "cover": plain_title(row["coverText"]), "slide2": row["slide2"], "fitted": fields,
                   "score": {"R": row["rules"]["R"], "P": row["prior"]["P"], "J": row["J"], "total": row["total"]}}
         choice.update({k: row[k] for k in ("source", "templateId", "pack", "freeReason") if k in row})
         choices.append(choice)

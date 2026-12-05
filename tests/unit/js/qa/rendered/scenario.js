@@ -106,7 +106,7 @@
     };
   }
 
-  async function runCase(name, slides, tok, extraSpec, opts) {
+  async function runCase(name, slides, tok, extraSpec, opts, brand) {
     stage.innerHTML = "";
     slides.forEach(function (s) { stage.appendChild(s); });
     var t = tok || tokens();
@@ -115,7 +115,7 @@
       tokens: t,
       slides: slides.map(function (el, i) { return { id: el.getAttribute("data-cs-slide"), index: i, el: el, tokens: t, fit: { slots: {} } }; })
     };
-    var res = await QA.runRendered({ spec: sp, tokens: t, deck: deck }, opts || {});
+    var res = await QA.runRendered({ spec: sp, tokens: t, deck: deck, brand: brand || null }, opts || {});
     out[name] = res.map(function (r) { return r.rule + (r.el ? "@" + r.el : ""); });
     out[name + ":sev"] = res.map(function (r) { return r.rule + "=" + r.sev; });
     out[name + ":msg"] = res.map(function (r) { return r.rule + "=" + (r.msg.ar || "") + " | " + (r.msg.en || ""); });
@@ -346,6 +346,8 @@
   await runCase("default-look", base(), noBrand);
   var brandFont = tokens({ provenance: { "type.display.family": "brand", "type.heading.family": "brand", "roles.accent": "brand" }, type: { display: { family: "cairo" }, heading: { family: "cairo" }, body: { family: "readex-pro" } } });
   await runCase("default-look-brand", base(), brandFont);
+  // A brand that reached the check is a brand, even when the style keeps its own palette and nothing is bound from it.
+  await runCase("default-look-passed-brand", base(), noBrand, null, null, { slug: "demo-brand", name: "demo" });
 
   /* 9b ------------------------------------------------------- dead zone (D9) */
   await runCase("dead-zone", [makeSlide("s01", "cover", { heroPx: 150 })]);

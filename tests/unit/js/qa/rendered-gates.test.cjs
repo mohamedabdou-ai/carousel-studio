@@ -205,5 +205,7 @@ test("D7: default look is a NOTE and respects the brand's own font choice", opts
   assert.equal(rules("default-look").filter((r) => r === "D7.default-fonts").length, 2);
   assert.equal(sev("default-look", "D7.no-brand"), "NOTE");
   assert.deepEqual(out["default-look-brand"], [], "a brand-chosen Cairo is not a default look");
+  assert.equal(has("default-look-passed-brand", "D7.no-brand"), false, "a post that has a brand is never «no brand»");
+  assert.ok(has("default-look-passed-brand", "D7.default-fonts"), "its default fonts are still noted");
   assert.ok(has("overflow", "D7.default-layout"), "one untouched slide is 100% default layout");
 });

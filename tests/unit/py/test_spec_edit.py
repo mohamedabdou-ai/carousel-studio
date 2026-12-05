@@ -758,6 +758,22 @@ class TeamEditTests(unittest.TestCase):
         self.edit("cta", "--kind", "save", "--title", "احفظ", "--text", "احفظ القائمة.")
         self.assertEqual(self.read()["ext"]["ctaChoice"], {"by": "creator", "kind": "question"}, "an unmarked edit does not erase the mark; the gate compares the kind")
 
+    def test_the_hook_cover_that_becomes_a_title_carries_no_emphasis_marks(self):
+        editor = support.load_module(EDITOR, "spec_edit_titles")
+        self.assertEqual(editor.plain_title("==ملف Google== جاهز"), "ملف Google جاهز")
+        self.assertEqual(editor.plain_title("خطوة  أولى…\nثم ==الثانية=="), "خطوة أولى… ثم الثانية")
+        self.assertEqual(editor.plain_title(None), "")
+
+    def test_a_known_note_is_accepted_once_and_replaced_not_repeated(self):
+        self.edit("accept-note", "V1.still-hold", "--reason", "the loop is short on purpose")
+        self.edit("accept-note", "D6.orphan-connector@s03", "--reason", "seen on the phone")
+        self.edit("accept-note", "V1.still-hold", "--reason", "same note, new words")
+        notes = self.read()["ext"]["knownNotes"]
+        self.assertEqual(sorted((n["rule"], n.get("slide")) for n in notes), [("D6.orphan-connector", "s03"), ("V1.still-hold", None)])
+        self.assertEqual(next(n for n in notes if n["rule"] == "V1.still-hold")["reason"], "same note, new words")
+        self.edit("accept-note", "not a rule", "--reason", "x", status=64)
+        self.edit("accept-note", "D6.orphan-connector@s99", "--reason", "x", status=64)
+
     def test_apply_accepts_the_hook_record_so_no_script_patches_it(self):
         patch = self.root / "hook.json"
         patch.write_text(json.dumps({"post": {"hook": {"freeReason": "الغلاف كتبه المبدع"}}}, ensure_ascii=False), encoding="utf-8", newline="\n")

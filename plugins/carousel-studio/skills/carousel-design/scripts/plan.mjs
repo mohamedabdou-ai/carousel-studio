@@ -106,8 +106,26 @@ export function planSpec(spec, brand = null, { preset: presetId, runtime, replan
     style: { planV: out.style.planV || "", ...(out.style.motif ? { motif: out.style.motif } : {}) }, notes: planned.notes, capsHash: caps.hash } };
 }
 
-// Same-directory rename is atomic. Refuse to overwrite an edit made since the caller read the spec.
+/** The one lock of a post: exclusive creation of `<spec>.lock`, the file the Python writers (spec_edit.py, script_to_spec.py,
+ *  extract_spec.py) create too. A busy lock is a conflict (75), never stolen. */
+export function withPostLock(file, work) {
+  const lock = `${path.resolve(file)}.lock`;
+  let fd;
+  try { fd = fs.openSync(lock, "wx"); }
+  catch (e) {
+    if (e.code === "EEXIST") throw new LaneError("E_CONFLICT", `another writer holds ${lock}; wait for the handoff`, 75);
+    throw new LaneError("E_WRITE", `cannot take the pen: ${e.message}`, e.code === "ENOENT" ? EXIT.NOINPUT : EXIT.NOWRITE);
+  }
+  try { fs.writeSync(fd, `${process.pid}\n`); return work(); }
+  finally { fs.closeSync(fd); fs.rmSync(lock, { force: true }); }
+}
+
+// Same-directory rename is atomic. Refuse to overwrite an edit made since the caller read the spec. The post lock is held for the write.
 export function savePlanSpec(file, spec, original, runtime) {
+  return withPostLock(file, () => saveLocked(file, spec, original, runtime));
+}
+
+function saveLocked(file, spec, original, runtime) {
   const dir = path.dirname(path.resolve(file));
   let scratch;
   try {
