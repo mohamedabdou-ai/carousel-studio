@@ -415,7 +415,39 @@ function readCanvas(entry) {
 }
 
 /**
- * encodeMany({ canvases, frames, fps, drawFrame(i), bitrate?, loopHoldFrame?, onProgress?, signal? }) -> one MP4 per entry of `canvases`.
+ * A hardware encoder writes its first keyframe at a coarse quantiser (frame 0 against the poster SSIM 0.987 to 0.989 on a plain cover, bar 0.99),
+ * whatever the bitrate says. Repeating the poster before frame 0 and keeping the keyframe that follows lets rate control settle first: the
+ * encoder only looks backwards, so a short run of the poster alone predicts how the real file's first frame will come out. `openingFrames: "auto"`
+ * tries 0, 12, 30, 20 and 45 repeated frames on the poster, decodes each result, compares its first frame with the poster and takes the first that
+ * reaches OPENING_TARGET (the bar is 0.99), else the best one. A software encoder needs none.
+ */
+var OPENING_TRIES = [0, 12, 30, 20, 45], OPENING_TARGET = 0.995, OPENING_FALLBACK = 30;
+
+async function calibrateOpening(opts, support, view, fps, bitrate, signal) {
+  var metrics = CS.paint && CS.paint.metrics, tries = [], best = null, i, n, bytes, shot, ssim, poster;
+  if (support.preference === "prefer-software" || !metrics) return { preference: support.preference, opening: 0, tries: tries };
+  await opts.drawFrame(0);
+  poster = view.canvas;
+  if (view.y || view.h !== view.canvas.height) {
+    poster = document.createElement("canvas"); poster.width = view.canvas.width; poster.height = view.h;
+    poster.getContext("2d", { alpha: false }).drawImage(view.canvas, 0, view.y, view.canvas.width, view.h, 0, 0, view.canvas.width, view.h);
+  }
+  for (i = 0; i < OPENING_TRIES.length; i++) {
+    n = OPENING_TRIES[i]; ssim = -1;
+    try {
+      bytes = (await mp4EncodeMany({ canvases: [{ canvas: view.canvas, y: view.y, height: view.h }], frames: 2, fps: fps, bitrate: bitrate, signal: signal, openingFrames: n, drawFrame: function () {} }))[0];
+      shot = await decodeClipPoster(bytes);
+      ssim = metrics.ssim(shot, poster);
+    } catch (e) { if (e && e.code === "E_ABORTED") throw e; }
+    tries.push({ frames: n, ssim: Math.round(ssim * 10000) / 10000 });
+    if (!best || ssim > best.ssim) best = tries[tries.length - 1];
+    if (ssim >= OPENING_TARGET) break;
+  }
+  return { preference: support.preference, opening: best && best.ssim >= 0 ? best.frames : OPENING_FALLBACK, tries: tries };
+}
+
+/**
+ * encodeMany({ canvases, frames, fps, drawFrame(i), bitrate?, loopHoldFrame?, openingFrames? (a count, or "auto"), onProgress?, signal? }) -> one MP4 per entry of `canvases`.
  * An entry is a canvas, or { canvas, y, height } for a full-width window of one (so a 4:5 crop of the 3:4 paint costs no second read).
  * `drawFrame(i)` must leave frame i on every canvas (it is awaited before the frames are read), so one paint feeds several crops of the
  * same cover. Canvases must be opaque (the exporter's are).
@@ -428,6 +460,10 @@ async function mp4EncodeMany(opts) {
   if (!support.supported) throw mp4Error("E_ENCODER_UNSUPPORTED", support.reason || "H.264 encoding is not supported here.", { codec: null });
   var mb = await loadMediabunny();
   if (signal && signal.aborted) throw mp4Error("E_ABORTED", "The export was cancelled.");
+  var opening = 0, run = { preference: support.preference, opening: 0, tries: [] };
+  if (opts.openingFrames === "auto") { run = await calibrateOpening(opts, support, views[0], fps, bitrate, signal); opening = run.opening; }
+  else if (opts.openingFrames > 0) { opening = Math.round(opts.openingFrames); run.opening = opening; }
+  X.mp4.lastRun = run;
   var reads = [], yuv = views.map(function (v) {
     var at = -1, k;
     for (k = 0; k < reads.length; k++) if (reads[k].canvas === v.canvas) at = k;
@@ -456,11 +492,14 @@ async function mp4EncodeMany(opts) {
       reads.forEach(function (rd) { rd.cur = readCanvas(rd); });
       yuv.forEach(function (y) { y.view.convert(y.read.cur, y.read.prev); });
       reads.forEach(function (rd) { if (rd.prev) rd.prev.set(rd.cur); else rd.prev = new Uint32Array(rd.cur); rd.cur = null; });
-      await Promise.all(sources.map(function (src, k) {
-        var sample = new mb.VideoSample(yuv[k].view.frame(Math.round(i * 1e6 / fps), Math.round(1e6 / fps)), { timestamp: i / fps, duration: 1 / fps });
-        var encodeOptions = i === opts.loopHoldFrame ? { keyFrame: true } : undefined;
-        return src.add(sample, encodeOptions).then(function () { sample.close(); }, function (e) { sample.close(); throw e; });
-      }));
+      // The opening frames are the poster repeated before frame 0 (see mp4PosterHold): same planes, earlier timestamps.
+      for (var rep = i === 0 ? 0 : opening; rep <= opening; rep++) {
+        var at = i === 0 ? rep : i + opening, forced = i === opts.loopHoldFrame || (i === 0 && rep === opening);
+        await Promise.all(sources.map(function (src, k) {
+          var sample = new mb.VideoSample(yuv[k].view.frame(Math.round(at * 1e6 / fps), Math.round(1e6 / fps)), { timestamp: at / fps, duration: 1 / fps });
+          return src.add(sample, forced ? { keyFrame: true } : undefined).then(function () { sample.close(); }, function (e) { sample.close(); throw e; });
+        }));
+      }
       if (opts.onProgress && (i % step === 0 || i === frames - 1)) opts.onProgress({ job: "mp4", done: i + 1, total: frames, label: "frames" });
     }
     await Promise.all(outputs.map(function (out) { return out.finalize(); }));
@@ -469,15 +508,15 @@ async function mp4EncodeMany(opts) {
     throw e;
   }
   var bytes = outputs.map(function (out) { return new Uint8Array(out.target.buffer); });
-  if (opts.loopHoldFrame !== undefined) {
+  if (opts.loopHoldFrame !== undefined || opening) {
     // Rate control can give identical noisy canvases different quantisation even at a forced keyframe.
     // Remux the closing hold from frame 0's independent packet so every decoded hold frame really matches it.
-    bytes = await Promise.all(bytes.map(function (b) { return mp4PosterHold(mb, b, opts.loopHoldFrame, fps, signal); }));
+    bytes = await Promise.all(bytes.map(function (b) { return mp4PosterHold(mb, b, opts.loopHoldFrame, fps, signal, opening); }));
   }
   return bytes;
 }
 
-async function mp4PosterHold(mb, bytes, holdFrame, fps, signal) {
+async function mp4PosterHold(mb, bytes, holdFrame, fps, signal, opening) {
   var input = new mb.Input({ source: new mb.BlobSource(new Blob([bytes])), formats: mb.ALL_FORMATS });
   var output = new mb.Output({ format: new mb.Mp4OutputFormat({ fastStart: "in-memory" }), target: new mb.BufferTarget() });
   try {
@@ -487,9 +526,12 @@ async function mp4PosterHold(mb, bytes, holdFrame, fps, signal) {
     await output.start();
     for await (var packet of sink.packets()) {
       if (signal && signal.aborted) throw mp4Error("E_ABORTED", "The export was cancelled.");
-      if (!poster) poster = packet;
-      var held = Math.round(packet.timestamp * fps) >= holdFrame;
-      await source.add(held ? poster.clone({ timestamp: packet.timestamp, duration: packet.duration, sequenceNumber: packet.sequenceNumber }) : packet, { decoderConfig: config });
+      var index = Math.round(packet.timestamp * fps) - (opening || 0);
+      if (index < 0) continue;                                      // the opening frames only warmed the rate control up
+      var shifted = opening ? packet.clone({ timestamp: index / fps, duration: packet.duration, sequenceNumber: index }) : packet;
+      if (!poster) poster = shifted;
+      var held = holdFrame !== undefined && index >= holdFrame;
+      await source.add(held ? poster.clone({ timestamp: shifted.timestamp, duration: shifted.duration, sequenceNumber: shifted.sequenceNumber }) : shifted, { decoderConfig: config });
     }
     await output.finalize();
     return new Uint8Array(output.target.buffer);

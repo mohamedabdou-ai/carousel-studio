@@ -8,9 +8,64 @@ import { checkVideo } from "../../plugins/carousel-studio/skills/carousel-design
 const CASES = [["mistakes", "story"], ["counter", "counter"], ["urgent", "drop-clock"], ["spread", "map-dots"], ["myth", "stamp"], ["steps", "reorder"], ["opinion", "highlight-sweep"], ["opinion", "calm"], ["heritage", "story"], ["heritage", "counter"], ["opinion", "curtain"], ["opinion", "zoom"], ["counter", "notify"], ["english", "split"]];
 CASES.push(...["curtain", "zoom", "notify", "split"].map((id) => ["bare", id]));
 
+// Item 4 of the cover-motion work: a device whose only H.264 encoder is a hardware one (a phone). Its first keyframe came out coarse (frame 0 against
+// the poster SSIM 0.987 to 0.989, bar 0.99). The exporter now repeats the poster before frame 0 as long as a measurement says it must.
+const HARDWARE_ONLY = `(() => {
+  const real = VideoEncoder.isConfigSupported.bind(VideoEncoder), configure = VideoEncoder.prototype.configure;
+  VideoEncoder.isConfigSupported = async (c) => c.hardwareAcceleration === "prefer-software" ? { supported: false } : real({ ...c, hardwareAcceleration: "prefer-hardware" });
+  VideoEncoder.prototype.configure = function (c) { return configure.call(this, { ...c, hardwareAcceleration: "prefer-hardware" }); };
+})()`;
+export const hardwareTests = [
+  {
+    name: "hardware-only encoder: the opening is calibrated by measurement and the first frame meets the loop bar",
+    async run(t) {
+      for (const tool of ["ffprobe", "ffmpeg"]) { const p = spawnSync(tool, ["-version"], { windowsHide: true }); if (p.error || p.status) t.skip(tool + " unavailable"); }
+      if (!(await t.page.evaluate(async () => (await VideoEncoder.isConfigSupported({ codec: "avc1.640028", width: 1080, height: 1440, bitrate: 8e6, framerate: 30, hardwareAcceleration: "prefer-hardware" })).supported))) t.skip("no hardware H.264 encoder here");
+      const work = fs.mkdtempSync(path.join(os.tmpdir(), "cs-hw-"));
+      try {
+        const encoded = await t.page.evaluate(async (patch) => {
+          eval(patch);
+          const spec = JSON.parse(JSON.stringify(CS_FIXTURES.mistakes));
+          spec.cover.motion = { recipe: "highlight-sweep", feel: "calm", seconds: 6, fps: 30, source: "internal" };
+          const deck = await CS.core.render.deck(spec, null, { slideIds: ["s01"] }), poster = await CS.paint.raster(deck.slides[0].el, { type: "png" }); deck.dispose();
+          const file = await CS.export.cover(spec, { brand: null, assets: () => null });
+          const b64 = (u) => { let s = ""; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode(...u.subarray(i, i + 0x8000)); return btoa(s); };
+          return { video: b64(file.bytes), poster: b64(poster.bytes), run: CS.export.mp4.lastRun };
+        }, HARDWARE_ONLY);
+        const file = path.join(work, "hw.mp4"), poster = path.join(work, "hw.png");
+        fs.writeFileSync(file, Buffer.from(encoded.video, "base64")); fs.writeFileSync(poster, Buffer.from(encoded.poster, "base64"));
+        const r = checkVideo(file, { poster, expect: "1080x1440", seconds: 6, fps: 30 });
+        console.log(`# hardware-only: ${JSON.stringify({ opening: encoded.run.opening, tries: encoded.run.tries, frame0: r.loop.frame0VsPoster, last: r.loop.lastVsFrame0 })}`);
+        t.ok(encoded.run.opening > 0 && encoded.run.tries.length > 0, "a hardware encoder gets a measured opening");
+        t.eq(r.counts.block, 0, "V1 BLOCKs: " + JSON.stringify(r.results)); t.gte(r.loop.frame0VsPoster.ssim, 0.99); t.gte(r.loop.frame0VsPoster.psnr, 32);
+        t.gte(r.loop.lastVsFrame0.ssim, 0.995); t.gte(r.frames ?? 180, 180);
+      } finally { fs.rmSync(work, { recursive: true, force: true }); }
+    }
+  },
+  {
+    name: "the opening is the fewest repeated frames whose first frame reaches the target; a software encoder needs none",
+    async run(t) {
+      const r = await t.page.evaluate(async (patch) => {
+        const spec = JSON.parse(JSON.stringify(CS_FIXTURES.opinion));
+        spec.cover.motion = { recipe: "calm", feel: "calm", seconds: 5, fps: 30, source: "internal" };
+        const software = await (async () => { await CS.export.cover(spec, { brand: null, assets: () => null }); return CS.export.mp4.lastRun; })();
+        eval(patch);
+        const scores = [0.981, 0.9944, 0.9961, 0.999], realSsim = CS.paint.metrics.ssim; let calls = 0;
+        CS.paint.metrics.ssim = function () { return calls < 3 ? scores[calls++] : realSsim.apply(this, arguments); };
+        await CS.export.cover(spec, { brand: null, assets: () => null });
+        CS.paint.metrics.ssim = realSsim;
+        return { software, hardware: CS.export.mp4.lastRun };
+      }, HARDWARE_ONLY);
+      t.eq([r.software.opening, r.software.tries], [0, []], "software: no opening, nothing measured");
+      t.eq(r.hardware.tries.map((x) => [x.frames, x.ssim]), [[0, 0.981], [12, 0.9944], [30, 0.9961]], "tries stop at the first that reaches the target");
+      t.eq(r.hardware.opening, 30);
+    }
+  }
+];
+
 export default {
   module: "video",
-  tests: [...CASES.map(([fx, recipe]) => ({
+  tests: [...hardwareTests, ...CASES.map(([fx, recipe]) => ({
     name: `${recipe} on ${fx}: frame 0 and the last frame equal the poster, no blank frame, at most 3 flashes a second`,
     async run(t) {
       const r = await t.page.evaluate(async ([fx, recipe]) => {

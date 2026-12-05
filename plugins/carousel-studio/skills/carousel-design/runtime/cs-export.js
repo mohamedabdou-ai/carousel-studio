@@ -530,6 +530,8 @@ async function renderCover(spec, ctx, o) {
       // Every element is at rest from settleBy on (motion.validate), so the closing frames are the poster again: the encoder repeats frame 0's own
       // packet there, which makes the last frame decode exactly like frame 0 (the loop bar of gate V1) instead of a P-frame near it.
       loopHoldFrame: Math.min(frames - 1, Math.round(T.settleBy * fps)),
+      // A hardware encoder draws its first keyframe coarsely: the poster is repeated before frame 0 as long as measuring says it must be (software: not at all).
+      openingFrames: "auto",
       onProgress: function (p) { reportProgress(o, p); },
       drawFrame: async function (i) {
         ctrl.seek(i / fps);
@@ -547,7 +549,8 @@ async function renderCover(spec, ctx, o) {
       flashes = windowFlashes.filter(function (f) { return f > i - fps && f <= i; }).length;
       if (flashes > maxFlashes) maxFlashes = flashes;
     }
-    var infoBase = Object.assign({ blankFrames: blank, flashesPerSecondMax: maxFlashes, constantRate: true, audio: "none" }, motionMetrics(stats, fps, T.holdIn, T.settleBy));
+    var run = X.mp4.lastRun || {};
+    var infoBase = Object.assign({ encoder: { preference: run.preference || null, opening: run.opening || 0 }, blankFrames: blank, flashesPerSecondMax: maxFlashes, constantRate: true, audio: "none" }, motionMetrics(stats, fps, T.holdIn, T.settleBy));
     var files = [], infos = [];
     order.forEach(function (v, k) {
       var path = v + "/01-cover.mp4", crop = v === "4x5", a = crop ? cropCanvas(first, CROP_4X5.y, CROP_4X5.h) : first, z = crop ? cropCanvas(last, CROP_4X5.y, CROP_4X5.h) : last, p = crop ? cropCanvas(poster, CROP_4X5.y, CROP_4X5.h) : poster;
