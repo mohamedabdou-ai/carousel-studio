@@ -95,16 +95,3 @@ test("C16: oversized candidate-preset sheets fail before rendering with a split-
   const page = { evaluate(fn, args) { return import("node:vm").then(({ default: vm }) => vm.runInNewContext(`(${fn})(${JSON.stringify(args)})`, context)); } };
   await assert.rejects(render.coverLab(page, spec, null, { presets: ["all"], candidates }), e => e.code === "E_USAGE" && /split.*covers/i.test(e.message));
 });
-
-test("looks: the render tool counts the looks a build installs the way the builder does (release at or below the plugin version)", () => {
-  const cases = [["1.0", "1.2.0", true], ["2.0", "1.2.0", false], ["2.0", "2.0.0", true], ["2.0", "cs-2.0.0", true], ["2.0", "2.0.0-rc.1", true], ["2.1", "2.0.0", false], ["10.0", "9.0.0", false], ["", "2.0.0", false], ["later", "2.0.0", false]];
-  for (const [ships, version, want] of cases) assert.equal(render.loadsByDefault(ships, version), want, `${ships} on ${version}`);
-  const kept = process.env.CS_ALL_PRESETS;
-  try {
-    delete process.env.CS_ALL_PRESETS;
-    assert.equal(render.installedLookCount("1.2.0"), 3, "a 1.2 build installs three looks");
-    assert.equal(render.installedLookCount("2.0.0"), 7, "a 2.0 build installs seven");
-    process.env.CS_ALL_PRESETS = "1";
-    assert.equal(render.installedLookCount("1.2.0"), 7, "CS_ALL_PRESETS loads the held-back looks too");
-  } finally { if (kept === undefined) delete process.env.CS_ALL_PRESETS; else process.env.CS_ALL_PRESETS = kept; }
-});

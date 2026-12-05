@@ -2,7 +2,7 @@
 
 All notable changes to Carousel Studio (كاروسيل ستوديو) are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project follows [Semantic Versioning](https://semver.org/). The plugin version in `plugins/carousel-studio/.claude-plugin/plugin.json` and `.claude-plugin/marketplace.json` always matches the newest entry.
 
-## [Unreleased] - 2.0.0
+## [2.0.0] - YYYY-MM-DD
 
 ### How-to posts with real screenshots
 

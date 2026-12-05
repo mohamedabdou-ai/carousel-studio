@@ -10,10 +10,8 @@ import base64
 import contextlib
 import io
 import json
-import os
 import re
 import shutil
-import subprocess
 import sys
 import tempfile
 import unittest
@@ -725,20 +723,6 @@ class TestHelpers(unittest.TestCase):
                 self.assertNotIn("swiss", [p["id"] for p in BUILDER.load_presets(root)[1]])
             with patch.dict("os.environ", {"CS_ALL_PRESETS": "1"}):
                 self.assertIn("swiss", [p["id"] for p in BUILDER.load_presets(root)[1]])
-
-    def test_the_render_tool_decides_the_same_way(self):
-        """render.mjs keeps a JavaScript twin of loads_by_default (it counts the installed looks before a page exists): same table, same answers."""
-        table = [("1.0", "1.2.0"), ("2.0", "1.2.0"), ("2.0", "2.0.0"), ("2.0", "cs-2.0.0"), ("2.0", "2.0.0-rc.1"), ("2.1", "2.0.0"), ("10.0", "9.0.0"), ("", "2.0.0"), ("later", "2.0.0")]
-        node = shutil.which("node")
-        if not node:
-            self.skipTest("node is not installed")
-        code = ("import(process.argv[1]).then(m => console.log(JSON.stringify(JSON.parse(process.argv[2]).map(([a, b]) => m.loadsByDefault(a, b)))))")
-        done = subprocess.run([node, "-e", code, (SKILL / "scripts" / "render.mjs").as_uri(), json.dumps(table)], capture_output=True, text=True, encoding="utf-8")
-        self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertEqual(json.loads(done.stdout), [BUILDER.loads_by_default(a, b) for a, b in table])
-        done = subprocess.run([node, "-e", "import(process.argv[1]).then(m => console.log(m.installedLookCount()))", (SKILL / "scripts" / "render.mjs").as_uri()],
-                              capture_output=True, text=True, encoding="utf-8", env={**os.environ, "CS_ALL_PRESETS": ""})
-        self.assertEqual(int(done.stdout.strip()), len(BUILDER.load_presets(SKILL)[1]))
 
     def test_legacy_oversize_decks_open_but_keep_the_slide_count_block(self):
         from _cs import qa

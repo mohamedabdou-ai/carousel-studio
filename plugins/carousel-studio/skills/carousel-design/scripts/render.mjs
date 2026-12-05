@@ -35,22 +35,6 @@ import { EXIT, LaneError, buildStudioPage, haveTool, launchChromium, openStudio,
 import { planSpec, savePlanSpec, readPlanSource, loadPlanner } from "./plan.mjs";
 import { drawContact } from "./render_contact.mjs";
 
-/** The twin of build_studio.py loads_by_default: a look loads when the release it ships in is at or below the plugin's version (tests/unit/py/test_build_studio.py holds the two together). */
-function versionCore(text) { const m = /^(?:cs-)?(\d+(?:\.\d+)*)/.exec(String(text ?? "").trim()); return m ? m[1].split(".").map(Number) : null; }
-function loadsByDefault(ships, version) {
-  const want = versionCore(ships), have = versionCore(version);
-  if (!want || !have) return false;
-  for (let i = 0; i < Math.max(want.length, have.length); i++) { const a = want[i] || 0, b = have[i] || 0; if (a !== b) return a < b; }
-  return true;
-}
-/** How many looks this build installs: every look of the style index that loads by default (all of them under CS_ALL_PRESETS=1, for tests). */
-function installedLookCount(version) {
-  const here = path.dirname(fileURLToPath(import.meta.url));
-  const entries = readJson(path.join(here, "../styles/index.json"), "presets").presets;
-  const have = version ?? readJson(path.join(here, "../../../.claude-plugin/plugin.json"), "plugin").version;
-  return entries.filter((p) => process.env.CS_ALL_PRESETS === "1" || loadsByDefault(p.ships ?? "1.0", have)).length;
-}
-
 const CHUNK = 4 * 1024 * 1024;
 const ALL_FORMATS = ["png", "jpeg", "pdf", "zip", "source", "qa"];
 const DEFAULT_FORMATS = ALL_FORMATS.filter((f) => f !== "source");     // the source files are an opt-in, as in the Studio
@@ -341,7 +325,7 @@ async function main(argv) {
   let spec = input.value;
   checkCoverControls(spec);
   const presetCount = o.presetList.includes("all")
-    ? installedLookCount()
+    ? readJson(path.join(path.dirname(fileURLToPath(import.meta.url)), "../styles/index.json"), "presets").presets.length   // the build decides which looks load (build_studio.loads_by_default); this early size check counts them all, so it can only be early, never late
     : Math.max(1, new Set(o.presetList).size);
   const candidates = o.coversFile ? coverCandidates(readJson(o.coversFile, "covers"), presetCount) : null;
   let brand = o.brandFile ? readJson(o.brandFile, "brand") : null;
@@ -471,7 +455,7 @@ async function main(argv) {
   }
 }
 
-export { loadsByDefault, installedLookCount, parseArgs, validate, coverCandidates, checkCoverControls, coverLab, preflight, wanted, exportExitCode, coverVideoOutcome, wantsCoverVideo, slideCountReport };
+export { parseArgs, validate, coverCandidates, checkCoverControls, coverLab, preflight, wanted, exportExitCode, coverVideoOutcome, wantsCoverVideo, slideCountReport };
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   main(process.argv.slice(2)).then((c) => { process.exitCode = c; }, (e) => {
