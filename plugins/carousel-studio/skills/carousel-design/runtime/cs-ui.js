@@ -119,7 +119,9 @@ function cloneUnique(node) {
   if (copy.id) ids[copy.id] = 1;
   var names = Object.keys(ids);
   if (!names.length) return copy;
-  function fix(text) { return names.reduce(function (t, id) { return t.split("#" + id).join("#" + id + tag); }, text); }
+  // one pass, the longest id first: "#vS-10" is never read as "#vS-1" followed by a 0
+  var hit = new RegExp("#(" + names.sort(function (a, b) { return b.length - a.length; }).map(function (id) { return id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); }).join("|") + ")(?![\\w-])", "g");
+  function fix(text) { return text.replace(hit, function (m, id) { return "#" + id + tag; }); }
   var all = Array.prototype.slice.call(copy.querySelectorAll("*")); all.unshift(copy);
   all.forEach(function (n) {
     if (n.id && ids[n.id]) n.id = n.id + tag;

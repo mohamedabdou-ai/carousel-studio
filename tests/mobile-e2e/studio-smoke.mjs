@@ -499,6 +499,23 @@ if (realEngine) await scenario("Motion: a tile at rest shows the poster, no id r
     host.remove(); a.remove(); b.remove(); return out;
   });
   eq([synthetic.dup, synthetic.refsFollow, synthetic.own, synthetic.original, synthetic.style], [[], true, true, "cp", true], "a clone's ids and the references to them are its own");
+  const prefixed = await page.evaluate(() => {      // kit.uid gives vS-1 and vS-10: one id is the start of the other, and every reference must still land on its own element
+    const host = document.createElement("div");
+    host.innerHTML = '<svg width="4" height="4"><defs><clipPath id="vS-1"><rect width="4" height="4"/></clipPath><clipPath id="vS-10"><rect width="2" height="2"/></clipPath></defs><rect id="r1" clip-path="url(#vS-1)" width="4" height="4"/><rect id="r2" clip-path="url(#vS-10)" width="4" height="4"/><use id="u1" href="#vS-1"/><use id="u10" href="#vS-10"/></svg><p id="t1">a</p><p id="t10">b</p><div id="box" aria-labelledby="t1 t10 vS-1 vS-10"></div><style>#vS-1{opacity:1}#vS-10{opacity:.5}</style>';
+    document.body.appendChild(host);
+    const a = CS.ui._.cloneUnique(host); document.body.append(a);
+    const out = {
+      r1: a.querySelector("[id^=r1]").getAttribute("clip-path") === "url(#" + a.querySelectorAll("clipPath")[0].id + ")",
+      r2: a.querySelector("[id^=r2]").getAttribute("clip-path") === "url(#" + a.querySelectorAll("clipPath")[1].id + ")",
+      u1: a.querySelector("[id^=u1-]").getAttribute("href") === "#" + a.querySelectorAll("clipPath")[0].id,
+      u10: a.querySelector("[id^=u10-]").getAttribute("href") === "#" + a.querySelectorAll("clipPath")[1].id,
+      label: a.querySelector("[aria-labelledby]").getAttribute("aria-labelledby").split(" ").every((v) => !!a.querySelector("[id='" + v + "']")),
+      style: [...a.querySelector("style").textContent.matchAll(/#(vS-1\d*-m\d+)\{/g)].map((m) => m[1]),
+      ids: [...a.querySelectorAll("clipPath")].map((n) => n.id),
+    };
+    host.remove(); a.remove(); return out;
+  });
+  eq([prefixed.r1, prefixed.r2, prefixed.u1, prefixed.u10, prefixed.label, prefixed.style], [true, true, true, true, true, prefixed.ids], "ids that start with one another (vS-1, vS-10) keep their own references");
   if (!r.resting) throw new Error("no tile ever showed the poster");
   const off = await page.evaluate(() => { const b = [...document.querySelectorAll(".ui-mtile-wrap.is-off button")]; b[0].focus(); return { n: b.length, focus: document.activeElement === b[0], tab: b.every((x) => x.tabIndex >= 0 && !x.disabled), named: b.every((x) => x.getAttribute("aria-label").includes(" · ") && x.getAttribute("aria-label").includes(x.parentElement.querySelector(".ui-mtile-reason").textContent.trim())) }; });
   eq([off.focus, off.tab, off.named], [true, true, true], "unavailable tiles are focusable, aria-disabled and read out with their reason");
