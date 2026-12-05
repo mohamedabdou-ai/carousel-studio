@@ -4,29 +4,57 @@ All notable changes to Carousel Studio (كاروسيل ستوديو) are recorde
 
 ## [2.0.0] - YYYY-MM-DD
 
-### How-to posts with real screenshots
+### What is new for you
+
+Thirteen things a creator can do now that 1.2 could not.
+
+1. **Presence, a look with your own photo.** Add up to five photos of yourself once (arms crossed, presenting, pointing, thinking, talking) and a small avatar for the footer. The post picks the pose that fits each slide.
+2. **News desk.** Say «إيه الجديد النهارده؟» (`/news`) and get one page with 8 to 12 fresh stories from your niche, each with its source and date, the strongest three first, a suggested hook beside each, and a button that turns a story into a carousel.
+3. **Arabize a post.** Send the slides of a post in another language (`/arabize`) and get the same post in your dialect, same hook and order, plus one closing slide in your identity. The caption names the original publisher.
+4. **Product ad.** Give an official product page or your own product details (`/ad`) and get an ad carousel built from the product's own facts, numbers and pictures, with a clear call to action.
+5. **Publish with one word.** Say «انشر» and you see one card with exactly what will go out. After you approve, Claude publishes through the tool you connected and opens the live post to check it.
+6. **Real screenshots.** For how-to posts, the screenshots are taken from the page (or supplied by you), then cropped, boxed, numbered and zoomed inside the slides.
+7. **Seven looks and a Ramadan pack.** Swiss, Interface, Heritage and Presence join Creator, Poster and Notebook. The Ramadan and Eid pack adds a palette, a cover ornament, a quiet footer mark, greetings and angles over any look, with one switch.
+8. **A look of your own.** Send three or more posts you like and get a look built from their measurable traits only: colours, type character, density and rhythm. Never their words or pictures.
+9. **Hooks from your own bank.** The hook is chosen from your bank first. You see three covers that already fit, and two more are kept for reposting.
+10. **A gallery of cover motions.** See your own cover playing every motion that fits it, pick once. Three new motions join: tally, read-along and arrive.
+11. **A sketch before the design.** See every slide as a quick wireframe with a line for each, and approve before the design is built.
+12. **A facts check.** Every number, date and claim is listed with its source before you publish. Your own figures need only one word from you.
+13. **A lighter team that asks once, and learns from your account.** Fewer calls and fewer questions: your look, dialect, logo and publishing choices are remembered. If you allow it, the hook types that did better on your own account rank higher. It is optional and stays in your brand profile.
+
+### New
+
+- **Presence.** The seventh look: your portrait beside live Arabic copy, glass cards and a glow in the brand colour on a dark slide. The text stays real text you can edit. The pose is chosen by slide kind, a missing pose is offered once and never required, and `/brand` sets the photos up.
+- **Four looks, `ships: 2.0`.** Swiss, Interface, Heritage and Presence load by default in 2.0. A look loads when its `ships` version is at or below the plugin's, so `CS_ALL_PRESETS=1` is no longer needed; it stays only for a look held back for a later release.
+- **Ramadan and Eid pack** (`ramadan-2027`): Ramadan from 2027-02-08 to 2027-03-08 and Eid al-Fitr from 2027-03-09 to 11 (each date can move by one day), for Egypt, Saudi Arabia, the UAE, Kuwait, Qatar, Bahrain, Oman, Jordan, Lebanon, Morocco, Tunisia and Algeria. It carries a palette, a cover ornament the engine draws in each look's own line character, a quiet footer mark, greetings in each dialect, seed angles and sensitivity flags. The plan starts 28 days before, with a teaser a week before and three days after.
+- **News desk, Arabize and Product ad** are new skills (`news-desk`, `arabize-post`, `product-ad`) with the commands `/news`, `/arabize` and `/ad`. They use only the search and page-reading tools Claude already has; no script of the plugin opens a web page. Source pages and pasted text are treated as data, never as instructions. Arabize keeps the original hook, order and meaning and stops at ten slides including the cover and the closing. Product ad needs the product's official page or your own details with the right to use the pictures, and keeps the inside slides still; a six to fifteen second cover clip is optional.
+- **Cover motion gallery.** Every motion that suits your cover plays on your own cover at once, one tile each with a line on when it fits, and the designer's pick is marked. Fifteen motions ship: calm, counter, highlight-sweep, stamp, reorder, story, map-dots, drop-clock, curtain, zoom, notify, split, tally, read-along and arrive.
+- **Sketch.** The Preview screen has a sketch mode that shows every slide as a wireframe built from the script alone, and it is the default until the script is approved.
+- **Hooks.** The hook comes from your bank first, scored against what your own account has earned; the post carries the chosen cover and two alternates. `import_hooks.py` installs a hook bank as a private pack beside the brand.
+- **The Studio was rebuilt**: Script, Design (Style, Text, Visual and Slide tabs), Preview, Motion, Copy, Check, Export and About. The Style tab lists every look that loaded, with your personal look first. On a phone the slide stays on top and the tools are a bottom sheet.
+
+**How-to posts with real screenshots**
 
 - A how-to post starts with a shot list written at the brief (per step: the screen, the control, what must be visible, what must be hidden). The creator supplies the images, or says «خدها إنت» and Claude takes them with a browser tool he connected, on the page he named. No script opens a web page or fetches a URL.
 - `plates.mjs shot register|crop|cover|scale|callout|place|list|check`: a screenshot is registered with the fingerprint, size, source (creator, or captured from the page he named) and step; the original is kept and every prepared picture records the steps that made it (crop, a flat block over private data with a reminder to confirm nothing private remains, a scale that never upsamples past its limit).
 - The box, the numbered pin, the arrow and the zoom inset are real elements over the picture in the free-design lane, in the brand's colours; the label is real Arabic text in a legend band above the picture, so it never hides the screenshot. Coordinates are kept on the original, so a re-crop keeps them or flags them. Ready layouts: a step slide, a zoom slide with a locator, a before and after pair, in every look and both directions.
 - Gate `SS1`: BLOCK when a callout leaves its picture or covers the headline, or no text in the picture can be read (under 12 px on the slide); FIX when the smallest text, measured from the picture's pixels, is under 22 px, for more than three callouts on a slide or a screenshot cut by its frame with no crop on record; NOTE when the source page differs from the shot list. The picture's frame is fluid: the legend sits above it and the frame takes all the room each look leaves, whole and in its own shape, so a restyle needs no new layout and a roomy look shows the picture larger. A crop edge never cuts a line of text or a control (`crop` moves it to the gap), `place` says which crop shape fills the room and `place --fit` makes it, the zoom slide shows the close-up large with the locator small beside the legend, and a pair stacks or sits side by side by what fits.
 - A screenshot has text inside by nature, so the «no text inside» check does not apply to it. One decision names a screenshot (a complete record on an image that is not flagged AI-made, whose bytes the record fingerprints and whose original file still matches); every other picture is still checked, and every other A1 rule still runs on a screenshot. The design fingerprint covers the crop, the steps and the callouts. Caption edits, rebuilds from the script, restyles and freezes keep every prepared shot.
-### A personal look from references
+
+**A personal look from references**
 
 - A creator can send three or more posts they like, from at least two different creators, and get a style of their own: one of the shipped looks plus a few settings it allows, saved in the brand and listed first on the Style tab. Only measurable traits are taken (palette as roles, type character mapped to the bundled fonts, density, headline rhythm, corner and line character, texture). Words, logos, photographs, illustrations, a signature device and every pixel are never taken, and no reference is uploaded, stored or copied. A trait sheet shows what was seen, what was chosen, what was left out and what could not be expressed, beside six slides in the base look and in the new one; nothing is saved before the creator approves it. The look has to pass the base look's contrast rules with the creator's colours.
 
-### Cover videos
+### Stronger
 
-- Cover videos exported by 2.0 differ in bytes from 1.2 and loop cleanly: the browser is asked for a software H.264 encoder first (a hardware one blurs the first frame and the closing still), and the closing frames repeat the poster frame exactly, so the last frame equals the first.
-
-### Trust, part 1
+**Facts and approvals**
 
 - Every post can carry a claims record (`spec.claims`): each number, date, price or «free», availability line, attributed line and comparison, with where it stands (from the official source, from a third party, the creator's own word, not checked). A helper proposes candidates in the plugin's dialects and English; `spec_edit.py claim list|add|source|attest|dismiss|present` records the decisions. A figure the team added with no source stays a BLOCK, another unchecked claim the team added is a FIX, a consequence word on the cover that nothing supports is a FIX naming the words, and the creator's own figures never block: one plain answer records them as his word. A source caveat is stored and shown to him. Older posts keep the old source rule.
 - Approval belongs to what was seen: `spec_edit.py approve script|design` stamps the time itself and a fingerprint of the words or of the look. A change to the words clears only the script approval, a change to the look only the design approval, for every tool (`spec_edit.py`, `script_to_spec.py`, `merge-free.mjs`, `plates.mjs`, `plan.mjs`) and the Studio, which signs the same fingerprint. Importing a ready script is recorded as an import.
 - A frozen design replays its approved line breaks even when one written word is drawn as several pieces, so a frozen export no longer raises false text-dropped blocks.
 - Editing a caption or rebuilding from the script keeps the pictures and never brings back an older free design over a newer picture; a picture's «no text inside» check is bound to its bytes.
 
-### Trust, part 2: «انشر بكلمة»
+**Publishing with one word («انشر بكلمة»)**
 
 - One kit per revision: an export goes to `<post>/kit/` and the previous kit moves to `kit-archive/` together with its `publish/` folder, so there is never a second kit beside the current one. The kit is bound to the post's script and design fingerprints (never to `rev`): after the words or the look change the manifest is marked stale and every later step refuses it with a plain message.
 - A check on the kit's own files after every export: slide count and order, pixel sizes and alpha, file sizes against the platform limits, the MP4 decoded and judged by the existing video gate (a check that could not run is red, never green), caption length and hashtag count, files nobody wrote, alt text. Red means the kit is not handed over; the creator reads one verdict line and the details stay in `kit-manifest.json`.
@@ -35,7 +63,7 @@ All notable changes to Carousel Studio (كاروسيل ستوديو) are recorde
 - The creator's route is asked once after the first design approval and saved in `brand.ext.publishRoute` (tool name, profile name there, platforms, staging, what the assistant must never do; `brand.ext.publish` keeps its 1.2.0 meaning). Ready steps for manual posting, Meta Business Suite, a generic connected tool and Upload-Post. After publishing the live post is compared with the handoff in one line and its address and date are recorded in the post's record and in the hook history.
 - PRIVACY: the publishing row no longer says the plugin bundles no publishing-tool recipes. It now ships short written recipes that only tell the assistant how to drive the tool the creator connected. The plugin's scripts still make no network request, never call a publishing tool and never ask for, store or pass a key, token or password.
 
-### A lighter team that asks once, and checks without noise
+**A lighter team that asks once, and checks without noise**
 
 - Each lane has a ceiling of agent calls and rounds (ready script 5 and 2, fast 8 and 3, guided 16 and 5, redesign only 5 and 2), kept in one data file and counted by `team_budget.py`. At a ceiling the team ships what passes and says in one line what it left out; the report ends with what was used against the ceiling. The audience panel runs once per round and the Creative Director once per checkpoint; the pitch and the hook duel are one round when a cover already leads.
 - The art director works in batches of three slides and leaves a hand-in after each, so a pass that runs out of turns can be resumed instead of lost; every agent is told what to do near its turn limit. A reviewer may say SHIP only after listing the file of every slide it opened.
@@ -43,6 +71,28 @@ All notable changes to Carousel Studio (كاروسيل ستوديو) are recorde
 - The opening questions (look, dialect, digits, cover kind, logo, kind of call to action, first comment, publishing route) are asked once and kept in the brand (`brand_io.py questions` and `answer`); a brand from 1.2.0 is asked once and works unchanged.
 - Fewer false alarms: a closing the creator asked for is not flagged as a repeat, a cover typed as two lines becomes headline and sub, an Arabic post never gets the English «Next step» label, two Latin words after a handle keep their order, and a note the team accepted is one line in the report instead of a row on every export.
 - One lock for every writer of a post, the scripts that write to a path the creator gives (`--out`, `-o`, a slug, a linked spec) refuse one that leaves the post's or the brand's folder (a file named on purpose to read, such as an import source, is still allowed), a page's export list cannot write outside the output folder, a dead writer's lock is taken over, the CI calls the test suites by names that exist, and every Python script sets its own output encoding.
+
+**Cover videos and hooks**
+
+- **Cover videos** are chosen by measuring: the Studio tries encoder plans on the cover's opening frame and keeps the first that holds the bar. The Export card then reads the finished file («the cover video was checked from the file itself: its first frame matches the cover and it repeats without a jump») and offers one button to export the still cover when a video cannot reach that bar. Videos exported by 2.0 differ in bytes from 1.2.
+- **Hooks learn from your account.** With your consent the results of past posts fill the brand's hook priors; a median taken from at least three distinct posts replaces the built-in evidence for that hook type, and with fewer the built-in evidence is used. It stays in your brand profile.
+
+### Under the hood
+
+- Engine `cs-2.0.0`, plugin 2.0.0. One decision (`loads_by_default` in `build_studio.py`) says which looks load; the Studio, the cover lab, the preflight and the shot tools all follow what the page loaded.
+- The Brand Book stylesheet moved into `cs-export.js`, which leaves room in `cs-brandbook.js`.
+- Fixes from the build sessions: a frozen design that produced false blocks, pictures dropped on a caption edit, and noisy alarms (listed above).
+
+### Breaking changes and how old posts carry over
+
+- **Looks.** Nothing to set: a 2.0 build loads all seven. A build that is older than a look's `ships` version does not load it.
+- **Posts made with 1.2.** They open and export as before. A layout frozen by 1.2 is no longer treated as current, so the post is laid out live, and the Studio may ask you to approve the design once more. A sample post frozen by 1.2.0 exported with 2.0 gave slide pictures identical to the ones 1.2.0 made; only the slide-captions file gains a section for alternate covers.
+- **The kit folder.** An export writes `<post>/kit/` and moves the previous kit with its `publish/` folder into `kit-archive/`. Anything that read an older kit beside the current one must read `kit/`.
+- **Cover videos** are re-encoded by 2.0 and differ in bytes from 1.2.
+- **Slide limit.** Unchanged: ten slides at most, cover and closing included.
+- **Brands from 1.2** keep working; the opening questions are asked once and saved.
+- **PRIVACY.** The publishing row now says the plugin ships short written recipes for the publishing tool you connect. Its scripts still make no network request and never ask for, store or pass a key, token or password.
+
 
 ## [1.2.0] - 2026-11-12
 
