@@ -42,7 +42,7 @@ test("dark moving clips do not inherit the engine loop's whole-frame still-hold 
     const engine = checkVideo(file, { poster, seconds: 6 });
     // Whether the engine check mistakes this dark playback for a hold depends on the ffmpeg build that encoded it (this one reports V1.loop only);
     // what the clip kind must never do is report a full-frame hold, whichever build made the file.
-    assert.ok(Array.isArray(engine.results));
+    assert.ok(engine.results.some(r => r.rule === "V1.still-hold" || r.rule === "V1.loop"), "the engine check must object to this clip, or the clip kind below proves nothing");
     const clip = checkVideo(file, { poster, kind: "clip", seconds: 6 });
     assert.equal(clip.results.some(r => r.rule === "V1.still-hold"), false);
     assert.equal(clip.stillShare, null, "an unmeasured media-window hold is not reported as a full-frame statistic");
