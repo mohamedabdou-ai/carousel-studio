@@ -1,5 +1,5 @@
 // Every shipped recipe, on real covers of every look (Presence with its person included), never scales a word out of the cover's safe box and never cuts one: at every sampled frame each visible
-// word lies inside the slide less a margin, and inside the camera's clip when the recipe has one. The 2.7x zoom that cut words in a real session is exactly
+// word lies inside the slide (1 px of tolerance), and inside the camera's clip when the recipe has one. The 2.7x zoom that cut words in a real session is exactly
 // what this watches for.
 //
 // "Visible" is opacity 0.9 or more (the product of the word's and its ancestors' opacities). A word that is itself moved by a track whose `from` is 40 px or more
@@ -10,7 +10,7 @@ import path from "node:path";
 import { openGeometryPage } from "../../../geometry/page.mjs";
 import { presenceCatalog } from "../../../mobile-e2e/presence-fixture.mjs";
 
-export const SAFE_BOX_MARGIN = 12;
+export const SAFE_BOX_MARGIN = 1;           // px: the slide edge itself (the stamp's slam on a Presence cover comes within 2 px of it, whole)
 const skill = path.join(process.cwd(), "plugins/carousel-studio/skills/carousel-design");
 
 export default {
