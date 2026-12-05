@@ -12,7 +12,7 @@ function element(tag) {
     appendChild(child) { this.children.push(child); return child; },
     append(...children) { this.children.push(...children); },
     replaceChildren(...children) { this.children = children; },
-    removeAttribute(name) { delete this[name]; }, load() {},
+    removeAttribute(name) { delete this[name]; }, addEventListener() {}, load() {},
     set src(value) { this._src = value; queueMicrotask(() => this.onloadedmetadata?.()); }
   };
 }
@@ -83,7 +83,7 @@ test("C7: single-post picker explains why the clip choice is unavailable", () =>
 
 test("C6: clip Motion tab shows its own duration and no engine recipe or 5/6 controls", () => {
   const h = harness(), segments = [], ctx = { spec: { cover: { motion: motion() } }, preset: () => ({}), slides: () => [], bus: { on() {} } };
-  Object.assign(h.context, { window: {}, U: {}, clearTimeout, setTimeout, releaseFrames() {}, h(tag, props, ...children) { const n = Object.assign(element(tag), props); n.children.push(...children.flat().filter(Boolean)); return n; },
+  Object.assign(h.context, { window: {}, U: { uid: () => "id" }, document: { addEventListener() {}, querySelector: () => null }, clearTimeout, setTimeout, releaseFrames() {}, h(tag, props, ...children) { const n = Object.assign(element(tag), props); n.children.push(...children.flat().filter(Boolean)); return n; },
     clear(n) { n.replaceChildren(); }, t: (key, args) => key === "motion.seconds.n" ? `${args.n} seconds` : key,
     icon: () => null, bidi: x => x, msgOf: x => x.en, pill: () => null,
     guard(name, fn, fallback) { try { return fn(); } catch { return fallback; } },
@@ -95,6 +95,6 @@ test("C6: clip Motion tab shows its own duration and no engine recipe or 5/6 con
   function walk(n) { if (!n || typeof n !== "object") return; nodes.push(n); n.children?.forEach(walk); }
   walk(screen.el);
   assert.equal(segments.length, 0);
-  assert.equal(nodes.some(n => n.class === "ui-recipe"), false);
+  assert.equal(nodes.some(n => /ui-mtile/.test(n.class || "")), false, "a clip cover offers no recipe tiles");
   assert.ok(nodes.some(n => n.children?.some(c => typeof c === "string" && c.includes("12"))), "clip duration is shown");
 });

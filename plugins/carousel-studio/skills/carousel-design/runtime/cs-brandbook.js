@@ -2361,6 +2361,7 @@ function MotionScreen(ctx) {
     var my = ++gen;
     teardown(); stopTiles();
     releaseFrames(stageHost); clear(stageHost); clear(controls); clear(badgeHost);
+    if (coverMotion(ctx).clip) paintGallery();                // a clip cover has no recipes: its length is shown at once
     var first = ctx.slides()[0];
     if (!first) return;
     var c = ctx.canvas(), f = makeFrame(c.w, c.h, "ui-motion-frame is-loading");
