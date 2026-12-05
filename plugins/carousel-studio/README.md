@@ -66,7 +66,7 @@ In Claude Code:
 
 ## Coming from 1.2?
 
-The update arrives on its own with **Sync automatically**. The four new looks work at once with your existing brand. When you open a post whose design you approved in 1.2, approve the design again with one tap before export. For a fast-mode post, approve the text once as well. Cover videos are encoded differently, so a 2.0 video differs from the one 1.2 made. The slide limit is still 10.
+The update arrives on its own with **Sync automatically**. The four new looks work at once with your existing brand. When you open a post whose design you approved in 1.2, approve the design again with one tap before export. If the Studio also asks for the text, approve it once. Cover videos are encoded differently, so a 2.0 video differs from the one 1.2 made. The slide limit is still 10.
 
 ## How to use it
 

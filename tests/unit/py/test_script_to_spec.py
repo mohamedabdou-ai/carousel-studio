@@ -708,6 +708,17 @@ class NoiseCaseTests(unittest.TestCase):
                     self.assertEqual((cover["headline"], cover["sub"]), (headline, "من غير مصمم"))
                     self.assertEqual(inner["title"], "الغلاف: إزاي تختاره؟")
 
+    def test_hook_and_intro_words_need_a_dotted_number_to_be_cover_labels(self):
+        headlines = ("البداية: أصعب خطوة في أي مشروع", "الهوك: أهم ٣ ثواني في الريل",
+                     "Hook: the first line decides everything", "هوك: سطر واحد", "Intro: first impressions")
+        for headline in headlines:
+            words = headline.split(": ", 1)[1]
+            for heading, expected in ((headline, headline), ("سلايد ١ — ١. " + headline, words), ("١. " + headline, words)):
+                with self.subTest(heading=heading):
+                    spec, _ = self.parse(heading + "\n---\nسلايد ٢ — احفظ المنشور",
+                                         digits="arabic-indic", no_split=True)
+                    self.assertEqual(spec["slides"][0]["headline"], expected.replace("٣ ثواني", "٣\u00a0ثواني"))
+
     def test_the_two_cover_lines_become_headline_and_sub_not_one_headline(self):
         spec, _ = self.parse("١ | الغلاف\nالرف فاضي… بس فين الأدوات؟\nرتّبنا ثلاث مرات ومعانا المقارنة.\n٢ | البداية\nرتّب الأدوات في مكان واحد.\n٣ | الخلاصة\nاحفظ المنشور", no_split=True)
         cover = spec["slides"][0]

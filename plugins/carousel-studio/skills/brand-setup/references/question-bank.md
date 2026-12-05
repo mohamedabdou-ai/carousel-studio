@@ -316,13 +316,13 @@ Branch only · 1 yes (colours and fonts exist) · 2 no (use the starter). *Why:*
 - msa-white: أين تظهر؟ 1. كل شريحة مناسبة 2. الغلاف والختام 3. الغلاف فقط
 - en: Where should you appear? 1. Every fitting slide 2. Cover and closing 3. Cover only
 
-#### VI-15 · make a missing pose (only when the catalog has `presence`, a pose is missing and an image tool is connected)
-`visual.presenter.poses[*].generated` · offer missing poses together once per post or during brand setup. Fill `{poses}` with the one pose the creator is approving, in their words. Each attempt uses their reference photos and the connected tool’s credits.
-- eg: أعمل {poses} من صورك بأداة الصور؟ موافقتك لمحاولة واحدة. هستأذنك قبل الإعادة، ومش هحفظها إلا لما تأكّد إنها إنت.
-- gulf: أسوّي {poses} من صورك بأداة الصور؟ موافقتك لمحاولة وحدة. أستأذنك قبل أعيدها، وأحفظها إذا أكّدت إنها أنت.
-- levant: أعمل {poses} من صورك بأداة الصور؟ موافقتك لمحاولة وحدة. بسألك قبل ما أعيدها، وبحفظها بس إذا أكّدت إنها إنت.
-- msa-white: هل أصنع {poses} من صورك بأداة الصور؟ موافقتك لمحاولة واحدة. أستأذنك قبل الإعادة، وأحفظها بعد أن تؤكد أنها صورتك.
-- en: Make {poses} with your photos and image tool? One attempt. You approve retries and confirm it’s you before saving.
+#### VI-15 · one attempt at one missing pose (only when the catalog has `presence`, a pose is missing and an image tool is connected)
+`visual.presenter.poses[*].generated` · ask once per missing pose, per post or in brand setup. Fill `{poses}` with the one pose the creator is approving, in their words. Each attempt uses their reference photos and the connected tool’s credits.
+- eg: أعمل {poses} من صورك بأداة الصور؟ دي محاولة واحدة. هستأذنك قبل ما أجرّب تاني، ومش هحفظها إلا لما تأكّدلي إنك إنت اللي في الصورة.
+- gulf: أسوّي {poses} من صورك بأداة الصور؟ هذي محاولة وحدة. أستأذنك قبل ما أعيدها، وما أحفظها إلا إذا أكّدت إنها أنت.
+- levant: أعمل {poses} من صورك بأداة الصور؟ هيدي محاولة وحدة. بسألك قبل ما جرّب مرّة تانية، وما بحفظها إلا إذا أكّدتلي إنّك إنت بالصورة.
+- msa-white: هل أصنع {poses} من صورك بأداة الصور؟ هذه محاولة واحدة. أستأذنك قبل أن أحاول مرة أخرى، ولا أحفظها إلا بعد أن تؤكد أنها صورتك.
+- en: Make {poses} with your photos and image tool? This is one attempt. I’ll ask before trying again and save it only if you confirm it’s you.
 
 #### VI-16 · no image tool for a missing pose (a note, not a question)
 *Why:* when no image tool is connected the offer is one line, and the post goes on with the nearest pose.

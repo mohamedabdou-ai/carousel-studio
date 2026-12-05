@@ -631,9 +631,6 @@ def alt_brief(post_dir, spec: dict, brand) -> dict:
     drafts = pack.get("alt", [])
     if not isinstance(drafts, list) or any(not isinstance(entry, str) for entry in drafts):
         raise CSError("E_SCHEMA", "captionPack.alt must be a list of descriptions in slide order")
-    whole = pack.get("wholePostAlt")
-    if whole is not None and not isinstance(whole, str):
-        raise CSError("E_SCHEMA", "captionPack.wholePostAlt must be a description of the whole post")
     source_slides = spec.get("slides")
     if not isinstance(source_slides, list):
         raise CSError("E_SCHEMA", "the spec needs a list of slides for the alt brief")
@@ -653,7 +650,7 @@ def alt_brief(post_dir, spec: dict, brand) -> dict:
     references = paths.skill_root() / "references"
     rules = "alt-text.md" if (references / "alt-text.md").is_file() else "publish-flow.md"
     return {"specId": spec.get("id"), "dialect": locale.get("dialect"), "coverVideo": bool(manifest.get("video")), "slides": slides,
-            "wholePostDraft": whole if whole and whole.strip() else None, "rules": str(references / rules),
+            "wholePostDraft": None, "rules": str(references / rules),
             "guidance": "Open each exported image. Write in white MSA, quote the slide's words in reading order and describe what the visual shows. "
                         "Aim for 300 characters each (hard limit 1000), plus one description of the whole post."}
 

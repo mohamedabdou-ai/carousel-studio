@@ -67,5 +67,12 @@ test('the four free-design guide examples pass every rendered BLOCK', async t =>
         assert.deepEqual(result.blocks, [], JSON.stringify(result));
       }
     });
+    await t.test('a creator can set a minimum block size on the free root', async () => {
+      const result = await render({ preset: 'poster', type: 'step', title: 'أول خطوة' }, {
+        html: '<div class="f-root"><h2 data-field="title"></h2></div>',
+        css: '.f-root{height:180px;min-block-size:360px}'
+      });
+      assert.equal(result.root[1] - result.root[0], 360);
+    });
   });
 });

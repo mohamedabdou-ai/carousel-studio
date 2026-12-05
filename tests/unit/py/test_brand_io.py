@@ -553,6 +553,14 @@ class OpeningQuestionTests(unittest.TestCase):
         self.assertEqual(code, 64)
         self.assertIn("publish_kit.py route", err)
 
+    def test_only_the_publishing_question_is_marked_for_claude_code(self):
+        self.new()
+        hosts = {q["id"]: q["host"] for q in self.asked()["ask"] if "host" in q}
+        self.assertEqual(hosts, {"publish-route": "Claude Code"})
+        code, out, err = self.cli("questions", "--slug", "demo-brand")
+        self.assertEqual(code, 0, err)
+        self.assertEqual([line.split()[0] for line in out.splitlines() if "Claude Code" in line], ["publish-route"])
+
     def test_a_brand_with_answers_loads_in_the_validator_unchanged(self):
         self.new()
         self.cli("answer", "--slug", "demo-brand", "--id", "cta-kind", "--value", "keyword-dm")

@@ -57,6 +57,25 @@ export default {
       }
     },
     {
+      name: "a cover preview uses the brand's presenter pose when recommending motion",
+      async run(t) {
+        const h = await realPage();
+        try {
+          const s = spec(), brand = JSON.parse(fs.readFileSync("tests/fixtures/brand.eg.creator.json", "utf8"));
+          s.style = { presetId: "presence@1.0" };
+          delete s.cover;
+          s.slides[0] = { id: "s01", n: 1, type: "cover", variant: "presenter", headline: "Urgent deadline today" };
+          const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="320" height="400"><rect width="320" height="400"/></svg>';
+          s.assets = [{ id: "portrait", kind: "image", mime: "image/svg+xml", aiGenerated: false,
+            ref: "data:image/svg+xml;base64," + Buffer.from(svg).toString("base64") }];
+          brand.visual.presenter = { version: 1, poses: { presenting: { portraitAssetId: "portrait" } } };
+          const [row] = await render.preflight(h.page, s, brand, ["presence"]);
+          t.ok(!row.error, JSON.stringify(row));
+          t.eq(row.recipe, "highlight-sweep", "a brand-library presenter needs a motion that keeps the face clear");
+        } finally { await h.close(); }
+      }
+    },
+    {
       name: "brand binding in cover and style previews matches the visible brand",
       async run(t) {
         const h = await realPage();
