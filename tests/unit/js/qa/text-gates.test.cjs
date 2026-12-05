@@ -752,3 +752,22 @@ test("A1: without the approval chunk a recorded check is reported as unverifiabl
   spec.ext = { assetChecks: { pic: { textChecked: true, at: "2026-12-01T10:00:00Z", bytesHash: "x" } } };
   assert.deepEqual(plain(await CS.qa.runExport({ spec, files: [] })).filter(r => r.gate === "A1").map(r => r.rule), ["A1.check-unbound"]);
 });
+
+test("A1: a recorded screenshot has text inside by nature and is never asked for a no-text check; every other picture still is", async () => {
+  const { CS } = load();
+  const shot = { v: 1, kind: "screenshot", step: 1, source: { by: "creator" }, original: { file: "shots/original/a.png", sha256: "a".repeat(64), width: 100, height: 60 }, steps: [], callouts: [] };
+  const base = () => { const spec = cleanSpec(); spec.slides.forEach(s => { delete s.media; }); slide(spec, "s03").free = { html: '<div data-picture="pic"></div>' }; return spec; };
+  const a1 = async spec => plain(await CS.qa.runExport({ spec, files: [] })).filter(r => r.gate === "A1").map(r => r.rule).sort();
+  // the slide says the picture is AI-made, with no check recorded: a plate is held to it ...
+  const plate = base(); plate.assets = [{ id: "pic", kind: "image", ref: "data:image/png;base64,AQID", aiGenerated: true }];
+  assert.deepEqual(await a1(plate), ["A1.text-check"]);
+  // ... a screenshot is not, whatever the page's media flag says
+  const screenshot = base(); screenshot.assets = [{ id: "pic", kind: "image", ref: "data:image/png;base64,AQID", aiGenerated: false, shot }];
+  slide(screenshot, "s03").media = { slot: "photo", assetId: "pic", ai: true, calmZone: "bottom" };
+  assert.deepEqual(await a1(screenshot), []);
+  // a record that is incomplete, or on a picture flagged AI-made, exempts nothing
+  const incomplete = base(); incomplete.assets = [{ id: "pic", kind: "image", ref: "data:image/png;base64,AQID", aiGenerated: true, shot: { ...shot, original: { ...shot.original, sha256: "x" } } }];
+  assert.deepEqual(await a1(incomplete), ["A1.text-check"]);
+  const flagged = base(); flagged.assets = [{ id: "pic", kind: "image", ref: "data:image/png;base64,AQID", aiGenerated: true, shot }];
+  assert.deepEqual(await a1(flagged), ["A1.text-check"]);
+});

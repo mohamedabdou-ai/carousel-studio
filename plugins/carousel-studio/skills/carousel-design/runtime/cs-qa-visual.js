@@ -498,13 +498,12 @@ const n=texts.reduce((k,t)=>k+lex(t).filter(x=>x===w[0]).length,0);if(n>=p.max) 
   var slideRef = function (s) { return { id: s.id }; };
 
   /* ---- spec scope: the record alone ---- */
-  Q.add("text", { id: "SS1.static", ids: ["SS1.callout-outside", "SS1.too-many", "SS1.page-differs"], run: function (ctx) {
-    var out = [], p = params(ctx, "SS1.too-many") || { max: 3 };
+  Q.add("text", { id: "SS1.static", ids: ["SS1.callout-outside", "SS1.page-differs"], run: function (ctx) {
+    var out = [];
     ctx.slides.forEach(function (s) {
       shotsOnSlide(ctx.spec, s).forEach(function (a) {
         var shot = a.shot, lost = arr(shot.callouts).filter(function (c) { return !toPicture(shot, c.at).inside; }).map(function (c) { return c.id; });
         if (lost.length) emit(ctx, out, "SS1.callout-outside", slideRef(s), null, { el: a.id, ids: lost.join(", ") }, s.id + "." + a.id + ".record");
-        if (!shot.zoomOf && arr(shot.callouts).length > p.max) emit(ctx, out, "SS1.too-many", slideRef(s), null, { count: arr(shot.callouts).length, max: p.max }, s.id + "." + a.id);
         if (shot.listed && shot.listed.page && shot.source && shot.source.page && !samePage(shot.listed.page, shot.source.page)) emit(ctx, out, "SS1.page-differs", slideRef(s), null, { el: a.id, page: shot.source.page, listed: shot.listed.page }, s.id + "." + a.id);
       });
     });
@@ -515,13 +514,16 @@ const n=texts.reduce((k,t)=>k+lex(t).filter(x=>x===w[0]).length,0);if(n>=p.max) 
   var CALLOUT = ".f-bx,.f-ar,.f-pin,.f-zm,.f-loc";
   function box(el, root, scale) { var b = el.getBoundingClientRect(); return { x: (b.left - root.left) / scale, y: (b.top - root.top) / scale, w: b.width / scale, h: b.height / scale }; }
   var inter = function (a, b) { return Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x) > 4 && Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y) > 4; };
-  Q.add("rendered", { id: "SS1.rendered", ids: ["SS1.callout-outside", "SS1.callout-headline", "SS1.unreadable", "SS1.wide-uncropped"], run: function (ctx) {
+  Q.add("rendered", { id: "SS1.rendered", ids: ["SS1.callout-outside", "SS1.callout-headline", "SS1.unreadable", "SS1.wide-uncropped", "SS1.too-many"], run: function (ctx) {
     var out = [], by = assetsOf(ctx.spec), tol = (params(ctx, "SS1.callout-outside") || {}).tolerancePx || 2;
     var read = params(ctx, "SS1.unreadable") || { minSlidePx: 22, phoneWidth: 390, textRatio: 0.0135 };
     (ctx.S || []).forEach(function (S) {
       if (ctx.slideFilter && !ctx.slideFilter.has(S.id)) return;
       var root = S.el.getBoundingClientRect(), scale = root.width / (S.W || 1080), head = S.el.querySelector('[data-field="title"],[data-field="headline"]');
-      var hb = head ? box(head, root, scale) : null;
+      var hb = head ? box(head, root, scale) : null, max = (params(ctx, "SS1.too-many") || { max: 3 }).max;
+      // one pin sits on every callout the slide draws: more than params.max of them on one slide is too many
+      var drawn = S.el.querySelectorAll(".f-pin").length;
+      if (drawn > max) emit(ctx, out, "SS1.too-many", S, null, { count: drawn, max: max }, S.id + ".callouts");
       Array.prototype.forEach.call(S.el.querySelectorAll("[data-picture]"), function (pic) {
         var a = by[pic.getAttribute("data-picture")]; if (!a || !a.shot) return;
         var pb = box(pic, root, scale), area = pic.closest(".f-area"), inset = pic.closest(".f-zm,.f-loc");

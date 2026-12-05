@@ -192,7 +192,7 @@ export function layoutCallouts(shot, frame, { rtl = true, zoomRatios = {}, grid 
     const p = toPicture(shot, c.at);
     if (!p.inside) continue;
     const t = px(p), e = { id: c.id, kind: c.kind, n: c.n, target: t, arrow: null };
-    const topY = t.y - PIN / 2 - 12, botY = t.y + t.h - PIN / 2 + 12, near = rtl ? t.x + t.w - PIN / 2 + 16 : t.x - PIN / 2 - 16, far = rtl ? t.x - PIN / 2 - 16 : t.x + t.w - PIN / 2 + 16;
+    const topY = t.y - PIN / 2, botY = t.y + t.h - PIN / 2, near = rtl ? t.x + t.w - PIN / 2 + 8 : t.x - PIN / 2 - 8, far = rtl ? t.x - PIN / 2 - 8 : t.x + t.w - PIN / 2 + 8;
     const corners = [{ x: near, y: topY }, { x: far, y: topY }, { x: near, y: botY }, { x: far, y: botY }, { x: t.x + t.w / 2 - PIN / 2, y: topY }];
     let pinAt = corners[0];
     if (c.kind === "arrow") {
@@ -211,7 +211,7 @@ export function layoutCallouts(shot, frame, { rtl = true, zoomRatios = {}, grid 
       // the pin goes where it hides the least: of the free spots around the box, the one over the quietest part of the picture
       const free = corners.map((k, i) => ({ x: clamp(k.x, 0, Math.max(0, W - PIN)), y: clamp(k.y, 0, Math.max(0, H - PIN)), w: PIN, h: PIN, i }))
         .filter(k => !pins.some(o => intersects(k, o, 24)) && !out.some(o => o.arrowBox && intersects(k, o.arrowBox, 24)))
-        .map(k => ({ ...k, score: busyness(grid, { x: k.x / W, y: k.y / H, w: PIN / W, h: PIN / H }) + (k.i ? 1.5 : 0) })).sort((a, b) => a.score - b.score || a.i - b.i)[0];
+        .map(k => ({ ...k, score: busyness(grid, { x: k.x / W, y: k.y / H, w: PIN / W, h: PIN / H }) + (k.i ? 6 : 0) })).sort((a, b) => a.score - b.score || a.i - b.i)[0];
       if (free) pinAt = free;
     }
     let pin = { x: clamp(pinAt.x, 0, Math.max(0, W - PIN)), y: clamp(pinAt.y, 0, Math.max(0, H - PIN)), w: PIN, h: PIN };

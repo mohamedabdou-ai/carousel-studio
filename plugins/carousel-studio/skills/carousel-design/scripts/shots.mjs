@@ -7,6 +7,7 @@
  *   scale     --dir POST --asset ID --width PX [--max-upscale N]
  *   callout   --dir POST --asset ID add|move|remove --id c1 [--rect x,y,w,h] [--kind box|arrow|zoom] [--n N] [--label TEXT]
  *   place     --dir POST --slide s03 --asset ID [--with ID2] [--recipe step|zoom|pair] [--replace]
+ *   replace   --dir POST                                  every screenshot slide laid out again (after a restyle or a text edit)
  *   check     --dir POST
  * Rectangles are pixels of the ORIGINAL file (--region is 0..1 of it). Nothing here opens a web page or fetches a URL: the browser used for
  * the image work has every non-local request refused. The original file is kept in shots/original/; prepared pictures are made from it.
@@ -24,7 +25,7 @@ import { refCap } from "./plates-lib.mjs";
 import * as L from "./shots-lib.mjs";
 
 const SK = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const COMMANDS = ["list", "register", "crop", "cover", "scale", "callout", "place", "check"];
+const COMMANDS = ["list", "register", "crop", "cover", "scale", "callout", "place", "replace", "check"];
 const FLAGS = new Set(["reset", "clear", "headed", "replace"]);
 const VALUE = ["dir", "spec", "brand", "file", "step", "source", "page", "text-px", "id", "alt", "asset", "rect", "region", "ratio", "color", "width", "max-upscale", "kind", "n", "label", "slide", "with", "recipe", "format", "timeout", "chromium"];
 export const USAGE = "usage: node plates.mjs shot list|register|crop|cover|scale|callout|place|check --dir POST ...  (see plates.md, section Screenshots)";
@@ -126,6 +127,11 @@ async function prepare(page, ref, steps, cap) {
     };
     const scale = steps.find(s => s.op === "scale");
     if (scale && scale.width < c.width) c = down(c, scale.width);
+    else if (scale && scale.width > c.width) {
+      // an enlargement the creator allowed (scale step with a limit above 1): one smooth step, never past that limit
+      const n = document.createElement("canvas"); n.width = scale.width; n.height = Math.max(1, Math.round(c.height * scale.width / c.width));
+      const x = n.getContext("2d"); x.imageSmoothingQuality = "high"; x.drawImage(c, 0, 0, n.width, n.height); c = n;
+    }
     let out = c.toDataURL("image/png"), width = c.width;
     while (out.length > cap && width > 64) { width = Math.floor(width * 0.85); c = down(c, width); out = c.toDataURL("image/png"); }
     if (out.length > cap) throw new Error("cannot encode the picture within the asset cap");
@@ -205,7 +211,7 @@ async function rebuildPicture(page, p, a, cap) {
   const out = await prepare(page, orig.ref, steps, cap);
   Object.assign(a, { ref: out.ref, mime: "image/png", width: out.width, height: out.height, bytes: Math.round(out.bytes) });
   // a picture scaled down to fit the asset cap says so in its steps
-  const sc = steps.find(s => s.op === "scale"), reach = sc ? Math.min(sc.width, L.view(a.shot).w) : L.view(a.shot).w;
+  const sc = steps.find(s => s.op === "scale"), reach = sc ? sc.width : L.view(a.shot).w;
   if (out.width < reach) a.shot.steps = L.setStep(steps, { op: "scale", width: out.width, limit: sc?.limit ?? 1 });
   return out;
 }
@@ -425,6 +431,13 @@ async function replaceAfter(o, p, ids, log) {
   return done;
 }
 
+/** Every screenshot slide laid out again for the look and the words it has now (after a restyle or a text edit). */
+async function doReplace(o, p, log) {
+  const ids = [...new Set((p.spec.assets || []).filter(a => a.shot?.layout).map(a => a.id))];
+  const done = await replaceAfter(o, p, ids, log);
+  return { changed: done.length > 0, assetId: ids[0], placed: done, messages: done.length ? [`اتعاد ترتيب ${done.length} شريحة بلقطات.`] : ["مفيش شرايح بلقطات محتاجة ترتيب."] };
+}
+
 /* ------------------------------------------------------------------ list and check */
 
 function doList(o, p) {
@@ -452,9 +465,9 @@ export async function runShot(argv, { log = m => process.stderr.write(m + "\n") 
   if (Number(process.versions.node.split(".")[0]) < 22) throw new LaneError("E_NO_CAPABILITY", "Node.js 22 or newer is required", EXIT.INTERNAL);
   process.env.PYTHONIOENCODING ||= "utf-8";
   const p = post(o);
-  const run = { list: doList, register: doRegister, crop: doCrop, cover: doCover, scale: doScale, callout: doCallout, place: doPlace, check: doCheck }[o.command];
+  const run = { list: doList, register: doRegister, crop: doCrop, cover: doCover, scale: doScale, callout: doCallout, place: doPlace, replace: doReplace, check: doCheck }[o.command];
   let result = await run(o, p, log);
-  if (result.changed && o.command !== "place") {
+  if (result.changed && !["place", "replace"].includes(o.command)) {
     // every slide that shows a changed picture is laid out again with it
     const touched = [result.assetId, ...(p.spec.assets || []).filter(a => a.shot?.zoomOf === result.assetId).map(a => a.id)];
     const again = o.command === "register" ? [] : await replaceAfter(o, p, touched, log);

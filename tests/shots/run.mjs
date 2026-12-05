@@ -123,9 +123,9 @@ test("screenshots: register, prepare, callouts, place, the gates, and what a res
     spec.slides[2].media = undefined; delete spec.slides[2].media; spec.assets.pop(); write(path.join(dir, "spec.json"), spec);
 
     // 5. each gate, with its planted defect
-    const planted = async (name, change, expected) => {
+    const planted = async (name, change, expected, cli = () => {}) => {
       const copy = fs.mkdtempSync(path.join(os.tmpdir(), "cs-shots-" + name + "-")); fs.cpSync(dir, copy, { recursive: true, filter: s => !/out-/.test(path.basename(s)) });
-      const s = read(path.join(copy, "spec.json")); change(s); write(path.join(copy, "spec.json"), s);
+      cli(copy); const s = read(path.join(copy, "spec.json")); change(s); write(path.join(copy, "spec.json"), s);
       const r = qa(copy, path.join(copy, "out"));
       for (const e of expected) assert.ok(rules(r).includes(e), `${name}: expected ${e}, got ${rules(r).join(", ")}`);
       fs.rmSync(copy, { recursive: true, force: true });
@@ -134,7 +134,8 @@ test("screenshots: register, prepare, callouts, place, the gates, and what a res
     await planted("outside", s => { s.assets[0].shot.steps = s.assets[0].shot.steps.map(x => x.op === "crop" ? { ...x, rect: { x: 0, y: 0, w: 1100, h: 300 } } : x); }, ["BLOCK SS1.callout-outside"]);
     await planted("headline", s => { s.slides[1].free.css += ".f-shot{margin-block-start:-420px}"; }, ["BLOCK SS1.callout-headline"]);
     await planted("small", s => { s.assets[0].shot.textPx = 12; delete s.assets[0].shot.textPxAssumed; }, ["BLOCK SS1.unreadable"]);
-    await planted("many", s => { for (const [i, y] of [0.05, 0.2, 0.7].entries()) s.assets[0].shot.callouts.push({ id: "c" + (i + 2), kind: "box", at: { x: 0.2, y, w: 0.3, h: 0.05 }, n: i + 2 }); }, ["FIX SS1.too-many"]);
+    // three more callouts through the real commands: the slide is laid out again and draws four pins
+    await planted("many", () => {}, ["FIX SS1.too-many"], copy => { for (const [i, rect] of ["30,230,400,50", "500,230,400,50", "30,700,400,50"].entries()) shot(copy, ["callout", "add", "--asset", "shot-1", "--id", "c" + (i + 2), "--kind", "box", "--rect", rect, "--label", "نقطة " + (i + 2)]); });
     await planted("wide", s => { s.slides[1].free.html = s.slides[1].free.html.replace(/data-fit="contain"/, 'data-fit="cover"'); s.assets[0].shot.steps = s.assets[0].shot.steps.filter(x => x.op !== "crop"); s.slides[1].free.css += ".f-shot .f-area{aspect-ratio:1}"; }, ["FIX SS1.wide-uncropped"]);
     const page = await planted("page", s => { s.assets[0].shot.listed.page = "https://app.example/elsewhere"; }, ["NOTE SS1.page-differs"]);
     assert.deepEqual(rules(page).filter(r => r.startsWith("BLOCK")), [], "a NOTE never blocks");

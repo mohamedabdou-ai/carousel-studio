@@ -378,4 +378,4 @@ An arrow replaces the box and moves the pin to its tail: `<div class="f-ar f-ar-
  </div>
 </div>
 ```
-In the shipped looks the accent is the callout colour and the ink is its outline and the band, so the same markup reads on a yellow, a rust and a red-pen palette (checked in all seven looks, in Arabic and in English: `_evidence/out-shots/matrix`).
+In every look the accent is the callout colour and the ink is its outline and the band, so the same markup reads on a yellow, a rust and a red-pen palette. A baked frame width belongs to the look it was laid out in: after a restyle or a text edit run `plates.mjs shot replace --dir POST` (or `plates.mjs restyle`) so each frame is measured again.

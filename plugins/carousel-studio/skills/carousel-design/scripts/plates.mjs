@@ -248,6 +248,8 @@ export async function runPlates(argv, { log = m => process.stderr.write(m + "\n"
   if (initialProblems.length) fail(initialProblems.join("; "));
   let records = [];
   if (["apply", "restyle"].includes(o.command)) {
+    // a post with screenshots and no picture manifest: a restyle is laying the screenshot slides out again
+    if (saved.raw === null && o.command === "restyle" && (spec.assets || []).some(a => a.shot)) return runShot(["replace", "--dir", dir, ...(o.brand ? ["--brand", o.brand] : []), ...(o.spec ? ["--spec", o.spec] : []), "--format", o.format, "--timeout", String(o.timeout), ...(o.chromium ? ["--chromium", o.chromium] : [])], { log });
     if (saved.raw === null) fail("plates/plates.json not found", EXIT.NOINPUT);
     records = manifest.plates;
   } else if (["fit", "embed"].includes(o.command)) {
