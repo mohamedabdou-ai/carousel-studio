@@ -4,6 +4,10 @@ All notable changes to Carousel Studio (كاروسيل ستوديو) are recorde
 
 ## [Unreleased] - 2.0.0
 
+### A personal look from references
+
+- A creator can send three or more posts they like, from at least two different creators, and get a style of their own: one of the shipped looks plus a few settings it allows, saved in the brand and listed first on the Style tab. Only measurable traits are taken (palette as roles, type character mapped to the bundled fonts, density, headline rhythm, corner and line character, texture). Words, logos, photographs, illustrations, a signature device and every pixel are never taken, and no reference is uploaded, stored or copied. A trait sheet shows what was seen, what was chosen, what was left out and what could not be expressed, beside six slides in the base look and in the new one; nothing is saved before the creator approves it. The look has to pass the base look's contrast rules with the creator's colours.
+
 ### Cover videos
 
 - Cover videos exported by 2.0 differ in bytes from 1.2 and loop cleanly: the browser is asked for a software H.264 encoder first (a hardware one blurs the first frame and the closing still), and the closing frames repeat the poster frame exactly, so the last frame equals the first.

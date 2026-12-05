@@ -691,7 +691,7 @@ ALLOWED_URLS: tuple[tuple[re.Pattern[str], tuple[str, ...]], ...] = (
     (re.compile(r"^https://(?:www\.mozilla\.org/MPL/2\.0|opensource\.org/licenses?/[A-Za-z0-9.+_-]+|openfontlicense\.org|scripts\.sil\.org/OFL|lucide\.dev/license)/?$"), DOC_FILES + RUNTIME_FILES),
 )
 # Upstream records about fonts are data about where a font came from; nothing fetches them.
-URL_EXEMPT_FILES = (f"{FONTS_DIR}/**",)
+URL_EXEMPT_FILES = (f"{FONTS_DIR}/**", "skills/brand-setup/fonts/*.json")   # the second is the synced copy of the registry that brand_io.py look-save reads
 
 
 @rule("P04")
