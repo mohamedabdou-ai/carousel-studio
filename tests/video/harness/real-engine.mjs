@@ -38,20 +38,20 @@ export const SOFTWARE_ONLY = `(() => {
   VideoEncoder.isConfigSupported = async (c) => c.hardwareAcceleration === "prefer-hardware" || c.bitrateMode === "quantizer" ? { supported: false } : real(c);
 })()`;   // a browser whose only H.264 encoder is the software one (the bundled Chromium of the tests); CS_VIDEO_SOFTWARE_ONLY=1 puts every export of this harness on it, to see what that machine would do
 
-export async function exportAndCheck(spec, { variants4x5 = false, patch = process.env.CS_VIDEO_SOFTWARE_ONLY === "1" ? SOFTWARE_ONLY : "" } = {}) {
-  const h = await openRoot({ spec, channelFirst: true });
+export async function exportAndCheck(spec, { variants4x5 = false, brand = undefined, patch = process.env.CS_VIDEO_SOFTWARE_ONLY === "1" ? SOFTWARE_ONLY : "" } = {}) {
+  const h = await openRoot({ spec, brand, channelFirst: true });
   const work = fs.mkdtempSync(path.join(os.tmpdir(), "cs-real-"));
   try {
     const out = await h.page.evaluate(async ([variants4x5, patch]) => {
       if (patch) eval(patch);
       const c = CS.ui.current._ctx, ectx = { brand: c.brand, assets: c.assets };
-      const kit = await CS.export.kit(c.spec, ectx, { zip: false, pdf: false, video: true, variants4x5, source: false });
+      const t0 = performance.now(), kit = await CS.export.kit(c.spec, ectx, { zip: false, pdf: false, video: true, variants4x5, source: false }), ms = Math.round(performance.now() - t0);
       const b64 = (u) => { let s = ""; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode(...u.subarray(i, i + 0x8000)); return btoa(s); };
       const pick = (p) => { const f = kit.files.find((x) => x.path === p); return f ? b64(f.bytes) : null; };
       const summary = CS.ui._.kitSummary(c.spec, kit, { video: true });
       return { files: { "3x4/01-cover.mp4": pick("3x4/01-cover.mp4"), "3x4/01-cover.png": pick("3x4/01-cover.png"), "4x5/01-cover.mp4": pick("4x5/01-cover.mp4"), "4x5/01-cover.jpg": pick("4x5/01-cover.jpg") },
         video: kit.video, findings: kit.report.results.filter((r) => /^V1\./.test(r.rule)).map((r) => ({ rule: r.rule, sev: r.sev, el: r.el })), run: CS.export.mp4.lastRun,
-        videoLine: summary.items.find((i) => i.id === "video") };
+        videoLine: summary.items.find((i) => i.id === "video"), ms };
     }, [variants4x5, patch]);
     const checks = {};
     const seconds = spec.cover.motion.seconds;
@@ -61,7 +61,7 @@ export async function exportAndCheck(spec, { variants4x5 = false, patch = proces
       fs.writeFileSync(f, Buffer.from(out.files[video], "base64")); fs.writeFileSync(p, Buffer.from(out.files[poster], "base64"));
       checks[video.slice(0, 3)] = { ...checkVideo(f, { poster: p, expect, seconds, fps: 30 }), size: fs.statSync(f).size };
     }
-    return { checks, video: out.video, findings: out.findings, run: out.run, videoLine: out.videoLine };
+    return { checks, video: out.video, findings: out.findings, run: out.run, videoLine: out.videoLine, ms: out.ms };
   } finally { await h.close(); fs.rmSync(work, { recursive: true, force: true }); }
 }
 

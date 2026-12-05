@@ -79,7 +79,7 @@ export const hardwareTests = [
       const rows = [];
       for (const [name, patch] of [["hardware", HARDWARE_ONLY], ["hardware, no quantizer", HARDWARE_NO_QUANTIZER]]) for (const fixture of ["opinion", "mistakes", "counter", "english"]) {
         const r = await encodeFixture(t, fixture, patch);
-        rows.push(`${name} ${fixture} ${r.check.loop.frame0VsPoster.ssim}/${r.check.loop.frame0VsPoster.psnr} dB ${r.bytes} B ${r.ms} ms ${JSON.stringify({ o: r.run.opening, qp: r.run.qp, tries: r.run.tries.length })}`);
+        rows.push(`${name} ${fixture} ${r.check.loop.frame0VsPoster.ssim}/${r.check.loop.frame0VsPoster.psnr} dB (last against frame 0 ${r.check.loop.lastVsFrame0.ssim}/${r.check.loop.lastVsFrame0.psnr}) ${r.bytes} B ${r.ms} ms ${JSON.stringify({ o: r.run.opening, qp: r.run.qp, tries: r.run.tries.length })}`);
         t.eq(r.check.counts.block, 0, `${name} ${fixture}: ${JSON.stringify(r.check.results)}`);
         t.gte(r.check.loop.frame0VsPoster.ssim, 0.996, `${name} ${fixture} frame 0 against the poster`); t.gte(r.check.loop.lastVsFrame0.ssim, 0.995); t.eq(r.check.info.frames, 180);
       }
