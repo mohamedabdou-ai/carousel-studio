@@ -14,6 +14,7 @@
     "gates-export.js",
     "autofix.js",
     "report.js",
-    "api.js"
+    "api.js",
+    "hooks.js"
   ]
 }

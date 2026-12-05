@@ -12,6 +12,10 @@ All notable changes to Carousel Studio (كاروسيل ستوديو) are recorde
 - Gate `SS1`: BLOCK when a callout leaves its picture or covers the headline, or no text in the picture can be read (under 12 px on the slide); FIX when the smallest text, measured from the picture's pixels, is under 22 px, for more than three callouts on a slide or a screenshot cut by its frame with no crop on record; NOTE when the source page differs from the shot list. The frame is sized for the tightest installed look, so a restyle needs no new layout.
 - A screenshot has text inside by nature, so the «no text inside» check does not apply to it. One decision names a screenshot (a complete record on an image that is not flagged AI-made, whose bytes the record fingerprints and whose original file still matches); every other picture is still checked, and every other A1 rule still runs on a screenshot. The design fingerprint covers the crop, the steps and the callouts. Caption edits, rebuilds from the script, restyles and freezes keep every prepared shot.
 
+### Cover videos
+
+- Cover videos exported by 2.0 differ in bytes from 1.2 and loop cleanly: the browser is asked for a software H.264 encoder first (a hardware one blurs the first frame and the closing still), and the closing frames repeat the poster frame exactly, so the last frame equals the first.
+
 ### Trust, part 1
 
 - Every post can carry a claims record (`spec.claims`): each number, date, price or «free», availability line, attributed line and comparison, with where it stands (from the official source, from a third party, the creator's own word, not checked). A helper proposes candidates in the plugin's dialects and English; `spec_edit.py claim list|add|source|attest|dismiss|present` records the decisions. A figure the team added with no source stays a BLOCK, another unchecked claim the team added is a FIX, a consequence word on the cover that nothing supports is a FIX naming the words, and the creator's own figures never block: one plain answer records them as his word. A source caveat is stored and shown to him. Older posts keep the old source rule.

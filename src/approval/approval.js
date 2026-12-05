@@ -93,14 +93,44 @@
     });
     return out;
   }
+  function additions(spec) {
+    const ext = spec.ext || {}, words = ext.scriptImport && ext.scriptImport.words;
+    return ext.source === "creator-script" && words ? sentences(spec).filter(s => !words.includes(s.key)) : [];
+  }
+  const caveatKey = c => c.id + ":" + C.hash(c.caveat).slice(0, 8);
+  const decisionKey = c => [c.id, c.decidedAt || "", c.status, c.review].join(":");
+  const claimRows = spec => (spec.claims || []).filter(c => c && typeof c === "object");
+  const teamDecisions = spec => claimRows(spec).filter(c => c.decidedBy === "team" && c.reason !== "legacy");
+  const caveated = spec => claimRows(spec).filter(c => c.caveat && c.review !== "dismissed");
   function unpresented(spec) {
-    const ext = spec.ext || {}, shown = ext.claimsPresented || {}, claims = (spec.claims || []).filter(c => c && typeof c === "object");
-    const words = ext.scriptImport && ext.scriptImport.words, has = (list, k) => (list || []).includes(k);
-    const added = ext.source === "creator-script" && words ? sentences(spec).filter(s => !words.includes(s.key) && !has(shown.added, s.key)) : [];
-    const caveats = claims.filter(c => c.caveat && c.review !== "dismissed" && !has(shown.caveats, c.id + ":" + C.hash(c.caveat).slice(0, 8)));
-    const decided = claims.filter(c => c.decidedBy === "team" && c.reason !== "legacy" &&
-      !has(shown.decided, [c.id, c.decidedAt || "", c.status, c.review].join(":")));
-    return { added, caveats, decided };
+    const shown = (spec.ext || {}).claimsPresented || {}, has = (list, k) => (list || []).includes(k);
+    return {
+      added: additions(spec).filter(s => !has(shown.added, s.key)),
+      caveats: caveated(spec).filter(c => !has(shown.caveats, caveatKey(c))),
+      decided: teamDecisions(spec).filter(c => !has(shown.decided, decisionKey(c)))
+    };
+  }
+  /* The marking half of `claim present`: the creator has now been shown what the team added, every caveat and every team decision. The twin of
+   * claims.present in _cs/claims.py; it returns a new spec and changes nothing the script fingerprint reads. */
+  function present(spec) {
+    const shown = (spec.ext || {}).claimsPresented || { added: [], caveats: [] };
+    const keys = list => Array.from(new Set(list)).sort();
+    const marked = Object.assign({}, shown, {
+      added: keys(additions(spec).map(s => s.key)), caveats: keys(caveated(spec).map(caveatKey)), decided: keys(teamDecisions(spec).map(decisionKey))
+    });
+    return Object.assign({}, spec, { ext: Object.assign({}, spec.ext, { claimsPresented: marked }) });
+  }
+  /* The creator's own decision on one claim: exactly the fields `spec_edit.py claim attest --creator` writes (CONTRACT 8.4). A source and a
+   * caveat that came with the claim stay; a reason the team gave goes. `words` is what he confirmed, `at` the time as the tools write it. */
+  function attest(spec, ref, words, at) {
+    if (!claimRows(spec).some(c => c.id === ref)) throw new Error("unknown claim " + ref + "; list them with: claim list");
+    const claims = (spec.claims || []).map(c => {
+      if (!c || c.id !== ref) return c;
+      const row = Object.assign({}, c, { status: "creator-word", review: "confirmed", creatorWords: words, decidedBy: "creator", decidedAt: at });
+      delete row.reason;
+      return row;
+    });
+    return Object.assign({}, spec, { claims });
   }
 
   function fingerprint(spec, kind, brand, brandHash, media) {
@@ -247,5 +277,5 @@
     const now = imageHash(asset) || (asset?.ref && stored && stored[asset.ref]) || null;
     return now === null ? "unbound" : now === check.bytesHash;
   }
-  CS.core.approval = { freeText, unpresented, fold, fingerprint, matches, stamp, reconcile, afterTool, studioEdit, registerMedia, hydrate, mediaFor, imageHash, holds, isScreenshot, reviewed: holds };
+  CS.core.approval = { freeText, unpresented, additions, present, attest, textFields, fold, fingerprint, matches, stamp, reconcile, afterTool, studioEdit, registerMedia, hydrate, mediaFor, imageHash, holds, isScreenshot, reviewed: holds };
 })();

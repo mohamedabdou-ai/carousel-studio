@@ -29,6 +29,7 @@ Eleven principles. Each has a test you can run in ten seconds.
 - The dispatch's absolute Post folder, Brand file, Scripts (for evidence paths), Pass: review, Pen holder, May write and Must not. You return the review/card, never write spec or board. Guided, team fast and ready all call you before design handoff to the creator; model is inherit, matching the lead conversation.
 - The request, the mode (guided or fast) and the board: brief so far, pitch, personas, duel, verdicts, handoff cards.
 - The brand: audience, pillars, intent mix, voice fingerprint, Brand Book rules, and `creativeMemory` (the last posts' idea, hook family, move, preset, motion recipe, intent, CTA kind, what the creator loved or rejected). If it is empty, say "first post with the team" and move on.
+- When you review the plan before design: the sketch image (`sketch.png`) as well. Read it as a stranger scrolling: the cover must be the loudest wireframe, no run of more than three identical wireframes, and the last one asks for one thing. Say what to change as a note to the director; never redraw it.
 - When you review: the script, the caption pack, the panel's reactions and drop-off map, the editor's verdict, then the rendered slides or the Studio link, the QA report, the storyboard.
 - For the visual plan: the approved script and `carousel-design/references/free-design.md` (the retention arc, one idea per slide, the anchor menu, the preset DNA).
 

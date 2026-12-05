@@ -215,6 +215,19 @@ def load_occasions(root: Path):
     return packs
 
 
+def load_occasion_decors(root: Path):
+    """(pack id, css) for every registered pack that ships an occasions/<dir>/decor.css: the pack's ornament, scoped by data-occasion."""
+    path = root / "occasions" / "index.json"
+    if not path.exists():
+        return []
+    out = []
+    for entry in read_json(path).get("packs", []):
+        css_file = root / "occasions" / entry["dir"] / "decor.css"
+        if css_file.is_file():
+            out.append((entry["id"], read_text(css_file)))
+    return out
+
+
 def load_rules(root: Path) -> dict:
     data = root / "data"
     dialects = {code: read_json(data / "dialects" / f"{code}.json") for code in DIALECTS}
@@ -451,6 +464,7 @@ def build_page(args) -> tuple[str, dict]:
     chunks = read_chunks(root, warnings)
     data_blocks = read_data_blocks(root, warnings)
     primitives = load_primitives(root)
+    occasion_decors = load_occasion_decors(root)
     studio_css = read_text(root / "runtime" / "studio.css")
     templates = root / "templates"
     template = read_text(templates / ("brand-home.html" if home else "studio.html"))
@@ -462,7 +476,7 @@ def build_page(args) -> tuple[str, dict]:
     for part in (template, studio_css, archetypes, hf_template, json.dumps(strings_doc, sort_keys=True), "".join(text for _, text in chunks), "".join(css for _, css in decors)):
         build_hash.update(part.encode("utf-8"))
     # what the 1.1 data adds joins the hash only when it exists, so a tree without it keeps the 1.0 buildId
-    for extra in ([primitives] if primitives else []) + [json.dumps(value, sort_keys=True) for _, value in data_blocks]:
+    for extra in ([primitives] if primitives else []) + [css for _, css in occasion_decors] + [json.dumps(value, sort_keys=True) for _, value in data_blocks]:
         build_hash.update(extra.encode("utf-8"))
     epoch = os.environ.get("SOURCE_DATE_EPOCH")
     built = datetime.fromtimestamp(int(epoch), tz=timezone.utc) if epoch else datetime.now(timezone.utc)
@@ -484,6 +498,10 @@ def build_page(args) -> tuple[str, dict]:
     blocks.append(json_block("cs-presets", presets))
     for preset_id, css in decors:
         blocks.append(f'<style data-cs-decor="{preset_id}">{css}</style>')
+    # An occasion pack's ornament. It is a decor sheet for the saved page (kept by the serialiser) and a host slide sheet for the painter
+    # (paint/css.js reads style[data-cs-slide-css]); every rule in it is scoped to data-occasion, so a slide without the pack is untouched.
+    for pack_id, css in occasion_decors:
+        blocks.append(f'<style data-cs-decor="occasion-{pack_id}" data-cs-slide-css>{css}</style>')
     blocks.append(archetype_sheet.strip())
     blocks += [
         json_block("cs-occasions", load_occasions(root)), json_block("cs-rules", rules), json_block("cs-schemas", load_schemas(root)),

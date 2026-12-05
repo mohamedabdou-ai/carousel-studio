@@ -7,6 +7,8 @@
     "firstrun.js",
     "looks.js",
     "covers.js",
+    "facts.js",
+    "teamadds.js",
     "editor.js",
     "css.js",
     "book.js",
@@ -18,6 +20,7 @@
     "exportflow.js",
     "screens/export.js",
     "screens/about.js",
-    "index.js"
+    "index.js",
+    "hooks.js"
   ]
 }

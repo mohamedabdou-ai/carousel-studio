@@ -356,7 +356,8 @@ def build_plan(brand: dict, year: int, month: int, opts: dict) -> tuple[dict, li
         relevant.sort(key=lambda o: (-o["importance"], o["start"]))
         plan_occasions = [o["id"] for o in relevant][:24]
         occ_summary = [{"id": o["id"], "names": o["names"], "start": o["start"], "end": o["end"], "confidence": o["confidence"],
-                        "phases": o["phases"], "importance": o["importance"]} for o in relevant]
+                        "phases": o["phases"], "importance": o["importance"],
+                         **({"pack": o["pack"]} if o.get("pack") else {})} for o in relevant]
         lang_note = _occasion_note
         # Ramadan-like occasions tag every slot inside them and move the posting time.
         tag_all: set[str] = set()
@@ -369,6 +370,14 @@ def build_plan(brand: dict, year: int, month: int, opts: dict) -> tuple[dict, li
                         s["occasionId"] = o["id"]
                         if o.get("timing", {}).get("shift") == "after-iftar" and s["time"] < "21:00":
                             s["time"] = AFTER_IFTAR_HOUR
+        # An occasion pack (occasions/index.json) covers the slots whose date falls inside one of its moments: the slot names it, and
+        # carousel-create sets style.occasionId to it. The creator can switch it off in the Studio.
+        for o in relevant:
+            if o.get("pack"):
+                s0, s1 = date.fromisoformat(o["start"]), date.fromisoformat(o["end"])
+                for s in slots:
+                    if s0 <= s["_d"] <= s1:
+                        s["pack"] = o["pack"]
         cap = max(1, len(slots) // 2)
         min_imp = opts.get("min_importance", 2)
         for o in relevant:
@@ -487,7 +496,7 @@ def build_plan(brand: dict, year: int, month: int, opts: dict) -> tuple[dict, li
         for k in [k for k in s if k.startswith("_")]:
             del s[k]
     ordered_keys = ("id", "date", "time", "pillarId", "format", "intent", "architecture", "family", "ctaKind",
-                    "occasionId", "status", "title", "note")
+                    "occasionId", "pack", "status", "title", "note")
     slots = [{k: s[k] for k in ordered_keys if k in s} for s in slots]
 
     idea_bank = []

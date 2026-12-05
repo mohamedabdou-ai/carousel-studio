@@ -47,6 +47,27 @@ export default {
   module: "mp4",
   tests: [
     {
+      name: "support(): software H.264 is asked for first, and a device with only a hardware encoder still reports support",
+      async run(t) {
+        const r = await t.page.evaluate(async () => {
+          const real = VideoEncoder.isConfigSupported, seen = [];
+          try {
+            VideoEncoder.isConfigSupported = async (c) => { seen.push(c.hardwareAcceleration); return { supported: c.hardwareAcceleration !== "prefer-software", config: c }; };
+            const hardwareOnly = await CS.export.mp4.support(1080, 1440, 30);
+            VideoEncoder.isConfigSupported = async (c) => { seen.push("2:" + c.hardwareAcceleration); return { supported: true, config: c }; };
+            const both = await CS.export.mp4.support(1080, 1440, 30);
+            VideoEncoder.isConfigSupported = async () => ({ supported: false });
+            const none = await CS.export.mp4.support(1080, 1440, 30);
+            return { hardwareOnly, both, none, seen };
+          } finally { VideoEncoder.isConfigSupported = real; }
+        });
+        t.eq(r.seen.slice(0, 3), ["prefer-software", "prefer-software", "prefer-software"], "software is tried for every profile first");
+        t.eq([r.hardwareOnly.supported, r.hardwareOnly.preference], [true, "no-preference"], "a device with no software encoder falls back to any encoder");
+        t.eq([r.both.supported, r.both.preference], [true, "prefer-software"]);
+        t.eq(r.none.supported, false);
+      }
+    },
+    {
       name: "support(): High, then Main, then Baseline at level 4.0; a huge size is refused with a reason",
       async run(t) {
         const r = await t.page.evaluate(async () => ({ ok: await CS.export.mp4.support(1080, 1440, 30), huge: await CS.export.mp4.support(16000, 16000, 30), deps: CS.export.DEPS }));

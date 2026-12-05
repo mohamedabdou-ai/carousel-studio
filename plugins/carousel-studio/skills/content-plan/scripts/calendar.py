@@ -175,7 +175,7 @@ def flatten(cal: dict, universe: list[str]) -> list[dict]:
                     "postTo": (end + timedelta(days=windows["post"])).isoformat(),
                 },
             }
-            for opt in ("moonCheck", "hijriYear"):
+            for opt in ("moonCheck", "hijriYear", "pack"):
                 if opt in inst:
                     occ[opt] = inst[opt]
             for opt in ("timing", "sensitivities", "pack", "note", "tagAllSlots", "partOf"):

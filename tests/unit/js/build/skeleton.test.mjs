@@ -15,14 +15,14 @@ const plain = (v) => JSON.parse(JSON.stringify(v === undefined ? null : v));
 /* The file allocation table of the build plan (section 4): module -> chunk, [file, owner, planned KiB] in load order. */
 const FAT = {
   visual: ["cs-visual.js", [["root.js", "F3", 1.5], ["api.js", "A1", 1.5], ["hooks.js", "E2a", 4], ["stem.js", "D3", 6], ["icons.js", "D3", 12], ["space.js", "V1", 8], ["geometry.js", "V1", 6],
-    ["plan-features.js", "V2", 7], ["plan-score.js", "V2", 8], ["plan-emit.js", "V2", 6], ["plan-api.js", "V2", 3], ["remix.js", "V4", 8], ["fix.js", "V5", 10], ["settle.js", "A9", 4], ["sketch.js", "V6b", 5], ["free.js", "free", 20]]],
+    ["plan-features.js", "V2", 7], ["plan-score.js", "V2", 8], ["plan-emit.js", "V2", 6], ["plan-api.js", "V2", 3], ["remix.js", "V4", 8], ["fix.js", "V5", 10], ["settle.js", "A9", 4], ["sketch.js", "V6b", 5], ["free.js", "free", 20], ["occasion.js", "occasion", 11]]],  // 2.0: the occasion pack painter (Ramadan)
   art: ["cs-art.js", [["root.js", "F3", 1.5], ["kit.js", "A1", 17], ["icon.js", "A1", 6], ["object.js", "A1", 3], ["anchor-icon.js", "A1", 4], ["index.js", "A1", 1], ["scene.js", "A2", 12],
     ["scene-more.js", "A3", 7], ["diagram.js", "A3", 8], ["mock.js", "A4", 20], ["mock-more.js", "A5", 8], ["artefact.js", "A5b", 9], ["chart.js", "A6", 10], ["numeral.js", "A6", 5],
     ["chart-more.js", "A7", 6], ["rows.js", "A8", 4], ["field.js", "A8", 3], ["marks.js", "A9", 8], ["word.js", "A10", 5], ["frames.js", "A11", 3], ["pattern.js", "A11", 2], ["bg.js", "A11", 1.5]]],
-  "visual-ui": ["cs-visual-ui.js", [["panel.js", "U2", 14], ["editors.js", "U2", 11], ["picker.js", "U2", 6], ["bake.js", "U2", 3], ["remix-ui.js", "U4", 15], ["strip.js", "U4", 8], ["free.js", "free", 3]]],
-  "qa-visual": ["cs-qa-visual.js", [["register.js", "F3", 1], ["deadspace-gates.js", "Q3", 14], ["text-integrity.js", "Q3", 5], ["d10.js", "Q3", 8], ["d11.js", "Q3", 4], ["squint.js", "Q3", 6], ["spec-gates.js", "Q4", 10]]]
+  "visual-ui": ["cs-visual-ui.js", [["panel.js", "U2", 14], ["editors.js", "U2", 11], ["picker.js", "U2", 6], ["bake.js", "U2", 3], ["remix-ui.js", "U4", 15], ["strip.js", "U4", 8], ["free.js", "free", 3], ["sketch.js", "sketch", 30]]],  // 2.0: the sketch before design
+  "qa-visual": ["cs-qa-visual.js", [["register.js", "F3", 1], ["deadspace-gates.js", "Q3", 14], ["text-integrity.js", "Q3", 5], ["d10.js", "Q3", 8], ["d11.js", "Q3", 4], ["squint.js", "Q3", 6], ["spec-gates.js", "Q4", 10], ["shot-gates.js", "shots", 8]]]
 };
-const PLANNED = { visual: 110, art: 144, "visual-ui": 60, "qa-visual": 48 };
+const PLANNED = { visual: 121, art: 144, "visual-ui": 90, "qa-visual": 56 };
 /* GR-3 and GR-5 as one pattern (the telemetry word and the script tag are spelled in two pieces, as the build tool does). */
 const BANNED = new RegExp(["Math\\.random", "\\bDate\\b", "\\bperformance\\b", "analy" + "tics", "<\\/" + "script", "<" + "!--", "\\bfetch\\(", "XMLHttpRequest"].join("|"));
 const F3_FILES = [["visual", "root.js", 1536], ["art", "root.js", 1536], ["qa-visual", "register.js", 1024]];
@@ -41,7 +41,7 @@ test("the four manifests list exactly the files of the allocation table, in load
   }
 });
 
-test("the planned KiB of each chunk add up to the allocation table (110, 144, 60, 48 with free design)", () => {
+test("the planned KiB of each chunk add up to the allocation table (121, 144, 90, 56 with free design, the occasion pack, the sketch and the screenshot gates)", () => {
   for (const [module, [, files]] of Object.entries(FAT)) assert.equal(files.reduce((s, f) => s + f[2], 0), PLANNED[module], module);
 });
 

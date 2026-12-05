@@ -22,9 +22,10 @@
   (<name>.en.json). Rows from client sections (headings that mention «عميل», «عملاء» or a client) and
   from headings named with --exclude-sections are excluded unless --include-client is given. Nothing is ever written to a public file.
 
---visibility accepts only brand-private. Exit codes: 0 every row is mapped, 1 some rows are
-unclassified or invalid (see mapping), 2 the library is invalid, 64 usage, 65 unreadable
-input, 66 missing file, 73 cannot write.
+--visibility accepts only brand-private. Exit codes: 0 the pack was installed (rows that stay
+unclassified are listed in `mapping` and in the text output: installed with notes is a success),
+1 nothing was installed because every row is unclassified, or some rows are invalid (see mapping), 2 the library is invalid, 64 usage, 65 unreadable input,
+66 missing file, 73 cannot write.
 """
 
 import argparse
@@ -695,6 +696,10 @@ def render_text(result, written):
     for lang, n in st["entries"].items():
         lines.append("  مكتبة %s: %d مدخلة" % (lang, n))
     lines += ["  كُتب: %s" % w for w in written]
+    loose = [m for m in result["mapping"] if m["disposition"] == "unclassified"]
+    if loose:
+        lines.append("صفوف ما اتصنّفتش (الباقي اتثبّت عادي؛ حدّد عيلة ليها بـ --family-map):")
+        lines += ["  %s: %s" % (m["id"], m.get("text", "")) for m in loose]
     return "\n".join(lines)
 
 
@@ -723,7 +728,9 @@ def main(argv=None):
         print(json.dumps(result, ensure_ascii=False))
     else:
         print(render_text(result, written))
-    return 1 if (counts.get("unclassified") or counts.get("invalid")) else 0
+    installed = counts.get("entry", 0) + counts.get("converted", 0)
+    # installed with notes is a success; a run that installed nothing, or dropped an invalid row, is not
+    return 1 if counts.get("invalid") or (counts.get("unclassified") and not installed) else 0
 
 
 if __name__ == "__main__":

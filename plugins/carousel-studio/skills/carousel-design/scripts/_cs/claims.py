@@ -19,7 +19,8 @@ REASONS = {"name": "a version or product name", "count": "a count of items on th
            "date-line": "a date that is today's date line"}
 
 _DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹", "01234567890123456789")
-_RIGHTS = re.compile(r"\b(?:more|less|fewer|higher|lower|rather)\s+than\b|\b\w+er\s+than\b|(?:أكتر|اكتر|أكثر|اكثر|أقل|اقل|أفضل|افضل|أحسن|احسن)\s+من", re.I)
+_RIGHTS_NUM = re.compile(r"\b(?:more|less|fewer|higher|lower|greater)\s+than\s+\d|(?:أكتر|اكتر|أكثر|اكثر|أقل|اقل)\s+من\s+\d|\b\w+er\s+than\b|(?:أفضل|افضل|أحسن|احسن)\s+من", re.I)
+_NAMED = re.compile(r"\b[A-Z][A-Za-z]+|^[^؀-ۿ]*$")   # a Latin name, or a sentence with no Arabic in it
 _SPLIT = re.compile(r"(?<=[.!?؟۔…])\s+|\n+")
 
 
@@ -55,29 +56,51 @@ def numeric_env(spec: dict) -> tuple:
     return P, qa._unit_index(P.get("units")), qa._bind_labels(ctx)
 
 
-def kind_of(sentence: str, env: tuple | None = None) -> str | None:
-    """The kind of claim a sentence carries, or None when it carries none."""
-    tokens = _tokens(sentence)
-    plain = qa.strip(sentence).translate(_DIGITS)
+_CLAUSE = re.compile(r"[،,:؛;]\s*")
+_QUOTE = re.compile(r"[«“\"]")
+_QUESTION = re.compile(r"[؟?]\s*$")
+
+
+def _starts(tokens: list[str], group: str) -> bool:
+    return bool(tokens) and any(form in _data()["markers"][group] for form in _forms(tokens[0]))
+
+
+def _kind_of_clause(clause: str, whole: str, env: tuple | None) -> str | None:
+    tokens = _tokens(clause)
+    if _starts(tokens, "imperatives"):
+        return None   # an instruction to the reader ("write it", "split it in two") says nothing that could be wrong
+    plain = qa.strip(clause).translate(_DIGITS)
     digits = re.search(r"\d", plain) is not None
     has_number = _has(tokens, "numbers")
-    if re.search(r"[$€£]\s*\d|\d\s*[$€£]", plain) or _has(tokens, "free") or _has(tokens, "price") or \
-            ((digits or has_number) and _has(tokens, "currency")):
+    if re.search(r"[$€£]\s*\d|\d\s*[$€£]", plain) or _has(tokens, "free") or _has(tokens, "price") or             ((digits or has_number) and _has(tokens, "currency")):
         return "price"
-    if _has(tokens, "available"):
-        return "availability"
-    if _has(tokens, "said"):
-        return "attribution"
-    if _has(tokens, "compare") or _RIGHTS.search(plain):
+    if _has(tokens, "available") and not _has(tokens, "ui"):
+        return "availability"   # who can use it; the state of a button or a bar is not a claim
+    if _has(tokens, "said") and (_QUOTE.search(whole) or _NAMED.search(qa.strip(whole)) or _has(_tokens(whole), "sources")):
+        return "attribution"    # said by somebody who can be named, or a report that can be found
+    if (_has(tokens, "compare") and not _has(tokens, "quantity")) or _RIGHTS_NUM.search(plain):
         return "comparison"
-    if _has(tokens, "months") or re.search(r"(?:19|20)\d\d", plain) or re.search(r"\d{1,2}[/-]\d{1,2}[/-]\d{2,4}", plain):
+    if _has(tokens, "months") or re.search(r"(?:19|20)\d\d", plain) or re.search(r"\d{1,2}[/-]\d{1,2}[/-]\d{2,4}", plain):
         return "date"
     if has_number:
-        # a number word with a unit is a figure the number gate would stop; without one it is only a count of things
+        # a number word with a unit is a figure the number gate would stop; without one it is only a count of things, which is no claim
         idx = env[1] if env is not None else {}
-        return "number" if any(qa._word_unit(t, idx) for t in tokens) else "count"
-    if digits and env is not None and qa.find_claims(qa.strip(sentence), *env):
+        return "number" if any(qa._word_unit(t, idx) for t in tokens) else None
+    if digits and env is not None and qa.find_claims(qa.strip(clause), *env):
         return "number"  # a figure with a unit, a percent or a currency sign; a bare count of items is not a claim
+    return None
+
+
+def kind_of(sentence: str, env: tuple | None = None) -> str | None:
+    """The kind of claim a sentence carries, or None when it carries none. A question, an example, an instruction and a count of items or
+    steps are not claims; the sentence is read clause by clause so that an instruction beside a fact does not hide the fact."""
+    whole_tokens = _tokens(sentence)
+    if not sentence.strip() or _QUESTION.search(qa.strip(sentence).strip()) or (whole_tokens and whole_tokens[0] in _data()["markers"]["examples"]):
+        return None
+    for clause in _CLAUSE.split(sentence):
+        kind = _kind_of_clause(clause, sentence, env)
+        if kind:
+            return kind
     return None
 
 

@@ -4711,6 +4711,7 @@ CS.qa = {
   metrics: { ssim: ssimOf, psnr: psnrOf }
 };
 
+  /* ---- file: hooks.js ---- */
 // Run these post-dependent policies inside the normal text gates, before reporting or export.
 const coverGate = TEXT_GATES.find(([id]) => id === "C1");
 const measureCover = coverGate[1];
@@ -4730,6 +4731,9 @@ function keywordWords(value) {
   return (strip(value || "").toLowerCase().replace(/ـ/g, "").match(/[\p{L}\p{N}]+/gu) || []).join(" ");
 }
 
+/** The word without its definite article: the keyword «هوك» is a topic word of a topic that says «الهوك». */
+const keywordStem = (word) => (word.startsWith("ال") && word.length > 4 ? word.slice(2) : word);
+
 const callGate = TEXT_GATES.find(([id]) => id === "C4");
 const checkCall = callGate[1];
 callGate[1] = (ctx, out) => {
@@ -4742,7 +4746,7 @@ callGate[1] = (ctx, out) => {
     const target = { slide: slide.id, el: slide.id + ".cta" };
     const copy = " " + keywordWords([slide.title, slide.body, slide.cta.text].join(" ")) + " ";
     if (active(ctx, "C4.keyword-promise", slide) && !(settings.commentAutoReply === true && keyword &&
-        topic.includes(keyword) && copy.includes(" " + keyword + " ") && promise && promise !== keyword && copy.includes(" " + promise + " "))) {
+        topic.some(t => keywordStem(t) === keywordStem(keyword)) && copy.includes(" " + keyword + " ") && promise && promise !== keyword && copy.includes(" " + promise + " "))) {
       emit(ctx, out, "C4.keyword-promise", target);
     }
     const repeated = ctx.history.slice().reverse().find(h => keyword &&

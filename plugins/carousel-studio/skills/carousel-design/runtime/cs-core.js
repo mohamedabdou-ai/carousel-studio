@@ -2929,6 +2929,8 @@ CS.core.format = function format(template, params) {
       slideSpec = Object.assign({}, slideSpec, { media: Object.assign({}, slideSpec.media, { slot: "screenshot" }) });
     }
     var cx = makeContext(spec, slideSpec, tokens, brand, opts);
+    var occP = tokens.occasionId && CS.occasion && core.registry.getOccasion(tokens.occasionId);
+    if (occP) CS.occasion.prepare(cx, occP);
     if (clipCover && cx.variant === "presenter") cx.variant = (tokens.variants.cover || []).find(function (v) { return v !== "presenter"; }) || "top";   // footage leads; the photograph steps aside
     if (core.presenter.capable(tokens.presetId)) {
       cx.presenter = core.presenter.select(cx, findAsset);
@@ -3007,6 +3009,7 @@ CS.core.format = function format(template, params) {
     root.appendChild(main);
     root.appendChild(bar.footer);
     vis("decorate",cx,root);
+    if (occP) CS.occasion.decorate(root, cx, occP);
 
     var local = core.registry.decorLocal(tokens.presetId, tokens.roles);
     if (local.css) {

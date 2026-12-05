@@ -41,10 +41,10 @@ test("a prepared shot and its callouts are inside the design fingerprint, words 
 test("a post without screenshots keeps exactly the fingerprints it had before shots existed", () => {
   const plain = structuredClone(base);
   plain.assets.forEach(a => delete a.shot);
-  // computed with the approval module of 116e140 (before this change): see the report
-  assert.deepEqual(values(plain), ["6a13483feacd89ec", "4d7a69fc41286e7b"]);
+  // computed with the approval module of wp/integ (056647a, before this change; at 116e140 the design value was 4d7a69fc41286e7b, the integration fixes changed it): see the report
+  assert.deepEqual(values(plain), ["6a13483feacd89ec", "396f55e0c01f0b2e"]);
   const py = python("import json,sys\nsys.path.insert(0,sys.argv[1])\nfrom _cs.approval import fingerprint\ns=json.load(sys.stdin)\nprint(json.dumps([fingerprint(s,k) for k in ('script','design')]))", plain);
-  assert.deepEqual(py, ["6a13483feacd89ec", "4d7a69fc41286e7b"]);
+  assert.deepEqual(py, ["6a13483feacd89ec", "396f55e0c01f0b2e"]);
 });
 
 test("Python and the Studio sign the same shot fingerprints", () => {

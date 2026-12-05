@@ -506,7 +506,7 @@ Arabic OCR never gates anything: the DOM text must equal the spec text, and font
 | `ready` | all of the above, and `frozen` must verify |
 | `exported` | plus export scope: D1, V1, X1 on the produced files |
 
-A post with no slides yet (checkpoint `angle`) raises nothing. The caption gate C9 starts when a caption pack exists, or from checkpoint `design`, when the pack must be complete.
+The sketch before design (`render_contact.mjs --sketch`, and the Preview mode «اسكتش») is not a gate and writes no approval: the creator's «كمّل» is a sentence in chat, and the design approval covers the real pixels. A post with no slides yet (checkpoint `angle`) raises nothing. The caption gate C9 starts when a caption pack exists, or from checkpoint `design`, when the pack must be complete.
 
 ## 7. What the gates read
 
