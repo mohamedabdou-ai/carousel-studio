@@ -20,9 +20,9 @@ const FAT = {
     ["scene-more.js", "A3", 7], ["diagram.js", "A3", 8], ["mock.js", "A4", 20], ["mock-more.js", "A5", 8], ["artefact.js", "A5b", 9], ["chart.js", "A6", 10], ["numeral.js", "A6", 5],
     ["chart-more.js", "A7", 6], ["rows.js", "A8", 4], ["field.js", "A8", 3], ["marks.js", "A9", 8], ["word.js", "A10", 5], ["frames.js", "A11", 3], ["pattern.js", "A11", 2], ["bg.js", "A11", 1.5]]],
   "visual-ui": ["cs-visual-ui.js", [["panel.js", "U2", 14], ["editors.js", "U2", 11], ["picker.js", "U2", 6], ["bake.js", "U2", 3], ["remix-ui.js", "U4", 15], ["strip.js", "U4", 8], ["free.js", "free", 3], ["person-model.js", "person", 7], ["person.js", "person", 12], ["sketch.js", "sketch", 30]]],  // 2.0: the sketch before design
-  "qa-visual": ["cs-qa-visual.js", [["register.js", "F3", 1], ["deadspace-gates.js", "Q3", 14], ["text-integrity.js", "Q3", 5], ["d10.js", "Q3", 8], ["d11.js", "Q3", 4], ["squint.js", "Q3", 6], ["spec-gates.js", "Q4", 10]]]
+  "qa-visual": ["cs-qa-visual.js", [["register.js", "F3", 1], ["deadspace-gates.js", "Q3", 14], ["text-integrity.js", "Q3", 5], ["d10.js", "Q3", 8], ["d11.js", "Q3", 4], ["squint.js", "Q3", 6], ["spec-gates.js", "Q4", 10], ["shot-gates.js", "shots", 8]]]
 };
-const PLANNED = { visual: 133, art: 144, "visual-ui": 109, "qa-visual": 48 };   // 2.0, Presence part 3: the person checks (+12 in visual) and the pose picker (+19 in visual-ui)
+const PLANNED = { visual: 133, art: 144, "visual-ui": 109, "qa-visual": 56 };   // 2.0: the person checks (+12 in visual), the pose picker (+19 in visual-ui), the screenshot gates (+8 in qa-visual)
 /* GR-3 and GR-5 as one pattern (the telemetry word and the script tag are spelled in two pieces, as the build tool does). */
 const BANNED = new RegExp(["Math\\.random", "\\bDate\\b", "\\bperformance\\b", "analy" + "tics", "<\\/" + "script", "<" + "!--", "\\bfetch\\(", "XMLHttpRequest"].join("|"));
 const F3_FILES = [["visual", "root.js", 1536], ["art", "root.js", 1536], ["qa-visual", "register.js", 1024]];
@@ -41,7 +41,7 @@ test("the four manifests list exactly the files of the allocation table, in load
   }
 });
 
-test("the planned KiB of each chunk add up to the allocation table (133, 144, 109, 48 with free design, the occasion pack, the sketch and the pose picker)", () => {
+test("the planned KiB of each chunk add up to the allocation table (133, 144, 109, 56 with free design, the occasion pack, the sketch, the pose picker and the screenshot gates)", () => {
   for (const [module, [, files]] of Object.entries(FAT)) assert.equal(files.reduce((s, f) => s + f[2], 0), PLANNED[module], module);
 });
 

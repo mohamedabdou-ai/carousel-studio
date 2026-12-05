@@ -479,7 +479,7 @@ function gateA1(ctx,out) {
     const put=r=>active(ctx,"A1."+r,s)&&emit(ctx,out,"A1."+r,{slide:s.id,el,vars:{el,asset:m.assetId}});
     if (m.assetId&&!assets.has(m.assetId)) put("asset-missing");
     if (m.ai===true&&!flagged) put("flag");
-    const held=isObj(checks[m.assetId])&&(CS.core.approval?CS.core.approval.holds(a,checks[m.assetId],ctx.spec.approvals?.design?.mediaDigests):"unbound");
+    const held=(a&&CS.core.approval?.isScreenshot?.(a))||isObj(checks[m.assetId])&&(CS.core.approval?CS.core.approval.holds(a,checks[m.assetId],ctx.spec.approvals?.design?.mediaDigests):"unbound");
     // A pose of the creator's own library that an image tool made is accepted by the creator looking at it (brand setup): no per-asset text check.
     // Exempt only a picture that is really a pose of the brand's library (a generated one only when the library records it as generated and confirmed): the
     // presenter slot can hold any asset a spec names, and an ordinary AI picture there still needs its text check.

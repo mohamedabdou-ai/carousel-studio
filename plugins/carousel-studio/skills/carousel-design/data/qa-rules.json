@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "rulesVersion": "1.1.0",
   "description": "Carousel Studio QA gate registry (CONTRACT section 7.3). Thresholds are {\"$platform\": \"dot.path\"} references into platform-instagram.json; checks read thresholds only from params. 'when' states each condition in one English sentence and is normative for both engines. Needles for gate X1 are stored as code points on purpose. Round 3 additions: sev is the end-state severity and sevs lists every severity a check can emit; a check whose params carry rollout is capped at rollout.stage0Sev while rollout.stage is 0 and its findings carry prospect (the uncapped severity); a BLOCK threshold counts only while its plugin.visual.block switch is enabled; deferred {engines, by} names the engines that do not run a check yet; retired lists checks that no longer run but whose old findings still render; a gate may carry measure, the options of CS.visual.deadSpace.",
-  "order": ["C1", "C2", "C3", "C4", "C5", "C6", "C7", "C8", "C9", "C10", "O1", "N1", "B1", "B2", "SRC1", "SEN1", "D1", "D2", "D3", "D4", "D5", "D6", "D7", "D8", "D9", "D10", "D11", "VA1", "VA2", "VA3", "VA4", "VA5", "VA6", "VA7", "VA8", "VA9", "RX1", "T1", "A1", "V1", "X1"],
+  "order": ["C1", "C2", "C3", "C4", "C5", "C6", "C7", "C8", "C9", "C10", "O1", "N1", "B1", "B2", "SRC1", "SEN1", "D1", "D2", "D3", "D4", "D5", "D6", "D7", "D8", "D9", "D10", "D11", "VA1", "VA2", "VA3", "VA4", "VA5", "VA6", "VA7", "VA8", "VA9", "RX1", "T1", "SS1", "A1", "V1", "X1"],
   "gates": [
     {
       "id": "C1",
@@ -2238,6 +2238,83 @@
       ]
     },
     {
+      "id": "SS1",
+      "title": {"ar": "لقطات الشاشة", "en": "Screenshots"},
+      "scope": "rendered",
+      "engines": ["js"],
+      "overridable": false,
+      "checks": [
+        {
+          "id": "SS1.callout-outside",
+          "sev": "BLOCK",
+          "scope": "spec",
+          "engines": ["py", "js"],
+          "params": {"tolerancePx": 2},
+          "autofix": null,
+          "when": "A callout of a screenshot (box, numbered pin, arrow or zoom inset) leaves the picture: its record falls outside what the prepared picture shows after a re-crop, or a drawn callout extends past the picture's edge.",
+          "msg": {"ar": "تعليق على لقطة الشاشة خرج عن حدود الصورة ({el}).", "en": "A callout leaves its screenshot ({el})."},
+          "fix": {"ar": "حرّك التعليق جوّه الصورة أو وسّع القص (shot callout move / shot crop).", "en": "Move the callout back inside the picture or widen the crop (shot callout move / shot crop)."},
+          "vars": ["el", "ids"]
+        },
+        {
+          "id": "SS1.callout-headline",
+          "sev": "BLOCK",
+          "engines": ["js"],
+          "autofix": null,
+          "when": "Rendered: a callout, its numbered pin or the label band of a screenshot overlaps the slide's headline.",
+          "msg": {"ar": "تعليقات اللقطة بتغطي عنوان الشريحة ({el}).", "en": "The screenshot's callouts cover the slide headline ({el})."},
+          "fix": {"ar": "صغّر الصورة أو ارجع رتّب الشريحة بالأمر shot place.", "en": "Make the picture smaller or lay the slide out again with shot place."},
+          "vars": ["el"]
+        },
+        {
+          "id": "SS1.unreadable",
+          "sev": "FIX",
+          "sevs": ["FIX", "BLOCK"],
+          "scope": "spec",
+          "engines": ["py", "js"],
+          "params": {"minSlidePx": 22, "blockBelowPx": 12, "phoneWidth": 390, "textRatio": 0.0135},
+          "autofix": null,
+          "when": "Rendered: the smallest text of the shot (shot.textPx, in pixels of the original: measured from the prepared pixels by a row projection, or the art director's stated value) is drawn smaller than params.minSlidePx on the 1080 px slide, which is under about 8 px on a phone 390 px wide: FIX. Under params.blockBelowPx (4 px on a phone, where letters merge) no text in the shot can be read: BLOCK. The measure is textPx times the displayed width of the picture over the width of the part of the original it shows.",
+          "msg": {"ar": "نص اللقطة صغير جدا على الموبايل: {px} بكسل على الشريحة ({phone} على الموبايل) والحد {min}{assumed}.", "en": "The screenshot's text is too small for a phone: {px} px on the slide ({phone} on a phone); the floor is {min}{assumed}."},
+          "fix": {"ar": "قصّ اللقطة على المنطقة المهمة بس (shot crop) أو استخدم تكبير (callout --kind zoom).", "en": "Crop the screenshot to the part that matters (shot crop) or add a zoom inset (callout --kind zoom)."},
+          "vars": ["el", "px", "phone", "min", "assumed"]
+        },
+        {
+          "id": "SS1.too-many",
+          "sev": "FIX",
+          "scope": "spec",
+          "engines": ["py", "js"],
+          "params": {"max": 3},
+          "autofix": null,
+          "when": "A slide that carries a screenshot draws more than params.max pins (one per callout) in its free layout.",
+          "msg": {"ar": "{count} تعليقات على لقطة واحدة والحد {max}.", "en": "{count} callouts on one screenshot; the limit is {max}."},
+          "fix": {"ar": "خلّي كل شريحة على خطوة واحدة أو شيل تعليقات.", "en": "Give each step its own slide or remove callouts."},
+          "vars": ["count", "max"]
+        },
+        {
+          "id": "SS1.wide-uncropped",
+          "sev": "FIX",
+          "engines": ["js"],
+          "autofix": null,
+          "when": "Rendered: a screenshot wider than its frame is cut at the sides by the frame (data-fit cover) while its record holds no crop.",
+          "msg": {"ar": "اللقطة ({ratio}:1) أعرض من إطارها ({frame}:1) واتقصّت من غير سجل قص ({el}).", "en": "The screenshot ({ratio}:1) is wider than its frame ({frame}:1) and was cut with no crop on record ({el})."},
+          "fix": {"ar": "قصّها بالأمر shot crop عشان القص يتسجّل والتعليقات تتحرك معاها.", "en": "Crop it with shot crop so the crop is recorded and the callouts follow it."},
+          "vars": ["el", "ratio", "frame"]
+        },
+        {
+          "id": "SS1.page-differs",
+          "sev": "NOTE",
+          "scope": "spec",
+          "engines": ["py", "js"],
+          "autofix": null,
+          "when": "A screenshot's source page differs from the page named for its step in the shot list.",
+          "msg": {"ar": "اللقطة اتاخدت من صفحة غير المكتوبة في قايمة اللقطات ({el}).", "en": "The screenshot came from a different page than the shot list names ({el})."},
+          "fix": {"ar": "اتأكد إنها الشاشة الصح أو حدّث قايمة اللقطات.", "en": "Check it is the right screen or update the shot list."},
+          "vars": ["el", "page", "listed"]
+        }
+      ]
+    },
+    {
       "id": "A1",
       "title": {"ar": "الصور المولّدة", "en": "AI imagery"},
       "scope": "after-generation",
@@ -2281,7 +2358,7 @@
             "recordPath": "ext.assetChecks"
           },
           "autofix": null,
-          "when": "An AI asset used by a slide has no recorded check in spec.ext.assetChecks[assetId].textChecked.",
+          "when": "An AI asset used by a slide has no recorded check in spec.ext.assetChecks[assetId].textChecked. A screenshot (a complete asset.shot record on an image that is not flagged AI-made; CS.core.approval.isScreenshot) is exempt; nothing else is.",
           "msg": {"ar": "لم تؤكد خلو الصورة المولّدة من الحروف والعلامات المائية.", "en": "You have not confirmed that the AI image has no letters or watermark."},
           "fix": {"ar": "افحص الصورة ثم أكّد خلوّها من الحروف والعلامة المائية بالمفتاح الظاهر في تبويب الصورة.", "en": "Inspect the image, then confirm it has no letters or watermark with the switch on the Image tab."},
           "vars": ["el", "asset"]
