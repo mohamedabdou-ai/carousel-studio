@@ -142,7 +142,7 @@ class PersonStringsTests(unittest.TestCase):
     """Every word the picker shows exists in all five dialects, and no pose id or reason code can reach a creator raw."""
     DIALECTS = ("eg", "gulf", "levant", "msa-white", "en")
     POSES = ("presenting", "pointing", "thinking", "arms-crossed", "talking")
-    REASONS = ("repeat", "missing", "no-cutout", "long", "layout", "picture", "hand-none", "hand-side", "hand-remove",
+    REASONS = ("repeat", "missing", "no-cutout", "long", "layout", "picture", "hand-none", "hand-side", "removed",
                "cover-side", "cover-remove", "cover-layout", "cover-picture")
 
     def strings(self):
@@ -152,7 +152,8 @@ class PersonStringsTests(unittest.TestCase):
     def test_the_family_keys_the_picker_builds_exist_in_every_dialect(self):
         strings = self.strings()
         keys = (["person." + k for k in ("title", "hint", "pose", "side", "side.left", "side.right", "add", "remove", "auto", "done", "auto.done",
-                                           "nolib", "make", "add.short", "remove.short", "auto.short")]
+                                           "nolib", "make", "add.short", "remove.short", "auto.short", "framed", "checking", "removed.edit", "removed.leave",
+                                           "confirm.text", "confirm.keep", "confirm.remove", "confirm.done")]
                 + ["person.pose." + p for p in self.POSES] + ["person.why." + r for r in self.REASONS])
         for key in keys:
             self.assertIn(key, strings, key)
@@ -162,14 +163,14 @@ class PersonStringsTests(unittest.TestCase):
     def test_every_literal_person_key_in_the_sources_exists(self):
         import re
         strings = self.strings()
-        for source in ("src/visual-ui/person.js", "src/brandbook/editor.js"):
+        for source in ("src/visual-ui/person.js", "src/visual-ui/person-model.js", "src/brandbook/editor.js"):
             text = (REPO / source).read_text(encoding="utf-8")
             for key in set(re.findall(r'"(person\.[a-z][a-z.\-]*[a-z])"', text)):
                 self.assertIn(key, strings, (source, key))
 
     def test_the_model_only_names_reasons_that_have_words(self):
         import re
-        text = (REPO / "src/visual/person.js").read_text(encoding="utf-8")
+        text = (REPO / "src/visual-ui/person-model.js").read_text(encoding="utf-8")
         codes = set(re.findall(r'(?:reason|why|return) *(?:=|:)? *"([a-z]+(?:-[a-z]+)*)"', text)) | set(re.findall(r'"((?:cover|hand)-[a-z]+|no-cutout|repeat|missing|layout|picture|long)"', text))
         for code in codes & set(self.REASONS):
             self.assertIn("person.why." + code, self.strings())
@@ -181,5 +182,5 @@ class PersonStringsTests(unittest.TestCase):
             if not key.startswith("person."):
                 continue
             for dialect in self.DIALECTS[:4]:
-                latin = set(re.findall(r"[A-Za-z]+", value[dialect]))
+                latin = set(re.findall(r"[A-Za-z]+", re.sub(r"\{[a-z]+\}", "", value[dialect])))
                 self.assertLessEqual(latin, {"Claude"}, (key, dialect, latin))

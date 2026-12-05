@@ -6,14 +6,18 @@ For a pose of the creator's own pose library (`arms-crossed`, `presenting`, `poi
 The creator's own photos only: two or three of the poses already in the library (the clearest face, different angles) as reference images, never a stranger's photo. Say once that the photos and the prompt go to the connected provider and use credits from the creator's account. A tool that takes no reference image cannot keep the person's likeness: say so in one line and stop; do not generate a look-alike from words.
 
 ## The prompt card
+The creator says yes to each pose separately and every time a pose is generated: a yes to one pose is not a yes to the next, and not to a second try after a rejected result unless the creator said so.
+
 Write it in English for the tool (most image tools follow it best); keep the card in `spec.ext.visualPrompts` and the creator's words for the pose in the chat.
 
 ```
-Photograph of the same man as in the reference photos, the same face, hair, beard and glasses. Same clothing family and the same soft
-front light as the reference photos. Waist-up, facing the camera, head and hands fully inside the frame, face about 22% of the frame
-height, eyes looking <direction>. Pose: <pose by meaning>. Plain uniform light-grey background, no objects, no shadow on the
-background, clean edges around the hair and hands so the person can be cut out. No text, no letters, no logo, no watermark.
+Photograph of the same person as in the reference photos. Keep the face, hair, facial hair, glasses, skin tone, age and body exactly as the
+reference photos show them: do not change, beautify, slim or age anything. Same clothing family and the same soft front light as the
+reference photos. Waist-up, facing the camera, head and hands fully inside the frame, face about 22% of the frame height, eyes looking
+<direction>. Pose: <pose by meaning>. Plain uniform light-grey background, no objects, no shadow on the background, clean edges around
+the hair and hands so the person can be cut out. No text, no letters, no logo, no watermark.
 ```
+The plugin never describes the person: every feature comes from the reference photos, for any creator. Do not add words such as a gender, a beard or glasses to the card.
 Fill `<direction>` and `<pose by meaning>` from this table; never name another person and never write a pose id into the prompt.
 
 | Pose | By meaning |

@@ -463,6 +463,13 @@ function a1Media(s,spec,rendered,presence) {
   return refs;
 }
 
+/** The pose of the brand's own library that holds this asset, or null: the one place that decides whether a picture in the presenter slot is a pose. */
+function libraryPose(brand,id) {
+  const lib=brand?.visual?.presenter;
+  if (!id||!lib||lib.version!==1) return null;
+  return Object.values(lib.poses||{}).find(p=>isObj(p)&&(p.portraitAssetId===id||p.cutoutByFadeEdge?.left===id||p.cutoutByFadeEdge?.right===id))||null;
+}
+
 function gateA1(ctx,out) {
   const assets=new Map((ctx.spec.assets||[]).filter(isObj).map(a=>[a.id,a]));
   const checks=ctx.spec.ext?.[QA.ASSET_CHECKS_KEY]||{};
@@ -474,8 +481,11 @@ function gateA1(ctx,out) {
     if (m.ai===true&&!flagged) put("flag");
     const held=isObj(checks[m.assetId])&&(CS.core.approval?CS.core.approval.holds(a,checks[m.assetId],ctx.spec.approvals?.design?.mediaDigests):"unbound");
     // A pose of the creator's own library that an image tool made is accepted by the creator looking at it (brand setup): no per-asset text check.
-    if (ai&&m.assetId&&!held&&!m.pose) put("text-check");
-    else if (ai&&held==="unbound"&&!m.pose) put("check-unbound");
+    // Exempt only a picture that is really a pose of the brand's library (a generated one only when the library records it as generated and confirmed): the
+    // presenter slot can hold any asset a spec names, and an ordinary AI picture there still needs its text check.
+    const pose=m.pose&&libraryPose(ctx.brand,m.assetId),exempt=!!pose&&(!flagged||pose.generated===true);
+    if (ai&&m.assetId&&!held&&!exempt) put("text-check");
+    else if (ai&&held==="unbound"&&!exempt) put("check-unbound");
     if ((m.slot==="plate"||ai)&&slideHasText(s)&&(!m.calmZone||m.calmZone==="none")) put("calm-zone");
   }));
 }

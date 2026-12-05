@@ -3682,7 +3682,7 @@ function DesignScreen(ctx) {
   async function loadEditor() {
     var id = ctx.sel;
     if (!id || !active || ctx.screen !== "design") { pendingRefresh = true; return; }
-    var gen = ++editGen;
+    var gen = ++editGen, atSpec = ctx.spec;
     if (playback) playback.clear();
     big.frame.classList.add("is-loading");
     var r;
@@ -3704,6 +3704,8 @@ function DesignScreen(ctx) {
     clipStatus.hidden = !clipState;
     if (clipState) clipStatus.textContent = t("motion.clip." + (clipState === "attached" ? "preview" : clipState === "failed" ? "failed" : "missing"));
     ctx.editRender = r;
+    r.spec = atSpec;   /* the spec this drawing is of: the pose picker trusts it only while it is still the current one */
+    if (ctx.tab === "visual") showTab();
     focusedSlot = null;
     paintEditbar();
     if (playback && ctx.index() === 0) playback.attach(r.el, true);
@@ -3770,6 +3772,7 @@ function DesignScreen(ctx) {
     if (ctx.tab !== "style") showTab(); else refreshSheet();
   });
   ctx.bus.on("tab", function () { if (active) showTab(); else tabDirty = true; });
+  ctx.bus.on("person-probe", function () { if (active && ctx.tab === "visual") showTab(); });
   ctx.bus.on("spec", function (d) {
     if (!active) {
       if (d.structure || d.slides === "all") filmDirty = true;

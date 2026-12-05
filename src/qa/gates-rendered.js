@@ -986,10 +986,11 @@ function slotWordRects(S, slotName, skipAnchor) {
 }
 
 // The creator reads these, never the pose ids.
-const POSE_LABELS = {
-  "arms-crossed": { ar: "تكتيف الإيدين", en: "arms crossed" }, presenting: { ar: "الكف المفتوح", en: "open palm" },
-  pointing: { ar: "التشاوير", en: "pointing" }, thinking: { ar: "التفكير", en: "thinking" }, talking: { ar: "الكلام", en: "talking" }
-};
+// The words of CS.visual.person.NAMES, one name per pose per dialect (the picker and brand setup say the same). Without the module a pose is "the picture".
+function poseWords(rc, key) {
+  const P = CS.visual?.person, dialect = rc.dialect === "en" ? "msa-white" : rc.dialect;
+  return { ar: P ? P.name(key, dialect) : "الصورة", en: P ? P.name(key, "en") : "same picture" };
+}
 function gateD6(rc) {
   const out = rc.out;
   const families = new Set();
@@ -998,11 +999,15 @@ function gateD6(rc) {
   const shown = new Set(rc.S.map((S) => S.id));
   let gaps = [];
   try { gaps = (rc.brand && CS.visual?.person?.gaps(rc.spec, rc.brand)) || []; } catch (e) { gaps = []; }
+  rc.slides.forEach((s) => {   // a person taken off a slide that was designed around them leaves the empty area the dead-space gate will find: name the cause
+    const hand = typeof s.free?.html === "string" && /cs-presence-pose/.test(s.free.html);
+    if (s.visual?.person?.show === false && hand && shown.has(s.id) && active(rc, "D6.presenter-removed", s)) emit(rc, out, "D6.presenter-removed", { slide: s.id, el: s.id + ".presenter", vars: {} });
+  });
   gaps.forEach((g) => {
     const rule = g.explicit ? "D6.presenter-choice" : "D6.presenter-missing";
     if (shown.has(g.slide) && active(rc, rule, rc.slides[rc.pos[g.slide]])) {
-      const want = POSE_LABELS[g.want] || {}, now = POSE_LABELS[g.shown] || {};
-      emit(rc, out, rule, { slide: g.slide, el: g.slide + ".presenter", vars: { want_ar: want.ar || g.want, want_en: want.en || g.want, shown_ar: now.ar || g.shown, shown_en: now.en || g.shown } });
+      const want = poseWords(rc, g.want), now = poseWords(rc, g.shown);
+      emit(rc, out, rule, { slide: g.slide, el: g.slide + ".presenter", vars: { want_ar: want.ar, want_en: want.en, shown_ar: now.ar, shown_en: now.en } });
     }
   });
   rc.S.forEach((S) => {
@@ -1010,7 +1015,7 @@ function gateD6(rc) {
       const person = visiblePresenter(S), pose = person?.pose, index = rc.pos[S.id];
       if (pose && lastPerson && index === lastIndex + 1 && (pose === lastPerson.pose ||
           person.img.currentSrc && person.img.currentSrc === lastPerson.img.currentSrc)) {
-        emit(rc, out, "D6.presenter-repeat", { slide: S.id, el: S.id + ".presenter", vars: { pose_ar: POSE_LABELS[pose]?.ar || "الصورة", pose_en: POSE_LABELS[pose]?.en || "same picture" } });
+        emit(rc, out, "D6.presenter-repeat", { slide: S.id, el: S.id + ".presenter", vars: { pose_ar: poseWords(rc, pose).ar, pose_en: poseWords(rc, pose).en } });
       }
       lastPerson = person; lastIndex = index;
     }

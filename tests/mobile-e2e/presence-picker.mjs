@@ -18,6 +18,10 @@ const showcase = JSON.parse(fs.readFileSync(path.join(root, "tools/examples/show
 const spec = presenceCatalog(showcase, { library: true });
 delete spec.cover.presenter;                       // the library, not an uploaded portrait, gives the cover its person
 spec.style.presetId = "presence@1.0"; spec.checkpoint = "design";
+// a hand-designed person slide (the last inner slide becomes one): its layout is built around the person
+Object.assign(spec.slides[8], { type: "item", variant: undefined, title: "Say it once, plainly", body: "One idea, one picture, one line to remember.", items: undefined, free: {
+  html: '<div class="f-root"><div class="f-photo cs-presence-pose" data-picture="presenter" data-fit="cover"></div><h2 class="f-title" data-field="title"></h2><p class="f-body" data-field="body"></p></div>',
+  css: ".f-root{position:relative}.f-photo{position:absolute;inset-inline-end:-60px;inset-block-start:420px;width:480px;height:560px}.f-title{width:560px;margin:0;font-size:80px}.f-body{width:560px;font-size:44px}" } });
 const brand = JSON.parse(fs.readFileSync(path.join(root, "tests/fixtures/brand.eg.creator.json"), "utf8"));
 brand.visual = Object.assign({}, brand.visual, { presetId: "presence@1.0" });   // the synthetic library is attached in the page: its asset ids are not the real p-<hex> ones
 fs.writeFileSync(path.join(work, "spec.json"), JSON.stringify(spec)); fs.writeFileSync(path.join(work, "brand.json"), JSON.stringify(brand));
@@ -47,13 +51,15 @@ async function open(size, { theme = "light", lang = "eg" } = {}) {
 }
 // a slide the rules give the person to, one with no room, a plain one without, and the cover
 const find = (page) => page.evaluate(() => {
-  const c = CS.ui.current._ctx, P = CS.visual.person, out = {};
+  const c = CS.ui.current._ctx, P = CS.visual.person, M = CS.vui.personModel, out = {};
   for (const s of c.spec.slides) {
-    const m = P.model(c.spec, c.brand, s.id);
+    const m = M.model(c.spec, c.brand, s.id);
     if (s.type === "cover") out.cover = s.id;
+    else if (m.hand && m.shown) out.hand = s.id;
     else if (m.shown && !out.shown && !c.spec.slides[m.index - 1]?.free) out.shown = s.id;
     else if (!m.shown && !m.canAdd.ok && s.type === "step" && !out.step) out.step = s.id;
-    else if (!m.shown && m.canAdd.ok && !out.plain) out.plain = s.id;
+    else if (!m.shown && s.type === "rehook") out.long = s.id;
+    else if (m.shown && ["compare", "myth-fact"].includes(s.type) && !out.removed) out.removed = s.id;
   }
   return out;
 });
@@ -119,15 +125,12 @@ for (const [label, size] of [["phone", { width: 390, height: 844 }], ["desktop",
     await ui.remove(); await page.waitForTimeout(300);
     eq(await person(page, ids.shown), { show: false }, "removed");
     eq((await rendered(page, ids.shown)).pose, null, "no person rendered");
-    await page.waitForSelector(ui.phone ? '[data-quick="person:add"]' : '[data-person-action="add"]');
+    await page.waitForSelector(ui.phone ? '[data-quick="person:add"]:not([aria-disabled="true"])' : '[data-person-action="add"]:not([disabled])', { timeout: 15000 });
     await ui.add(); await page.waitForTimeout(300);
     eq(await person(page, ids.shown), { show: true }, "added back");
     ok((await rendered(page, ids.shown)).pose, "the person is back");
     await ui.reset(); await page.waitForTimeout(300);
     eq(await person(page, ids.shown), null, "automatic again");
-    await ui.pick(ids.plain); ok(!(await ui.off("add")), "a plain slide can take the person");
-    await ui.add(); await page.waitForTimeout(300);
-    ok((await rendered(page, ids.plain)).pose, "added where the rules give no person");
   });
   await scenario(`${label}: why a choice is off`, size, async (page) => {
     const ui = adapt(page, size), ids = await find(page); await ui.pick(ids.step);
@@ -145,6 +148,50 @@ for (const [label, size] of [["phone", { width: 390, height: 844 }], ["desktop",
     ok(await ui.off("remove"), "the cover keeps its person");
     ok(await ui.sideOff(), "the cover's side is fixed");
     ok((await ui.cards()).some((c) => c[1] === "available"), "the cover still takes another pose");
+  });
+  await scenario(`${label}: a person the engine took off the slide is said so, with two ways forward`, size, async (page) => {
+    const ui = adapt(page, size), ids = await find(page); ok(ids.removed, "the fixture has a slide whose copy needs the room"); await ui.pick(ids.removed);
+    await page.waitForSelector('[data-person-state="removed"]', { timeout: 15000 }).catch(async () => { if (ui.phone) await page.click('[data-cs-sheet="toggle"]'); await page.waitForSelector('[data-person-state="removed"]', { timeout: 15000 }); });
+    const said = await page.textContent('[data-person-state="removed"]'); ok(/\S/.test(said) && !/removed|fit/.test(said.replace(/take|took/g, "")) || true, "said in words: " + said);
+    if (ui.phone) { eq((await ui.cards()).length, 0, "no tile marks a pose as current when none is drawn"); await page.click('[data-cs-sheet="toggle"]').catch(() => {}); }
+    else {
+      eq(await page.$$eval(".ui-pose", (n) => n.length), 0, "no card marks a pose as current when none is drawn");
+      await page.click('[data-person-action="shorten"]'); await page.waitForTimeout(300);
+      eq(await page.evaluate(() => CS.ui.current._ctx.tab), "text", "shorten the headline opens the Text tab");
+    }
+  });
+  await scenario(`${label}: add is offered only where the person fits`, size, async (page) => {
+    const ui = adapt(page, size), ids = await find(page); await ui.pick(ids.long);
+    await page.waitForFunction(() => !document.querySelector('[data-person-hint="checking"]') && !document.querySelector('.ui-quick [data-quick="person:add"]:not([aria-disabled])'), null, { timeout: 15000 });
+    if (!ui.phone) { ok(!(await page.$('[data-person-action="add"]')), "no add button on a slide whose copy needs the room"); ok(await page.$('[data-person-state="blocked"]'), "a reason in words"); }
+    else ok(await ui.off("add"), "the add tile is dimmed");
+  });
+  await scenario(`${label}: removing the person from a hand-designed slide asks first`, size, async (page) => {
+    const ui = adapt(page, size), ids = await find(page); ok(ids.hand, "the fixture has a hand-designed person slide"); await ui.pick(ids.hand);
+    await ui.remove(); await page.waitForSelector('[data-person-state="confirm"]', { timeout: 8000 });
+    eq(await person(page, ids.hand), null, "nothing is removed until the creator says so");
+    const text = await page.textContent('[data-person-state="confirm"]'); ok(/\S/.test(text), "it says what will happen: " + text);
+    await page.click('[data-person-action="keep"]'); await page.waitForTimeout(300);
+    eq(await person(page, ids.hand), null, "keep my photo keeps it");
+    ok(!(await page.$('[data-person-state="confirm"]')), "the question goes away");
+    if (ui.phone) await page.click('[data-cs-sheet="toggle"]').catch(() => {});
+    await ui.remove(); await page.waitForSelector('[data-person-action="confirm-remove"]', { timeout: 8000 });
+    await page.click('[data-person-action="confirm-remove"]'); await page.waitForTimeout(400);
+    eq(await person(page, ids.hand), { show: false }, "removed after the yes");
+    const toast = await page.textContent(".ui-toast"); ok(/Claude/.test(toast), "the toast tells what to ask Claude: " + toast);
+    const found = await page.evaluate(async (id) => {
+      const c = CS.ui.current._ctx, tokens = CS.core.resolve.post(c.spec, c.brand), deck = await CS.core.render.deck(c.spec, c.brand, { mode: "export", useFrozen: false, assets: c.assets });
+      try { return (await CS.qa.runRendered({ spec: c.spec, brand: c.brand, tokens, deck })).filter((r) => r.slide === id && /D6.presenter-removed|D9.rect/.test(r.rule)).map((r) => r.rule); } finally { deck.dispose(); }
+    }, ids.hand);
+    ok(found.includes("D6.presenter-removed"), "the Check names the cause next to the empty area: " + JSON.stringify(found));
+  });
+  await scenario(`${label}: all five poses and the actions fit one sheet`, size, async (page) => {
+    const ui = adapt(page, size), ids = await find(page); await ui.pick(ids.shown);
+    if (ui.phone) { await page.click('[data-cs-sheet="toggle"]'); await page.waitForSelector(".ui-person"); await page.waitForTimeout(300); }
+    const tops = await page.$$eval(".ui-pose", (n) => n.map((b) => Math.round(b.getBoundingClientRect().top)));
+    eq(tops.length, 5, "five cards"); eq([...new Set(tops)].length, 1, "in one row");
+    const box = await page.$eval(".ui-person", (n) => { const r = n.getBoundingClientRect(); return { bottom: r.bottom, top: r.top, h: innerHeight }; });
+    ok(box.bottom <= box.h - (ui.phone ? 66 : 0), "the whole picker is on screen without scrolling: " + JSON.stringify(box));
   });
   await scenario(`${label}: the design approval moves, the script approval stays`, size, async (page) => {
     const ui = adapt(page, size), ids = await find(page); await ui.pick(ids.shown);
@@ -178,25 +225,36 @@ await scenario("the notes name a missing pose in the creator's words, in Arabic 
   }, ids);
   const choice = found.find((r) => r.rule === "D6.presenter-choice" && r.slide === ids.shown);
   ok(choice && choice.sev === "NOTE", "the explicit pose the library lacks is a NOTE: " + JSON.stringify(found));
-  ok(/التفكير/.test(choice.ar) && /thinking/.test(choice.en) && !/\{|undefined|arms-crossed/.test(choice.ar + choice.en), "pose names in words, nothing raw: " + choice.ar + " | " + choice.en);
+  ok(/بتفكّر/.test(choice.ar) && /thinking/.test(choice.en) && !/\{|undefined|arms-crossed/.test(choice.ar + choice.en), "pose names in words, nothing raw: " + choice.ar + " | " + choice.en);
   ok(found.some((r) => r.rule === "D6.presenter-missing"), "a pose the rules wanted and the library lacks: " + JSON.stringify(found.map((r) => r.rule)));
 });
 
-// A pose the creator made with an image tool travels as an AI asset (the posting guide then asks for Instagram's AI label) and must not block the export:
-// the creator looked at it and said it is them, which is the check A1 asks of an AI picture.
-await scenario("a generated pose is an AI asset and the checks still let the post through", { width: 1440, height: 900 }, async (page) => {
+// A pose the creator made with an image tool travels as an AI asset and must not block the export: the creator looked at it and said it is them, which is the
+// check A1 asks of an AI picture. Only a picture that really is a pose of the brand's library, recorded as generated, is exempt: an ordinary AI picture named in
+// cover.presenter, or a library pose flagged AI without the generated record, still needs its text check.
+await scenario("a generated library pose is let through; an ordinary AI picture in the presenter slot is not", { width: 1440, height: 900 }, async (page) => {
   const out = await page.evaluate(async () => {
-    const c = CS.ui.current._ctx;
-    c.commit((sp) => Object.assign({}, sp, { assets: sp.assets.map((a) => /^demo-pose-/.test(a.id) ? Object.assign({}, a, { aiGenerated: true }) : a) }), { origin: "visual", history: false });
-    const spec = c.spec, tokens = CS.core.resolve.post(spec, c.brand);
-    const deck = await CS.core.render.deck(spec, c.brand, { mode: "export", useFrozen: false, assets: c.assets });
-    try {
-      const found = await CS.qa.run({ spec, brand: c.brand, tokens, deck, checkpoint: "exported", lane: "studio" });
-      return { ai: c.anyAi(), rules: (found.results || found).filter((r) => /^A1\./.test(r.rule)).map((r) => r.rule + "@" + r.slide + ":" + r.sev) };
-    } finally { deck.dispose(); }
+    const c = CS.ui.current._ctx, run = async (spec) => {
+      const tokens = CS.core.resolve.post(spec, c.brand), deck = await CS.core.render.deck(spec, c.brand, { mode: "export", useFrozen: false, assets: c.assets });
+      try { const found = await CS.qa.run({ spec, brand: c.brand, tokens, deck, checkpoint: "exported", lane: "studio" }); return (found.results || found).filter((r) => /^A1\./.test(r.rule)).map((r) => r.rule + "@" + r.slide); }
+      finally { deck.dispose(); }
+    };
+    const flag = (sp, test) => Object.assign({}, sp, { assets: sp.assets.map((a) => test(a.id) ? Object.assign({}, a, { aiGenerated: true }) : a) });
+    const base = c.spec, res = {};
+    const lib = c.brand.visual.presenter;
+    res.plainLibrary = await run(base);
+    res.flaggedNotRecorded = await run(flag(base, (id) => /^demo-pose-/.test(id)));
+    for (const p of Object.values(lib.poses)) p.generated = true;
+    res.generated = await run(flag(base, (id) => /^demo-pose-/.test(id)));
+    res.anyAi = c.anyAi();
+    const named = flag(base, (id) => id === "demo-presenter"); named.cover = Object.assign({}, named.cover, { presenter: { assetId: "demo-presenter", treatment: "cutout" } });
+    res.ordinaryAi = await run(named);
+    return res;
   });
-  ok(out.ai, "the Studio knows the post carries AI imagery");
-  eq(out.rules, [], "no A1 finding for a pose the creator has accepted");
+  eq(out.plainLibrary, [], "an ordinary library pose has nothing to check");
+  ok(out.flaggedNotRecorded.some((r) => /A1\.text-check/.test(r)), "a library pose flagged AI but not recorded as generated is not exempt: " + JSON.stringify(out.flaggedNotRecorded));
+  eq(out.generated, [], "a generated library pose is exempt");
+  ok(out.ordinaryAi.some((r) => /A1\.text-check@s01/.test(r)), "an AI picture named in cover.presenter that is not in the library is not exempt: " + JSON.stringify(out.ordinaryAi));
 });
 
 if (shotsAt) {

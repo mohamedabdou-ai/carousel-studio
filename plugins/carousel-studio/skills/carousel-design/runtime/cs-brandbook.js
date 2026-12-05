@@ -718,11 +718,11 @@ function quickChoices(ctx, tool) {
     });
   } else if (tool === "visual" && s) {
     var media = s.media || { slot: "none" };
-    var person = CS.visual && CS.visual.person, pm = person && person.applies(ctx.spec, ctx.brand) ? person.model(ctx.spec, ctx.brand, s.id) : null;
+    var person = CS.visual && CS.visual.person, pm = person && person.applies(ctx.spec, ctx.brand) && CS.vui && CS.vui.person ? CS.vui.person.modelFor(ctx, s) : null;
     if (pm && pm.ok && pm.library) {   /* Presence: the creator's own pose first. A tile that is off still answers a tap, with its reason. */
       var why = function (code) { return code ? t("person.why." + code) : ""; }, go = function (kind, value) { CS.vui.person.change(ctx, s, kind, value); };
-      (pm.reason && !pm.shown ? [] : pm.poses).forEach(function (p) {   /* no room for the person here: only the add tile, and it says why when tapped */
-        var off = p.state === "blocked" || p.state === "missing";
+      (pm.reason && !pm.shown ? [] : pm.poses.filter(function (p) { return p.state !== "missing"; })).forEach(function (p) {   /* no room for the person here: only the add tile, and it says why when tapped */
+        var off = p.state === "blocked" || pm.checking;
         out.push({ key: "pose:" + p.key, kind: "pose", label: t("person.pose." + p.key), pressed: p.state === "current", off: off, reason: why(p.reason), assetId: p.assetId,
           run: function () { if (off) U.toast(t("person.pose." + p.key) + ": " + why(p.reason), "info"); else if (p.state !== "current") go("pose", p.key); } });
       });
@@ -735,7 +735,7 @@ function quickChoices(ctx, tool) {
         out.push({ key: "person:remove", kind: "action", icon: "x", label: t("person.remove.short"), off: !pm.canRemove.ok, reason: why(pm.canRemove.reason),
           run: function () { if (pm.canRemove.ok) go("remove"); else U.toast(why(pm.canRemove.reason), "info"); } });
       } else out.push({ key: "person:add", kind: "action", icon: "plus", label: t("person.add.short"), off: !pm.canAdd.ok, reason: why(pm.canAdd.reason),
-        run: function () { if (pm.canAdd.ok) go("add"); else U.toast(why(pm.canAdd.reason), "info"); } });
+        run: function () { if (pm.canAdd.ok) go("add"); else U.toast(why(pm.canAdd.reason) || t("person.checking"), "info"); } });
       if (pm.choice) out.push({ key: "person:reset", kind: "action", icon: "rotate-ccw", label: t("person.auto.short"), run: function () { go("reset"); } });
     }
     U.MEDIA_SLOTS.forEach(function (v) {
