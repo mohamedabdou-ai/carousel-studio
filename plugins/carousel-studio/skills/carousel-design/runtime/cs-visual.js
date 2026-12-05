@@ -1597,13 +1597,13 @@ CS.visual._.register("settle",settle)})();
     var tokens = CS.core.resolve.slide(CS.core.resolve.post(work, brand), slide);
     return CS.core.presenter.select(CS.core.compose.context(work, slide, tokens, brand, {}), lookup);
   }
-  function hostless(slide) { return !!slide.free && typeof slide.free.html === "string" && slide.type !== "cover"; }
-  function hasHost(slide) { return hostless(slide) && slide.free.html.indexOf("cs-presence-pose") >= 0 && /data-picture=["']presenter["']/.test(slide.free.html); }
+  function handmade(slide) { return !!slide.free && typeof slide.free.html === "string" && slide.type !== "cover"; }
+  function hasHost(slide) { return handmade(slide) && slide.free.html.indexOf("cs-presence-pose") >= 0 && /data-picture=["']presenter["']/.test(slide.free.html); }
 
   /** Why a slide has no room for the person, as a code the Studio words: cover-layout, hand-none, layout, picture, long. */
   function whyNot(spec, slide) {
     if (slide.type === "cover") return "cover-layout";
-    if (hostless(slide) && !hasHost(slide)) return "hand-none";
+    if (handmade(slide) && !hasHost(slide)) return "hand-none";
     if (FIXED[slide.type] || slide.variant === "table" || (slide.demo && slide.demo.lines && slide.demo.lines.length)) return "layout";
     if ((slide.media && slide.media.assetId) || (slide.visual && slide.visual.anchor && slide.visual.anchor.kind && slide.visual.anchor.kind !== "none")) return "picture";
     return "long";
@@ -1619,7 +1619,7 @@ CS.visual._.register("settle",settle)})();
     if (!slide || !capable(spec, brand)) return out;
     var lib = library(brand);
     out.ok = true; out.library = !!lib && Object.keys(lib.poses || {}).length > 0; out.count = lib ? Object.keys(lib.poses || {}).length : 0;
-    out.cover = slide.type === "cover"; out.hand = hostless(slide); out.index = i;
+    out.cover = slide.type === "cover"; out.hand = handmade(slide); out.index = i;
     out.choice = cleanPerson(slide.visual && slide.visual.person);
     out.defaultSide = defaultSide(spec);
     if (!out.library) return out;
@@ -1700,7 +1700,7 @@ CS.visual._.register("settle",settle)})();
       if (p.show === false && (p.pose || p.side)) out.push({ path: at, message: "a slide without the person cannot also choose a pose or a side" });
       if (s.type === "cover" && p.show === false) out.push({ path: at, message: "the cover keeps its person; choose another cover layout to drop it" });
       if (s.type === "cover" && p.side) out.push({ path: at, message: "the cover's layout fixes the person's side" });
-      if (hostless(s) && p.side) out.push({ path: at, message: "a hand-designed slide fixes the person's side in its own layout" });
+      if (handmade(s) && p.side) out.push({ path: at, message: "a hand-designed slide fixes the person's side in its own layout" });
     });
     return out;
   }

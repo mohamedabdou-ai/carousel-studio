@@ -81,7 +81,7 @@
         var pose = fromLibrary(key);
         return pose && (!previous || previous.key !== key && previous.assetId !== pose.assetId && !(previous.url && previous.url === pose.url)) ? pose : null;
       };
-      if (asked && keys.length) keys = NEAREST[asked];   // an asked-for pose may repeat the previous one
+      if (asked && keys.length) keys = NEAREST[asked] || keys;   // an asked-for pose may repeat the previous one
       var exact = keys.length && (asked ? fromLibrary(keys[0]) : fits(keys[0])), got = exact;
       if (!got) {   // fallback: a cut-out first
         var rest = keys.slice(1).map(fits).filter(Boolean);

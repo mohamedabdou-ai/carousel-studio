@@ -64,7 +64,7 @@ const adapt = (page, size) => {
     phone,
     async pick(id) {
       await page.evaluate((i) => { const c = CS.ui.current._ctx; c.select(i); c.setTab("visual"); }, id);
-      await page.waitForSelector(phone ? '.ui-quick [data-quick^="pose:"]' : ".ui-person", { timeout: 5000 });
+      await page.waitForSelector(phone ? '.ui-quick [data-quick^="pose:"], .ui-quick [data-quick="person:add"]' : ".ui-person", { timeout: 5000 });
       await page.waitForTimeout(300);
     },
     cards: () => page.$$eval(phone ? '.ui-quick [data-quick^="pose:"]' : ".ui-pose", (n, ph) => n.map((b) => ph
@@ -131,13 +131,14 @@ for (const [label, size] of [["phone", { width: 390, height: 844 }], ["desktop",
   });
   await scenario(`${label}: why a choice is off`, size, async (page) => {
     const ui = adapt(page, size), ids = await find(page); await ui.pick(ids.step);
-    ok(await ui.off("add"), "add is off on a step slide");
+    // no room for the person: no grid of dimmed cards, one plain-words reason (a phone's row keeps one dimmed add tile that answers a tap)
     if (ui.phone) {
-      await page.click('.ui-quick [data-quick="person:add"]', { force: true }); await page.waitForSelector(".ui-toast", { timeout: 3000 }).catch(async () => { await page.screenshot({ path: "_evidence/out5/dbg-toast.png" }); throw new Error("no toast after tapping a dimmed tile"); });
+      eq((await ui.cards()).length, 0, "no pose tiles where no pose can stand");
+      ok(await ui.off("add"), "the add tile is dimmed");
+      await page.click('.ui-quick [data-quick="person:add"]', { force: true }); await page.waitForSelector(".ui-toast", { timeout: 3000 });
       const said = await page.textContent(".ui-toast"); ok(/\S/.test(said) && !/layout|hand-none|cover-/.test(said), "a tap on a dimmed tile says why in plain words: " + said);
-      await page.click('[data-cs-sheet="toggle"]', { timeout: 4000 }).catch(async () => { await page.screenshot({ path: "_evidence/out5/dbg-toggle.png" }); throw new Error("the sheet toggle could not be tapped"); });
-      await page.waitForTimeout(300);
-    }
+      await page.click('[data-cs-sheet="toggle"]', { timeout: 4000 }); await page.waitForTimeout(300);
+    } else eq(await page.$$eval(".ui-pose", (n) => n.length), 0, "no grid of dimmed cards");
     const note = await page.textContent('[data-person-state="blocked"]'); ok(/\S/.test(note) && !/layout|hand-none|cover-/.test(note), "a plain-words reason, no code: " + note);
     if (ui.phone) { await page.click('[data-cs-sheet="toggle"]'); await page.waitForTimeout(300); }
     await ui.pick(ids.cover);

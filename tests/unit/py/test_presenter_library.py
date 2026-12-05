@@ -108,9 +108,11 @@ class PresenterLibraryTests(unittest.TestCase):
         photo = self.root / "made.png"
         photo.write_bytes(png(0))
         before = self.brand.read_bytes()
-        self.assertEqual(self.cli("pose-add", "--pose", "avatar", "--file", str(photo), "--generated").returncode, 64)
+        self.assertEqual(self.cli("pose-add", "--pose", "avatar", "--file", str(photo), "--generated", "--creator-confirmed").returncode, 64)
+        self.assertEqual(self.cli("pose-add", "--pose", "pointing", "--file", str(photo), "--generated").returncode, 64, "not kept before the creator said it is them")
+        self.assertEqual(self.cli("pose-add", "--pose", "pointing", "--file", str(photo), "--creator-confirmed").returncode, 64)
         self.assertEqual(self.brand.read_bytes(), before)
-        added = self.cli("pose-add", "--pose", "pointing", "--file", str(photo), "--generated", "--face", ".30,.10,.40,.55")
+        added = self.cli("pose-add", "--pose", "pointing", "--file", str(photo), "--generated", "--creator-confirmed", "--face", ".30,.10,.40,.55")
         self.assertEqual(added.returncode, 0, added.stderr)
         pose = json.loads(self.brand.read_bytes())["visual"]["presenter"]["poses"]["pointing"]
         self.assertIs(pose["generated"], True)

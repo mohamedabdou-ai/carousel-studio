@@ -887,6 +887,9 @@ var SK_DENSE = { checklist: 1, summary: 1, setup: 1, compare: 1, "myth-fact": 1,
 function skPerson(spec, brand, s, i, count) {
   var lib = brand && brand.visual && brand.visual.presenter && brand.visual.presenter.version === 1 ? brand.visual.presenter : null;
   var presence = /^presence/.test(String(spec.style && spec.style.presetId || ""));
+  var want = s.visual && s.visual.person;   // the creator's own choice for this slide comes first
+  if (want && want.show === false) return false;
+  if (want && (want.show || want.pose) && presence && lib && s.type !== "cover") return !(s.type === "step" || s.type === "grid" || s.type === "timeline");
   if (s.type === "cover") return s.variant === "presenter" || !!(spec.cover && spec.cover.presenter && spec.cover.presenter.assetId) || (presence && !!lib);
   if (!presence || !lib || SK_DENSE[s.type] || (s.free && s.free.html)) return false;
   var last = i === count - 1;
