@@ -449,18 +449,25 @@ const slideHasText = (s) => slideFields(s).some((f) => f.field !== "number");
 
 function a1Media(s,spec,rendered,presence) {
   const refs=isObj(s.media)&&s.media.slot!=="none"?[[s.media,s.id+".media"]]:[];
-  const add=(id,key)=>{if (id&&!refs.some(r=>r[0].assetId===id)) refs.push([{slot:"photo",assetId:id,calmZone:"bottom"},s.id+"."+key]);};
+  const add=(id,key,pose)=>{if (id&&!refs.some(r=>r[0].assetId===id)) refs.push([{slot:"photo",assetId:id,calmZone:"bottom",pose:pose===true},s.id+"."+key]);};
   if (s.type==="cover") {
     add(spec.cover?.logo?.assetId,"logo");
-    if (presence && rendered?.querySelector('[data-slot="presenter"] img')) add(rendered.querySelector('[data-slot="presenter"]').dataset.asset,"presenter");
+    if (presence && rendered?.querySelector('[data-slot="presenter"] img')) add(rendered.querySelector('[data-slot="presenter"]').dataset.asset,"presenter",true);
   }
   else if (typeof s.free?.html==="string") for (const m of s.free.html.matchAll(/<div\b[^>]*?\sdata-picture\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))[^>]*>/gi)) {
     const id=(m[1] ?? m[2] ?? m[3]).replace(/&#(x[0-9a-f]+|[0-9]+);/gi,(_,n)=>String.fromCodePoint(Math.min(1114111,+("0"+n))));
     if (presence && id === "presenter" && /\bcs-presence-pose\b/.test(m[0])) {
-      add(rendered?.querySelector(".cs-presence-pose[data-asset]")?.dataset.asset,"presenter");
+      add(rendered?.querySelector(".cs-presence-pose[data-asset]")?.dataset.asset,"presenter",true);
     } else add(id,"picture."+id);
   }
   return refs;
+}
+
+/** The pose of the brand's own library that holds this asset, or null: the one place that decides whether a picture in the presenter slot is a pose. */
+function libraryPose(brand,id) {
+  const lib=brand?.visual?.presenter;
+  if (!id||!lib||lib.version!==1) return null;
+  return Object.values(lib.poses||{}).find(p=>isObj(p)&&(p.portraitAssetId===id||p.cutoutByFadeEdge?.left===id||p.cutoutByFadeEdge?.right===id))||null;
 }
 
 function gateA1(ctx,out) {
@@ -473,8 +480,12 @@ function gateA1(ctx,out) {
     if (m.assetId&&!assets.has(m.assetId)) put("asset-missing");
     if (m.ai===true&&!flagged) put("flag");
     const held=isObj(checks[m.assetId])&&(CS.core.approval?CS.core.approval.holds(a,checks[m.assetId],ctx.spec.approvals?.design?.mediaDigests):"unbound");
-    if (ai&&m.assetId&&!held) put("text-check");
-    else if (ai&&held==="unbound") put("check-unbound");
+    // A pose of the creator's own library that an image tool made is accepted by the creator looking at it (brand setup): no per-asset text check.
+    // Exempt only a picture that is really a pose of the brand's library (a generated one only when the library records it as generated and confirmed): the
+    // presenter slot can hold any asset a spec names, and an ordinary AI picture there still needs its text check.
+    const pose=m.pose&&libraryPose(ctx.brand,m.assetId),exempt=!!pose&&(!flagged||pose.generated===true);
+    if (ai&&m.assetId&&!held&&!exempt) put("text-check");
+    else if (ai&&held==="unbound"&&!exempt) put("check-unbound");
     if ((m.slot==="plate"||ai)&&slideHasText(s)&&(!m.calmZone||m.calmZone==="none")) put("calm-zone");
   }));
 }

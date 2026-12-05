@@ -973,6 +973,300 @@
    "msa-white": "انتقل إلى {screen}",
    "en": "Continue to {screen}"
   },
+  "person.add": {
+   "eg": "ضيف صورتي للسلايد ده",
+   "gulf": "أضف صورتي لهذا السلايد",
+   "levant": "ضيف صورتي عالسلايد",
+   "msa-white": "أضف صورتي لهذا السلايد",
+   "en": "Add my photo"
+  },
+  "person.add.short": {
+   "eg": "ضيف صورتي",
+   "gulf": "أضف صورتي",
+   "levant": "ضيف صورتي",
+   "msa-white": "أضف صورتي",
+   "en": "Add me"
+  },
+  "person.auto": {
+   "eg": "رجّع الاختيار التلقائي",
+   "gulf": "أعد الاختيار التلقائي",
+   "levant": "رجّع الاختيار التلقائي",
+   "msa-white": "أعد الاختيار التلقائي",
+   "en": "Back to automatic"
+  },
+  "person.auto.done": {
+   "eg": "رجعت صورتك تلقائي",
+   "gulf": "عادت صورتك إلى الاختيار التلقائي",
+   "levant": "رجعت صورتك تلقائي",
+   "msa-white": "عادت صورتك إلى الاختيار التلقائي",
+   "en": "Your photo is automatic again"
+  },
+  "person.auto.short": {
+   "eg": "تلقائي",
+   "gulf": "تلقائي",
+   "levant": "تلقائي",
+   "msa-white": "تلقائي",
+   "en": "Automatic"
+  },
+  "person.checking": {
+   "eg": "بنشوف لو صورتك تنفع هنا…",
+   "gulf": "نشوف إذا صورتك تناسب هنا…",
+   "levant": "منشوف إذا صورتك بتنفع هون…",
+   "msa-white": "نتحقق من ملاءمة صورتك هنا…",
+   "en": "Checking that your photo fits here…"
+  },
+  "person.confirm.done": {
+   "eg": "اتشالت. قول لـ Claude: «أعد تصميم السلايد {n} من غير صورتي»",
+   "gulf": "أُزيلت. قل لـ Claude: «أعد تصميم السلايد {n} من دون صورتي»",
+   "levant": "انشالت. قول لـ Claude: «أعد تصميم السلايد {n} بدون صورتي»",
+   "msa-white": "أُزيلت. قل لـ Claude: «أعد تصميم السلايد {n} من دون صورتي»",
+   "en": "Removed. Tell Claude: \"Redo slide {n} without my photo\""
+  },
+  "person.confirm.keep": {
+   "eg": "سيب صورتي",
+   "gulf": "أبقِ صورتي",
+   "levant": "خلّي صورتي",
+   "msa-white": "أبقِ صورتي",
+   "en": "Keep my photo"
+  },
+  "person.confirm.remove": {
+   "eg": "شيل صورتي واطلب من Claude يعيد التصميم",
+   "gulf": "أزلها واطلب من Claude إعادة التصميم",
+   "levant": "شيلها واطلب من Claude يعيد التصميم",
+   "msa-white": "أزلها واطلب من Claude إعادة التصميم",
+   "en": "Remove it and ask Claude to redo this slide"
+  },
+  "person.confirm.text": {
+   "eg": "السلايد ده متصمّم حوالين صورتك. لو شلتها هيفضل مكان فاضي، وصورتك الصغيرة هتظهر في الفوتر.",
+   "gulf": "هذا السلايد مصمّم حول صورتك. إذا أزلتها يبقى مكان فارغ، وتظهر صورتك الصغيرة في الفوتر.",
+   "levant": "هالسلايد مصمّم حول صورتك. إذا شلتها بيضل مكان فاضي، وبتظهر صورتك الصغيرة بالفوتر.",
+   "msa-white": "هذا السلايد مصمّم حول صورتك. إذا أزلتها يبقى مكان فارغ، وتظهر صورتك الصغيرة في التذييل.",
+   "en": "This slide is designed around your photo. If you remove it, an empty space is left and your small portrait moves to the footer."
+  },
+  "person.done": {
+   "eg": "اتغيّرت صورتك في السلايد ده",
+   "gulf": "تغيّرت صورتك في هذا السلايد",
+   "levant": "تغيّرت صورتك بهالسلايد",
+   "msa-white": "تغيّرت صورتك في هذا السلايد",
+   "en": "Your photo changed on this slide"
+  },
+  "person.framed": {
+   "eg": "في إطار",
+   "gulf": "بإطار",
+   "levant": "بإطار",
+   "msa-white": "داخل إطار",
+   "en": "Framed"
+  },
+  "person.hint": {
+   "eg": "اختار الوضعية والجنب اللي تعجبك، أو شيل صورتك من السلايد ده.",
+   "gulf": "اختر الوضعية والجهة التي تعجبك، أو أزل صورتك من هذا السلايد.",
+   "levant": "اختار الوضعية والجهة اللي بتعجبك، أو شيل صورتك عن هالسلايد.",
+   "msa-white": "اختر الوضعية والجهة التي تعجبك، أو أزل صورتك من هذا السلايد.",
+   "en": "Pick the pose and the side you like, or take yourself off this slide."
+  },
+  "person.make": {
+   "eg": "لو عايز وضعيات زيادة ضيفها من صورك، أو اطلب من Claude يعملها بأداة صور متوصّلة وبموافقتك.",
+   "gulf": "لو تبي وضعيات أكثر أضفها من صورك، أو اطلب من Claude يصنعها بأداة صور متصلة وبموافقتك.",
+   "levant": "إذا بدك وضعيات زيادة ضيفها من صورك، أو اطلب من Claude يعملها بأداة صور موصولة وبموافقتك.",
+   "msa-white": "لوضعيات أكثر أضفها من صورك، أو اطلب من Claude صنعها بأداة صور متصلة وبموافقتك.",
+   "en": "For more poses, add them from your photos, or ask Claude to make them with a connected image tool and your yes."
+  },
+  "person.nolib": {
+   "eg": "مكتبة صورك لسه فاضية. ضيف صورك من إعداد البراند وبعدها اختار من هنا.",
+   "gulf": "مكتبة صورك فارغة. أضف صورك من إعداد البراند ثم اختر من هنا.",
+   "levant": "مكتبة صورك لسا فاضية. ضيف صورك من إعداد البراند وبعدين اختار من هون.",
+   "msa-white": "مكتبة صورك فارغة. أضف صورك من إعداد البراند ثم اختر من هنا.",
+   "en": "Your photo library is empty. Add your photos in brand setup, then choose here."
+  },
+  "person.pose": {
+   "eg": "الوضعية",
+   "gulf": "الوضعية",
+   "levant": "الوضعية",
+   "msa-white": "الوضعية",
+   "en": "Pose"
+  },
+  "person.pose.arms-crossed": {
+   "eg": "إيدك مكتّفة",
+   "gulf": "يدينك مكتفة",
+   "levant": "إيديك مكتّفة",
+   "msa-white": "ذراعان متقاطعتان",
+   "en": "Arms crossed"
+  },
+  "person.pose.pointing": {
+   "eg": "بتشاور",
+   "gulf": "تشير",
+   "levant": "بتشير",
+   "msa-white": "إشارة",
+   "en": "Pointing"
+  },
+  "person.pose.presenting": {
+   "eg": "بتعرض",
+   "gulf": "تعرض",
+   "levant": "بتعرض",
+   "msa-white": "عرض",
+   "en": "Presenting"
+  },
+  "person.pose.talking": {
+   "eg": "بتتكلم",
+   "gulf": "تتكلم",
+   "levant": "بتحكي",
+   "msa-white": "حديث",
+   "en": "Talking"
+  },
+  "person.pose.thinking": {
+   "eg": "بتفكّر",
+   "gulf": "تفكر",
+   "levant": "بتفكّر",
+   "msa-white": "تفكير",
+   "en": "Thinking"
+  },
+  "person.remove": {
+   "eg": "شيل صورتي من السلايد ده",
+   "gulf": "أزل صورتي من هذا السلايد",
+   "levant": "شيل صورتي عن هالسلايد",
+   "msa-white": "أزل صورتي من هذا السلايد",
+   "en": "Remove my photo from this slide"
+  },
+  "person.remove.short": {
+   "eg": "شيل صورتي",
+   "gulf": "أزل صورتي",
+   "levant": "شيل صورتي",
+   "msa-white": "أزل صورتي",
+   "en": "Remove me"
+  },
+  "person.removed.edit": {
+   "eg": "قصّر العنوان",
+   "gulf": "قصّر العنوان",
+   "levant": "قصّر العنوان",
+   "msa-white": "اختصر العنوان",
+   "en": "Shorten the headline"
+  },
+  "person.removed.leave": {
+   "eg": "سيبها كده",
+   "gulf": "اتركها هكذا",
+   "levant": "خلّيها هيك",
+   "msa-white": "اتركها هكذا",
+   "en": "Leave it"
+  },
+  "person.side": {
+   "eg": "المكان",
+   "gulf": "الجهة",
+   "levant": "الجهة",
+   "msa-white": "الجهة",
+   "en": "Side"
+  },
+  "person.side.left": {
+   "eg": "يسار",
+   "gulf": "يسار",
+   "levant": "يسار",
+   "msa-white": "يسار",
+   "en": "Left"
+  },
+  "person.side.right": {
+   "eg": "يمين",
+   "gulf": "يمين",
+   "levant": "يمين",
+   "msa-white": "يمين",
+   "en": "Right"
+  },
+  "person.title": {
+   "eg": "صورتك في السلايد ده",
+   "gulf": "صورتك في هذا السلايد",
+   "levant": "صورتك بهالسلايد",
+   "msa-white": "صورتك في هذا السلايد",
+   "en": "Your photo on this slide"
+  },
+  "person.why.cover-layout": {
+   "eg": "شكل الغلاف ده مفيهوش صورتك",
+   "gulf": "شكل الغلاف هذا لا يضم صورتك",
+   "levant": "شكل الغلاف هيدا ما فيه صورتك",
+   "msa-white": "شكل الغلاف هذا لا يضم صورتك",
+   "en": "This cover layout has no place for your photo"
+  },
+  "person.why.cover-picture": {
+   "eg": "الغلاف بيستخدم صورة انت رفعتها",
+   "gulf": "الغلاف يستخدم صورة رفعتها",
+   "levant": "الغلاف بيستخدم صورة رفعتها",
+   "msa-white": "الغلاف يستخدم صورة رفعتها",
+   "en": "This cover uses a picture you uploaded"
+  },
+  "person.why.cover-remove": {
+   "eg": "الغلاف مبني حوالين صورتك. لو عايز تشيلها غيّر شكل الغلاف من الستايل.",
+   "gulf": "الغلاف مبني حول صورتك. لإزالتها غيّر شكل الغلاف من الستايل.",
+   "levant": "الغلاف مبني حول صورتك. لتشيلها غيّر شكل الغلاف من الستايل.",
+   "msa-white": "الغلاف مبني حول صورتك. لإزالتها غيّر شكل الغلاف من الستايل.",
+   "en": "The cover is built around your photo. To drop it, change the cover layout in Style."
+  },
+  "person.why.cover-side": {
+   "eg": "جنب صورتك في الغلاف ثابت",
+   "gulf": "جهة صورتك في الغلاف ثابتة",
+   "levant": "جهة صورتك بالغلاف ثابتة",
+   "msa-white": "جهة صورتك في الغلاف ثابتة",
+   "en": "The cover fixes the side"
+  },
+  "person.why.hand-none": {
+   "eg": "تصميم السلايد ده يدوي ومفيهوش مكان لصورتك",
+   "gulf": "تصميم هذا السلايد يدوي ولا مكان فيه لصورتك",
+   "levant": "تصميم هالسلايد يدوي وما فيه مكان لصورتك",
+   "msa-white": "تصميم هذا السلايد يدوي ولا مكان فيه لصورتك",
+   "en": "This hand-designed slide has no place for your photo"
+  },
+  "person.why.hand-side": {
+   "eg": "الجنب ده ثابت في تصميم السلايد",
+   "gulf": "الجهة ثابتة في تصميم السلايد",
+   "levant": "الجهة ثابتة بتصميم السلايد",
+   "msa-white": "الجهة ثابتة في تصميم السلايد",
+   "en": "This slide's design fixes the side"
+  },
+  "person.why.layout": {
+   "eg": "الشكل ده مفيهوش مكان لصورتك",
+   "gulf": "هذا الشكل لا يتسع لصورتك",
+   "levant": "هالشكل ما فيه مكان لصورتك",
+   "msa-white": "هذا الشكل لا يتسع لصورتك",
+   "en": "This layout has no room for your photo"
+  },
+  "person.why.long": {
+   "eg": "النص أطول من إنه يتحط جنب صورتك",
+   "gulf": "النص أطول من أن يجاور صورتك",
+   "levant": "النص أطول من إنه يجي جنب صورتك",
+   "msa-white": "النص أطول من أن يجاور صورتك",
+   "en": "The text is too long to sit beside your photo"
+  },
+  "person.why.missing": {
+   "eg": "مش في مكتبتك",
+   "gulf": "ليست في مكتبتك",
+   "levant": "مش بمكتبتك",
+   "msa-white": "ليست في مكتبتك",
+   "en": "Not in your library"
+  },
+  "person.why.no-cutout": {
+   "eg": "مفيش نسخة للجنب ده",
+   "gulf": "لا توجد نسخة لهذه الجهة",
+   "levant": "ما في نسخة لهالجهة",
+   "msa-white": "لا توجد نسخة لهذه الجهة",
+   "en": "No cut-out for this side"
+  },
+  "person.why.picture": {
+   "eg": "السلايد فيه صورة أو رسمة",
+   "gulf": "السلايد فيه صورة أو رسمة",
+   "levant": "السلايد فيه صورة أو رسمة",
+   "msa-white": "السلايد فيه صورة أو رسمة",
+   "en": "This slide already has a picture or drawing"
+  },
+  "person.why.removed": {
+   "eg": "المحرك شال صورتك من السلايد ده عشان العنوان محتاج المساحة.",
+   "gulf": "أزالها المحرك من هذا السلايد لأن العنوان يحتاج المساحة.",
+   "levant": "المحرك شال صورتك عن هالسلايد لأنه العنوان بدّو المساحة.",
+   "msa-white": "أزال المحرك صورتك من هذا السلايد لأن العنوان يحتاج المساحة.",
+   "en": "The engine took your photo off this slide because the headline needs the room."
+  },
+  "person.why.repeat": {
+   "eg": "زي السلايد اللي قبله",
+   "gulf": "مثل السلايد السابق",
+   "levant": "متل السلايد اللي قبله",
+   "msa-white": "مثل السلايد السابق",
+   "en": "Same as the previous slide"
+  },
   "preview.sketch": {
    "eg": "اسكتش",
    "gulf": "اسكتش",

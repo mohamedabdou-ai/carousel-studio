@@ -2517,6 +2517,34 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 8
+        },
+        "person": {
+          "type": "object",
+          "description": "The creator's own choice for the person on this slide (Presence only; a slide without it follows the engine's rules). pose: a pose of the brand's library by meaning. side: the physical edge the person stands on. show: false removes the person from this slide, true adds one where the layout has room. show:false cannot be combined with pose or side.",
+          "properties": {
+            "pose": {
+              "type": "string",
+              "enum": [
+                "arms-crossed",
+                "presenting",
+                "pointing",
+                "thinking",
+                "talking"
+              ]
+            },
+            "side": {
+              "type": "string",
+              "enum": [
+                "left",
+                "right"
+              ]
+            },
+            "show": {
+              "type": "boolean"
+            }
+          },
+          "minProperties": 1,
+          "additionalProperties": false
         }
       },
       "additionalProperties": false

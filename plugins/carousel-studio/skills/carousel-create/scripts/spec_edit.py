@@ -136,6 +136,15 @@ def parser():
     keep = command("keep", "record the creator's decision on an overridable copy finding")
     keep.add_argument("rule", help="a rule id, optionally @sNN")
     keep.add_argument("--reason", default=lane.KEEP_REASON)
+    # Presence part 3 (own block): the creator's choice for the person on one slide, written to slide.visual.person.
+    person = command("person", "Presence: choose the pose, the side, or no person on one slide (what you do not name is dropped; --auto clears the choice)")
+    person.add_argument("slide")
+    person.add_argument("--pose", choices=("arms-crossed", "presenting", "pointing", "thinking", "talking"))
+    person.add_argument("--side", choices=("left", "right"), help="the edge the person stands on; not on the cover or a hand-designed slide")
+    shown = person.add_mutually_exclusive_group()
+    shown.add_argument("--hide", action="store_true", help="no person on this slide")
+    shown.add_argument("--add", action="store_true", help="add the person where the layout has room")
+    shown.add_argument("--auto", action="store_true", help="back to the engine's own choice")
     note = command("note", "save what the creator said while the team works, word for word, in the post's board.md")
     note.add_argument("words", help="exactly what the creator wrote")
     command("notes", "print the creator's words saved so far; paste them at the top of every dispatch brief")
@@ -367,6 +376,34 @@ def claim_result(args, spec):
     return {"claims": spec.get("claims", [])}
 
 
+def person_edit(args, spec, fields):
+    """slide.visual.person from the flags alone: the old choice is replaced, never merged into (a replay of the record merges, so every
+    key the old choice had and the new one lacks is sent as null, which removes it)."""
+    slide = lane.find_slide(spec, args.slide)
+    old = ((slide.get("visual") or {}).get("person")) or {}
+    if args.auto:
+        if not old:
+            usage("slide %s has no choice to clear" % args.slide)
+        # a visual left holding nothing would read as a stored (empty) plan: drop it with the choice
+        return fields(slide, {"visual": None} if set(slide.get("visual") or {}) == {"person"} else {"visual": {"person": None}})
+    new = {}
+    if args.pose:
+        new["pose"] = args.pose
+    if args.side:
+        new["side"] = args.side
+    if args.hide:
+        new["show"] = False
+    elif args.add:
+        new["show"] = True
+    if not new:
+        usage("name a pose, a side, --hide, --add or --auto")
+    if new.get("show") is False and (new.get("pose") or new.get("side")):
+        usage("--hide cannot be combined with --pose or --side")
+    if slide.get("type") == "cover" and (new.get("show") is False or new.get("side")):
+        usage("the cover keeps its person and its side; change its layout in the Studio instead")
+    return fields(slide, {"visual": {"person": {key: new.get(key) for key in set(old) | set(new) if key in new or key in old}}})
+
+
 def edit_for(args, spec, brand_ext=None):
     digits = spec["locale"]["digits"]
     def text(value):
@@ -522,6 +559,8 @@ def edit_for(args, spec, brand_ext=None):
         if slide:
             lane.find_slide(spec, slide)
         return {"kind": "keep", "rule": rule, "slide": slide, "reason": args.reason, "at": lane.now()}
+    if args.command == "person":
+        return person_edit(args, spec, fields)
     if args.command == "apply":
         data = lane.read_json(Path(args.file))
         if not isinstance(data, dict) or set(data) - {"post", "slides"} or not data:
