@@ -1255,6 +1255,8 @@ textarea.ui-input:not(.ui-text) { resize: vertical; }
   .ui-motion-right[data-sheet="collapsed"] .ui-motion-suggest { margin-bottom: var(--ui-s-2); }
   .ui-motion-right[data-sheet="collapsed"] .ui-mtile { grid-template-columns: var(--ui-mtile-pic) minmax(0, 1fr); align-items: start; height: 100%; }
   .ui-motion-right[data-sheet="collapsed"] .ui-mtile-why { display: none; }
+  /* with reduced motion every tile carries a play control; where the picture is at one side its control sits centred on the picture (not at the tile's end corner, which is over the words) */
+  .ui-motion-right[data-sheet="collapsed"] .ui-mtile-play { inset-inline: calc(var(--ui-s-2) + 1.5px + (var(--ui-mtile-pic) - var(--ui-ctl)) / 2) auto; inset-block-start: calc(var(--ui-s-2) + 1.5px + (var(--ui-mtile-pic) * 4 / 3 - var(--ui-ctl)) / 2); }
   .ui-motion-right[data-sheet="expanded"] .ui-mtiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
@@ -1272,6 +1274,9 @@ textarea.ui-input:not(.ui-text) { resize: vertical; }
   /* pulled up: one column of side-by-side tiles (the picture at one side, the name and the line saying when it fits at the other), so a whole tile and its fit line sit under the full suggestion */
   .ui-motion-right[data-sheet="expanded"] .ui-mtiles { grid-template-columns: minmax(0, 1fr); }
   .ui-motion-right[data-sheet="expanded"] .ui-mtile-wrap:not(.is-off) .ui-mtile { grid-template-columns: var(--ui-mtile-pic) minmax(0, 1fr); align-items: start; }
+  /* the picture is at one side here too: the play control sits centred on it. In the closed row only a 44 px strip of the tile shows, too little for a 44 px control, so it waits for the pulled-up sheet. */
+  .ui-motion-right[data-sheet="expanded"] .ui-mtile-play { inset-inline: calc(var(--ui-s-2) + 1.5px + (var(--ui-mtile-pic) - var(--ui-ctl)) / 2) auto; inset-block-start: calc(var(--ui-s-2) + 1.5px + (var(--ui-mtile-pic) * 4 / 3 - var(--ui-ctl)) / 2); }
+  .ui-motion-right[data-sheet="collapsed"] .ui-mtile-play { display: none; }
 }
 
 /* what the kit holds: one line per file kind, the failed ones say what to do */

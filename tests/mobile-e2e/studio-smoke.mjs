@@ -558,6 +558,28 @@ if (realEngine) for (const [label, dialect, dark] of [["Arabic light", "ar", fal
   eq([r.line, r.fits, r.star], [true, true, true], "the suggestion line (the word, the motion's name, why), every tile's fit line and the star on the suggested tile (" + JSON.stringify(r) + ")");
   await page.screenshot({ path: path.join(process.env.CS_SHOT_DIR || os.tmpdir(), `phone-motion-closed-${dialect}-${dark ? "dark" : "light"}.png`) });
 });
+// Every thing a thumb can press on the short-phone Motion screen, as it can be touched: its box cut by every clipping ancestor and the screen, and whether a touch at its centre lands on it (not on something above it).
+const targets = (page) => page.evaluate(() => {
+  const clipped = (n) => {
+    const b = n.getBoundingClientRect(); let l = b.left, t = b.top, r = b.right, bt = b.bottom, edge = false;
+    for (let a = n.parentElement; a && a !== document.documentElement; a = a.parentElement) {
+      const st = getComputedStyle(a); if (st.overflowX === "visible" && st.overflowY === "visible") continue;
+      const q = a.getBoundingClientRect(), before = [l, t, r, bt].join();
+      if (st.overflowX !== "visible") { l = Math.max(l, q.left); r = Math.min(r, q.right); } if (st.overflowY !== "visible") { t = Math.max(t, q.top); bt = Math.min(bt, q.bottom); }
+      if ([l, t, r, bt].join() !== before && /auto|scroll/.test(st.overflowX + st.overflowY)) edge = true;      // cut by a scrolling box: a tile half scrolled out of view
+    }
+    l = Math.max(l, 0); t = Math.max(t, 0); r = Math.min(r, window.innerWidth); bt = Math.min(bt, window.innerHeight);
+    return { l, t, r, b: bt, w: Math.max(0, r - l), h: Math.max(0, bt - t), edge, ownW: b.width, ownH: b.height };
+  };
+  const rows = [], add = (name, n, box) => { const c = box || clipped(n); if (c.w <= 0 || c.h <= 0) return; const hit = document.elementFromPoint((c.l + c.r) / 2, (c.t + c.b) / 2), ok = !!hit && (hit === n || n.contains(hit) || (box && hit.closest && !!hit.closest(".ui-sheet-grip, .ui-sheet-bar"))); rows.push({ name, own: Math.round(Math.min(c.ownW === undefined ? c.w : c.ownW, c.ownH === undefined ? c.h : c.ownH) * 10) / 10, scrollEdge: !!c.edge, l: Math.round(c.l * 10) / 10, t: Math.round(c.t * 10) / 10, r: Math.round(c.r * 10) / 10, b: Math.round(c.b * 10) / 10, w: Math.round(c.w * 10) / 10, h: Math.round(c.h * 10) / 10, hit: ok, cover: ok ? "" : (hit ? (hit.className && hit.className.baseVal === undefined ? hit.className : hit.tagName) + "" : "nothing") }); };
+  const toggle = document.querySelector('[data-cs-sheet="toggle"]'); add("sheet toggle", toggle);
+  const grip = document.querySelector(".ui-motion-right .ui-sheet-grip"), bar = document.querySelector(".ui-motion-right .ui-sheet-bar");
+  if (grip && bar) { const g = grip.getBoundingClientRect(), b = bar.getBoundingClientRect(); add("sheet pull (grip and bar)", bar, { l: Math.min(g.left, b.left), t: Math.min(g.top, b.top), r: Math.max(g.right, b.right), b: Math.max(g.bottom, b.bottom), w: Math.max(g.right, b.right) - Math.min(g.left, b.left), h: Math.max(g.bottom, b.bottom) - Math.min(g.top, b.top) }); }
+  document.querySelectorAll(".ui-mtiles:not(.ui-mtiles--off) .ui-mtile-wrap:not(.is-off) .ui-mtile").forEach((n, i) => add("tile " + (i + 1), n));
+  document.querySelectorAll(".ui-motion-left button, .ui-motion-left input[type=range]").forEach((n, i) => add("player control " + (i + 1) + " (" + (n.getAttribute("aria-label") || n.type || n.tagName).slice(0, 18) + ")", n));
+  document.querySelectorAll(".ui-mtile-play").forEach((n, i) => add("tile play " + (i + 1), n));
+  return rows;
+});
 for (const [vw, vh, minPlayer] of [[360, 640, 150], [360, 700, 170]]) if (realEngine) for (const [label, dialect, dark] of [["Arabic light", "ar", false], ["English dark", "en", true]]) await scenario(`short phone Motion ${vw} by ${vh} (${label}): the large player is at least ${minPlayer} px wide, the controls, the loop line, the sheet title and the suggested motion's name are in view and the tile row peeks; pulled up, a whole tile with its fit line and the full reason show`, { width: vw, height: vh }, async (page) => {
   await page.emulateMedia({ colorScheme: dark ? "dark" : "light" });
   await ready(page, "/studio.html?mock=");
@@ -576,8 +598,15 @@ for (const [vw, vh, minPlayer] of [[360, 640, 150], [360, 700, 170]]) if (realEn
     const lineR = sug && document.createRange(); if (lineR) lineR.selectNodeContents(sug);
     const ctl = [...document.querySelectorAll(".ui-motion-left button, .ui-motion-left input[type=range]")].filter((n) => n.getBoundingClientRect().height > 0);
     return { H, doc: document.documentElement.scrollHeight, scrollY: window.scrollY, sheet: document.querySelector(".ui-motion-right").dataset.sheet, player: box(frame), playerRatio: frame ? Math.round(frame.getBoundingClientRect().width / frame.getBoundingClientRect().height * 100) / 100 : 0,
+      line: (() => {            // the element that carries the ellipsis is the span inside the paragraph (the paragraph itself clips nothing): what it clips, what it paints, whether every line of its text is inside it and inside the screen
+        const sp = sug && sug.querySelector(":scope > span"); if (!sp) return null;
+        const st = getComputedStyle(sp), b = sp.getBoundingClientRect(), rg = document.createRange(); rg.selectNodeContents(sp);
+        const rects = [...rg.getClientRects()].filter((q) => q.width > 0);
+        return { clipsX: sp.scrollWidth > sp.clientWidth + 1, clipsY: sp.scrollHeight > sp.clientHeight + 1, textOverflow: st.textOverflow, whiteSpace: st.whiteSpace, overflow: st.overflowX + "/" + st.overflowY,
+          textInside: rects.length > 0 && rects.every((q) => q.left >= b.left - 1 && q.right <= b.right + 1 && q.top >= b.top - 1 && q.bottom <= b.bottom + 1), inScreen: b.height > 0 && b.left >= 0 && b.right <= window.innerWidth + 1 && b.top >= 0 && b.bottom <= H + 1, lines: rects.length ? new Set(rects.map((q) => Math.round(q.top))).size : 0 };
+      })(),
       controls: ctl.length > 0 && ctl.every(inView), loop: inView(document.querySelector(".ui-loopbadge")), title: inView(document.querySelector(".ui-motion-right .ui-sheet-bar .ui-h2")), grip: inView(document.querySelector(".ui-motion-right .ui-sheet-grip, .ui-motion-right .ui-sheet-bar")),
-      suggestText: sug && sug.textContent.trim(), suggest: inView(sug) && /^(مقترح|Suggested) · [^ ]/.test(sug.textContent.trim()), suggestCut: sug ? sug.scrollWidth > sug.clientWidth + 1 || sug.scrollHeight > sug.clientHeight + 1 : null, suggestLines: sug ? Math.round(sug.getBoundingClientRect().height / parseFloat(getComputedStyle(sug).lineHeight)) : 0, suggestH: sug ? Math.round(sug.getBoundingClientRect().height) : 0, suggestRight: sug ? Math.round(sug.getBoundingClientRect().right) : 0, suggestLeft: sug ? Math.round(sug.getBoundingClientRect().left) : 0, W: window.innerWidth,
+      suggestText: sug && sug.textContent.trim(), suggest: inView(sug) && /^(مقترح|Suggested) · [^ ]/.test(sug.textContent.trim()), suggestLines: sug ? Math.round(sug.getBoundingClientRect().height / parseFloat(getComputedStyle(sug).lineHeight)) : 0, suggestH: sug ? Math.round(sug.getBoundingClientRect().height) : 0, suggestRight: sug ? Math.round(sug.getBoundingClientRect().right) : 0, suggestLeft: sug ? Math.round(sug.getBoundingClientRect().left) : 0, W: window.innerWidth,
       whole: whole.length, peek: peek.length, tileTop: tiles[0] ? Math.round(tiles[0].getBoundingClientRect().top) : null, bodyBottom: Math.round(bb.bottom), tileH: tiles[0] ? Math.round(tiles[0].getBoundingClientRect().height) : null, fitLines: whole.length ? Math.round(whole[0].querySelector(".ui-mtile-fit").getBoundingClientRect().height) : 0 };
   });
   const shot = (n) => page.screenshot({ path: path.join(process.env.CS_SHOT_DIR || os.tmpdir(), `phone-short-motion-${vw}x${vh}-${n}-${dialect}-${dark ? "dark" : "light"}.png`) });
@@ -587,11 +616,58 @@ for (const [vw, vh, minPlayer] of [[360, 640, 150], [360, 700, 170]]) if (realEn
   eq([r.sheet, wide, ratioOk, r.controls, r.loop, r.title, r.grip, r.suggest, r.doc <= r.H, r.scrollY], ["collapsed", true, true, true, true, true, true, true, true, 0], `closed: player at least ${minPlayer} px wide at 3:4, controls, loop line, sheet title and suggestion words in view, the page does not scroll (` + JSON.stringify(r) + ")");
   if (!(r.suggestH < 46 && r.suggestLeft >= 0 && r.suggestRight <= r.W)) throw new Error("closed, the suggestion is one line inside the screen that ends in an ellipsis, not a wider line pushed off it (" + JSON.stringify(r) + ")");
   if (!(r.peek >= 1 && r.tileTop !== null && r.tileTop < r.bodyBottom - 8)) throw new Error("the top of the tile row peeks above the bottom bar so there is something to pull up (" + JSON.stringify(r) + ")");
+  const closedTargets = await targets(page);
   await page.locator('[data-cs-sheet="toggle"]').click(); await page.waitForTimeout(600);
   const u = await probe();
   await shot("open");
-  eq([u.sheet, u.whole >= 1, u.suggestCut, u.suggestLines >= 1, u.fitLines > 0], ["expanded", true, false, true, true], "pulled up: a whole tile with its fit line is in view and the suggestion line shows its full reason (" + JSON.stringify(u) + ")");
-  if (!u.suggestText || u.suggestText.length <= r.suggestText.length - 1 && u.suggestText !== r.suggestText) throw new Error("the full reason is in the text: " + u.suggestText);
+  eq([u.sheet, u.whole >= 1, u.fitLines > 0], ["expanded", true, true], "pulled up: a whole tile with its fit line is in view (" + JSON.stringify(u) + ")");
+  // the full reason: the line that carried the ellipsis no longer clips (it neither holds the text on one line nor hides what overflows), every line of its text is inside it, and it is on the screen
+  const l = u.line;
+  if (!l) throw new Error("pulled up: the suggestion line has no text span (" + JSON.stringify(u) + ")");
+  eq([l.clipsX, l.clipsY, l.textOverflow, l.whiteSpace, l.textInside, l.inScreen], [false, false, "clip", "normal", true, true], "pulled up: the suggestion line shows its full reason, wrapped, nothing clipped, inside the viewport (" + JSON.stringify(l) + ")");
+  eq([u.suggestText, l.lines >= 1], [r.suggestText, true], "pulled up: the same reason, now shown whole");
+  // touch targets on a short phone: each is at least 44 by 44 css px where it can be touched, none covered by another, none overlapping another (closed and pulled up)
+  for (const [state, probeState] of [["closed", closedTargets], ["pulled up", await targets(page)]]) {
+    // a tile half scrolled out of the pulled-up sheet shows only a sliver at the scroll edge: it still takes the touch and its own box is whole, so only the closed row, where nothing scrolls into a sliver, is held to 44 px of visible box
+    const bad = probeState.filter((x) => !x.hit || x.own < 43.99 || ((x.w < 43.99 || x.h < 43.99) && !(state === "pulled up" && x.scrollEdge)));
+    if (bad.length) throw new Error(`${state}: a touch target is under 44 by 44 css px or covered (${bad.map((x) => `${x.name} ${x.w}x${x.h}${x.hit ? "" : " covered by " + x.cover}`).join(", ")}) of ${JSON.stringify(probeState)}`);
+    const over = []; for (let i = 0; i < probeState.length; i++) for (let j = i + 1; j < probeState.length; j++) { const a = probeState[i], b = probeState[j]; if (/^sheet (toggle|pull)/.test(a.name) && /^sheet (toggle|pull)/.test(b.name)) continue; /* the toggle sits inside the bar that is dragged: one control inside the other, by design */ if (a.l < b.r - 0.5 && b.l < a.r - 0.5 && a.t < b.b - 0.5 && b.t < a.b - 0.5) over.push(a.name + " over " + b.name); }
+    if (over.length) throw new Error(`${state}: touch targets overlap (${over.join(", ")})`);
+    if (!probeState.some((x) => x.name === "sheet toggle") || !probeState.some((x) => x.name === "sheet pull (grip and bar)") || !probeState.some((x) => /^tile /.test(x.name))) throw new Error(`${state}: the toggle, the pull and a tile were not all measured: ` + JSON.stringify(probeState.map((x) => x.name)));
+  }
+});
+// With reduced motion every tile carries a play control. Where a tile is the picture at one side and the words at the other (the closed row on every phone, the pulled-up sheet on a short one), that control must sit on the picture, never over the words.
+for (const [vw, vh] of [[360, 640], [390, 844]]) if (realEngine) for (const [label, dialect, dark] of [["Arabic light", "ar", false], ["English dark", "en", true]]) await scenario(`phone Motion ${vw} by ${vh} with reduced motion (${label}): a tile's play control sits on its picture and covers none of its words, closed and pulled up, and wherever it can be touched it is 44 by 44 css px`, { width: vw, height: vh }, async (page) => {
+  await page.emulateMedia({ colorScheme: dark ? "dark" : "light", reducedMotion: "reduce" });
+  await ready(page, "/studio.html?mock=");
+  if (dialect === "en") { await page.evaluate(() => localStorage.setItem("cs-ui-dialect", "en")); await page.reload(); await page.waitForFunction(() => window.__csReady === true); }
+  await page.evaluate(() => CS.ui.current._ctx.go("motion"));
+  await page.waitForSelector(".ui-mtile-play", { state: "attached", timeout: 20000 });
+  await page.waitForTimeout(600);
+  const look = () => page.evaluate(() => {
+    const rows = [], overlap = (a, b) => Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) * Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
+    document.querySelectorAll(".ui-mtiles:not(.ui-mtiles--off) .ui-mtile-wrap:not(.is-off)").forEach((wr, i) => {
+      const play = wr.querySelector(".ui-mtile-play"); if (!play) return;
+      let l = play.getBoundingClientRect().left, t = play.getBoundingClientRect().top, r = play.getBoundingClientRect().right, b = play.getBoundingClientRect().bottom;
+      if (getComputedStyle(play).display === "none") return;
+      for (let a = play.parentElement; a && a !== document.documentElement; a = a.parentElement) { const st = getComputedStyle(a); if (st.overflowX !== "visible") { const q = a.getBoundingClientRect(); l = Math.max(l, q.left); r = Math.min(r, q.right); } if (st.overflowY !== "visible") { const q = a.getBoundingClientRect(); t = Math.max(t, q.top); b = Math.min(b, q.bottom); } }
+      l = Math.max(l, 0); t = Math.max(t, 0); r = Math.min(r, innerWidth); b = Math.min(b, innerHeight);
+      if (r - l <= 0 || b - t <= 0) return;                                           // not on the screen: nothing to touch
+      const p = play.getBoundingClientRect(), pic = wr.querySelector(".ui-mtile-frame").getBoundingClientRect();
+      const words = [...wr.querySelectorAll(".ui-mtile-name, .ui-mtile-fit, .ui-mtile-why, .ui-mtile-meta small, .ui-mtile-meta strong")].filter((n) => n.getBoundingClientRect().width > 0);
+      let over = 0; for (const n of words) { const rg = document.createRange(); rg.selectNodeContents(n); for (const q of rg.getClientRects()) if (q.width > 0 && q.height > 0) over += overlap(p, q); }
+      rows.push({ tile: i + 1, w: Math.round((r - l) * 10) / 10, h: Math.round((b - t) * 10) / 10, onPicture: Math.round(overlap(p, pic) / (p.width * p.height) * 100), overWordsPx2: Math.round(over) });
+    });
+    return rows;
+  });
+  for (const state of ["closed", "pulled up"]) {
+    if (state === "pulled up") { await page.locator('[data-cs-sheet="toggle"]').click(); await page.waitForTimeout(700); }
+    const rows = await look();
+    if (state === "pulled up" && !rows.length) throw new Error("pulled up: no tile shows its play control");
+    const bad = rows.filter((x) => x.onPicture < 95 || x.overWordsPx2 > 0 || x.w < 43.99 || x.h < 43.99);
+    if (bad.length) throw new Error(`${state}: a play control is not whole on its picture, or covers words, or is under 44 by 44 where it shows (${JSON.stringify(bad)})`);
+    await page.screenshot({ path: path.join(process.env.CS_SHOT_DIR || os.tmpdir(), `phone-reduced-motion-${vw}x${vh}-${state === "closed" ? "closed" : "open"}-${dialect}-${dark ? "dark" : "light"}.png`) });
+  }
 });
 if (realEngine) await scenario("phone Motion: at most two tile loops at once, and a tile scrolled out of view gives its loop back", { width: 390, height: 844 }, async (page) => {
   await ready(page, "/studio.html?mock=");
