@@ -63,6 +63,57 @@ export function withRatio(rect, ratio, original) {
   return { x: Math.round(clamp(cx - w / 2, 0, original.width - w)), y: Math.round(clamp(cy - h / 2, 0, original.height - h)), w, h };
 }
 
+/* ------------------------------------------------------------------ crop edges that cut a line of text */
+
+/** True when the boundary between row y-1 and row y of the original runs through a line of text. `ink` is one 0/1 per row of the original
+ * (the row projection the browser makes: rows that carry ink without being a rule across the picture). */
+export const cutsLine = (ink, y) => y > 0 && y < ink.length && !!ink[y - 1] && !!ink[y];
+
+/** Moves the top and bottom edges of a crop to the nearest place between two lines of text, outward first (so nothing is lost), inward only when no gap lies outward, within
+ * `window` of the crop's height. With a ratio the width follows the new height around the same centre. Returns {rect, moved, clean}: `clean`
+ * is false when an edge still cuts a line (no gap near enough). */
+export function snapRect(rect, ink, { ratio = null, original, window = 0.2 }) {
+  const H = original.height, win = Math.max(6, Math.round(rect.h * window));
+  const nearest = (y, out) => {
+    if (!cutsLine(ink, y)) return y;
+    for (const dir of [out, -out]) for (let d = 1; d <= win; d++) { const t = y + dir * d; if (t >= 0 && t <= H && !cutsLine(ink, t)) return t; }
+    return y;
+  };
+  const y0 = nearest(rect.y, -1), y1 = nearest(rect.y + rect.h, 1);
+  let out = { x: rect.x, y: y0, w: rect.w, h: y1 - y0 };
+  if (ratio && y1 - y0 > 0) {
+    const w = Math.round((y1 - y0) * ratio);
+    if (w <= original.width) out = { x: Math.round(clamp(rect.x + rect.w / 2 - w / 2, 0, original.width - w)), y: y0, w, h: y1 - y0 };
+  }
+  return { rect: out, moved: y0 !== rect.y || y1 !== rect.y + rect.h, clean: !cutsLine(ink, y0) && !cutsLine(ink, y1) };
+}
+
+/** Closes the gaps of a 0/1 column profile shorter than `gap`, so the words of a line (and the parts of a control) are one run. */
+export function closeRuns(cols, gap = 40) {
+  const out = Array.from(cols, v => v ? 1 : 0);
+  let last = -1;
+  for (let x = 0; x < out.length; x++) { if (cols[x]) { if (last >= 0 && x - last - 1 > 0 && x - last - 1 <= gap) for (let k = last + 1; k < x; k++) out[k] = 1; last = x; } }
+  return out;
+}
+
+/** Moves the left and right edges of a crop (with its rows already settled) off any line of text or control. With a ratio the width is
+ * fixed by the height, so the crop slides sideways to the nearest place where both edges are clear; without one each edge moves outward
+ * to the nearest clear column. `cols` is the column profile of the rows the crop shows. Returns {rect, moved, clean}. */
+export function snapColumns(rect, cols, { ratio = null, original, window = 0.25 }) {
+  const closed = closeRuns(cols), W = original.width, cut = x => cutsLine(closed, x);
+  if (ratio) {
+    const reach = Math.max(8, Math.round(rect.w * window));
+    for (let d = 0; d <= reach; d++) for (const x of d ? [rect.x + d, rect.x - d] : [rect.x]) {
+      if (x >= 0 && x + rect.w <= W && !cut(x) && !cut(x + rect.w)) return { rect: { ...rect, x }, moved: x !== rect.x, clean: true };
+    }
+    return { rect, moved: false, clean: !cut(rect.x) && !cut(rect.x + rect.w) };
+  }
+  const reach = Math.max(8, Math.round(rect.w * window));
+  const edge = (x, out) => { if (!cut(x)) return x; for (const dir of [out, -out]) for (let d = 1; d <= reach; d++) { const t = x + dir * d; if (t >= 0 && t <= W && !cut(t)) return t; } return x; };
+  const x0 = edge(rect.x, -1), x1 = edge(rect.x + rect.w, 1);
+  return { rect: { ...rect, x: x0, w: x1 - x0 }, moved: x0 !== rect.x || x1 !== rect.x + rect.w, clean: !cut(x0) && !cut(x1) };
+}
+
 /* ------------------------------------------------------------------ the steps that make a prepared picture */
 
 /** Steps are kept in one canonical order: every cover, one crop, one scale. */
@@ -204,7 +255,9 @@ export function layoutCallouts(shot, frame, { rtl = true, zoomRatios = {}, grid 
     // a pin sits OUTSIDE its box (a small gap away), on the side with free room: never on the box, never on another callout's target
     const g = 6, nearX = rtl ? t.x + t.w - PIN : t.x, farX = rtl ? t.x : t.x + t.w - PIN, midY = t.y + t.h / 2 - PIN / 2, midX = t.x + t.w / 2 - PIN / 2;
     const corners = [{ x: nearX, y: t.y - PIN - g }, { x: farX, y: t.y - PIN - g }, { x: nearX, y: t.y + t.h + g }, { x: farX, y: t.y + t.h + g },
-      { x: rtl ? t.x + t.w + g : t.x - PIN - g, y: midY }, { x: rtl ? t.x - PIN - g : t.x + t.w + g, y: midY }, { x: midX, y: t.y - PIN - g }, { x: midX, y: t.y + t.h + g }];
+      { x: rtl ? t.x + t.w + g : t.x - PIN - g, y: midY }, { x: rtl ? t.x - PIN - g : t.x + t.w + g, y: midY }, { x: midX, y: t.y - PIN - g }, { x: midX, y: t.y + t.h + g },
+      // along the top and bottom edges, so a pin can find a quiet stretch of the picture
+      ...[0.2, 0.35, 0.65, 0.8].flatMap(f => [{ x: t.x + t.w * f - PIN / 2, y: t.y - PIN - g }, { x: t.x + t.w * f - PIN / 2, y: t.y + t.h + g }])];
     let pinAt = corners[0];
     if (c.kind === "arrow") {
       // an arrow comes in from the side where the picture is quietest and has room: its pin is the tail
@@ -257,6 +310,9 @@ export function layoutCallouts(shot, frame, { rtl = true, zoomRatios = {}, grid 
 const pct = (v, d = 2) => `${round(v * 100, d)}%`;
 const esc = s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 const FIELD_ORDER = ["kicker", "headline", "title", "sub", "body", "bullets", "attribution", "bridge"];
+export const LOC_H = 112;                 // height of the locator thumbnail in the legend band of a zoom slide
+export const STAGE_GAP = 16;              // between the legend band and the picture
+export const PAIR_GAP = { stack: 32, side: 24 };
 
 /** Which text fields the slide holds. Every one appears once in the layout (C2.text-dropped), so the layout is built from what the slide has. */
 export function slideFields(slide) {
@@ -274,64 +330,78 @@ const field = (path, cls) => {
   return `<${tag} class="${cls}" data-field="${path}"${role}></${tag}>`;
 };
 
-/** One framed picture: a legend band with the numbered labels above, then the picture with its boxes, pins, arrows and insets over it.
- * `ratio` is width / height of the prepared picture; `width` the frame width in slide px; `tag` keeps several frames on one slide apart. */
-export function frameParts(asset, { frame, layout, tag = "", rtl = true, ratio, width = null, labels = {}, locator = null, digits = "western" }) {
+/* The legend band sits ABOVE the picture, outside it: a numbered pin and a label for each callout (and, on a pair, the tab word, on a zoom
+ * slide, the locator). The frame under it takes whatever room is left, as large as its shape allows, in every look: the box that holds it
+ * grows to the room (flex), its width follows from the picture's ratio, and the frame inside is exactly that wide, so the ratio is exact
+ * and the callouts, which are percentages of the picture, stay on their targets. Nothing about the room is measured into the layout. */
+
+/** The legend entries of one picture: [{c (callout record), e (laid-out element), label}]. */
+function legendOf(asset, layout, labels, tag) {
+  return layout.map(e => ({ e, c: asset.shot.callouts.find(x => x.id === e.id) })).map(x => ({ ...x, label: labels[tag + x.c.id] ?? labels[x.c.id] ?? x.c.label ?? "" })).filter(x => x.label);
+}
+
+/** The legend band of one picture: tab word, one marker and chip per callout, then the locator of a close-up. */
+export function bandParts(asset, { layout, tag = "", rtl = true, labels = {}, tab = null, locator = null, digits = "western" }) {
   const num = n => n === undefined || n === null ? "" : digits === "arabic-indic" ? String(n).replace(/[0-9]/g, d => String.fromCharCode(0x660 + Number(d))) : String(n);
-  const shot = asset.shot, cls = n => `f-${tag}${n}`, w = tag ? `.f-${tag}shot` : ".f-shot";
-  const html = [], css = [], dirAttr = rtl ? ' dir="rtl"' : "";
-  const legend = layout.map(e => ({ e, c: shot.callouts.find(x => x.id === e.id) })).map(x => ({ ...x, label: labels[tag + x.c.id] ?? labels[x.c.id] ?? x.c.label ?? "" })).filter(x => x.label);
-  html.push(`<div class="f-shot${tag ? ` f-${tag}shot` : ""}" dir="ltr">`);
-  if (legend.length) {
-    html.push(` <div class="f-band${rtl ? " f-rev" : ""}">`);
-    legend.forEach(x => html.push(`  <div class="f-leg${rtl ? " f-rev" : ""}">`, `   <div class="f-mk" data-role="small">${num(x.c.n)}</div>`, `   <p class="f-chip" data-role="small"${dirAttr} data-edit="label-${tag}${x.c.id}">${esc(x.label)}</p>`, "  </div>"));
-    html.push(" </div>");
+  const dirAttr = rtl ? ' dir="rtl"' : "", legend = legendOf(asset, layout, labels, tag), html = [], css = [];
+  if (!legend.length && !tab && !locator) return { html, css };
+  html.push(' <div class="f-band">');
+  if (tab) html.push(`  <p class="f-tab" data-role="small"${dirAttr} data-edit="tab-${tag}">${esc(tab)}</p>`);
+  legend.forEach(x => html.push('  <div class="f-leg">', `   <div class="f-mk" data-role="small">${num(x.c.n)}</div>`, `   <p class="f-chip" data-role="small"${dirAttr} data-edit="label-${tag}${x.c.id}">${esc(x.label)}</p>`, "  </div>"));
+  if (locator) {
+    html.push(`  <div class="f-loc f-${tag}wh"><div class="f-zpic" data-picture="${locator.asset}" data-fit="contain"></div><div class="f-lbx f-${tag}hb"></div></div>`);
+    css.push(`.f-${tag}wh{inline-size:${locator.w}px;block-size:${locator.h}px}`,
+      `.f-${tag}wh .f-${tag}hb{inset-inline-start:${pct(locator.at.x)};inset-block-start:${pct(locator.at.y)};inline-size:${pct(locator.at.w)};block-size:${pct(locator.at.h)}}`);
   }
-  html.push(` <div class="f-area${tag ? ` f-${tag}area` : ""}">`, `  <div class="f-pic" data-picture="${asset.id}" data-fit="contain"></div>`);
-  css.push(`${w}{flex:none;${width ? `inline-size:${width}px;` : "inline-size:100%;"}max-inline-size:100%}`,
-    `${w} .f-area{aspect-ratio:${round(ratio, 5)}}`);
+  html.push(" </div>");
+  return { html, css };
+}
+
+/** One framed picture with its boxes, pins, arrows and insets over it. `ratio` is width / height of the prepared picture; `frame` the
+ * reference size the callouts were laid out at (their positions are percentages of it); `tag` keeps several frames on one slide apart. */
+export function frameParts(asset, { frame, layout, tag = "", ratio, digits = "western" }) {
+  const num = n => n === undefined || n === null ? "" : digits === "arabic-indic" ? String(n).replace(/[0-9]/g, d => String.fromCharCode(0x660 + Number(d))) : String(n);
+  const shot = asset.shot, cls = n => `f-${tag}${n}`, w = `.f-${tag}shot`, html = [], css = [];
+  html.push(` <div class="f-fit${tag ? ` f-${tag}fit` : ""}">`, `  <div class="f-shot${tag ? ` f-${tag}shot` : ""}" dir="ltr">`, '   <div class="f-area">', `    <div class="f-pic" data-picture="${asset.id}" data-fit="contain"></div>`);
+  css.push(`.f-${tag}fit{aspect-ratio:${round(ratio, 5)}}`, `${w}{aspect-ratio:${round(ratio, 5)}}`);
   for (const e of layout) {
     const c = shot.callouts.find(x => x.id === e.id), id = cls(e.id), at = toPicture(shot, c.at);
     if (e.target) {
-      html.push(`  <div class="f-bx ${id}"></div>`);
+      html.push(`    <div class="f-bx ${id}"></div>`);
       css.push(`${w} .${id}{inset-inline-start:${pct(at.x)};inset-block-start:${pct(at.y)};inline-size:${pct(at.w)};block-size:${pct(at.h)}}`);
     }
     if (e.arrowBox) {
       const a = e.arrowBox, dir = e.arrow.dir, ar = `${id}a`, vertical = dir === "down" || dir === "up";
-      html.push(`  <div class="f-ar f-ar-${dir} ${ar}"></div>`);
+      html.push(`    <div class="f-ar f-ar-${dir} ${ar}"></div>`);
       css.push(`${w} .${ar}{inset-inline-start:${pct(a.x / frame.w)};inset-block-start:${pct(a.y / frame.h)};${vertical ? `block-size:${pct(a.h / frame.h)}` : `inline-size:${pct(a.w / frame.w)}`}}`);
     }
-    html.push(`  <div class="f-mk f-pin ${id}p" data-role="small">${num(c.n)}</div>`);
+    html.push(`    <div class="f-mk f-pin ${id}p" data-role="small">${num(c.n)}</div>`);
     css.push(`${w} .${id}p{inset-inline-start:${pct(e.pin.x / frame.w)};inset-block-start:${pct(e.pin.y / frame.h)}}`);
     if (e.inset) {
-      html.push(`  <div class="f-zm ${id}z"><div class="f-zpic" data-picture="${c.zoom.asset}" data-fit="contain"></div></div>`);
+      html.push(`    <div class="f-zm ${id}z"><div class="f-zpic" data-picture="${c.zoom.asset}" data-fit="contain"></div></div>`);
       css.push(`${w} .${id}z{inset-inline-start:${pct(e.inset.x / frame.w)};inset-block-start:${pct(e.inset.y / frame.h)};inline-size:${pct(e.inset.w / frame.w)};block-size:${pct(e.inset.h / frame.h)}}`);
     }
   }
-  if (locator) {
-    html.push(`  <div class="f-loc ${cls("wh")}"><div class="f-zpic" data-picture="${locator.asset}" data-fit="contain"></div><div class="f-lbx ${cls("hb")}"></div></div>`);
-    css.push(`${w} .${cls("wh")}{inset-inline-start:${pct(locator.x / frame.w)};inset-block-start:${pct(locator.y / frame.h)};inline-size:${pct(locator.w / frame.w)};block-size:${pct(locator.h / frame.h)}}`,
-      `${w} .${cls("hb")}{inset-inline-start:${pct(locator.at.x)};inset-block-start:${pct(locator.at.y)};inline-size:${pct(locator.at.w)};block-size:${pct(locator.at.h)}}`);
-  }
-  html.push(" </div>", "</div>");
+  html.push("   </div>", "  </div>", " </div>");
   return { html, css };
 }
 
 /** Rules shared by every frame; written once per slide. */
 export const SHOT_CSS = [
-  ".f-shot{display:flex;flex-direction:column;background:var(--cs-ink);border-radius:14px;box-shadow:0 0 0 4px var(--cs-ink)}",
-  ".f-band{display:flex;flex-wrap:wrap;gap:16px;padding:16px;box-sizing:border-box}",
+  ".f-fit{flex:1 1 0;min-block-size:0;max-inline-size:100%;display:flex;align-items:center;justify-content:center}",
+  ".f-shot{flex:none;inline-size:100%;box-sizing:border-box;background:var(--cs-ink);border-radius:14px;box-shadow:0 0 0 4px var(--cs-ink)}",
+  ".f-band{flex:none;inline-size:100%;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:16px}",
   ".f-leg{display:flex;align-items:center;gap:12px}",
-  ".f-rev{flex-direction:row-reverse}",
-  ".f-area{position:relative;inline-size:100%;background:var(--cs-surface);border-radius:14px;overflow:hidden}",
-  ".f-band+.f-area{border-radius:0 0 14px 14px}",
+  ".f-area{position:relative;inline-size:100%;block-size:100%;background:var(--cs-surface);border-radius:14px;overflow:hidden}",
   ".f-pic,.f-zpic{border:0;border-radius:0;box-shadow:none}",
   ".f-pic{position:absolute;inset-inline-start:0;inset-block-start:0;inline-size:100%;block-size:100%}",
-  ".f-bx,.f-ar,.f-zm,.f-pin,.f-loc{position:absolute}",
+  ".f-bx,.f-ar,.f-zm,.f-pin{position:absolute}",
   ".f-bx{box-sizing:border-box;border:6px solid var(--cs-accent);border-radius:12px;box-shadow:0 0 0 3px var(--cs-on-accent)}",
   ".f-mk{flex:none;display:grid;place-items:center;inline-size:64px;block-size:64px;box-sizing:border-box;border:4px solid var(--cs-ink);border-radius:50%;background:var(--cs-accent);color:var(--cs-on-accent);font-family:var(--cs-font-latin);font-size:38px;font-weight:800;line-height:1}",
   ".f-pin{z-index:3;box-shadow:0 0 0 3px var(--cs-bg)}",
-  ".f-chip{margin:0;box-sizing:border-box;block-size:64px;display:flex;align-items:center;padding-inline:26px;border-radius:32px;background:var(--cs-accent);color:var(--cs-on-accent);font-size:var(--cs-fs-small);font-weight:700;line-height:1;white-space:nowrap}",
+  ".f-chip,.f-tab{margin:0;box-sizing:border-box;block-size:64px;display:flex;align-items:center;padding-inline:26px;border-radius:32px;font-size:var(--cs-fs-small);font-weight:700;line-height:1;white-space:nowrap}",
+  ".f-chip{background:var(--cs-accent);color:var(--cs-on-accent)}",
+  ".f-tab{flex:none;background:var(--cs-ink);color:var(--cs-bg)}",
   ".f-ar{background:var(--cs-accent);box-shadow:0 0 0 3px var(--cs-on-accent);z-index:2}",
   ".f-ar-down,.f-ar-up{inline-size:12px}",
   ".f-ar-inline-end,.f-ar-inline-start{block-size:12px}",
@@ -342,21 +412,20 @@ export const SHOT_CSS = [
   ".f-ar-inline-start::after{inset-inline-start:-4px;inset-block-start:50%;margin-block-start:-15px;border-block-end:12px solid var(--cs-accent);border-inline-start:12px solid var(--cs-accent)}",
   ".f-zm{box-sizing:border-box;border:6px solid var(--cs-accent);border-radius:12px;box-shadow:0 0 0 3px var(--cs-on-accent);background:var(--cs-surface);z-index:2;overflow:hidden}",
   ".f-zpic{position:absolute;inset-inline-start:0;inset-block-start:0;inline-size:100%;block-size:100%}",
-  ".f-loc{box-sizing:border-box;border:6px solid var(--cs-ink);border-radius:12px;background:var(--cs-surface);overflow:hidden;z-index:2}",
+  ".f-loc{flex:none;position:relative;box-sizing:border-box;border:6px solid var(--cs-ink);border-radius:12px;background:var(--cs-surface);overflow:hidden}",
   ".f-lbx{position:absolute;box-sizing:border-box;border:4px solid var(--cs-accent);box-shadow:0 0 0 2px var(--cs-on-accent)}"
 ].join("");
 
 /* ------------------------------------------------------------------ whole slides */
 
 export const SKELETON_CSS = [
+  ".f-root{gap:24px}",
   ".f-head{display:flex;align-items:center;gap:28px}",
   ".f-ord{flex:none;margin:0;display:grid;place-items:center;inline-size:96px;block-size:96px;box-sizing:border-box;border:4px solid var(--cs-ink);border-radius:50%;background:var(--cs-accent);color:var(--cs-on-accent);font-family:var(--cs-font-latin);font-size:52px;font-weight:800;line-height:1}",
-  ".f-stage{flex:1;min-block-size:0;display:flex;align-items:center;justify-content:center}",
-  ".f-stack{flex:1;min-block-size:0;display:flex;flex-direction:column;justify-content:center;gap:48px}",
-  ".f-slot{position:relative;display:flex;justify-content:center}",
-  ".f-stack.f-side{flex-direction:row;align-items:center;gap:24px}",
-  ".f-side .f-slot{flex:1;min-inline-size:0}",
-  ".f-tab{position:absolute;inset-block-start:-26px;inset-inline-end:16px;z-index:4;margin:0;padding:6px 26px 10px;background:var(--cs-ink);color:var(--cs-bg);font-size:var(--cs-fs-small);font-weight:700;line-height:1.1;border-radius:10px}"
+  ".f-stage{flex:1;min-block-size:0;display:flex;flex-direction:column;align-items:center;gap:16px}",
+  ".f-stack{flex:1;min-block-size:0;display:flex;flex-direction:column;gap:32px}",
+  ".f-stack.f-side{flex-direction:row;gap:24px}",
+  ".f-slot{flex:1 1 0;min-block-size:0;min-inline-size:0;display:flex;flex-direction:column;align-items:center;gap:16px}"
 ].join("");
 
 export const ratioOf = asset => asset.width / asset.height;
@@ -380,66 +449,112 @@ export function skeletonHtml(recipe, slide) {
   return ['<div class="f-root">', ...top.map(l => " " + l), recipe === "pair" ? ' <div class="f-stack"></div>' : ' <div class="f-stage"></div>', ...tail.map(l => " " + l), "</div>"].join(NL);
 }
 
-/** Size of a frame in the room left: the legend band takes its lines out of the height first, and the picture fills what remains. */
-function sizeFrame(asset, room, rtl, chips, labels, tag) {
-  const entries = asset.shot.callouts.filter(c => toPicture(asset.shot, c.at).inside).map(c => labels[tag + c.id] ?? labels[c.id] ?? c.label ?? "" ? { id: c.id, label: labels[tag + c.id] ?? labels[c.id] ?? c.label } : null).filter(Boolean);
-  const widths = entries.map(x => chips[tag + x.id] ?? chips[x.id] ?? estimateChip(x.label)), r = ratioOf(asset);
-  let w = Math.floor(Math.min(room.w, room.h * r)), lines = legendLines(widths, w - 2 * BAND_PAD);
-  for (let i = 0; i < 3; i++) {
-    const band = bandHeight(lines), nw = Math.floor(Math.min(room.w, Math.max(1, room.h - band) * r)), nl = legendLines(widths, nw - 2 * BAND_PAD);
-    w = nw; if (nl === lines) break; lines = nl;
-  }
-  return { w, h: Math.round(w / r), band: bandHeight(lines), lines };
+/* ------------------------------------------------------------------ how large each look lets the frame be */
+
+/** The legend entries of an asset as [{id, label}], with the chip widths they will have (measured, or estimated before the first render). */
+function legendWidths(asset, labels, chips, tag, extra = []) {
+  const ws = (asset.shot.callouts || []).filter(c => toPicture(asset.shot, c.at).inside).map(c => ({ id: c.id, label: labels[tag + c.id] ?? labels[c.id] ?? c.label ?? "" })).filter(x => x.label)
+    .map(x => chips[tag + x.id] ?? chips[x.id] ?? estimateChip(x.label));
+  return [...extra, ...ws.map(w => w)];
 }
 
-/** The free layout of a slide, from its fields and the shots it shows. `stage` is the measured room for the picture (slide px). `chips` and
- * `labels` are keyed like the layout's own edit names: "c1", or "ac1" and "bc1" on a pair. */
-export function buildSlide({ recipe, slide, assets, byId, stage, rtl = true, chips = {}, labels = {}, tabs = ["Before", "After"], grids = {}, digits = "western" }) {
+/** Lines the legend band takes in a width: each entry is a marker, a gap and a chip (a tab or a locator is a single item of its own width). */
+function bandLines(asset, labels, chips, tag, width, { tabW = 0, locW = 0 } = {}) {
+  const items = [];
+  if (tabW) items.push(tabW);
+  for (const w of legendWidths(asset, labels, chips, tag)) items.push(PIN + 12 + w);
+  if (locW) items.push(locW);
+  let lines = items.length ? 1 : 0, used = 0;
+  for (const w of items) { if (used && used + GAP + w > width) { lines++; used = w; } else used += (used ? GAP : 0) + w; }
+  return lines;
+}
+
+/** The height of a legend band of `lines` lines (a locator makes its line taller). */
+export const bandPx = (lines, loc = 0) => lines ? lines * PIN + (lines - 1) * GAP + (loc ? Math.max(0, loc - PIN) : 0) : 0;
+
+/** The frame one picture gets in one room: the band takes its lines first, the picture fills the rest as far as its ratio allows. */
+export function frameIn(asset, room, { labels = {}, chips = {}, tag = "", tab = false, tabW = 0, locator = null } = {}) {
+  const r = ratioOf(asset), locW = locator ? locator.w : 0;
+  const lines = bandLines(asset, labels, chips, tag, room.w, { tabW: tab ? tabW || 120 : 0, locW });
+  const band = bandPx(lines, locator ? locator.h : 0), avail = Math.max(1, room.h - (band ? band + STAGE_GAP : 0));
+  const w = Math.max(1, Math.floor(Math.min(room.w, avail * r)));
+  return { w, h: Math.round(w / r), band, lines, availH: avail, ratio: r };
+}
+
+/** The room a picture of a given ratio would fill exactly (what a crop should be shaped like), for the tightest look. */
+export const fillRatio = (room, band) => round(room.w / Math.max(1, room.h - (band ? band + STAGE_GAP : 0)), 3);
+
+/** The crop shape to propose for a picture. `byLook` is the room it gets in each look, as {w, h}: the width and the height left after its legend.
+ * The best ratio fills the look the post is in now (the picture is as large as that look's room allows); a restyle then gives a smaller,
+ * still whole picture in a tighter look. It is stretched toward the tightest look's shape only as far as needed to keep the picture's text at
+ * the readable size in every look, so a restyle raises no finding. Returns {ratio, readable} (readable false: no shape keeps it readable). */
+export function bestRatio(asset, byLook, current) {
+  const looks = Object.keys(byLook), fill = l => byLook[l].w / Math.max(1, byLook[l].h);
+  const tight = looks.reduce((m, l) => byLook[l].h < byLook[m].h ? l : m, looks[0]), start = fill(byLook[current] ? current : tight), stop = Math.max(start, fill(tight));
+  const worst = r => {
+    const rect = withRatio(view(asset.shot), r, asset.shot.original), shot = { ...asset.shot, steps: setStep(asset.shot.steps, { op: "crop", rect }) };
+    return Math.min(...looks.map(l => textOnSlide(shot, Math.min(byLook[l].w, byLook[l].h * r)).slidePx));
+  };
+  for (let r = start; r <= stop * 1.0001; r *= 1.03) if (worst(r) >= MIN_TEXT_SLIDE_PX) return { ratio: round(r, 3), readable: true };
+  return { ratio: round(stop, 3), readable: worst(stop) >= MIN_TEXT_SLIDE_PX };
+}
+
+/** How the slide's pictures sit in every look measured: for each look, each picture's frame; the choice of a pair (side by side or
+ * stacked, decided against the tightest look); and the smallest frame of each picture, which the callouts are laid out at (pins keep their
+ * clearance when a frame grows, so a layout made for the smallest one holds in all of them). */
+export function planFrames({ recipe, assets, rooms, labels = {}, chips = {}, tabs = [], locators = {} }) {
+  const looks = Object.keys(rooms), tags = recipe === "pair" ? ["a", "b"] : [""];
+  const frames = (side, look) => {
+    const room = rooms[look];
+    if (recipe !== "pair") return [frameIn(assets[0], room, { labels, chips, tag: "", locator: locators[assets[0].id] })];
+    const slot = side ? { w: Math.floor((room.w - PAIR_GAP.side) / 2), h: room.h } : { w: room.w, h: Math.floor((room.h - PAIR_GAP.stack) / 2) };
+    return assets.map((a, i) => frameIn(a, slot, { labels, chips, tag: tags[i], tab: true, tabW: chips["tab-" + tags[i]] || estimateChip(tabs[i] || "") - 26 }));
+  };
+  let side = false;
+  if (recipe === "pair") {
+    const tight = looks.reduce((m, l) => rooms[l].h < rooms[m].h ? l : m, looks[0]);
+    const score = sd => { const fs = frames(sd, tight); const unreadable = fs.some((f, i) => textOnSlide(assets[i].shot, f.w).slidePx < MIN_TEXT_SLIDE_PX); return { area: fs.reduce((s, f) => s + f.w * f.h, 0), unreadable }; };
+    const a = score(false), b = score(true);
+    side = a.unreadable !== b.unreadable ? !b.unreadable : b.area > a.area * 1.05;
+  }
+  const perLook = Object.fromEntries(looks.map(l => [l, frames(side, l)]));
+  const ref = assets.map((a, i) => looks.reduce((m, l) => perLook[l][i].w < m.w ? perLook[l][i] : m, perLook[looks[0]][i]));
+  return { side, tags, perLook, ref, tight: looks.reduce((m, l) => rooms[l].h < rooms[m].h ? l : m, looks[0]) };
+}
+
+/** The free layout of a slide, from its fields and the shots it shows. `rooms` is the measured room of the picture in each installed look
+ * (`{look: {w, h}}`, slide px; or one `stage`). `chips` and `labels` are keyed like the layout's own edit names: "c1", or "ac1" and "bc1" on a pair. */
+export function buildSlide({ recipe, slide, assets, byId, rooms, stage, rtl = true, chips = {}, labels = {}, tabs = ["Before", "After"], grids = {}, digits = "western", refs = null }) {
+  rooms = rooms || { only: stage };
   const { top, tail } = textBlocks(slide);
   const html = ['<div class="f-root">', ...top.map(l => " " + l)], css = [SKELETON_CSS, SHOT_CSS], frames = [];
-  const one = (a, tag, room, extra = {}) => {
-    const size = sizeFrame(a, room, rtl, chips, labels, tag), r = ratioOf(a);
-    const layout = layoutCallouts(a.shot, { w: size.w, h: size.h }, { rtl, zoomRatios: zoomRatios(a, byId), grid: grids[a.id] });
-    return { size, layout, part: frameParts(a, { frame: { w: size.w, h: size.h }, layout, tag, rtl, ratio: r, width: size.w, labels, digits, ...extra }) };
+  // the locator of a close-up: the whole picture it was cut from, a small thumbnail in the legend band
+  const locators = {};
+  if (recipe === "zoom") {
+    const a = assets[0], parent = byId[a.shot.zoomOf], pr = ratioOf(parent), lh = LOC_H;
+    locators[a.id] = { asset: parent.id, h: lh, w: Math.min(280, Math.round(lh * pr)), at: toPicture(parent.shot, toNormal(view(a.shot), a.shot.original)) };
+    if (locators[a.id].w < Math.round(lh * pr)) locators[a.id].h = Math.round(locators[a.id].w / pr);
+  }
+  const plan = planFrames({ recipe, assets, rooms, labels, chips, tabs: tabs, locators });
+  const laid = (a, i, tag) => {
+    const frame = refs?.[a.id] ? { w: refs[a.id].w, h: Math.round(refs[a.id].w / ratioOf(a)) } : { w: plan.ref[i].w, h: plan.ref[i].h };
+    const layout = layoutCallouts(a.shot, frame, { rtl, zoomRatios: zoomRatios(a, byId), grid: grids[a.id] });
+    const band = bandParts(a, { layout, tag, rtl, labels, tab: recipe === "pair" ? tabs[i] : null, locator: locators[a.id] || null, digits });
+    const fr = frameParts(a, { frame, layout, tag, ratio: ratioOf(a), digits });
+    css.push(...band.css, ...fr.css);
+    const f = { id: a.id, w: plan.ref[i].w, h: plan.ref[i].h, band: plan.ref[i].band, layout, ref: frame, fit: Object.fromEntries(Object.entries(plan.perLook).map(([l, fs]) => [l, fs[i].w])), ...(plan.side ? { side: true } : {}), ...(locators[a.id] ? { locator: { w: locators[a.id].w, h: locators[a.id].h } } : {}) };
+    frames.push(f);
+    return [...band.html, ...fr.html];
   };
-  if (recipe === "step") {
-    const a = assets[0], f = one(a, "", stage);
-    html.push(' <div class="f-stage">', ...f.part.html.map(l => "  " + l), " </div>");
-    css.push(...f.part.css); frames.push({ id: a.id, w: f.size.w, h: f.size.h, band: f.size.band, layout: f.layout });
+  if (recipe === "step" || recipe === "zoom") {
+    html.push(' <div class="f-stage">', ...laid(assets[0], 0, "").map(l => " " + l), " </div>");
   } else if (recipe === "pair") {
-    // two frames: stacked, or side by side when that keeps the text of the pictures larger in this room
-    const tags = ["a", "b"], stacked = { w: stage.w, h: Math.floor((stage.h - 48) / 2) }, side = { w: Math.floor((stage.w - 24) / 2), h: stage.h };
-    const width = room => Math.min(...assets.map((a, i) => sizeFrame(a, room, rtl, chips, labels, tags[i]).w));
-    const sideBySide = width(side) > width(stacked), roomOf = sideBySide ? side : stacked;
-    html.push(` <div class="f-stack${sideBySide ? " f-side" : ""}">`);
-    assets.forEach((a, i) => {
-      const tag = tags[i], f = one(a, tag, roomOf);
-      html.push(' <div class="f-slot">', `  <p class="f-tab" data-role="small"${rtl ? ' dir="rtl"' : ""} data-edit="tab-${tag}">${esc(tabs[i])}</p>`, ...f.part.html.map(l => "  " + l), " </div>");
-      css.push(...f.part.css); frames.push({ id: a.id, w: f.size.w, h: f.size.h, band: f.size.band, layout: f.layout, side: sideBySide });
-    });
+    html.push(` <div class="f-stack${plan.side ? " f-side" : ""}">`);
+    assets.forEach((a, i) => html.push(' <div class="f-slot">', ...laid(a, i, plan.tags[i]).map(l => " " + l), " </div>"));
     html.push(" </div>");
-  } else if (recipe === "zoom") {
-    const a = assets[0], parent = byId[a.shot.zoomOf];
-    // the locator: the whole picture the close-up came from, with a box where it was taken, in the quietest corner clear of the callouts
-    const room = stage, size0 = sizeFrame(a, room, rtl, chips, labels, ""), pr = ratioOf(parent), m = 14;
-    const there = toPicture(parent.shot, toNormal(view(a.shot), a.shot.original));
-    const lay0 = layoutCallouts(a.shot, { w: size0.w, h: size0.h }, { rtl, grid: grids[a.id] });
-    // the locator is as big as the quiet corners allow (a third of the picture, then smaller)
-    let spot = null, lw = 0, lh = 0, clear = [];
-    for (const share of [0.34, 0.28, 0.22]) {
-      lw = Math.round(size0.w * share); lh = Math.round(lw / pr);
-      const corners = [{ x: size0.w - lw - m, y: size0.h - lh - m }, { x: m, y: size0.h - lh - m }, { x: size0.w - lw - m, y: m }, { x: m, y: m }];
-      clear = corners.filter(c => lay0.every(o => (!o.target || !intersects({ ...c, w: lw, h: lh }, o.target, 10)) && !intersects({ ...c, w: lw, h: lh }, o.pin, 10) && (!o.arrowBox || !intersects({ ...c, w: lw, h: lh }, o.arrowBox, 10))))
-        .map((c, i) => ({ ...c, i, score: busyness(grids[a.id], { x: c.x / size0.w, y: c.y / size0.h, w: lw / size0.w, h: lh / size0.h }) })).sort((x, y) => x.score - y.score || x.i - y.i);
-      spot = clear[0] || corners[0];
-      if (clear.length) break;
-    }
-    const f = one(a, "", room, { locator: { asset: parent.id, x: spot.x, y: spot.y, w: lw, h: lh, at: there } });
-    html.push(' <div class="f-stage">', ...f.part.html.map(l => "  " + l), " </div>");
-    css.push(...f.part.css); frames.push({ id: a.id, w: f.size.w, h: f.size.h, band: f.size.band, layout: f.layout, locator: { x: spot.x, y: spot.y, w: lw, h: lh, clear: !!clear.length } });
   } else throw new Error("recipe is step, zoom or pair");
   html.push(...tail.map(l => " " + l), "</div>");
-  return { html: html.join(NL), css: css.join(NL), frames };
+  return { html: html.join(NL), css: css.join(NL), frames, plan };
 }
 
 function zoomRatios(asset, byId) {

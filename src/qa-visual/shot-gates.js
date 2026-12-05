@@ -36,16 +36,19 @@
   }
   var slideRef = function (s) { return { id: s.id }; };
 
-  /* The frame width the layout bakes for a picture (inline-size in px on its .f-shot rule): the one layout fact the spec holds. */
-  function bakedWidth(css, id, html) {
-    // asset ids are lowercase letters, digits, - and _ (schema), so they need no escaping
-    var m = new RegExp('<div class="f-shot(?: f-([a-z])shot)?"[^>]*>(?:(?!<div class="f-shot)[\s\S])*?data-picture="' + id + '"').exec(html || "");
-    var tag = m && m[1] ? m[1] : "", rule = new RegExp("\.f-" + tag + "shot\{[^}]*?inline-size:([0-9.]+)px").exec(css || "");
-    return rule ? parseFloat(rule[1]) : null;
+  /* The width the frame of a picture really has in the look the post is in: place measures the finished layout in every installed look and keeps
+   * it in the record (layout.fit, slide px). The frame itself is fluid, so this is the one layout fact the spec holds. A look with no
+   * measurement (a record older than this) falls back to the smallest one that was measured; no record at all gives null. */
+  function fitWidth(spec, shot) {
+    var fit = shot && shot.layout && shot.layout.fit, look = String(spec && spec.style && spec.style.presetId || "").split("@")[0];
+    if (!fit || typeof fit !== "object") return null;
+    if (typeof fit[look] === "number" && fit[look] > 0) return fit[look];
+    var all = Object.keys(fit).map(function (k) { return fit[k]; }).filter(function (v) { return typeof v === "number" && v > 0; });
+    return all.length ? Math.min.apply(null, all) : null;
   }
 
   /* ---- spec scope: the record alone ---- */
-  Q.add("text", { id: "SS1.static", ids: ["SS1.callout-outside", "SS1.page-differs", "SS1.too-many", "SS1.unreadable"], run: function (ctx) {
+  Q.add("text", { id: "SS1", ids: ["SS1.callout-outside", "SS1.page-differs", "SS1.too-many", "SS1.unreadable"], run: function (ctx) {
     var out = [], max = (params(ctx, "SS1.too-many") || { max: 3 }).max;
     ctx.slides.forEach(function (s) {
       // one pin sits on every callout a layout draws: more than params.max pins on a slide that carries a screenshot is too many
@@ -56,7 +59,7 @@
         if (lost.length) emit(ctx, out, "SS1.callout-outside", slideRef(s), null, { el: a.id, ids: lost.join(", ") }, s.id + "." + a.id + ".record");
         // the thumbnail that locates a close-up is not read for text; nor is a zoom inset (it has its own frame)
         var locator = new RegExp('class="f-loc[^"]*"><div class="f-zpic" data-picture="' + a.id + '"').test(html);
-        var width = bakedWidth(s.free && s.free.css, a.id, html), read = params(ctx, "SS1.unreadable");
+        var width = fitWidth(ctx.spec, shot), read = params(ctx, "SS1.unreadable");
         if (width && !shot.zoomOf && !locator && shot.textPx && read) {
           var px = shot.textPx * width / view(shot).w;
           if (px < read.minSlidePx) emit(ctx, out, "SS1.unreadable", slideRef(s), px < read.blockBelowPx ? "BLOCK" : null, { el: a.id, px: Math.round(px * 10) / 10, phone: Math.round(px * read.phoneWidth / 1080 * 10) / 10, min: read.minSlidePx, assumed: shot.textPxFrom === "stated" ? "" : " (" + (shot.textPxFrom === "measured" ? "measured" : "assumed") + ")" }, s.id + "." + a.id);
@@ -84,7 +87,7 @@
         // the picture a person looks at must show its text at a size a phone can read
         var shot = a.shot, ratio = (a.width || 1) / (a.height || 1), shown = Math.min(pb.w, pb.h * ratio);
         // the locator is a thumbnail of the whole screen that only says where the close-up came from: its text is not for reading
-        var baked = inset ? null : bakedWidth(S.slide && S.slide.free && S.slide.free.css, a.id, S.slide && S.slide.free && S.slide.free.html);
+        var baked = inset ? null : fitWidth(ctx.spec, shot);
         if (shown > 0 && !pic.closest(".f-loc") && (inset || !baked || shown < baked * 0.97)) {
           var text = shot.textPx || Math.max(1, Math.round(shot.original.height * read.textRatio)), sp = text * shown / view(shot).w;
           if (sp < read.minSlidePx) emit(ctx, out, "SS1.unreadable", S, sp < read.blockBelowPx ? "BLOCK" : "FIX", { el: a.id, px: Math.round(sp * 10) / 10, phone: Math.round(sp * read.phoneWidth / (S.W || 1080) * 10) / 10, min: read.minSlidePx, assumed: shot.textPxFrom === "stated" ? "" : " (" + (shot.textPxFrom === "measured" ? "measured" : "assumed") + ")" }, S.id + "." + a.id);
@@ -100,7 +103,7 @@
           if (cb.x < ab.x - tol || cb.y < ab.y - tol || cb.x + cb.w > ab.x + ab.w + tol || cb.y + cb.h > ab.y + ab.h + tol) emit(ctx, out, "SS1.callout-outside", S, null, { el: a.id, ids: c.className }, S.id + "." + a.id);
         });
         if (hb) {
-          var shotEl = area.closest(".f-shot") || area;
+          var shotEl = area.closest(".f-slot,.f-stage") || area.closest(".f-shot") || area;
           var hits = Array.prototype.some.call(shotEl.querySelectorAll(CALLOUT + ",.f-band,.f-chip"), function (c) { return inter(box(c, root, scale), hb); });
           if (hits) emit(ctx, out, "SS1.callout-headline", S, null, { el: a.id }, S.id + "." + a.id);
         }

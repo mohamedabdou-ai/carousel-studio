@@ -1237,14 +1237,20 @@ def _ss1_page(url) -> str:
     return str(url or "").strip().rstrip("/").lower()
 
 
-def _ss1_width(css: str, asset_id: str, html: str):
-    """The frame width the layout bakes for the picture (inline-size in px on its .f-shot rule), the one layout fact the spec holds."""
-    tag = ""
-    m = re.search(r'<div class="f-shot( f-([a-z])shot)?"[^>]*>(?:(?!<div class="f-shot)[\s\S])*?data-picture="%s"' % re.escape(asset_id), html)
-    if m and m.group(2):
-        tag = m.group(2)
-    rule = re.search(r"\.f-%sshot\{[^}]*?inline-size:([0-9.]+)px" % re.escape(tag), css) if tag else re.search(r"\.f-shot\{[^}]*?inline-size:([0-9.]+)px", css)
-    return float(rule.group(1)) if rule else None
+def _ss1_width(spec: dict, shot: dict):
+    """The width the frame of a picture really has in the look the post is in: ``layout.fit`` (slide px, measured by ``place`` on the finished
+    layout in every installed look). The frame itself is fluid, so this is the one layout fact the spec holds. A look with no measurement
+    falls back to the smallest one that was measured; no record gives None."""
+    layout = shot.get("layout") if is_obj(shot.get("layout")) else None
+    fit = layout.get("fit") if layout and is_obj(layout.get("fit")) else None
+    if not fit:
+        return None
+    look = str((spec.get("style") or {}).get("presetId") or "").split("@")[0] if is_obj(spec.get("style")) else ""
+    value = fit.get(look)
+    if isinstance(value, (int, float)) and value > 0:
+        return float(value)
+    values = [v for v in fit.values() if isinstance(v, (int, float)) and v > 0]
+    return float(min(values)) if values else None
 
 
 def gate_ss1(ctx: Ctx, out: list) -> None:
@@ -1271,7 +1277,7 @@ def gate_ss1(ctx: Ctx, out: list) -> None:
             if lost and ctx.active("SS1.callout-outside", slide):
                 emit(ctx, out, "SS1.callout-outside", slide=sid, el="%s.%s.record" % (sid, a["id"]), vars={"el": a["id"], "ids": ", ".join(lost)})
             locator = re.search(r'class="f-loc[^"]*"><div class="f-zpic" data-picture="%s"' % re.escape(a["id"]), html) is not None
-            width = _ss1_width(free.get("css") or "", a["id"], html)
+            width = _ss1_width(ctx.spec, shot)
             read = ctx.param("SS1.unreadable") if width and not shot.get("zoomOf") and not locator and ctx.active("SS1.unreadable", slide) else None
             if read and shot.get("textPx"):
                 view = _ss1_view(shot)

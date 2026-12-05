@@ -116,7 +116,7 @@ test("a long label wraps the legend into more lines and the picture gives them t
   const wide = L.buildSlide({ recipe: "step", slide, assets: [a], byId, stage: { w: 852, h: 650 }, chips: { c1: 300, c2: 520 } });
   const one = L.buildSlide({ recipe: "step", slide, assets: [a], byId, stage: { w: 852, h: 650 }, chips: { c1: 200, c2: 200 } });
   assert.ok(wide.frames[0].band > one.frames[0].band);
-  assert.ok(wide.frames[0].h + wide.frames[0].band <= 650 && one.frames[0].h + one.frames[0].band <= 650);
+  assert.ok(wide.frames[0].h + wide.frames[0].band + L.STAGE_GAP <= 650 && one.frames[0].h + one.frames[0].band + L.STAGE_GAP <= 650);
 });
 
 test("every recipe produces a layout the free-lane validator accepts", () => {
@@ -201,4 +201,83 @@ test("pins and legend numbers follow the brand's digit system", () => {
   assert.match(western.html, /f-pin f-c1p" data-role="small">1</);
   assert.match(indic.html, /f-pin f-c1p" data-role="small">١</);
   assert.doesNotMatch(indic.html, /f-mk[^>]*>[0-9]</);
+});
+
+test("the frame is fluid: the plan gives each look the largest frame its room allows, and the callouts are laid out at the smallest", () => {
+  const a = mk({ steps: [{ op: "crop", rect: { x: 0, y: 0, w: 1440, h: 960 } }] }); a.width = 1440; a.height = 960;
+  const byId = { [a.id]: a }, rooms = { creator: { w: 852, h: 650 }, swiss: { w: 852, h: 614 }, presence: { w: 852, h: 482 } };
+  const built = L.buildSlide({ recipe: "step", slide, assets: [a], byId, rooms, chips: { c1: 300 } });
+  const fit = built.frames[0].fit;
+  assert.ok(fit.creator >= fit.swiss && fit.swiss >= fit.presence, JSON.stringify(fit));
+  assert.ok(fit.creator > fit.presence, "a roomy look shows the picture larger than the tightest one");
+  assert.equal(built.frames[0].w, fit.presence, "the callouts are laid out at the smallest frame");
+  // the frame in every look is at least as large as the tightest one's
+  for (const w of Object.values(fit)) assert.ok(w >= fit.presence);
+  // nothing about a room is written into the layout: the frame follows its box by ratio alone
+  assert.doesNotMatch(built.css, /inline-size:\d+px;max-inline-size/);
+  assert.match(built.css, /\.f-fit\{aspect-ratio:1\.5\}/);
+  assert.match(built.css, /\.f-shot\{aspect-ratio:1\.5\}/);
+  // the legend is outside the frame and costs the picture its lines
+  assert.ok(built.html.indexOf('class="f-band"') < built.html.indexOf('class="f-fit'));
+});
+
+test("the zoom slide shows the close-up in the frame and the locator small, in the legend band, outside it", () => {
+  const parent = mk(), z = mk(); z.id = "shot-1-z1"; z.shot = { ...z.shot, zoomOf: "shot-1", steps: [{ op: "crop", rect: { x: 100, y: 100, w: 600, h: 400 } }], callouts: [{ id: "c1", kind: "box", at: { x: 0.1, y: 0.2, w: 0.2, h: 0.1 }, n: 1, label: "هنا" }] };
+  const byId = { [parent.id]: parent, [z.id]: z };
+  const built = L.buildSlide({ recipe: "zoom", slide, assets: [z], byId, stage: { w: 852, h: 650 } });
+  const band = built.html.slice(built.html.indexOf('class="f-band"'), built.html.indexOf('class="f-fit'));
+  assert.match(band, /class="f-loc f-wh"/);
+  const frame = built.html.slice(built.html.indexOf('class="f-fit'));
+  assert.doesNotMatch(frame, /f-loc/, "the locator is not over the close-up");
+  assert.ok(built.frames[0].locator.h <= L.LOC_H && built.frames[0].locator.w <= 280, "small");
+});
+
+test("a pair stacks when side by side would leave a picture unreadable, and goes side by side when that gives the pictures more room", () => {
+  const a = mk(), b = mk(); b.id = "shot-2"; const byId = { [a.id]: a, [b.id]: b };
+  a.shot.callouts = []; b.shot.callouts = [];
+  const rooms = { creator: { w: 852, h: 650 }, presence: { w: 852, h: 482 } };
+  const portrait = (id, w, h) => { const x = mk(); x.id = id; x.width = w; x.height = h; x.shot.callouts = []; return x; };
+  const tall = [portrait("shot-1", 600, 900), portrait("shot-2", 600, 900)], wideOnes = [portrait("shot-1", 1400, 300), portrait("shot-2", 1400, 300)];
+  assert.equal(L.planFrames({ recipe: "pair", assets: tall, rooms }).side, true, "tall pictures sit side by side");
+  assert.equal(L.planFrames({ recipe: "pair", assets: wideOnes, rooms }).side, false, "wide strips stack");
+});
+
+test("the best crop shape fills the look the post is in, stretched toward the tightest look only as far as the text needs", () => {
+  const a = mk({ textPx: 38, textPxFrom: "stated" }); a.width = 1440; a.height = 1080;
+  const rooms = { creator: { w: 852, h: 570 }, presence: { w: 852, h: 402 } };
+  const best = L.bestRatio(a, rooms, "creator");
+  assert.ok(best.ratio >= 852 / 570 - 0.01 && best.ratio <= 852 / 402 + 0.01, String(best.ratio));
+  assert.equal(best.readable, true);
+  // the same picture with tiny text cannot be made readable in the tight look: the tightest shape is returned and it says so
+  const tiny = mk({ textPx: 10, textPxFrom: "stated" }); tiny.width = 1440; tiny.height = 1080;
+  assert.equal(L.bestRatio(tiny, rooms, "creator").readable, false);
+});
+
+test("a crop edge moves to the nearest gap between two lines, outward first, and the ratio follows", () => {
+  const ink = new Array(1000).fill(0);
+  for (const [a, b] of [[100, 140], [160, 200], [300, 340], [900, 960]]) for (let y = a; y < b; y++) ink[y] = 1;
+  const orig = { width: 1440, height: 1000 };
+  assert.equal(L.cutsLine(ink, 120), true);
+  assert.equal(L.cutsLine(ink, 150), false);
+  const r = L.snapRect({ x: 40, y: 120, w: 900, h: 190 }, ink, { original: orig });
+  assert.equal(r.rect.y, 100, "a top edge inside a line moves out to the line's start");
+  assert.equal(r.rect.y + r.rect.h, 340, "a bottom edge inside a line moves out to the line's end");
+  assert.equal(r.moved, true); assert.equal(r.clean, true);
+  const ratio = L.snapRect({ x: 40, y: 120, w: 900, h: 190 }, ink, { original: orig, ratio: 2 });
+  assert.ok(Math.abs(ratio.rect.w / ratio.rect.h - 2) < 0.01);
+  const none = L.snapRect({ x: 0, y: 905, w: 800, h: 20 }, ink, { original: orig, window: 0.1 });
+  assert.equal(none.clean, false, "no gap near enough: the crop is left as it was and says so");
+  assert.equal(L.snapRect({ x: 0, y: 150, w: 800, h: 150 }, ink, { original: orig }).moved, false, "an edge already between lines stays");
+});
+
+test("left and right edges do not cut a line of text or a control: words are one run, and the crop slides to a clear place", () => {
+  assert.deepEqual(L.closeRuns([1, 0, 0, 1, 0, 0, 0, 0, 1], 2), [1, 1, 1, 1, 0, 0, 0, 0, 1]);
+  const cols = new Array(1000).fill(0);
+  for (let x = 100; x < 300; x++) cols[x] = ((x - 100) % 17 < 12) ? 1 : 0;   // words with 5 px gaps
+  const orig = { width: 1000, height: 1000 };
+  const out = L.snapColumns({ x: 200, y: 0, w: 400, h: 500 }, cols, { ratio: 800 / 500, original: orig });
+  assert.ok(out.clean && out.moved, JSON.stringify(out));
+  assert.ok(!L.cutsLine(L.closeRuns(cols), out.rect.x) && !L.cutsLine(L.closeRuns(cols), out.rect.x + out.rect.w));
+  const free = L.snapColumns({ x: 200, y: 0, w: 400, h: 500 }, cols, { original: orig });
+  assert.ok(free.rect.x <= 100 || free.rect.x >= 300, JSON.stringify(free));
 });

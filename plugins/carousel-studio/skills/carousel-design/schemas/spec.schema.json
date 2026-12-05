@@ -1367,6 +1367,15 @@
                     "before",
                     "after"
                   ]
+                },
+                "fit": {
+                  "type": "object",
+                  "description": "The width in slide pixels that the frame of this picture really has in each installed look, measured by place on the finished layout (the frame itself is fluid: it takes the room each look leaves). The readability gate reads the slide's look.",
+                  "additionalProperties": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 4000
+                  }
                 }
               },
               "required": [

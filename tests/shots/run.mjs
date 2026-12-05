@@ -16,7 +16,7 @@ const read = p => JSON.parse(fs.readFileSync(p, "utf8"));
 const write = (p, v) => fs.writeFileSync(p, JSON.stringify(v, null, 2) + "\n", "utf8");
 const run = (file, args, expected = 0) => {
   const r = spawnSync(process.execPath, [path.join(SK, file), ...args], { cwd: root, env, encoding: "utf8", timeout: 240000, windowsHide: true, maxBuffer: 2e7 });
-  assert.equal(r.status, expected, `${file} ${args.join(" ")}\n${r.stderr}\n${r.stdout}`);
+  assert.ok([].concat(expected).includes(r.status), `${file} ${args.join(" ")}\n${r.stderr}\n${r.stdout.slice(0, 1500)}`);
   return r;
 };
 
@@ -91,28 +91,28 @@ test("screenshots: register, prepare, callouts, place, the gates, and what a res
 
     // 2. prepare: the original stays; every prepared file records its steps
     const originalBytes = fs.readFileSync(path.join(dir, rec.original.file));
-    const crop = shot(dir, ["crop", "--asset", "shot-1", "--rect", "0,200,1100,700"]);
-    assert.deepEqual(crop.view, { x: 0, y: 200, w: 1100, h: 700 });
+    const crop = shot(dir, ["crop", "--asset", "shot-1", "--rect", "0,200,900,560", "--exact"]);
+    assert.deepEqual(crop.view, { x: 0, y: 200, w: 900, h: 560 });
     const cover = shot(dir, ["cover", "--asset", "shot-1", "--rect", "40,300,300,60"]);
     assert.ok(cover.messages.some(m => /أكّد بنفسك/.test(m)), "the output says the creator must confirm nothing private remains");
     const scaled = shot(dir, ["scale", "--asset", "shot-1", "--width", "4000"]);
     assert.equal(scaled.held, true, "never upsampled past the stated limit");
     const steps = asset().shot.steps;
     assert.deepEqual(steps.map(s => s.op), ["cover", "crop", "scale"]);
-    assert.equal(asset().width, 1100);
+    assert.equal(asset().width, 900);
     assert.ok(fs.readFileSync(path.join(dir, rec.original.file)).equals(originalBytes), "the original is never touched");
 
     // 3. callouts are real elements, kept in the original: a re-crop flags the one it leaves out
-    shot(dir, ["callout", "add", "--asset", "shot-1", "--id", "c1", "--kind", "box", "--rect", "30,380,1000,150", "--label", "اختار Notifications"]);
+    shot(dir, ["callout", "add", "--asset", "shot-1", "--id", "c1", "--kind", "box", "--rect", "30,380,860,150", "--label", "اختار Notifications"]);
     const placed = shot(dir, ["place", "--slide", "s02", "--asset", "shot-1"]);
     assert.equal(placed.measured.pictures, 1);
     const free = read(path.join(dir, "spec.json")).slides[1].free;
     assert.match(free.html, /data-picture="shot-1"/); assert.match(free.html, />اختار Notifications</); assert.match(free.html, /class="f-bx f-c1"/);
     assert.doesNotMatch(free.html + free.css, /<img|url\(|style=/);
     const before = asset().shot.callouts[0].at;
-    const flagged = shot(dir, ["crop", "--asset", "shot-1", "--rect", "0,0,1100,300"], 1);
+    const flagged = shot(dir, ["crop", "--asset", "shot-1", "--rect", "0,0,900,300", "--exact"], 1);
     assert.deepEqual(flagged.flagged, ["c1"]);
-    shot(dir, ["crop", "--asset", "shot-1", "--rect", "0,200,1100,700"]);
+    shot(dir, ["crop", "--asset", "shot-1", "--rect", "0,200,900,560", "--exact"]);
     assert.deepEqual(asset().shot.callouts[0].at, before, "coordinates survive a re-crop untouched");
 
     // 4. the whole slide passes: the screenshot is exempt from the no-text check, every other picture is not
@@ -137,21 +137,50 @@ test("screenshots: register, prepare, callouts, place, the gates, and what a res
       return r;
     };
     await planted("outside", s => { s.assets[0].shot.steps = s.assets[0].shot.steps.map(x => x.op === "crop" ? { ...x, rect: { x: 0, y: 0, w: 1100, h: 300 } } : x); }, ["BLOCK SS1.callout-outside"]);
-    await planted("headline", s => { s.slides[1].free.css += ".f-shot{margin-block-start:-420px}"; }, ["BLOCK SS1.callout-headline"]);
+    await planted("headline", s => { s.slides[1].free.css += ".f-stage{margin-block-start:-170px}"; }, ["BLOCK SS1.callout-headline"]);
     await planted("small", s => { s.assets[0].shot.textPx = 12; s.assets[0].shot.textPxFrom = "stated"; }, ["BLOCK SS1.unreadable"]);   // no text can be read
     await planted("small-fix", s => { s.assets[0].shot.textPx = 19; s.assets[0].shot.textPxFrom = "stated"; }, ["FIX SS1.unreadable"]);    // readable only zoomed: a FIX that names the remedy
     // three more callouts through the real commands: the slide is laid out again and draws four pins
     await planted("many", () => {}, ["FIX SS1.too-many"], copy => { for (const [i, rect] of ["30,230,400,50", "500,230,400,50", "30,700,400,50"].entries()) shot(copy, ["callout", "add", "--asset", "shot-1", "--id", "c" + (i + 2), "--kind", "box", "--rect", rect, "--label", "نقطة " + (i + 2)]); });
-    await planted("wide", s => { s.slides[1].free.html = s.slides[1].free.html.replace(/data-fit="contain"/, 'data-fit="cover"'); s.assets[0].shot.steps = s.assets[0].shot.steps.filter(x => x.op !== "crop"); s.slides[1].free.css += ".f-shot .f-area{aspect-ratio:1}"; }, ["FIX SS1.wide-uncropped"]);
+    await planted("wide", s => { s.slides[1].free.html = s.slides[1].free.html.replace(/data-fit="contain"/, 'data-fit="cover"'); s.assets[0].shot.steps = s.assets[0].shot.steps.filter(x => x.op !== "crop"); s.slides[1].free.css += ".f-fit{aspect-ratio:1}.f-shot{aspect-ratio:1}"; }, ["FIX SS1.wide-uncropped"]);
     const page = await planted("page", s => { s.assets[0].shot.listed.page = "https://app.example/elsewhere"; }, ["NOTE SS1.page-differs"]);
     assert.deepEqual(rules(page).filter(r => r.startsWith("BLOCK")), [], "a NOTE never blocks");
 
-    // 6. a restyle keeps the picture bytes and the callouts; the layout is laid out again for the new look
+    // 6. a restyle keeps the picture bytes and the callouts, and needs no command: the frame is fluid, so in every look the picture is as large
+    // as that look's room allows, whole (contain), and no SS1 finding is raised. place measured the finished layout in every installed look.
     const beforeRef = asset().ref;
-    const s2 = read(path.join(dir, "spec.json")); s2.style.presetId = "notebook@1.0"; write(path.join(dir, "spec.json"), s2);
-    shot(dir, ["place", "--slide", "s02", "--asset", "shot-1"]);
-    assert.equal(asset().ref, beforeRef); assert.deepEqual(asset().shot.callouts[0].at, before);
-    const restyled = qa(dir, path.join(dir, "out-notebook"));
-    assert.deepEqual(rules(restyled).filter(r => r.startsWith("BLOCK")), []);
+    const fit = asset().shot.layout.fit, looks = ["creator", "notebook", "poster", "swiss", "interface", "heritage", "presence"];
+    assert.deepEqual(Object.keys(fit).sort(), [...looks].sort(), "every look is measured, with no setting (the build's own installed looks)");
+    const tightest = Math.min(...Object.values(fit));
+    for (const [look, w] of Object.entries(fit)) assert.ok(w >= tightest && w > 100, `${look}: the frame is at least as large as the tightest one (${w} >= ${tightest})`);
+    assert.ok(Math.max(...Object.values(fit)) > tightest, "a roomier look shows the picture larger than the tightest look does");
+    for (const look of looks) {
+      const s2 = read(path.join(dir, "spec.json")); s2.style.presetId = look + "@1.0"; write(path.join(dir, "spec.json"), s2);
+      const r = qa(dir, path.join(dir, "out-" + look));
+      assert.deepEqual(rules(r).filter(x => /SS1/.test(x)), [], `${look}: a restyle raises no SS1 finding (${rules(r).join(", ")})`);
+      assert.equal(asset().ref, beforeRef); assert.deepEqual(asset().shot.callouts[0].at, before);
+    }
+    // a picture is never cut: in every look the frame has the picture's own ratio (contain, not cover), which place checks on the finished layout
+    assert.deepEqual(shot(dir, ["place", "--slide", "s02", "--asset", "shot-1"]).cutLooks, [], "no look draws the picture cut");
+
+    // 7. a crop edge never runs through a line of text: it moves to the gap, and --exact keeps the rectangle as given
+    shot(dir, ["register", "--file", A, "--step", "1", "--source", "creator", "--text-px", "34", "--id", "shot-cut"]);
+    const cut = shot(dir, ["crop", "--asset", "shot-cut", "--rect", "0,250,1280,500"]);
+    assert.ok(cut.messages.some(m => /حرّكنا حافة القص/.test(m)), "the output says the edge moved: " + cut.messages.join(" | "));
+    const rectCut = read(path.join(dir, "spec.json")).assets.find(a => a.id === "shot-cut").shot.steps.find(x => x.op === "crop").rect;
+    assert.notEqual(rectCut.y, 250, "the top edge moved off the line it cut");
+    shot(dir, ["crop", "--asset", "shot-cut", "--rect", "0,250,1280,500", "--exact"]);
+    assert.equal(read(path.join(dir, "spec.json")).assets.find(a => a.id === "shot-cut").shot.steps.find(x => x.op === "crop").rect.y, 250, "--exact keeps the rectangle");
+    shot(dir, ["crop", "--asset", "shot-cut", "--reset"]);
+
+    // 8. place --fit re-cuts the picture to the shape that fills its room, and says what it did
+    shot(dir, ["crop", "--asset", "shot-1", "--rect", "0,50,900,900", "--exact"]);
+    const s3 = read(path.join(dir, "spec.json")); s3.style.presetId = "poster@1.0"; write(path.join(dir, "spec.json"), s3);
+    const loose = shot(dir, ["place", "--slide", "s02", "--asset", "shot-1"], [0, 1]);
+    const fitted = shot(dir, ["place", "--slide", "s02", "--asset", "shot-1", "--fit"], [0, 1]);
+    assert.notEqual(fitted.advice[0].ratio, loose.advice[0].ratio, "the picture was re-cut to another shape");
+    assert.ok(fitted.advice[0].waste < loose.advice[0].waste, `the picture leaves less of its room empty: ${loose.advice[0].waste} -> ${fitted.advice[0].waste}`);
+    assert.ok(fitted.messages.some(m => /قصينا shot-1/.test(m)), "and the output says what was cut");
+    assert.deepEqual(shot(dir, ["check"]).findings.filter(f => f.severity === "BLOCK"), []);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });

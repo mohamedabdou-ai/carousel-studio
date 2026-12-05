@@ -26,7 +26,7 @@ import * as L from "./shots-lib.mjs";
 
 const SK = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const COMMANDS = ["list", "register", "crop", "cover", "scale", "callout", "place", "replace", "check"];
-const FLAGS = new Set(["reset", "clear", "headed", "replace"]);
+const FLAGS = new Set(["reset", "clear", "headed", "replace", "fit", "exact"]);
 const VALUE = ["dir", "spec", "brand", "file", "step", "source", "page", "text-px", "id", "alt", "asset", "rect", "region", "ratio", "width", "max-upscale", "kind", "n", "label", "slide", "with", "recipe", "format", "timeout", "chromium"];
 export const USAGE = "usage: node plates.mjs shot list|register|crop|cover|scale|callout|place|check --dir POST ...  (see plates.md, section Screenshots)";
 // every message is Arabic first and English after it (the repo's pattern); a message already written in both is left alone
@@ -168,6 +168,48 @@ async function lumaGrid(page, ref) {
   }, ref);
 }
 
+/** One 0/1 per row of a picture: 1 when the row carries ink (text, an icon) without being a rule across the picture. The same projection that
+ * `prepare` uses to measure the smallest text; here it tells where a crop would cut a line. */
+async function inkRows(page, ref) {
+  return page.evaluate(async ref => {
+    const im = new Image(); im.src = ref; await im.decode();
+    const w = im.naturalWidth, h = im.naturalHeight, c = document.createElement("canvas"); c.width = w; c.height = h;
+    const g = c.getContext("2d", { willReadFrequently: true }); g.drawImage(im, 0, 0);
+    const d = g.getImageData(0, 0, w, h).data, out = new Array(h), lum = new Uint8Array(w);
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) lum[x] = (d[(y * w + x) * 4] * 0.2126 + d[(y * w + x) * 4 + 1] * 0.7152 + d[(y * w + x) * 4 + 2] * 0.0722) | 0;
+      const med = Array.from(lum).sort((a, b) => a - b)[w >> 1];
+      let ink = 0; for (let x = 0; x < w; x++) if (Math.abs(lum[x] - med) > 70) ink++;
+      out[y] = ink >= 3 && ink < w * 0.45 ? 1 : 0;
+    }
+    return out;
+  }, ref);
+}
+
+/** One 0/1 per column of the rows y..y+h of a picture: 1 when the column carries ink in those rows without being a rule down the picture. */
+async function inkCols(page, ref, y, h) {
+  return page.evaluate(async ({ ref, y, h }) => {
+    const im = new Image(); im.src = ref; await im.decode();
+    const w = im.naturalWidth, c = document.createElement("canvas"); c.width = w; c.height = im.naturalHeight;
+    const g = c.getContext("2d", { willReadFrequently: true }); g.drawImage(im, 0, 0);
+    const d = g.getImageData(0, y, w, h).data, count = new Array(w).fill(0), lum = new Uint8Array(w);
+    for (let r = 0; r < h; r++) {
+      for (let x = 0; x < w; x++) lum[x] = (d[(r * w + x) * 4] * 0.2126 + d[(r * w + x) * 4 + 1] * 0.7152 + d[(r * w + x) * 4 + 2] * 0.0722) | 0;
+      const med = Array.from(lum).sort((a, b) => a - b)[w >> 1];
+      for (let x = 0; x < w; x++) if (Math.abs(lum[x] - med) > 70) count[x]++;
+    }
+    return count.map(n => (n >= 2 && n < h * 0.6 ? 1 : 0));
+  }, { ref, y: Math.round(y), h: Math.round(h) });
+}
+
+/** A crop rectangle with every edge moved off any line of text or control: the top and bottom to the nearest gap between lines, then the
+ * left and right to the nearest clear column of the rows that remain (the ratio kept when one is wanted). Returns {rect, moved, clean}. */
+async function snapCrop(page, p, a, rect, ratio) {
+  const ref = originalFile(p, a.shot).ref, rows = L.snapRect(rect, await inkRows(page, ref), { ratio, original: a.shot.original });
+  const cols = L.snapColumns(rows.rect, await inkCols(page, ref, rows.rect.y, rows.rect.h), { ratio, original: a.shot.original });
+  return { rect: cols.rect, moved: rows.moved || cols.moved, clean: rows.clean && cols.clean };
+}
+
 async function imageSize(page, ref) {
   return page.evaluate(async ref => { const im = new Image(); im.src = ref; await im.decode(); return { width: im.naturalWidth, height: im.naturalHeight }; }, ref);
 }
@@ -294,20 +336,26 @@ async function doRegister(o, p, log) {
 }
 
 async function doCrop(o, p) {
-  const a = requireAsset(p, o), shot = a.shot, before = L.view(shot);
+  const a = requireAsset(p, o), shot = a.shot, before = L.view(shot), cap = refCap(p.runtime.schema), said = [];
   if (o.reset) shot.steps = L.dropSteps(shot.steps, "crop");
   else {
     let rect = o.rect ? L.parseRect(o.rect) : o.region ? (r => ({ x: r.x * shot.original.width, y: r.y * shot.original.height, w: r.w * shot.original.width, h: r.h * shot.original.height }))(L.parseRect(o.region)) : fail("crop needs --rect, --region or --reset", EXIT.USAGE);
-    if (o.ratio) { const [w, h] = o.ratio.split(":").map(Number); if (!(w > 0 && h > 0)) fail("--ratio is W:H", EXIT.USAGE); rect = L.withRatio(rect, w / h, shot.original); }
+    let ratio = null;
+    if (o.ratio) { const [w, h] = o.ratio.split(":").map(Number); if (!(w > 0 && h > 0)) fail("--ratio is W:H", EXIT.USAGE); ratio = w / h; rect = L.withRatio(rect, ratio, shot.original); }
     rect = { x: Math.round(rect.x), y: Math.round(rect.y), w: Math.round(rect.w), h: Math.round(rect.h) };
     if (!L.validRect(rect, shot.original)) fail("the crop leaves the original (" + shot.original.width + " × " + shot.original.height + ")", EXIT.USAGE);
+    if (!o.exact) {
+      // a crop edge never runs through a line of text or a control: it moves to the nearest gap (--exact keeps the rectangle as given)
+      const snapped = await withPage(o, page => snapCrop(page, p, a, rect, ratio));
+      if (snapped.moved && L.validRect(snapped.rect, shot.original)) { rect = snapped.rect; said.push("حرّكنا حافة القص لأقرب فاصل عشان ماتقطعش سطر كلام أو عنصر."); }
+      if (!snapped.clean) said.push("حافة القص لسه بتقطع سطر كلام ومفيش فاصل قريب: وسّع القص أو قرّبه من الصف التاني (crop edge still cuts a line of text).");
+    }
     shot.steps = L.setStep(shot.steps, { op: "crop", rect });
   }
-  const cap = refCap(p.runtime.schema);
   await withPage(o, page => rebuildPicture(page, p, a, cap));
   const lost = L.flagged(shot), now = L.view(shot);
   return { changed: true, assetId: a.id, ratio: a.width / a.height, view: now, flagged: lost, previous: before,
-    messages: note(`القص بقى ${now.w} × ${now.h} من الأصل.`, lost.length ? `التعليقات ${lost.join("، ")} بقت خارج الصورة بعد القص: حرّكها أو وسّع القص.` : null) };
+    messages: note(`القص بقى ${now.w} × ${now.h} من الأصل.`, ...said, lost.length ? `التعليقات ${lost.join("، ")} بقت خارج الصورة بعد القص: حرّكها أو وسّع القص.` : null) };
 }
 
 async function doCover(o, p, log) {
@@ -372,7 +420,10 @@ async function doCallout(o, p) {
     const zid = c.zoom?.asset || `${a.id}-z${shot.callouts.filter(x => x.kind === "zoom").length}`;
     const px = { x: c.at.x * shot.original.width, y: c.at.y * shot.original.height, w: c.at.w * shot.original.width, h: c.at.h * shot.original.height };
     const m = Math.max(px.w, px.h) * 0.12, ratio = Math.min(3.2, Math.max(1.2, (px.w + 2 * m) / (px.h + 2 * m)));
-    const grown = L.withRatio({ x: px.x - m, y: px.y - m, w: px.w + 2 * m, h: px.h + 2 * m }, ratio, shot.original);
+    let grown = L.withRatio({ x: px.x - m, y: px.y - m, w: px.w + 2 * m, h: px.h + 2 * m }, ratio, shot.original);
+    // the close-up's edges move off any line of text, as long as the target stays inside
+    const cut = (await withPage(o, page => snapCrop(page, p, a, grown, ratio))).rect;
+    if (cut.x <= px.x && cut.y <= px.y && cut.x + cut.w >= px.x + px.w && cut.y + cut.h >= px.y + px.h) grown = cut;
     let z = p.spec.assets.find(x => x.id === zid);
     if (!z) { z = { id: zid, kind: "image", ref: a.ref, mime: a.mime, width: 1, height: 1, aiGenerated: false, mirror: "never", tool: "screenshot", shot: { ...structuredClone({ v: 1, kind: "screenshot", source: shot.source, original: shot.original, textPx: shot.textPx, textPxFrom: shot.textPxFrom }), step: shot.step, zoomOf: a.id, steps: [], callouts: [] } }; p.spec.assets.push(z); }
     z.shot.steps = [...shot.steps.filter(s => s.op === "cover"), { op: "crop", rect: grown }];
@@ -388,6 +439,14 @@ async function doCallout(o, p) {
 
 /* ------------------------------------------------------------------ placing a shot on a slide */
 
+/** The looks this build has installed (a hidden look is not installed until it ships), as {id, version}. */
+async function installedLooks(page) {
+  return page.evaluate(() => CS.core.registry.listPresets().map(x => ({ id: x.id, version: x.version || "1.0" })));
+}
+
+/** How much of the room a frame leaves empty: 0 when it fills the room, 1 when it takes none of it. */
+const waste = (frame, room) => Math.round((1 - (frame.w * frame.h) / Math.max(1, room.w * frame.availH)) * 100) / 100;
+
 async function placeSlide(o, p, session, slideId, recipe, assetIds, log) {
   const slide = p.spec.slides.find(s => s.id === slideId) || fail(`no slide ${slideId}`, EXIT.NOINPUT);
   if (slide.type === "cover" || slide.type === "poster") fail("الغلاف مايشيلش لقطة، استخدم شريحة داخلية (a cover cannot hold a screenshot layout; use an inner slide)");
@@ -401,55 +460,110 @@ async function placeSlide(o, p, session, slideId, recipe, assetIds, log) {
   assets.forEach((a, i) => { for (const [cid, text] of Object.entries(p.relabel?.[a.id] || {})) labels[(recipe === "pair" ? (i ? "b" : "a") : "") + cid] = text; });
   const tabs = [labels["tab-a"] ?? (rtl ? "قبل" : "Before"), labels["tab-b"] ?? (rtl ? "بعد" : "After")];
   const css = html => BASE + html;
-  const withFree = free => { const s = structuredClone(p.spec); s.slides.find(x => x.id === slideId).free = free; return s; };
-  // 1. the room: the slide with its own text and an empty stage, in EVERY look that is installed; the frame is sized for the tightest one,
-  // so a restyle never needs the layout measured again (the callouts are percentages of the picture, the frame only has to fit)
-  const probe = look => { const sp = withFree({ html: L.skeletonHtml(recipe, slide), css: css(L.SKELETON_CSS) }); sp.style = { ...sp.style, presetId: look + "@1.0" }; return sp; };
-  const looks = ["creator", "notebook", "poster", "swiss", "interface", "heritage", "presence"], rooms = {};
+  const sel = recipe === "pair" ? ".f-stack" : ".f-stage";
+  const inLook = (spec, look) => { const sp = structuredClone(spec); sp.style = { ...sp.style, presetId: look.id + "@" + look.version }; return sp; };
+  const withFree = (free, look = null) => { const s = structuredClone(p.spec); s.slides.find(x => x.id === slideId).free = free; return look ? inLook(s, look) : s; };
+  // 1. the room: the slide with its own text and an empty stage, in EVERY look installed in this build (no setting: a look that is not shipped
+  // is not installed). A personal look is its base look with overrides, so its room is the base look's.
+  const looks = await installedLooks(session.page), skeleton = { html: L.skeletonHtml(recipe, slide), css: css(L.SKELETON_CSS) }, rooms = {};
   for (const look of looks) {
-    try { const m = await measure(session.page, probe(look), p.brand, slideId, { stage: recipe === "pair" ? ".f-stack" : ".f-stage" }); if (m.stage[0] && m.stage[0].w > 0) rooms[look] = m.stage[0]; } catch (e) { /* a look that is not installed in this build */ }
+    try { const m = await measure(session.page, withFree(skeleton, look), p.brand, slideId, { stage: sel }); if (m.stage[0] && m.stage[0].w > 0) rooms[look.id] = { w: Math.floor(m.stage[0].w), h: Math.floor(m.stage[0].h) }; } catch (e) { /* a look this build cannot draw */ }
   }
-  const own = (p.spec.style?.presetId || "").split("@")[0];
-  if (!rooms[own]) { const m = await measure(session.page, withFree({ html: L.skeletonHtml(recipe, slide), css: css(L.SKELETON_CSS) }), p.brand, slideId, { stage: recipe === "pair" ? ".f-stack" : ".f-stage" }); if (m.stage[0]) rooms[own] = m.stage[0]; }
-  const all = Object.values(rooms); if (!all.length) fail("could not measure the room for the picture");
-  const stage = { w: Math.min(...all.map(r => r.w)), h: Math.min(...all.map(r => r.h)) }, tightest = Object.entries(rooms).sort((a, b) => a[1].h - b[1].h)[0][0];
-  // 2. a first layout with estimated labels, rendered to read the real width of every label
+  if (!Object.keys(rooms).length) fail("could not measure the room for the picture");
   const grids = {};
   for (const a of [...assets, ...assets.flatMap(x => (x.shot.zoomOf ? [map[x.shot.zoomOf]] : []))]) grids[a.id] = await lumaGrid(session.page, a.ref);
-  const args = extra => ({ recipe, slide, assets, byId: map, stage: { w: stage.w, h: stage.h }, rtl, labels, tabs, grids, digits: p.spec.locale?.digits, ...extra });
+  const args = extra => ({ recipe, slide, assets, byId: map, rooms, rtl, labels, tabs, grids, digits: p.spec.locale?.digits, ...extra });
+  // 2. a first layout with estimated labels, rendered to read the real width of every label and tab
   let built = L.buildSlide(args({}));
-  const m2 = await measure(session.page, withFree({ html: built.html, css: css(built.css) }), p.brand, slideId, { chips: ".f-chip" });
+  const m2 = await measure(session.page, withFree({ html: built.html, css: css(built.css) }), p.brand, slideId, { chips: ".f-chip,.f-tab" });
   const chips = {};
   for (const c of m2.chips) if (c.edit) chips[c.edit.replace(/^label-/, "")] = c.w;
-  // 3. the final layout with the measured widths
+  // 3. the layout again with the measured widths, then drawn in every look to read the frame each one really gives the picture
   built = L.buildSlide(args({ chips }));
-  const free = { html: built.html, css: css(built.css) };
+  let free = { html: built.html, css: css(built.css) };
+  const cutLooks = new Set();
+  const drawn = async fr => {
+    const out = {};
+    for (const look of looks) {
+      if (!rooms[look.id]) continue;
+      const m = await measure(session.page, withFree(fr, look), p.brand, slideId, { shots: ".f-shot", pics: ".f-area > .f-pic" });
+      out[look.id] = m.shots.map(x => ({ w: Math.round(x.w), h: Math.round(x.h) }));
+      // the picture is whole when its box has its own shape; a box of another shape would cut it (or letterbox it)
+      m.pics.forEach((x, i) => { if (assets[i] && Math.abs(x.w / x.h / L.ratioOf(assets[i]) - 1) > 0.012) cutLooks.add(look.id); });
+    }
+    return out;
+  };
+  let seen = await drawn(free);
+  // the callouts were laid out at the smallest frame the plan expected: when a look really gives a smaller one, lay them out at that
+  const smallest = assets.map((a, i) => Math.min(...Object.values(seen).map(v => v[i]?.w ?? Infinity)));
+  if (smallest.some((w, i) => w < built.frames[i].ref.w * 0.98)) {
+    built = L.buildSlide(args({ chips, refs: Object.fromEntries(assets.map((a, i) => [a.id, { w: smallest[i] }])) }));
+    free = { html: built.html, css: css(built.css) };
+    cutLooks.clear();
+    seen = await drawn(free);
+  }
   if (Buffer.byteLength(free.html) > 12000 || Buffer.byteLength(free.css) > 6000) fail(`the layout is too big for a free slide (html ${Buffer.byteLength(free.html)} of 12000, css ${Buffer.byteLength(free.css)} of 6000): fewer callouts`);
   p.spec.slides.find(s => s.id === slideId).free = free;
+  const lookIds = Object.keys(seen);
   assets.forEach((a, i) => {
-    a.shot.layout = { recipe, slide: slideId, ...(recipe === "pair" ? { role: i ? "after" : "before" } : {}) };
+    a.shot.layout = { recipe, slide: slideId, ...(recipe === "pair" ? { role: i ? "after" : "before" } : {}), fit: Object.fromEntries(lookIds.map(l => [l, seen[l][i]?.w ?? 0])) };
     // the record keeps the words the layout holds, so a layout built again from the record loses none
     a.shot.callouts.forEach(c => { const w = labels[(recipe === "pair" ? (i ? "b" : "a") : "") + c.id]; if (w) c.label = w; });
   });
   const m3 = await measure(session.page, withFree(free), p.brand, slideId, { pics: ".f-pic", rows: ".f-row" });
-  const small = built.frames.map(f => ({ id: f.id, slide: slideId, ...L.textOnSlide(assetOf(p.spec, f.id).shot, f.w) })).filter(t => t.slidePx < L.MIN_TEXT_SLIDE_PX);
-  return { slideId, recipe, unreadable: small, stage: { w: Math.round(stage.w), h: Math.round(stage.h) }, tightest, looksMeasured: Object.keys(rooms), stageRatio: Math.round(stage.w / stage.h * 1000) / 1000, frames: built.frames.map(f => ({ id: f.id, w: f.w, h: f.h, band: f.band, ratio: Math.round(f.w / f.h * 1000) / 1000, insetClear: f.layout.every(e => !e.inset || e.inset.clear) && (f.locator ? f.locator.clear : true) })), measured: { pictures: m3.pics.length, rows: m3.rows.length }, free: { htmlBytes: Buffer.byteLength(free.html), cssBytes: Buffer.byteLength(free.css) } };
+  // the smallest text of each picture, as drawn in each look
+  const small = [];
+  assets.forEach((a, i) => { const worst = lookIds.map(l => ({ look: l, ...L.textOnSlide(a.shot, seen[l][i].w) })).sort((x, y) => x.slidePx - y.slidePx)[0]; if (worst.slidePx < L.MIN_TEXT_SLIDE_PX) small.push({ id: a.id, slide: slideId, ...worst }); });
+  const canvas = p.spec.canvas || { w: 1080, h: 1440 }, area = canvas.w * canvas.h;
+  const share = Object.fromEntries(lookIds.map(l => [l, Math.round(assets.reduce((t, a, i) => t + seen[l][i].w * seen[l][i].h, 0) / area * 1000) / 10]));
+  // the crop each picture would need to fill its room in the look the post is in (a tighter look then shows it smaller, never cut)
+  const own = (p.spec.style?.presetId || "").split("@")[0], current = rooms[own] ? own : built.plan.tight, tight = built.plan.tight;
+  const roomOf = (look, i) => recipe === "pair" ? (built.plan.side ? { w: Math.floor((rooms[look].w - L.PAIR_GAP.side) / 2), h: rooms[look].h } : { w: rooms[look].w, h: Math.floor((rooms[look].h - L.PAIR_GAP.stack) / 2) }) : rooms[look];
+  const advice = assets.map((a, i) => {
+    const byLook = Object.fromEntries(Object.keys(rooms).map(l => [l, { w: roomOf(l, i).w, h: built.plan.perLook[l][i].availH }]));
+    const f = built.plan.perLook[current][i], best = L.bestRatio(a, byLook, current);
+    return { id: a.id, ratio: Math.round(f.ratio * 1000) / 1000, ideal: best.ratio, readable: best.readable, waste: waste(f, roomOf(current, i)), look: current };
+  });
+  return { slideId, recipe, rooms, cutLooks: [...cutLooks], unreadable: small, tightest: tight, current, looksMeasured: lookIds, side: !!built.plan.side, share, advice, fit: Object.fromEntries(assets.map((a, i) => [a.id, a.shot.layout.fit])),
+    frames: built.frames.map((f, i) => ({ id: f.id, w: f.w, h: f.h, band: f.band, ratio: Math.round(f.w / f.h * 1000) / 1000, insetClear: f.layout.every(e => !e.inset || e.inset.clear) })), measured: { pictures: m3.pics.length, rows: m3.rows.length }, free: { htmlBytes: Buffer.byteLength(free.html), cssBytes: Buffer.byteLength(free.css) } };
+}
+
+/** The messages `place` prints about the shape of a crop: when it leaves more than 8 % of the room empty, the ratio that would fill it. */
+function fitMessages(r, recipe) {
+  return r.advice.filter(x => x.waste > 0.08).map(x => `الصورة ${x.id} بتسيب ${Math.round(x.waste * 100)}٪ من المساحة فاضية في ستايل ${x.look}: نسبتها ${x.ratio}:1 والمساحة بتتملي بنسبة ${x.ideal}:1. قُص بالنسبة دي: crop --asset ${x.id} --ratio ${x.ideal}:1 (أو place --fit بيعملها لوحده). The picture leaves ${Math.round(x.waste * 100)}% of the room empty: crop to ${x.ideal}:1.`);
 }
 
 async function doPlace(o, p, log) {
   if (!o.slide || !o.asset) fail("الأمر place محتاج --slide و--asset (place needs --slide and --asset)", EXIT.USAGE);
   const recipe = o.recipe || (assetOf(p.spec, o.asset).shot.zoomOf ? "zoom" : o.with ? "pair" : "step");
-  const work = fs.mkdtempSync(path.join(os.tmpdir(), "cs-shots-"));
+  const ids = o.with ? [o.asset, o.with] : [o.asset], work = fs.mkdtempSync(path.join(os.tmpdir(), "cs-shots-"));
   let session;
+  const notes = [];
   try {
     session = await openStudio(o, p, p.spec, work, log);
     const pre = await presenterInputs(session.page, p.spec, p.brand);
     p.brand = pre.brand ?? p.brand;
-    const r = await placeSlide(o, p, session, o.slide, recipe, o.with ? [o.asset, o.with] : [o.asset], log);
-    const fill = r.frames.filter(f => Math.abs((f.w / (f.h + f.band)) / (recipe === "pair" ? r.stageRatio * 2 : r.stageRatio) - 1) > 0.08);
-    const small = r.unreadable;
-    return { changed: true, ...r, unreadable: small.map(t => t.id), messages: [...small.map(t => `النص في ${t.id} صغير على الموبايل: ${t.slidePx} بكسل على الشريحة (${t.phonePx} على الموبايل) والحد ${L.MIN_TEXT_SLIDE_PX}${t.assumed ? " (مقدّر)" : ""}. قُص اللقطة أقرب أو قصّر العنوان.`), `رتّبنا الشريحة ${o.slide.slice(1)}: الصورة ${r.frames.map(f => `${f.w} × ${f.h}`).join(" و ")} والتعليقات حقيقية فوقها.`,
-      ...(fill.length ? [`فيه فراغ حوالين الصورة: المساحة ${r.stageRatio}:1 والصورة بشريط التعليقات ${Math.round(fill[0].w / (fill[0].h + fill[0].band) * 1000) / 1000}:1. قُص الصورة بنسبة ${Math.round(r.stage.w / ((r.stage.h / (recipe === "pair" ? 2 : 1)) - fill[0].band) * 1000) / 1000}:1 عشان تملا المساحة: crop --asset ${fill[0].id} --ratio ${Math.round(r.stage.w / ((r.stage.h / (recipe === "pair" ? 2 : 1)) - fill[0].band) * 1000) / 1000}:1`] : [])] };
+    let r = await placeSlide(o, p, session, o.slide, recipe, ids, log);
+    if (o.fit) {
+      // the crops that fill the room: each picture re-cut around its own centre to the ratio the tightest look gives it
+      const cap = refCap(p.runtime.schema), cut = [];
+      await withPage(o, async page => {
+        for (const x of r.advice.filter(y => y.waste > 0.08)) {
+          const a = assetOf(p.spec, x.id), v = L.view(a.shot), want = L.withRatio(v, x.ideal, a.shot.original);
+          if (Math.abs(want.w * want.h - v.w * v.h) < 4) continue;
+          const snapped = await snapCrop(page, p, a, want, x.ideal);
+          a.shot.steps = L.setStep(a.shot.steps, { op: "crop", rect: snapped.rect });
+          if (!snapped.clean) notes.push(`حافة القص في ${a.id} لسه بتقطع سطر كلام ومفيش فاصل قريب: قُص بنفسك قبل الصف اللي بيتقطع (crop edge still cuts a line of text).`);
+          await rebuildPicture(page, p, a, cap); cut.push(a);
+        }
+      });
+      if (cut.length) {
+        r = await placeSlide(o, p, session, o.slide, recipe, ids, log);
+        for (const a of cut) { const lost = L.flagged(a.shot); notes.push(`قصينا ${a.id} بنسبة تملا المساحة.${lost.length ? ` التعليقات ${lost.join("، ")} بقت برّه الصورة: حرّكها أو وسّع القص.` : ""}`); if (lost.length) r.flagged = [...(r.flagged || []), ...lost]; }
+      }
+    }
+    return { changed: true, ...r, unreadable: r.unreadable.map(t => t.id), messages: [...notes, ...r.unreadable.map(t => `النص في ${t.id} صغير على الموبايل في ستايل ${t.look}: ${t.slidePx} بكسل على الشريحة (${t.phonePx} على الموبايل) والحد ${L.MIN_TEXT_SLIDE_PX}${t.assumed ? " (مقدّر)" : ""}. قُص اللقطة أقرب أو قصّر العنوان.`),
+      `رتّبنا الشريحة ${o.slide.slice(1)}${r.side ? " (قبل وبعد جنب بعض)" : ""}: الصورة بتاخد ${Object.entries(r.share).map(([k, v]) => `${v}٪ في ${k}`).join("، ")} من الشريحة، والتعليقات حقيقية فوقها.`, ...fitMessages(r, recipe)] };
   } finally { if (session) await session.close(); fs.rmSync(work, { recursive: true, force: true }); }
 }
 
