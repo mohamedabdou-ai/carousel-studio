@@ -74,6 +74,11 @@
               "exact",
               "±1d"
             ]
+          },
+          "moment": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{1,31}$",
+            "description": "Which moment of the occasion this range is (ramadan, eid-al-fitr). Absent for a pack with one moment."
           }
         },
         "required": [
@@ -215,7 +220,8 @@
               "maxItems": 8
             }
           },
-          "additionalProperties": false
+          "additionalProperties": false,
+          "description": "Greetings for the occasion's main moment, by dialect: a kicker the copywriter may use."
         },
         "seedAngles": {
           "type": "array",
@@ -228,6 +234,53 @@
         "ctaNotes": {
           "type": "string",
           "maxLength": 400
+        },
+        "eidGreetings": {
+          "type": "object",
+          "properties": {
+            "eg": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "maxLength": 120
+              },
+              "maxItems": 8
+            },
+            "gulf": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "maxLength": 120
+              },
+              "maxItems": 8
+            },
+            "levant": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "maxLength": 120
+              },
+              "maxItems": 8
+            },
+            "msa-white": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "maxLength": 120
+              },
+              "maxItems": 8
+            },
+            "en": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "maxLength": 120
+              },
+              "maxItems": 8
+            }
+          },
+          "additionalProperties": false,
+          "description": "Greetings for a second moment (Eid al-Fitr), by dialect."
         }
       },
       "additionalProperties": false
@@ -269,6 +322,55 @@
           "maxLength": 60
         }
       },
+      "additionalProperties": false
+    },
+    "palette": {
+      "type": "object",
+      "description": "The seasonal palette the cover and the closing slide take (night ground, surface, cream ink, muted ink, gold accent, ink on the accent, hairline). preset_lint checks every pair; inner slides keep the look's own grounds.",
+      "properties": {
+        "ground": {
+          "type": "string",
+          "pattern": "^#[0-9A-Fa-f]{6}$"
+        },
+        "surface": {
+          "type": "string",
+          "pattern": "^#[0-9A-Fa-f]{6}$"
+        },
+        "ink": {
+          "type": "string",
+          "pattern": "^#[0-9A-Fa-f]{6}$"
+        },
+        "inkMuted": {
+          "type": "string",
+          "pattern": "^#[0-9A-Fa-f]{6}$"
+        },
+        "accent": {
+          "type": "string",
+          "pattern": "^#[0-9A-Fa-f]{6}$"
+        },
+        "onAccent": {
+          "type": "string",
+          "pattern": "^#[0-9A-Fa-f]{6}$"
+        },
+        "line": {
+          "type": "string",
+          "pattern": "^#[0-9A-Fa-f]{6}$"
+        },
+        "motif": {
+          "type": "string",
+          "pattern": "^#[0-9A-Fa-f]{6}$",
+          "description": "A shade of the ground close enough to it (contrast 1.1 to 1.4) for the large ground motif."
+        }
+      },
+      "required": [
+        "ground",
+        "surface",
+        "ink",
+        "inkMuted",
+        "accent",
+        "onAccent",
+        "line"
+      ],
       "additionalProperties": false
     }
   },
