@@ -6,7 +6,7 @@
  *   cover     --dir POST --asset ID (--rect x,y,w,h [--color #RRGGBB] | --clear)
  *   scale     --dir POST --asset ID --width PX [--max-upscale N]
  *   callout   --dir POST --asset ID add|move|remove --id c1 [--rect x,y,w,h] [--kind box|arrow|zoom] [--n N] [--label TEXT]
- *   place     --dir POST --slide s03 --asset ID [--with ID2] [--recipe step|zoom|pair]
+ *   place     --dir POST --slide s03 --asset ID [--with ID2] [--recipe step|zoom|pair] [--replace]
  *   check     --dir POST
  * Rectangles are pixels of the ORIGINAL file (--region is 0..1 of it). Nothing here opens a web page or fetches a URL: the browser used for
  * the image work has every non-local request refused. The original file is kept in shots/original/; prepared pictures are made from it.
@@ -25,7 +25,7 @@ import * as L from "./shots-lib.mjs";
 
 const SK = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const COMMANDS = ["list", "register", "crop", "cover", "scale", "callout", "place", "check"];
-const FLAGS = new Set(["reset", "clear", "headed"]);
+const FLAGS = new Set(["reset", "clear", "headed", "replace"]);
 const VALUE = ["dir", "spec", "brand", "file", "step", "source", "page", "text-px", "id", "alt", "asset", "rect", "region", "ratio", "color", "width", "max-upscale", "kind", "n", "label", "slide", "with", "recipe", "format", "timeout", "chromium"];
 export const USAGE = "usage: node plates.mjs shot list|register|crop|cover|scale|callout|place|check --dir POST ...  (see plates.md, section Screenshots)";
 const fail = (msg, code = EXIT.BLOCK) => { throw new LaneError(code === EXIT.USAGE ? "E_USAGE" : "E_SCHEMA", msg, code); };
@@ -86,6 +86,8 @@ function originalFile(p, shot) {
   const file = path.resolve(p.dir, shot.original.file);
   if (!contained(path.join(p.dir, "shots"), file)) fail("the original must stay inside shots/");
   if (!fs.existsSync(file)) fail(`the original ${shot.original.file} is missing; put it back (its fingerprint is ${shot.original.sha256.slice(0, 12)})`, EXIT.NOINPUT);
+  // a link inside shots/ must not lead out of the post folder
+  if (!contained(fs.realpathSync(p.dir), fs.realpathSync(file))) fail("the original must stay inside the post folder");
   const bytes = fs.readFileSync(file);
   if (L.sha256(bytes) !== shot.original.sha256) fail(`the original ${shot.original.file} changed since it was registered; register the new file instead of editing the original`, 75);
   return { file, bytes, ref: `data:${MIME[path.extname(file).toLowerCase()]};base64,` + bytes.toString("base64") };
@@ -325,14 +327,17 @@ async function doCallout(o, p) {
     // the close-up is cut from the same original at the same quality, with the same private blocks
     const zid = c.zoom?.asset || `${a.id}-z${shot.callouts.filter(x => x.kind === "zoom").length}`;
     const px = { x: c.at.x * shot.original.width, y: c.at.y * shot.original.height, w: c.at.w * shot.original.width, h: c.at.h * shot.original.height };
-    const m = Math.max(px.w, px.h) * 0.25, ratio = Math.min(3.2, Math.max(1.2, (px.w + 2 * m) / (px.h + 2 * m)));
+    const m = Math.max(px.w, px.h) * 0.12, ratio = Math.min(3.2, Math.max(1.2, (px.w + 2 * m) / (px.h + 2 * m)));
     const grown = L.withRatio({ x: px.x - m, y: px.y - m, w: px.w + 2 * m, h: px.h + 2 * m }, ratio, shot.original);
     let z = p.spec.assets.find(x => x.id === zid);
     if (!z) { z = { id: zid, kind: "image", ref: a.ref, mime: a.mime, width: 1, height: 1, aiGenerated: false, mirror: "never", tool: "screenshot", shot: { ...structuredClone({ v: 1, kind: "screenshot", source: shot.source, original: shot.original, textPx: shot.textPx, textPxAssumed: shot.textPxAssumed }), step: shot.step, zoomOf: a.id, steps: [], callouts: [] } }; p.spec.assets.push(z); }
     z.shot.steps = [...shot.steps.filter(s => s.op === "cover"), { op: "crop", rect: grown }];
     c.zoom = { asset: zid };
     await withPage(o, page => rebuildPicture(page, p, z, cap));
-    msgs.push(`قصينا صورة التكبير ${zid} من الأصل بدقته الكاملة.`);
+    // an inset is about 0.46 of the frame wide, the picture behind it fills the frame: the magnification is the ratio of their scales
+    const mag = Math.round(0.46 * L.view(shot).w / grown.w * 10) / 10;
+    msgs.push(`قصينا صورة التكبير ${zid} من الأصل بدقته الكاملة (تكبير حوالي ×${mag}).`);
+    if (mag < 1.4) msgs.push("التكبير ضعيف: المنطقة واسعة. ضيّق المنطقة على حاجة صغيرة (زرار، أيقونة، كلمة) وإلا النص في التكبير هيبقى أصغر من اللقطة نفسها.");
   }
   return { changed: true, assetId: a.id, callout: c.id, messages: [...msgs, `التعليق ${c.id} (${c.kind}) رقم ${c.n} جاهز${c.label ? ` بعنوان «${c.label}»` : ""}.`] };
 }
@@ -342,6 +347,7 @@ async function doCallout(o, p) {
 async function placeSlide(o, p, session, slideId, recipe, assetIds, log) {
   const slide = p.spec.slides.find(s => s.id === slideId) || fail(`no slide ${slideId}`, EXIT.NOINPUT);
   if (slide.type === "cover" || slide.type === "poster") fail("a cover cannot hold a screenshot layout; use an inner slide");
+  if (slide.free && !/class="f-shot/.test(slide.free.html || "") && !o.replace) fail(`slide ${slideId} already has a layout that is not a screenshot layout; add --replace to lay it out again from its fields`, 75);
   const assets = assetIds.map(id => assetOf(p.spec, id)), map = byId(p.spec), rtl = rtlOf(p.spec);
   if (recipe === "zoom" && !map[assets[0].shot.zoomOf]) fail("the zoom recipe needs a picture cut with callout --kind zoom (its parent is shown as the locator)");
   if (recipe === "pair" && assets.length !== 2) fail("the pair recipe needs two pictures: --asset before --with after");
@@ -387,7 +393,9 @@ async function doPlace(o, p, log) {
     p.brand = pre.brand ?? p.brand;
     const r = await placeSlide(o, p, session, o.slide, recipe, o.with ? [o.asset, o.with] : [o.asset], log);
     const fill = r.frames.filter(f => Math.abs((f.w / (f.h + f.band)) / (recipe === "pair" ? r.stageRatio * 2 : r.stageRatio) - 1) > 0.08);
-    return { changed: true, ...r, messages: [`رتّبنا الشريحة ${o.slide.slice(1)}: الصورة ${r.frames.map(f => `${f.w} × ${f.h}`).join(" و ")} والتعليقات حقيقية فوقها.`,
+    // the smallest text of each picture, as drawn on the slide: under the floor a phone cannot read it
+    const small = r.frames.map(f => ({ id: f.id, ...L.textOnSlide(assetOf(p.spec, f.id).shot, f.w) })).filter(t => t.slidePx < L.MIN_TEXT_SLIDE_PX);
+    return { changed: true, ...r, unreadable: small.map(t => t.id), messages: [...small.map(t => `النص في ${t.id} صغير على الموبايل: ${t.slidePx} بكسل على الشريحة (${t.phonePx} على الموبايل) والحد ${L.MIN_TEXT_SLIDE_PX}${t.assumed ? " (مقدّر)" : ""}. قُص اللقطة أقرب أو قصّر العنوان.`), `رتّبنا الشريحة ${o.slide.slice(1)}: الصورة ${r.frames.map(f => `${f.w} × ${f.h}`).join(" و ")} والتعليقات حقيقية فوقها.`,
       ...(fill.length ? [`فيه فراغ حوالين الصورة: المساحة ${r.stageRatio}:1 والصورة بشريط التعليقات ${Math.round(fill[0].w / (fill[0].h + fill[0].band) * 1000) / 1000}:1. قُص الصورة بنسبة ${Math.round(r.stage.w / ((r.stage.h / (recipe === "pair" ? 2 : 1)) - fill[0].band) * 1000) / 1000}:1 عشان تملا المساحة: crop --asset ${fill[0].id} --ratio ${Math.round(r.stage.w / ((r.stage.h / (recipe === "pair" ? 2 : 1)) - fill[0].band) * 1000) / 1000}:1`] : [])] };
   } finally { if (session) await session.close(); fs.rmSync(work, { recursive: true, force: true }); }
 }
@@ -459,7 +467,7 @@ export async function runShot(argv, { log = m => process.stderr.write(m + "\n") 
     const saved = savePlanSpec(p.specFile, p.spec, p.input.raw);
     result.saved = saved;
   }
-  const code = result.findings?.some(f => f.severity === "BLOCK") ? EXIT.BLOCK : result.flagged?.length || result.findings?.some(f => f.severity === "FIX") ? EXIT.FIX : EXIT.OK;
+  const code = result.findings?.some(f => f.severity === "BLOCK") ? EXIT.BLOCK : result.flagged?.length || result.unreadable?.length || result.findings?.some(f => f.severity === "FIX") ? EXIT.FIX : EXIT.OK;
   return { code, result: { ok: code === 0, shot: true, command: o.command, ...result } };
 }
 

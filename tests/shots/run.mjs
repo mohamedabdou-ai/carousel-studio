@@ -1,0 +1,150 @@
+// Run explicitly: node --test tests/shots/run.mjs (real engine and Chrome; the pages are drawn by the test itself, nothing is fetched).
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { spawnSync } from "node:child_process";
+import { chromium } from "playwright-core";
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
+const SK = path.join(root, "plugins/carousel-studio/skills/carousel-design/scripts");
+const CHROME = process.env.CS_CHROME || "C:/Program Files/Google/Chrome/Application/chrome.exe";
+const env = { ...process.env, PYTHONIOENCODING: "utf-8", CS_CHROME: CHROME };
+const read = p => JSON.parse(fs.readFileSync(p, "utf8"));
+const write = (p, v) => fs.writeFileSync(p, JSON.stringify(v, null, 2) + "\n", "utf8");
+const run = (file, args, expected = 0) => {
+  const r = spawnSync(process.execPath, [path.join(SK, file), ...args], { cwd: root, env, encoding: "utf8", timeout: 240000, windowsHide: true, maxBuffer: 2e7 });
+  assert.equal(r.status, expected, `${file} ${args.join(" ")}\n${r.stderr}\n${r.stdout}`);
+  return r;
+};
+
+/** Two local screens drawn by the test: a settings list and a form, with large interface text. */
+async function drawScreens(dir) {
+  const browser = await chromium.launch({ executablePath: CHROME });
+  try {
+    const page = await browser.newPage({ viewport: { width: 640, height: 480 }, deviceScaleFactor: 2, offline: true });
+    const draw = rows => `<body style="margin:0;font:24px Segoe UI,Arial;background:#E9ECF2"><div style="background:#fff;padding:18px 28px;font-weight:700;font-size:26px">Local app</div>${rows.map(r => `<div style="background:#fff;margin:14px 24px;padding:22px 26px;border-radius:16px;display:flex;justify-content:space-between"><span>${r[0]}</span><b>${r[1]}</b></div>`).join("")}</body>`;
+    await page.setContent(draw([["Account", ">"], ["Notifications", ">"], ["Privacy", ">"], ["Appearance", ">"]]));
+    await page.screenshot({ path: path.join(dir, "screen-a.png") });
+    await page.setContent(draw([["Quiet hours", "On"], ["From", "10:00 PM"], ["To", "7:00 AM"]]));
+    await page.screenshot({ path: path.join(dir, "screen-b.png") });
+  } finally { await browser.close(); }
+}
+
+function makePost(dir, look = "poster@1.0") {
+  const spec = {
+    specVersion: 1, id: "post-shots-test", rev: 1, brand: { slug: "test-brand" }, format: "carousel", mode: "fast", checkpoint: "design",
+    canvas: { preset: "ig-3x4", w: 1080, h: 1440, safe: [34, 45, 1012, 1350], exports: ["3x4", "4x5"] },
+    locale: { dialect: "eg", register: "dialect", digits: "western", appLanguage: "ar", swipeCue: "arrow-rtl", uiDialect: "eg" },
+    style: { presetId: look }, hook: { id: "h01", family: "P4", text: "افتح الإعدادات", cover: "افتح الإعدادات" }, brief: { topic: "إعدادات", input: "idea" },
+    awareness: "problem", contentType: "value", architecture: "steps",
+    slides: [{ id: "s01", n: 1, type: "cover", variant: "top", headline: "افتح الإعدادات", sub: "خطوتين بس" },
+      { id: "s02", n: 2, type: "step", ord: 1, title: "افتح الإشعارات", body: "ادخل على القايمة.", bridge: "الخطوة الجاية" },
+      { id: "s03", n: 3, type: "step", ord: 2, title: "اظبط الساعة", body: "اختار الوقت.", bridge: "كده خلصنا" }],
+    captionPack: { firstLine: "إعدادات الإشعارات.", keywordLine: "إشعارات الليل في تطبيق تجريبي.", body: "خطوتين بس: افتح الإشعارات ثم اظبط الساعة اللي يسكت فيها الموبايل.", cta: "احفظ البوست.", hashtags: ["#نصايح"], perSlide: ["غلاف", "الخطوة 1", "الخطوة 2"], alt: ["غلاف", "قايمة الإعدادات", "شاشة الساعة"] },
+    assets: [], cover: { motion: { recipe: "none" } }
+  };
+  write(path.join(dir, "spec.json"), spec);
+  fs.mkdirSync(path.join(dir, "shots"), { recursive: true });
+  write(path.join(dir, "shots", "shot-list.json"), { version: 1, shots: [
+    { step: 1, page: "https://app.example/settings", screen: "الإعدادات", control: "صف Notifications", hide: ["الاسم"] },
+    { step: 2, page: "https://app.example/quiet", screen: "الساعة", control: "From وTo" }] });
+}
+
+const shot = (dir, args, expected = 0) => JSON.parse(run("plates.mjs", ["shot", ...args, "--dir", dir, "--format", "json"], expected).stdout);
+const qa = (dir, out) => {
+  const r = spawnSync(process.execPath, [path.join(SK, "render.mjs"), "--spec", path.join(dir, "spec.json"), "--out", out, "--video", "none", "--formats", "png,qa", "--variants", "3x4", "--format", "text"], { cwd: root, env, encoding: "utf8", timeout: 400000, windowsHide: true, maxBuffer: 2e7 });
+  return { exit: r.status, report: read(path.join(out, "qa-report.json")), out };
+};
+const rules = q => q.report.results.filter(f => f.sev && /^(SS1|A1)\./.test(f.rule)).map(f => `${f.sev} ${f.rule}`);
+
+test("screenshots: register, prepare, callouts, place, the gates, and what a restyle keeps", { timeout: 1500000 }, async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cs-shots-test-"));
+  try {
+    await drawScreens(dir); makePost(dir);
+    const A = path.join(dir, "screen-a.png"), B = path.join(dir, "screen-b.png");
+
+    // 1. register: fingerprint, pixel size, source, step; the page named by the creator; the shot list row; the original is kept
+    shot(dir, ["register", "--file", A, "--step", "1", "--source", "captured"], 64);
+    const reg = shot(dir, ["register", "--file", A, "--step", "1", "--source", "captured", "--page", "https://app.example/settings", "--text-px", "34"]);
+    const asset = () => read(path.join(dir, "spec.json")).assets.find(a => a.id === "shot-1");
+    const rec = asset().shot;
+    assert.equal(rec.kind, "screenshot"); assert.equal(rec.source.by, "captured"); assert.equal(rec.step, 1);
+    assert.equal(rec.original.sha256, JSON.parse(JSON.stringify(rec.original)).sha256);
+    assert.equal(rec.original.sha256.length, 64); assert.deepEqual([rec.original.width, rec.original.height], [1280, 960]);
+    assert.equal(rec.listed.screen, "الإعدادات"); assert.equal(asset().aiGenerated, false); assert.equal(asset().mirror, "never");
+    assert.ok(reg.messages.some(m => /بنفسك/.test(m)), "the creator is asked to look for private data");
+    assert.ok(fs.existsSync(path.join(dir, rec.original.file)));
+    shot(dir, ["register", "--file", A, "--step", "1", "--source", "creator", "--id", "shot-1"], 75);
+    shot(dir, ["register", "--file", B, "--step", "2", "--source", "creator", "--text-px", "34"]);
+    assert.equal(asset().shot.source.by, "captured");
+    // a different page than the shot list names is a NOTE, never a block
+    const note = shot(dir, ["register", "--file", B, "--step", "2", "--source", "captured", "--page", "https://other.example/quiet", "--id", "shot-2b", "--text-px", "34"]);
+    assert.deepEqual(note.noteCodes, ["page-differs"]);
+
+    // 2. prepare: the original stays; every prepared file records its steps
+    const originalBytes = fs.readFileSync(path.join(dir, rec.original.file));
+    const crop = shot(dir, ["crop", "--asset", "shot-1", "--rect", "0,200,1100,700"]);
+    assert.deepEqual(crop.view, { x: 0, y: 200, w: 1100, h: 700 });
+    const cover = shot(dir, ["cover", "--asset", "shot-1", "--rect", "40,300,300,60"]);
+    assert.ok(cover.messages.some(m => /أكّد بنفسك/.test(m)), "the output says the creator must confirm nothing private remains");
+    const scaled = shot(dir, ["scale", "--asset", "shot-1", "--width", "4000"]);
+    assert.equal(scaled.held, true, "never upsampled past the stated limit");
+    const steps = asset().shot.steps;
+    assert.deepEqual(steps.map(s => s.op), ["cover", "crop", "scale"]);
+    assert.equal(asset().width, 1100);
+    assert.ok(fs.readFileSync(path.join(dir, rec.original.file)).equals(originalBytes), "the original is never touched");
+
+    // 3. callouts are real elements, kept in the original: a re-crop flags the one it leaves out
+    shot(dir, ["callout", "add", "--asset", "shot-1", "--id", "c1", "--kind", "box", "--rect", "30,380,1000,150", "--label", "اختار Notifications"]);
+    const placed = shot(dir, ["place", "--slide", "s02", "--asset", "shot-1"]);
+    assert.equal(placed.measured.pictures, 1);
+    const free = read(path.join(dir, "spec.json")).slides[1].free;
+    assert.match(free.html, /data-picture="shot-1"/); assert.match(free.html, />اختار Notifications</); assert.match(free.html, /class="f-bx f-c1"/);
+    assert.doesNotMatch(free.html + free.css, /<img|url\(|style=/);
+    const before = asset().shot.callouts[0].at;
+    const flagged = shot(dir, ["crop", "--asset", "shot-1", "--rect", "0,0,1100,300"], 1);
+    assert.deepEqual(flagged.flagged, ["c1"]);
+    shot(dir, ["crop", "--asset", "shot-1", "--rect", "0,200,1100,700"]);
+    assert.deepEqual(asset().shot.callouts[0].at, before, "coordinates survive a re-crop untouched");
+
+    // 4. the whole slide passes: the screenshot is exempt from the no-text check, every other picture is not
+    const good = qa(dir, path.join(dir, "out-good"));
+    assert.deepEqual(rules(good).filter(r => r.startsWith("BLOCK")), [], good.report.results.filter(f => f.sev === "BLOCK").map(f => f.rule + " " + f.msg.en).join("\n"));
+    const spec = read(path.join(dir, "spec.json"));
+    spec.assets.push({ id: "plate-ai", kind: "image", ref: spec.assets[0].ref, mime: "image/png", width: 1, height: 1, aiGenerated: true });
+    spec.slides[2].media = { slot: "photo", assetId: "plate-ai", calmZone: "bottom" };
+    write(path.join(dir, "spec.json"), spec);
+    const ai = qa(dir, path.join(dir, "out-ai"));
+    assert.ok(rules(ai).includes("BLOCK A1.text-check"), "an AI picture is still held to the no-text check");
+    assert.ok(!ai.report.results.some(f => f.rule === "A1.text-check" && /shot-1/.test(JSON.stringify(f))), "the screenshot is not");
+    spec.slides[2].media = undefined; delete spec.slides[2].media; spec.assets.pop(); write(path.join(dir, "spec.json"), spec);
+
+    // 5. each gate, with its planted defect
+    const planted = async (name, change, expected) => {
+      const copy = fs.mkdtempSync(path.join(os.tmpdir(), "cs-shots-" + name + "-")); fs.cpSync(dir, copy, { recursive: true, filter: s => !/out-/.test(path.basename(s)) });
+      const s = read(path.join(copy, "spec.json")); change(s); write(path.join(copy, "spec.json"), s);
+      const r = qa(copy, path.join(copy, "out"));
+      for (const e of expected) assert.ok(rules(r).includes(e), `${name}: expected ${e}, got ${rules(r).join(", ")}`);
+      fs.rmSync(copy, { recursive: true, force: true });
+      return r;
+    };
+    await planted("outside", s => { s.assets[0].shot.steps = s.assets[0].shot.steps.map(x => x.op === "crop" ? { ...x, rect: { x: 0, y: 0, w: 1100, h: 300 } } : x); }, ["BLOCK SS1.callout-outside"]);
+    await planted("headline", s => { s.slides[1].free.css += ".f-shot{margin-block-start:-420px}"; }, ["BLOCK SS1.callout-headline"]);
+    await planted("small", s => { s.assets[0].shot.textPx = 12; delete s.assets[0].shot.textPxAssumed; }, ["BLOCK SS1.unreadable"]);
+    await planted("many", s => { for (const [i, y] of [0.05, 0.2, 0.7].entries()) s.assets[0].shot.callouts.push({ id: "c" + (i + 2), kind: "box", at: { x: 0.2, y, w: 0.3, h: 0.05 }, n: i + 2 }); }, ["FIX SS1.too-many"]);
+    await planted("wide", s => { s.slides[1].free.html = s.slides[1].free.html.replace(/data-fit="contain"/, 'data-fit="cover"'); s.assets[0].shot.steps = s.assets[0].shot.steps.filter(x => x.op !== "crop"); s.slides[1].free.css += ".f-shot .f-area{aspect-ratio:1}"; }, ["FIX SS1.wide-uncropped"]);
+    const page = await planted("page", s => { s.assets[0].shot.listed.page = "https://app.example/elsewhere"; }, ["NOTE SS1.page-differs"]);
+    assert.deepEqual(rules(page).filter(r => r.startsWith("BLOCK")), [], "a NOTE never blocks");
+
+    // 6. a restyle keeps the picture bytes and the callouts; the layout is laid out again for the new look
+    const beforeRef = asset().ref;
+    const s2 = read(path.join(dir, "spec.json")); s2.style.presetId = "notebook@1.0"; write(path.join(dir, "spec.json"), s2);
+    shot(dir, ["place", "--slide", "s02", "--asset", "shot-1"]);
+    assert.equal(asset().ref, beforeRef); assert.deepEqual(asset().shot.callouts[0].at, before);
+    const restyled = qa(dir, path.join(dir, "out-notebook"));
+    assert.deepEqual(rules(restyled).filter(r => r.startsWith("BLOCK")), []);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});

@@ -459,7 +459,7 @@ const n=texts.reduce((k,t)=>k+lex(t).filter(x=>x===w[0]).length,0);if(n>=p.max) 
 })();
 
   /* ---- file: shot-gates.js ---- */
-/* Real screenshots on how-to slides (SHOT1). A picture whose asset carries a shot record is a screenshot: its callouts are rectangles of the
+/* Real screenshots on how-to slides (SS1). A picture whose asset carries a shot record is a screenshot: its callouts are rectangles of the
  * ORIGINAL file, drawn over it in the free lane. The measures are the ones in qa-rules.json (params); the CLI (scripts/shots-lib.mjs) reads
  * the same numbers. Static checks read the record; rendered checks read the slide. */
 (function () {
@@ -498,14 +498,14 @@ const n=texts.reduce((k,t)=>k+lex(t).filter(x=>x===w[0]).length,0);if(n>=p.max) 
   var slideRef = function (s) { return { id: s.id }; };
 
   /* ---- spec scope: the record alone ---- */
-  Q.add("text", { id: "SHOT1.static", ids: ["SHOT1.callout-outside", "SHOT1.too-many", "SHOT1.page-differs"], run: function (ctx) {
-    var out = [], p = params(ctx, "SHOT1.too-many") || { max: 3 };
+  Q.add("text", { id: "SS1.static", ids: ["SS1.callout-outside", "SS1.too-many", "SS1.page-differs"], run: function (ctx) {
+    var out = [], p = params(ctx, "SS1.too-many") || { max: 3 };
     ctx.slides.forEach(function (s) {
       shotsOnSlide(ctx.spec, s).forEach(function (a) {
         var shot = a.shot, lost = arr(shot.callouts).filter(function (c) { return !toPicture(shot, c.at).inside; }).map(function (c) { return c.id; });
-        if (lost.length) emit(ctx, out, "SHOT1.callout-outside", slideRef(s), null, { el: a.id, ids: lost.join(", ") }, s.id + "." + a.id + ".record");
-        if (!shot.zoomOf && arr(shot.callouts).length > p.max) emit(ctx, out, "SHOT1.too-many", slideRef(s), null, { count: arr(shot.callouts).length, max: p.max }, s.id + "." + a.id);
-        if (shot.listed && shot.listed.page && shot.source && shot.source.page && !samePage(shot.listed.page, shot.source.page)) emit(ctx, out, "SHOT1.page-differs", slideRef(s), null, { el: a.id, page: shot.source.page, listed: shot.listed.page }, s.id + "." + a.id);
+        if (lost.length) emit(ctx, out, "SS1.callout-outside", slideRef(s), null, { el: a.id, ids: lost.join(", ") }, s.id + "." + a.id + ".record");
+        if (!shot.zoomOf && arr(shot.callouts).length > p.max) emit(ctx, out, "SS1.too-many", slideRef(s), null, { count: arr(shot.callouts).length, max: p.max }, s.id + "." + a.id);
+        if (shot.listed && shot.listed.page && shot.source && shot.source.page && !samePage(shot.listed.page, shot.source.page)) emit(ctx, out, "SS1.page-differs", slideRef(s), null, { el: a.id, page: shot.source.page, listed: shot.listed.page }, s.id + "." + a.id);
       });
     });
     return out;
@@ -515,9 +515,9 @@ const n=texts.reduce((k,t)=>k+lex(t).filter(x=>x===w[0]).length,0);if(n>=p.max) 
   var CALLOUT = ".f-bx,.f-ar,.f-pin,.f-zm,.f-loc";
   function box(el, root, scale) { var b = el.getBoundingClientRect(); return { x: (b.left - root.left) / scale, y: (b.top - root.top) / scale, w: b.width / scale, h: b.height / scale }; }
   var inter = function (a, b) { return Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x) > 4 && Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y) > 4; };
-  Q.add("rendered", { id: "SHOT1.rendered", ids: ["SHOT1.callout-outside", "SHOT1.callout-headline", "SHOT1.unreadable", "SHOT1.wide-uncropped"], run: function (ctx) {
-    var out = [], by = assetsOf(ctx.spec), tol = (params(ctx, "SHOT1.callout-outside") || {}).tolerancePx || 2;
-    var read = params(ctx, "SHOT1.unreadable") || { minSlidePx: 22, phoneWidth: 390, textRatio: 0.0135 };
+  Q.add("rendered", { id: "SS1.rendered", ids: ["SS1.callout-outside", "SS1.callout-headline", "SS1.unreadable", "SS1.wide-uncropped"], run: function (ctx) {
+    var out = [], by = assetsOf(ctx.spec), tol = (params(ctx, "SS1.callout-outside") || {}).tolerancePx || 2;
+    var read = params(ctx, "SS1.unreadable") || { minSlidePx: 22, phoneWidth: 390, textRatio: 0.0135 };
     (ctx.S || []).forEach(function (S) {
       if (ctx.slideFilter && !ctx.slideFilter.has(S.id)) return;
       var root = S.el.getBoundingClientRect(), scale = root.width / (S.W || 1080), head = S.el.querySelector('[data-field="title"],[data-field="headline"]');
@@ -530,22 +530,22 @@ const n=texts.reduce((k,t)=>k+lex(t).filter(x=>x===w[0]).length,0);if(n>=p.max) 
         // the locator is a thumbnail of the whole screen that only says where the close-up came from: its text is not for reading
         if (shown > 0 && !pic.closest(".f-loc")) {
           var text = shot.textPx || Math.max(1, Math.round(shot.original.height * read.textRatio)), sp = text * shown / view(shot).w;
-          if (sp < read.minSlidePx) emit(ctx, out, "SHOT1.unreadable", S, null, { el: a.id, px: Math.round(sp * 10) / 10, phone: Math.round(sp * read.phoneWidth / (S.W || 1080) * 10) / 10, min: read.minSlidePx, assumed: shot.textPxAssumed ? " (assumed)" : "" }, S.id + "." + a.id);
+          if (sp < read.minSlidePx) emit(ctx, out, "SS1.unreadable", S, null, { el: a.id, px: Math.round(sp * 10) / 10, phone: Math.round(sp * read.phoneWidth / (S.W || 1080) * 10) / 10, min: read.minSlidePx, assumed: shot.textPxAssumed ? " (assumed)" : "" }, S.id + "." + a.id);
         }
         if (!inset) {
           var fit = pic.getAttribute("data-fit") || "cover", crop = arr(shot.steps).some(function (x) { return x.op === "crop"; });
-          if (fit === "cover" && pb.w > 0 && pb.h > 0 && ratio / (pb.w / pb.h) > 1.02 && !crop) emit(ctx, out, "SHOT1.wide-uncropped", S, null, { el: a.id, ratio: Math.round(ratio * 100) / 100, frame: Math.round(pb.w / pb.h * 100) / 100 }, S.id + "." + a.id);
+          if (fit === "cover" && pb.w > 0 && pb.h > 0 && ratio / (pb.w / pb.h) > 1.02 && !crop) emit(ctx, out, "SS1.wide-uncropped", S, null, { el: a.id, ratio: Math.round(ratio * 100) / 100, frame: Math.round(pb.w / pb.h * 100) / 100 }, S.id + "." + a.id);
         }
         if (!area) return;
         var ab = box(area, root, scale);
         Array.prototype.forEach.call(area.querySelectorAll(CALLOUT), function (c) {
           var cb = box(c, root, scale);
-          if (cb.x < ab.x - tol || cb.y < ab.y - tol || cb.x + cb.w > ab.x + ab.w + tol || cb.y + cb.h > ab.y + ab.h + tol) emit(ctx, out, "SHOT1.callout-outside", S, null, { el: a.id, ids: c.className }, S.id + "." + a.id);
+          if (cb.x < ab.x - tol || cb.y < ab.y - tol || cb.x + cb.w > ab.x + ab.w + tol || cb.y + cb.h > ab.y + ab.h + tol) emit(ctx, out, "SS1.callout-outside", S, null, { el: a.id, ids: c.className }, S.id + "." + a.id);
         });
         if (hb) {
           var shotEl = area.closest(".f-shot") || area;
           var hits = Array.prototype.some.call(shotEl.querySelectorAll(CALLOUT + ",.f-band,.f-chip"), function (c) { return inter(box(c, root, scale), hb); });
-          if (hits) emit(ctx, out, "SHOT1.callout-headline", S, null, { el: a.id }, S.id + "." + a.id);
+          if (hits) emit(ctx, out, "SS1.callout-headline", S, null, { el: a.id }, S.id + "." + a.id);
         }
       });
     });

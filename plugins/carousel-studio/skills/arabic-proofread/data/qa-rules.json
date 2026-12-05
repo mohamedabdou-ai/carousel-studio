@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "rulesVersion": "1.1.0",
   "description": "Carousel Studio QA gate registry (CONTRACT section 7.3). Thresholds are {\"$platform\": \"dot.path\"} references into platform-instagram.json; checks read thresholds only from params. 'when' states each condition in one English sentence and is normative for both engines. Needles for gate X1 are stored as code points on purpose. Round 3 additions: sev is the end-state severity and sevs lists every severity a check can emit; a check whose params carry rollout is capped at rollout.stage0Sev while rollout.stage is 0 and its findings carry prospect (the uncapped severity); a BLOCK threshold counts only while its plugin.visual.block switch is enabled; deferred {engines, by} names the engines that do not run a check yet; retired lists checks that no longer run but whose old findings still render; a gate may carry measure, the options of CS.visual.deadSpace.",
-  "order": ["C1", "C2", "C3", "C4", "C5", "C6", "C7", "C8", "C9", "C10", "O1", "N1", "B1", "B2", "SRC1", "SEN1", "D1", "D2", "D3", "D4", "D5", "D6", "D7", "D8", "D9", "D10", "D11", "VA1", "VA2", "VA3", "VA4", "VA5", "VA6", "VA7", "VA8", "VA9", "RX1", "T1", "A1", "SHOT1", "V1", "X1"],
+  "order": ["C1", "C2", "C3", "C4", "C5", "C6", "C7", "C8", "C9", "C10", "O1", "N1", "B1", "B2", "SRC1", "SEN1", "D1", "D2", "D3", "D4", "D5", "D6", "D7", "D8", "D9", "D10", "D11", "VA1", "VA2", "VA3", "VA4", "VA5", "VA6", "VA7", "VA8", "VA9", "RX1", "T1", "SS1", "A1", "V1", "X1"],
   "gates": [
     {
       "id": "C1",
@@ -2230,14 +2230,14 @@
       ]
     },
     {
-      "id": "SHOT1",
+      "id": "SS1",
       "title": {"ar": "لقطات الشاشة", "en": "Screenshots"},
       "scope": "rendered",
       "engines": ["js"],
       "overridable": false,
       "checks": [
         {
-          "id": "SHOT1.callout-outside",
+          "id": "SS1.callout-outside",
           "sev": "BLOCK",
           "engines": ["js"],
           "params": {"tolerancePx": 2},
@@ -2248,7 +2248,7 @@
           "vars": ["el", "ids"]
         },
         {
-          "id": "SHOT1.callout-headline",
+          "id": "SS1.callout-headline",
           "sev": "BLOCK",
           "engines": ["js"],
           "autofix": null,
@@ -2258,7 +2258,7 @@
           "vars": ["el"]
         },
         {
-          "id": "SHOT1.unreadable",
+          "id": "SS1.unreadable",
           "sev": "BLOCK",
           "engines": ["js"],
           "params": {"minSlidePx": 22, "phoneWidth": 390, "textRatio": 0.0135},
@@ -2269,7 +2269,7 @@
           "vars": ["el", "px", "phone", "min", "assumed"]
         },
         {
-          "id": "SHOT1.too-many",
+          "id": "SS1.too-many",
           "sev": "FIX",
           "engines": ["js"],
           "params": {"max": 3},
@@ -2280,7 +2280,7 @@
           "vars": ["count", "max"]
         },
         {
-          "id": "SHOT1.wide-uncropped",
+          "id": "SS1.wide-uncropped",
           "sev": "FIX",
           "engines": ["js"],
           "autofix": null,
@@ -2290,7 +2290,7 @@
           "vars": ["el", "ratio", "frame"]
         },
         {
-          "id": "SHOT1.page-differs",
+          "id": "SS1.page-differs",
           "sev": "NOTE",
           "engines": ["js"],
           "autofix": null,
@@ -2345,7 +2345,7 @@
             "recordPath": "ext.assetChecks"
           },
           "autofix": null,
-          "when": "An AI asset used by a slide has no recorded check in spec.ext.assetChecks[assetId].textChecked.",
+          "when": "An AI asset used by a slide has no recorded check in spec.ext.assetChecks[assetId].textChecked. A screenshot (a complete asset.shot record on an image that is not flagged AI-made; CS.core.approval.isScreenshot) is exempt; nothing else is.",
           "msg": {"ar": "لم تؤكد خلو الصورة المولّدة من الحروف والعلامات المائية.", "en": "You have not confirmed that the AI image has no letters or watermark."},
           "fix": {"ar": "افحص الصورة ثم أكّد خلوّها من الحروف والعلامة المائية بالمفتاح الظاهر في تبويب الصورة.", "en": "Inspect the image, then confirm it has no letters or watermark with the switch on the Image tab."},
           "vars": ["el", "asset"]

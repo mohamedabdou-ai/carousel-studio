@@ -12,7 +12,7 @@ Contents: [Scopes](#1-where-the-gates-run) · [Findings](#2-a-finding) · [Overr
 | Scope | Gates | Runs in | Needs |
 |---|---|---|---|
 | text | C1-C10, O1, N1, B1 (text part), B2, SRC1, SEN1, D8, visual spec gates | Studio, Claude Code, the Python sandbox | the spec, the **brand** (B2 reads its handle and name; without it only the series label is judged) and optionally the post history |
-| rendered | D1 (slide size), D2-D7, D9.*, D10 craft, T1, B1 (rendered part), A1 | Studio, Claude Code | a DOM: the rendered deck |
+| rendered | D1 (slide size), D2-D7, D9.*, D10 craft, T1, B1 (rendered part), A1, SS1 (screenshots) | Studio, Claude Code | a DOM: the rendered deck |
 | export | D1 (files), V1, X1, A1 | Studio, Claude Code | the files the exporter produced |
 
 ```js
@@ -411,6 +411,19 @@ Scope `rendered`.
 
 ### After generation and export scope
 
+#### SS1 · Screenshots · لقطات الشاشة
+
+Scope `rendered` (the record checks also run at spec scope). A picture is a screenshot when its asset carries a complete `shot` record (`plates.md`, Screenshots); every other picture is not read by this gate.
+
+| Rule | Sev | Ovr | Auto-fix | Engine | Condition |
+|---|---|---|---|---|---|
+| `SS1.callout-outside` | BLOCK |  |  | js | A callout of a screenshot (box, numbered pin, arrow or zoom inset) leaves the picture: its record falls outside what the prepared picture shows after a re-crop, or a drawn callout extends past the picture's edge. Params: `tolerancePx` = 2. |
+| `SS1.callout-headline` | BLOCK |  |  | js | Rendered: a callout, its numbered pin or the label band of a screenshot overlaps the slide's headline. |
+| `SS1.unreadable` | BLOCK |  |  | js | Rendered: the smallest text the step needs (shot.textPx, in pixels of the original; or params.textRatio of the original's height when not stated) is drawn smaller than params.minSlidePx on the 1080 px slide, which is under about 8 px on a phone 390 px wide. The measure is textPx times the displayed width of the picture over the width of the part of the original it shows. Params: `minSlidePx` = 22, `phoneWidth` = 390, `textRatio` = 0.0135. |
+| `SS1.too-many` | FIX |  |  | js | A screenshot carries more than params.max callouts. Params: `max` = 3. |
+| `SS1.wide-uncropped` | FIX |  |  | js | Rendered: a screenshot wider than its frame is cut at the sides by the frame (data-fit cover) while its record holds no crop. |
+| `SS1.page-differs` | NOTE |  |  | js | A screenshot's source page differs from the page named for its step in the shot list. |
+
 #### A1 · AI imagery · الصور المولّدة
 
 Scope `after-generation`.
@@ -420,7 +433,7 @@ Scope `after-generation`.
 | `A1.asset-missing` | BLOCK |  |  | js | A slide's media, cover logo or free picture refers to an asset id absent from spec.assets. |
 | `A1.flag` | BLOCK |  |  | js | A slide's media has ai true and its asset is missing or lacks aiGenerated true. |
 | `A1.calm-zone` | BLOCK |  |  | js | A slide with a plate (or any AI image) behind text declares no calm zone (calmZone absent or none). |
-| `A1.text-check` | BLOCK |  |  | js | An AI asset used by a slide has no recorded check in spec.ext.assetChecks[assetId].textChecked. Params: `recordPath` = ext.assetChecks. |
+| `A1.text-check` | BLOCK |  |  | js | An AI asset used by a slide has no recorded check in spec.ext.assetChecks[assetId].textChecked. A screenshot (a complete asset.shot record on an image that is not flagged AI-made; CS.core.approval.isScreenshot) is exempt; nothing else is. Params: `recordPath` = ext.assetChecks. |
 | `A1.ai-text` | BLOCK |  |  | model | Model check: an AI image contains letters, Arabic text or a watermark. |
 
 #### V1 · Video cover · الفيديو

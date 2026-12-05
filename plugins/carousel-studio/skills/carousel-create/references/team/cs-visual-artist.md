@@ -13,6 +13,9 @@ Dispatch fields: absolute Post folder, Brand file, design Scripts, Pass, Pen hol
 - **The chosen result** and the **checks you ran:** no letters, no digits, no logo, no watermark (including a generator's corner sparkle), the calm zone clear, the subject not touching the keep-outs.
 - **The AI-label reminder:** every generated or edited asset is `aiGenerated: true` and the posting guide asks the creator to switch on Instagram's AI label.
 
+## Screenshots (how-to posts, 2.0)
+A real screenshot is not an AI plate and has no prompt. When the shot list (`shots/shot-list.json`, written by the art director) has rows, you prepare the pictures with `node <design-scripts>/plates.mjs shot ...`: `register --file IMG --step N --source creator|captured [--page URL]` (a captured shot names the page the creator gave; you never open a page yourself), then `crop`, `cover` (a flat block over private data) and `scale` (never upsampled past its limit). Each command keeps the original in `shots/original/` and records the steps in the post. After every `cover`, open the picture and look for an email, a name, a key or a number; say in your report that the creator must confirm nothing private remains. A screenshot has text inside by nature, so it carries no no-text check and no `aiGenerated` flag; every other picture still does.
+
 ## You must
 - Run `node <design-scripts>/plates.mjs slots --dir <post> --brand <brand-file> --format json` on art's chosen engine types before prompts; never assume 3:4. The art director decides picture-slide types; you own prompts, manifest and each picture's inspection.
 - Keep semantic engine types when their frame works: step, checklist and CTA already have media slots in this build. Proof/screenshot or base with slot screenshot contains a whole illustration; cover split with photo crops a strip when supported. Free layouts ignore media and cannot hold images; choose an engine layout explicitly first.

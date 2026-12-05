@@ -186,12 +186,15 @@ export const bandHeight = lines => lines ? lines * PIN + (lines - 1) * GAP + 2 *
 export function layoutCallouts(shot, frame, { rtl = true, zoomRatios = {}, grid = null } = {}) {
   const { w: W, h: H } = frame, out = [], pins = [];
   const px = p => ({ x: p.x * W, y: p.y * H, w: p.w * W, h: p.h * H });
-  for (const c of shot.callouts || []) {
+  // arrows first (their pin is the tail), then boxes: a box's pin tries its reading-side corner, the other corner, then the middle of its top edge
+  const ordered = [...(shot.callouts || [])].sort((a, b) => (b.kind === "arrow") - (a.kind === "arrow"));
+  for (const c of ordered) {
     const p = toPicture(shot, c.at);
     if (!p.inside) continue;
     const t = px(p), e = { id: c.id, kind: c.kind, n: c.n, target: t, arrow: null };
-    // the pin sits just outside the target's reading-side top corner, so it hides as little of the target as possible
-    let pinAt = { x: rtl ? t.x + t.w - PIN / 2 + 16 : t.x - PIN / 2 - 16, y: t.y - PIN / 2 - 12 };
+    const topY = t.y - PIN / 2 - 12, botY = t.y + t.h - PIN / 2 + 12, near = rtl ? t.x + t.w - PIN / 2 + 16 : t.x - PIN / 2 - 16, far = rtl ? t.x - PIN / 2 - 16 : t.x + t.w - PIN / 2 + 16;
+    const corners = [{ x: near, y: topY }, { x: far, y: topY }, { x: near, y: botY }, { x: far, y: botY }, { x: t.x + t.w / 2 - PIN / 2, y: topY }];
+    let pinAt = corners[0];
     if (c.kind === "arrow") {
       // an arrow comes in from the side where the picture is quietest and has room: its pin is the tail
       const len = 90, g = 8, cx = t.x + t.w / 2, cy = t.y + t.h / 2;
@@ -204,6 +207,12 @@ export function layoutCallouts(shot, frame, { rtl = true, zoomRatios = {}, grid 
       const ok = tries.filter(o => o.fits).map(o => ({ ...o, score: busyness(grid, { x: o.u.x / W, y: o.u.y / H, w: o.u.w / W, h: o.u.h / H }) })).sort((a, b) => a.score - b.score || a.i - b.i);
       const pick = ok[0] || tries[0];
       e.arrow = { dir: pick.dir, len }; e.arrowBox = pick.box; pinAt = pick.pin; e.target = null; e.aim = t;
+    } else {
+      // the pin goes where it hides the least: of the free spots around the box, the one over the quietest part of the picture
+      const free = corners.map((k, i) => ({ x: clamp(k.x, 0, Math.max(0, W - PIN)), y: clamp(k.y, 0, Math.max(0, H - PIN)), w: PIN, h: PIN, i }))
+        .filter(k => !pins.some(o => intersects(k, o, 24)) && !out.some(o => o.arrowBox && intersects(k, o.arrowBox, 24)))
+        .map(k => ({ ...k, score: busyness(grid, { x: k.x / W, y: k.y / H, w: PIN / W, h: PIN / H }) + (k.i ? 1.5 : 0) })).sort((a, b) => a.score - b.score || a.i - b.i)[0];
+      if (free) pinAt = free;
     }
     let pin = { x: clamp(pinAt.x, 0, Math.max(0, W - PIN)), y: clamp(pinAt.y, 0, Math.max(0, H - PIN)), w: PIN, h: PIN };
     for (const o of pins) if (intersects(pin, o, 4)) pin = { ...pin, y: clamp(o.y + o.h + 6, 0, H - PIN) };
@@ -280,9 +289,9 @@ export function frameParts(asset, { frame, layout, tag = "", rtl = true, ratio, 
     }
   }
   if (locator) {
-    html.push(`  <div class="f-loc ${cls("loc")}"><div class="f-zpic" data-picture="${locator.asset}" data-fit="contain"></div><div class="f-lbx ${cls("lbx")}"></div></div>`);
-    css.push(`${w} .${cls("loc")}{inset-inline-start:${pct(locator.x / frame.w)};inset-block-start:${pct(locator.y / frame.h)};inline-size:${pct(locator.w / frame.w)};block-size:${pct(locator.h / frame.h)}}`,
-      `${w} .${cls("lbx")}{inset-inline-start:${pct(locator.at.x)};inset-block-start:${pct(locator.at.y)};inline-size:${pct(locator.at.w)};block-size:${pct(locator.at.h)}}`);
+    html.push(`  <div class="f-loc ${cls("wh")}"><div class="f-zpic" data-picture="${locator.asset}" data-fit="contain"></div><div class="f-lbx ${cls("hb")}"></div></div>`);
+    css.push(`${w} .${cls("wh")}{inset-inline-start:${pct(locator.x / frame.w)};inset-block-start:${pct(locator.y / frame.h)};inline-size:${pct(locator.w / frame.w)};block-size:${pct(locator.h / frame.h)}}`,
+      `${w} .${cls("hb")}{inset-inline-start:${pct(locator.at.x)};inset-block-start:${pct(locator.at.y)};inline-size:${pct(locator.at.w)};block-size:${pct(locator.at.h)}}`);
   }
   html.push(" </div>", "</div>");
   return { html, css };

@@ -4,6 +4,14 @@ All notable changes to Carousel Studio (كاروسيل ستوديو) are recorde
 
 ## [Unreleased] - 2.0.0
 
+### How-to posts with real screenshots
+
+- A how-to post starts with a shot list written at the brief (per step: the screen, the control, what must be visible, what must be hidden). The creator supplies the images, or says «خدها إنت» and Claude takes them with a browser tool he connected, on the page he named. No script opens a web page or fetches a URL.
+- `plates.mjs shot register|crop|cover|scale|callout|place|list|check`: a screenshot is registered with the fingerprint, size, source (creator, or captured from the page he named) and step; the original is kept and every prepared picture records the steps that made it (crop, a flat block over private data with a reminder to confirm nothing private remains, a scale that never upsamples past its limit).
+- The box, the numbered pin, the arrow and the zoom inset are real elements over the picture in the free-design lane, in the brand's colours; the label is real Arabic text in a legend band above the picture, so it never hides the screenshot. Coordinates are kept on the original, so a re-crop keeps them or flags them. Ready layouts: a step slide, a zoom slide with a locator, a before and after pair, in every look and both directions.
+- Gate `SS1`: BLOCK when a callout leaves its picture or covers the headline, or the text inside the picture would be unreadable on a phone (under 22 px on the slide); FIX for more than three callouts or a screenshot cut by its frame with no crop on record; NOTE when the source page differs from the shot list.
+- A screenshot has text inside by nature, so the «no text inside» check does not apply to it. One decision names a screenshot (a complete record on an image that is not flagged AI-made); every other picture is still checked. The design fingerprint covers the crop, the steps and the callouts. Caption edits, rebuilds from the script, restyles and freezes keep every prepared shot.
+
 ### Trust, part 1
 
 - Every post can carry a claims record (`spec.claims`): each number, date, price or «free», availability line, attributed line and comparison, with where it stands (from the official source, from a third party, the creator's own word, not checked). A helper proposes candidates in the plugin's dialects and English; `spec_edit.py claim list|add|source|attest|dismiss|present` records the decisions. A figure the team added with no source stays a BLOCK, another unchecked claim the team added is a FIX, a consequence word on the cover that nothing supports is a FIX naming the words, and the creator's own figures never block: one plain answer records them as his word. A source caveat is stored and shown to him. Older posts keep the old source rule.
