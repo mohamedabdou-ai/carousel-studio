@@ -2028,28 +2028,8 @@ function coverStage(ctx) {
 
 U.coverStage = coverStage;
 
-var CLONES = 0;
-/** A copy of the rendered slide that can sit in the page beside the original: every id in it gets a suffix of its own and the references to it follow (url(#id), href, for, aria-*). */
-function cloneUnique(node) {
-  var copy = node.cloneNode(true), tag = "-m" + (++CLONES), ids = {};
-  Array.prototype.forEach.call(copy.querySelectorAll("[id]"), function (n) { ids[n.id] = 1; });
-  if (copy.id) ids[copy.id] = 1;
-  var names = Object.keys(ids);
-  if (!names.length) return copy;
-  function fix(text) { return names.reduce(function (t, id) { return t.split("#" + id).join("#" + id + tag); }, text); }
-  var all = Array.prototype.slice.call(copy.querySelectorAll("*")); all.unshift(copy);
-  all.forEach(function (n) {
-    if (n.id && ids[n.id]) n.id = n.id + tag;
-    Array.prototype.forEach.call(n.attributes, function (a) {
-      if (a.name === "id") return;
-      if (/^(for|aria-labelledby|aria-describedby|aria-controls|list)$/.test(a.name)) { n.setAttribute(a.name, a.value.split(/\s+/).map(function (v) { return ids[v] ? v + tag : v; }).join(" ")); return; }
-      if (a.value.indexOf("#") >= 0) { var v = fix(a.value); if (v !== a.value) n.setAttribute(a.name, v); }
-    });
-    if (n.tagName && n.tagName.toLowerCase() === "style" && n.textContent.indexOf("#") >= 0) n.textContent = fix(n.textContent);
-  });
-  return copy;
-}
-U.cloneUnique = cloneUnique;
+/** A copy of the rendered slide that can sit in the page beside the original (every id of its own: see U.cloneUnique). */
+function cloneUnique(node) { return U.cloneUnique(node); }
 
 /* ------------------------------------------------------------------ the gallery's logic (pure) */
 

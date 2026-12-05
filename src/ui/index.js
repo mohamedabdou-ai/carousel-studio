@@ -13,7 +13,7 @@ Object.assign(CS.ui, {
   currentHome: null,
   /** Helpers for cs-brandbook.js, which is a separate script scope (see brandbook/shared.js). Not part of the contract. */
   _: {
-    h: h, icon: icon, clear: clear, bidi: bidi, esc: esc, clone: clone, same: same, setPath: setPath, uid: uid, isoNow: isoNow, pad2: pad2, raf: raf, fmtDate: fmtDate,
+    h: h, icon: icon, clear: clear, bidi: bidi, esc: esc, clone: clone, cloneUnique: cloneUnique, same: same, setPath: setPath, uid: uid, isoNow: isoNow, pad2: pad2, raf: raf, fmtDate: fmtDate,
     t: t, hasStr: hasStr, msgOf: msgOf, uiLang: uiLang, uiDir: uiDir, dialectLabel: dialectLabel, dialect: function () { return uiDialect; }, UI_DIALECTS: UI_DIALECTS,
     guard: guard, guardAsync: guardAsync, reportError: reportError, cleanText: cleanText, autosize: autosize, readJsonBlock: readJsonBlock, jsonForScript: jsonForScript,
     toast: toast, dialog: dialog, askText: askText, openMenu: openMenu, copyWithFeedback: copyWithFeedback, setLayer: setLayer,

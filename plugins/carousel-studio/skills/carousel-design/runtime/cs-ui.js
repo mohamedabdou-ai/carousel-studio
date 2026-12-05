@@ -111,6 +111,28 @@ function bidi(s) {
   return out + esc(s.slice(last));
 }
 
+var CLONES = 0;
+/** A copy of a rendered slide that can sit in the page beside the original: every id in it gets a suffix of its own and the references to it follow (url(#id), href, for, aria-*, the text of a style element). */
+function cloneUnique(node) {
+  var copy = node.cloneNode(true), tag = "-m" + (++CLONES), ids = {};
+  Array.prototype.forEach.call(copy.querySelectorAll("[id]"), function (n) { ids[n.id] = 1; });
+  if (copy.id) ids[copy.id] = 1;
+  var names = Object.keys(ids);
+  if (!names.length) return copy;
+  function fix(text) { return names.reduce(function (t, id) { return t.split("#" + id).join("#" + id + tag); }, text); }
+  var all = Array.prototype.slice.call(copy.querySelectorAll("*")); all.unshift(copy);
+  all.forEach(function (n) {
+    if (n.id && ids[n.id]) n.id = n.id + tag;
+    Array.prototype.forEach.call(n.attributes, function (a) {
+      if (a.name === "id") return;
+      if (/^(for|aria-labelledby|aria-describedby|aria-controls|list)$/.test(a.name)) { n.setAttribute(a.name, a.value.split(/\s+/).map(function (v) { return ids[v] ? v + tag : v; }).join(" ")); return; }
+      if (a.value.indexOf("#") >= 0) { var v = fix(a.value); if (v !== a.value) n.setAttribute(a.name, v); }
+    });
+    if (n.tagName && n.tagName.toLowerCase() === "style" && n.textContent.indexOf("#") >= 0) n.textContent = fix(n.textContent);
+  });
+  return copy;
+}
+
 /** A <bdi dir="ltr"> element holding text that must never be reordered (handles, file names, hex codes). */
 function ltr(text, cls) {
   return h("bdi", { dir: "ltr", class: cls || null }, text);
@@ -4477,7 +4499,7 @@ Object.assign(CS.ui, {
   currentHome: null,
   /** Helpers for cs-brandbook.js, which is a separate script scope (see brandbook/shared.js). Not part of the contract. */
   _: {
-    h: h, icon: icon, clear: clear, bidi: bidi, esc: esc, clone: clone, same: same, setPath: setPath, uid: uid, isoNow: isoNow, pad2: pad2, raf: raf, fmtDate: fmtDate,
+    h: h, icon: icon, clear: clear, bidi: bidi, esc: esc, clone: clone, cloneUnique: cloneUnique, same: same, setPath: setPath, uid: uid, isoNow: isoNow, pad2: pad2, raf: raf, fmtDate: fmtDate,
     t: t, hasStr: hasStr, msgOf: msgOf, uiLang: uiLang, uiDir: uiDir, dialectLabel: dialectLabel, dialect: function () { return uiDialect; }, UI_DIALECTS: UI_DIALECTS,
     guard: guard, guardAsync: guardAsync, reportError: reportError, cleanText: cleanText, autosize: autosize, readJsonBlock: readJsonBlock, jsonForScript: jsonForScript,
     toast: toast, dialog: dialog, askText: askText, openMenu: openMenu, copyWithFeedback: copyWithFeedback, setLayer: setLayer,

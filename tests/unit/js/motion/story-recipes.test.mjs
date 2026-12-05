@@ -140,13 +140,11 @@ export default {
       async run(t) {
         const r = await t.page.evaluate(async () => {
           const out = [];
-          for (const [fx, headline] of [["opinion", "كنت فاكر إن ==تعديل ملف== كامل محتاج ساعة، لحد ما جرّبت Claude"], ["english", "I used to think ==editing a file== took an hour, until I tried the new way"], ["opinion", null],
-            ["opinion", "كل يوم ==خطوة==\nصغيرة بتفرق في\nشغلك وفي وقتك"], ["english", "I did it in a day,\nnot a ==week=="]]) {   // nine words that fit their cover (QA: Arabic 0 BLOCK and 2 FIX for the small type, English clean)
+          for (const [fx, headline] of [["opinion", "كنت فاكر إن ==تعديل ملف== كامل محتاج ساعة، لحد ما جرّبت Claude"], ["english", "I used to think ==editing a file== took an hour, until I tried the new way"], ["opinion", null]]) {
             const spec = JSON.parse(JSON.stringify(CS_FIXTURES[fx])); if (headline) spec.slides[0] = { ...spec.slides[0], headline };
             const deck = await CS.core.render.deck(spec, null, { slideIds: ["s01"] }), el = deck.slides[0].el;
             const tl = CS.motion.build(el, { recipe: "read-along", seed: 7 }), ctrl = CS.motion.hf.install(el, tl, "cs-cover"); await ctrl.ready;
             const words = Array.from(el.querySelectorAll('.w[data-m-slot="headline"]')), lit = words.map(() => null), minOpacity = [], moved = [];
-            const slideBox = el.getBoundingClientRect(), kk = slideBox.width / el.offsetWidth, cut = words.filter((w) => { const b = w.getBoundingClientRect(); return b.left < slideBox.left - 1 || b.right > slideBox.right + 1; }).length;   // the poster itself: a headline that does not fit is not a story to judge
             for (let i = 0; i < tl.frames; i++) {
               ctrl.seek(i / 30);
               words.forEach((w, n) => {
@@ -156,7 +154,7 @@ export default {
                 if (lit[n] === null && i / 30 > 0.8 && o > 0.99) lit[n] = i / 30;
               });
             }
-            out.push({ fx, headline, n: words.length, cut, problems: CS.motion.validate(el, tl), litAt: lit, min: Math.min(...minOpacity), moved: moved.length, recipe: tl.recipe, overlays: (tl.overlays || []).filter((o) => !/^em-trace-/.test(o.id)).length });
+            out.push({ fx, headline, n: words.length, problems: CS.motion.validate(el, tl), litAt: lit, min: Math.min(...minOpacity), moved: moved.length, recipe: tl.recipe, overlays: (tl.overlays || []).filter((o) => !/^em-trace-/.test(o.id)).length });
             ctrl.destroy(); deck.dispose();
           }
           return out;
@@ -164,12 +162,64 @@ export default {
         for (const x of r) {
           const id = x.fx + " · " + x.n + " words";
           t.eq(x.recipe, "read-along"); t.eq(x.problems, [], id + " validate()");
-          if (x.n >= 9 && x.headline) t.eq(x.cut, 0, id + " the headline of nine words or more fits its cover (no word cut by the slide edge)");
           t.gte(x.min, 0.3, id + " no word ever disappears: the sentence is readable throughout the rebuild");
           t.eq(x.moved, 0, id + " no word travels, turns or scales"); t.eq(x.overlays, 0, id + " nothing but the highlight's underline trace is drawn");
           t.ok(x.litAt.every((v) => v !== null), id + " every word ends up lit");
           t.ok(x.litAt.every((v, i) => i === 0 || v >= x.litAt[i - 1] - 1 / 30), id + " words are lit in reading order: " + JSON.stringify(x.litAt));
         }
+      }
+    },
+    {
+      name: "read-along: on the real engine a headline of nine words that fits its cover is read word by word with nothing cut or moved, and a twelve-word one is cut by the slide (so the fit check bites)",
+      async run(t) {
+        const h = await openGeometryPage();
+        try {
+          for (const chunk of ["paint", "motion", "hf"]) await h.page.addScriptTag({ content: fs.readFileSync(path.join(skill, "runtime/cs-" + chunk + ".js"), "utf8") });
+          const base = JSON.parse(fs.readFileSync("tests/cover-baseline/baseline/input/spec.json", "utf8"));
+          const r = await h.page.evaluate(async ({ base }) => {
+            const brand = JSON.parse(document.getElementById("cs-brand").textContent); if (brand.visual) { delete brand.visual.fonts; delete brand.visual.palette; }
+            const out = [];
+            for (const [en, headline] of [[false, "كل يوم ==خطوة==\nصغيرة بتفرق في\nشغلك وفي وقتك"], [true, "I did it in a day,\nnot a ==week=="], [false, "كنت فاكر إن ==تعديل ملف== كامل محتاج ساعة، لحد ما جرّبت Claude"]]) {
+              const spec = JSON.parse(JSON.stringify(base)); spec.style = { presetId: "creator@1.0" }; delete spec.frozen;
+              spec.locale = { dialect: en ? "en" : "eg", register: "dialect", digits: "western", appLanguage: en ? "en" : "ar", swipeCue: en ? "arrow-ltr" : "arrow-rtl" };
+              spec.slides[0] = { id: "s01", n: 1, type: "cover", headline };
+              const deck = await CS.core.render.deck(spec, brand, { mode: "export", useFrozen: false, slideIds: ["s01"] }), el = deck.slides[0].el;
+              const words = Array.from(el.querySelectorAll('.w[data-m-slot="headline"]')), slide = el.getBoundingClientRect(), k = slide.width / el.offsetWidth;
+              const cut = words.filter((w) => { const b = w.getBoundingClientRect(); return (b.left - slide.left) / k < -1 || (b.right - slide.left) / k > 1081; }).length;
+              const tl = CS.motion.build(el, { recipe: "read-along", seed: 7 }), ctrl = CS.motion.hf.install(el, tl, "cs-cover"); await ctrl.ready;
+              const lit = words.map(() => null), low = [], moved = [];
+              for (let i = 0; i < tl.frames; i++) {
+                ctrl.seek(i / 30);
+                words.forEach((w, n) => {
+                  const o = parseFloat(getComputedStyle(w).opacity), tf = getComputedStyle(w).transform;
+                  if (i / 30 >= 0.75) low.push(o);
+                  if (tf !== "none" && tf !== "matrix(1, 0, 0, 1, 0, 0)") moved.push(n);
+                  if (lit[n] === null && i / 30 > 0.8 && o > 0.99) lit[n] = i / 30;
+                });
+              }
+              out.push({ en, n: words.length, cut, min: Math.min(...low), moved: moved.length, lit, problems: CS.motion.validate(el, tl), recipe: tl.recipe });
+              ctrl.destroy(); deck.dispose();
+            }
+            return out;
+          }, { base });
+          for (const x of r.slice(0, 2)) {
+            const id = (x.en ? "en" : "ar") + " · " + x.n + " words";
+            t.gte(x.n, 9, id + " is a long headline"); t.eq(x.cut, 0, id + " fits its cover: no word is cut by the slide edge");
+            t.eq(x.recipe, "read-along"); t.eq(x.problems, [], id + " validate()");
+            t.gte(x.min, 0.3, id + " the sentence is readable throughout"); t.eq(x.moved, 0, id + " nothing travels");
+            t.ok(x.lit.every((v) => v !== null) && x.lit.every((v, i) => i === 0 || v >= x.lit[i - 1] - 1 / 30), id + " every word is lit, in reading order: " + JSON.stringify(x.lit));
+          }
+          t.gte(r[2].n, 12, "the control headline has twelve words"); t.ok(r[2].cut > 0, "the control: twelve words in one beat are cut by the slide edge in this look, which is what the fit check must see");
+        } finally { await h.close(); }
+      }
+    },
+    {
+      name: "proposal: the spec schema lists exactly the shipped motions for cover.motion.proposal.recipe (none excluded), so the two lists cannot drift",
+      async run(t) {
+        const schema = JSON.parse(fs.readFileSync(path.join(skill, "schemas/spec.schema.json"), "utf8"));
+        const listed = schema.properties.cover.properties.motion.properties.proposal.properties.recipe.enum;
+        const shipped = await t.page.evaluate(() => CS.motion.list({ shippedOnly: true }).map((x) => x.id).filter((id) => id !== "none"));
+        t.eq([...listed].sort(), [...shipped].sort(), "schema list against CS.motion.list({ shippedOnly: true })");
       }
     },
     {

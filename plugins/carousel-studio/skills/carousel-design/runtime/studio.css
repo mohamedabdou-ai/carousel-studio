@@ -1252,7 +1252,7 @@ textarea.ui-input:not(.ui-text) { resize: vertical; }
   .ui-motion-right[data-sheet="collapsed"] .ui-mtile-wrap { flex: 0 0 var(--ui-mtile-w); scroll-snap-align: start; }
   .ui-motion-right[data-sheet="collapsed"] :is(.ui-mtiles-off, .ui-motion-info) { display: none; }
   /* closed: the suggestion in words above one row of side-by-side tiles (the picture at one side, the name and the line saying when it fits at the other) */
-  .ui-motion-right[data-sheet="collapsed"] .ui-motion-suggest { padding: 0 0 var(--ui-s-2); background: none; }
+  .ui-motion-right[data-sheet="collapsed"] .ui-motion-suggest { margin-bottom: var(--ui-s-2); }
   .ui-motion-right[data-sheet="collapsed"] .ui-mtile { grid-template-columns: var(--ui-mtile-pic) minmax(0, 1fr); align-items: start; height: 100%; }
   .ui-motion-right[data-sheet="collapsed"] .ui-mtile-why { display: none; }
   .ui-motion-right[data-sheet="expanded"] .ui-mtiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
