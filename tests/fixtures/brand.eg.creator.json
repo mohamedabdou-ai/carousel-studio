@@ -224,6 +224,9 @@
       }
     ]
   },
+  "ext": {
+    "commentAutoReply": true
+  },
   "onboarding": {
     "sections": {
       "identity": "done",

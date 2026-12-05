@@ -24,7 +24,8 @@ export default {
         const sctx = small.getContext("2d", { willReadFrequently: true }); sctx.imageSmoothingQuality = "medium";
         const canvas = document.createElement("canvas"); canvas.width = 1080; canvas.height = 1440;
         const stats = [], frames = tl.frames;
-        let first = null, last = null, previous = null, still = 0;
+        const holdAt = Math.min(frames - 1, Math.round(tl.times.settleBy * 30));   // the exporter repeats frame 0's packet from here on
+        let first = null, last = null, hold = null, previous = null, still = 0;
         for (let i = 0; i < frames; i++) {
           ctrl.seek(i / 30);
           await CS.paint.toCanvas(el, { scale: 1, canvas, settle: i === 0 });
@@ -35,6 +36,7 @@ export default {
           let acc = 0, median = 0; for (let v = 0; v < 256; v++) { acc += hist[v]; if (acc >= 7776) { median = v; break; } }
           let dev = 0; for (let v = 0; v < 256; v++) if (Math.abs(v - median) > 6) dev += hist[v];
           stats.push({ mean: sum / 15552, dev });
+          if (i === holdAt) { const c = document.createElement("canvas"); c.width = 1080; c.height = 1440; c.getContext("2d").drawImage(canvas, 0, 0); hold = c; }
           if (i === 0 || i === frames - 1) { const c = document.createElement("canvas"); c.width = 1080; c.height = 1440; c.getContext("2d").drawImage(canvas, 0, 0); if (i === 0) first = c; else last = c; }
         }
         let blank = [], maxFlash = 0, run = 0, longest = 0; const jumps = [];
@@ -42,12 +44,13 @@ export default {
         for (let i = 12; i <= 168; i++) { if (stats[i].dev < stats[0].dev * 0.25) { run++; longest = Math.max(longest, run); } else run = 0; }
         for (let i = 1; i < frames; i++) if (Math.abs(stats[i].mean - stats[i - 1].mean) > 24) jumps.push(i);
         for (let i = 0; i < frames; i++) maxFlash = Math.max(maxFlash, jumps.filter((j) => j > i - 30 && j <= i).length);
-        const m = CS.paint.metrics, out = { frame0: [m.ssim(first, poster), m.psnr(first, poster)], last: [m.ssim(last, poster), m.psnr(last, poster)], blank, maxFlash, frames,
+        const m = CS.paint.metrics, out = { frame0: [m.ssim(first, poster), m.psnr(first, poster)], hold: [m.ssim(hold, poster), m.psnr(hold, poster)], last: [m.ssim(last, poster), m.psnr(last, poster)], blank, maxFlash, frames,
           minDev: Math.min(...stats.slice(12, 169).map((s) => s.dev)), stillShare: still / (frames - 1), thinRunSeconds: longest / 30 };
         ctrl.destroy(); deck.dispose();
         return out;
       }, [fx, recipe]);
       t.eq(r.frames, 180); t.eq(r.frame0, [1, 100], "frame 0 equals the poster"); t.eq(r.last, [1, 100], "the last frame equals the poster: a seamless loop");
+      t.eq(r.hold, [1, 100], "the frame at settleBy already equals the poster, so repeating frame 0 from there shows no jump");
       t.eq(r.blank, [], "blank frames between 0.4 s and 5.6 s"); t.lte(r.maxFlash, 3, "flashes per second");
       if (["curtain", "zoom", "notify", "split"].includes(recipe)) { t.lte(r.stillShare, 0.6, "at least 40% moves, including bare covers with a neutral cue"); t.lte(r.thinRunSeconds, 0.6); }
     }

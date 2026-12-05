@@ -527,6 +527,9 @@ async function renderCover(spec, ctx, o) {
     var order = variants.filter(function (v) { return v === "3x4" || v === "4x5"; }), targets = order.map(function (v) { return v === "4x5" ? { canvas: canvas, y: CROP_4X5.y, height: CROP_4X5.h } : canvas; });
     var bytesList = await X.mp4.encodeMany({
       canvases: targets, frames: frames, fps: fps, signal: signal,
+      // Every element is at rest from settleBy on (motion.validate), so the closing frames are the poster again: the encoder repeats frame 0's own
+      // packet there, which makes the last frame decode exactly like frame 0 (the loop bar of gate V1) instead of a P-frame near it.
+      loopHoldFrame: Math.min(frames - 1, Math.round(T.settleBy * fps)),
       onProgress: function (p) { reportProgress(o, p); },
       drawFrame: async function (i) {
         ctrl.seek(i / fps);
@@ -1058,6 +1061,7 @@ CS.export = X;
 
 if (automationActive()) CS.automation = createAutomation();
 
+  /* ---- file: hooks.js ---- */
 // Slide captions travel in loose and zipped kits. Keep repost copy in its own labelled section.
 const slideCaptions = X.text.slideCaptions;
 X.text.slideCaptions = function (spec) {

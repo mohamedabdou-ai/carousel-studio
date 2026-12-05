@@ -10,10 +10,10 @@ import { spawnSync } from "node:child_process";
 
 const KIB = 1024;
 const ENGINE = "cs-" + JSON.parse(readFileSync(join(REAL_ROOT, "package.json"), "utf8")).version;
-/* IS-1, written out again on purpose: the test is the second copy that catches a typo in the tool. cs-ui.js is the one chunk over its
- * ceiling today, so the tool holds it at its current size (INTERIM_CEILINGS) until the entry is deleted; this file follows that entry. */
-const INTERIM = JSON.parse(readFileSync(join(REAL_ROOT, "tools", "build.mjs"), "utf8").match(/const INTERIM_CEILINGS = (\{[^}]*\});/)[1]);
-const UI_TARGET = 201000;
+/* IS-1, written out again on purpose: the test is the second copy that catches a typo in the tool. cs-ui.js was held at its 1.2.0 size by an
+ * interim entry until the Studio upgrade (commit ad0d48b) set its ceiling at 232 KiB and deleted the entry; this file follows that. */
+const INTERIM = {};
+const UI_TARGET = 232 * KIB;
 const CEILINGS = {
   "cs-core.js": 240000, "cs-approval.js": 24000, "cs-qa.js": 212000, "cs-ui.js": INTERIM["cs-ui.js"] ?? UI_TARGET,
   "cs-visual.js": 190 * KIB, "cs-art.js": 190 * KIB, "cs-visual-ui.js": 190 * KIB, "cs-qa-visual.js": 190 * KIB,
@@ -46,7 +46,7 @@ test("--report --format json carries the IS-1 ceiling table, the interim cs-ui e
   try {
     const doc = report(fx);
     assert.equal(doc.engine, ENGINE);
-    assert.equal(doc.chunks.length, 13);
+    assert.equal(doc.chunks.length, 14);
     for (const row of doc.chunks) {
       assert.equal(row.ceiling, CEILINGS[row.chunk], row.chunk);
       assert.equal(row.headroom, row.ceiling - row.bytes);
@@ -170,7 +170,7 @@ test("--report prints a table with headroom, the interim footnote, and honours -
       assert.match(all.stdout, /^cs-ui\.js .*203,991\*/m);
       assert.match(all.stdout, /^\* cs-ui\.js: interim ceiling 203,991 B .* the target is 201,000 B/m);
     } else {
-      assert.match(all.stdout, /^cs-ui\.js .*201,000\s/m);
+      assert.match(all.stdout, /^cs-ui\.js .*237,568\s/m);
       assert.ok(!/interim|\*/.test(all.stdout));
     }
     const one = fx.run("--report", "--module", "core", "--out", join(fx.root, "out2"));
@@ -218,6 +218,6 @@ test("the real tree lists the four Round 3 chunks next to the nine of 1.0", () =
   const res = spawnSync(process.execPath, [join(REAL_ROOT, "tools", "build.mjs"), "--list"], { encoding: "utf8" });
   assert.equal(res.status, 0, res.stderr);
   const names = res.stdout.split("\n").filter(Boolean).map((l) => l.split(/\s+/)[0]);
-  assert.ok(names.length >= 13, names.join(" "));
+  assert.ok(names.length >= 14, names.join(" "));
   for (const n of ["cs-visual.js", "cs-art.js", "cs-visual-ui.js", "cs-qa-visual.js", "cs-core.js", "cs-qa.js", "cs-ui.js", "cs-approval.js", "cs-paint.js", "cs-motion.js", "cs-hf.js", "cs-mp4.js", "cs-export.js", "cs-brandbook.js"]) assert.ok(names.includes(n), n);
 });

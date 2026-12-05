@@ -86,7 +86,7 @@ test("slots and apply use real text, preserve originals, replay after rebuild an
     const applied = read(specFile), bytes = fs.readFileSync(specFile);
     assert.equal(applied.rev, 2); assert.deepEqual(fs.readFileSync(source), image);
     assert.equal(applied.approvals.design, undefined);
-    assert.equal(applied.approvals.script.rev, applied.rev);
+    assert.deepEqual(applied.approvals.script, originalSpec.approvals.script);   // Trust part 1: an approval belongs to the words it was given on, not to a revision number; pictures leave it as it was
     assert.equal(applied.style.resolvedHash, undefined);
     assert.equal(applied.ext.fixtureNote, originalSpec.ext.fixtureNote);
     for (const a of applied.assets) { assert.ok(a.ref.length <= read(path.join(root, "plugins/carousel-studio/skills/carousel-design/schemas/spec.schema.json")).$defs.asset.properties.ref.maxLength); assert.ok(a.width > 0 && a.height > 0); assert.equal(applied.ext.assetChecks[a.id].textChecked, true); }
