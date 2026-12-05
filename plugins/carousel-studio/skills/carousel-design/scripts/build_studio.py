@@ -476,8 +476,7 @@ def build_page(args) -> tuple[str, dict]:
         raise BuildError("E_USAGE", "styles/index.json lists no v1 presets", EX_INVALID)
     wanted = str(((spec or {}).get("style") or {}).get("presetId", "")).split("@")[0]
     if wanted and wanted not in [p["id"] for p in presets]:
-        raise BuildError("E_SCHEMA", f"style.presetId '{wanted}' is not in this release; use one of: {', '.join(p['id'] for p in presets)} "
-                         "(references/presets.md lists the stand-ins)", EX_INVALID)
+        raise BuildError("E_SCHEMA", f"style.presetId '{wanted}' is not one of the looks this build has; use one of: {', '.join(p['id'] for p in presets)}", EX_INVALID)
     font_ids = wanted_fonts(args.fonts, spec, brand, presets, order)
     fonts_css, fonts_meta, used_fonts = build_fonts(root, font_ids, check_hash=not args.no_validate)
     chunks = read_chunks(root, warnings)

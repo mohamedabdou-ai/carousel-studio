@@ -1,6 +1,6 @@
 # Style presets (v1)
 
-Seven looks ship in 2.0: `creator`, `notebook`, `poster`, `swiss`, `interface`, `heritage` and `presence` (`ships` in `styles/index.json`: a look loads when the release it ships in is at or below the plugin's version, so a 1.2 build shows the first three; `CS_ALL_PRESETS=1` also loads a look held back for a later release, for tests). Files: `styles/index.json` (order of the Style tab), `styles/<id>/preset.json` (tokens, `art`, `tones`) and `styles/<id>/decor.css` (the look). Occasion packs are a separate layer a creator turns on over any look: `occasions.md`.
+Seven looks ship in 2.0: `creator`, `notebook`, `poster`, `swiss`, `interface`, `heritage` and `presence` (`ships` in `styles/index.json`: a look loads when the release it ships in is at or below the plugin's version, so a 1.2 build shows the first three). Files: `styles/index.json` (order of the Style tab), `styles/<id>/preset.json` (tokens, `art`, `tones`) and `styles/<id>/decor.css` (the look). Occasion packs are a separate layer a creator turns on over any look: `occasions.md`.
 
 A preset is **tokens + `decor.css` + variant flags, never a new layout**. Archetype partials own layout, the preset owns colour, type, decoration and the look of every chrome element. How a preset combines with a brand, an occasion and per-post overrides is in `layer-model.md`; the CSS rules are in the contract (section 6.3) and are enforced by `scripts/preset_lint.py`.
 
@@ -35,7 +35,7 @@ Choose only shipped presets, by topic and pre-flight:
 | walkthrough of a tool or app | `interface` | the slide is a window; reorder/counter |
 | Ramadan, Eid | any look + the Ramadan pack | the pack adds ornament and a greeting; `heritage` or `poster` suit it best |
 
-Run `render.mjs --covers covers.json --spec spec.json --brand brand.json --out cover-lab --presets all` before a hook choice. It renders the survivors of the hook gates across creator/poster/notebook in one browser launch. Read every finding and show fitting images from `covers.png` at feed size and 130 px. A hero below 14 px needs another arrangement or a shorter hook. Empty bands use the current D9 thresholds and rollout severity in the platform data; a NOTE is still useful design advice. Log a forced preset swap.
+Run `render.mjs --covers covers.json --spec spec.json --brand brand.json --out cover-lab --presets all` before a hook choice. It renders the survivors of the hook gates across every look this build has (seven in 2.0) in one browser launch. Read every finding and show fitting images from `covers.png` at feed size and 130 px. A hero below 14 px needs another arrangement or a shorter hook. Empty bands use the current D9 thresholds and rollout severity in the platform data; a NOTE is still useful design advice. Log a forced preset swap.
 
 For a style choice on an existing post, run `render.mjs --style-sheet --spec spec.json --brand brand.json --out style-lab --format text`. `style-sheet.png` shows the real cover and slide 2 in every shipped style, labelled with hero size and the preflight findings. No post files or videos are exported. `--preflight` remains the data-only version. Both picture modes accept `--format json|text`, write only their one PNG, and never save the spec; they reject `--save-plan` and `--contact-sheet`.
 

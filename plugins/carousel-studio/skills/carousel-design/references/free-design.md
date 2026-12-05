@@ -71,13 +71,17 @@ Prefer type-built anchors: number, word, stamp, mock, CSS diagram. An icon in a 
 - **Moves:** a flex column (title on top, anchor `flex:1`, bridge at the bottom); a field bleeding to the edges or an object off one edge; a hero 3 times the body size; ≥2 of 7 inner slides on `invert`/`s1`/`s2`; accent blocks ≤4 of 7; never 3 neighbours in one non-base tone. A pause slide's type fills 28% or more of the canvas.
 
 ## 6. Preset DNA cheat sheet
-One hand per preset: icons, objects, stickers, mocks and containers match. Only `creator`, `notebook` and `poster` ship. Tokens carry the colours; `field` = the accent as ground, `invert` = dark ground (the engine paints the ground the tone moves: in `creator`, `field` is the yellow card colour, so a `field` container comes out yellow).
+One hand per preset: icons, objects, stickers, mocks and containers match. Seven looks ship; the table below has one row for each. Tokens carry the colours; `field` = the accent as ground, `invert` = dark ground (the engine paints the ground the tone moves: in `creator`, `field` is the yellow card colour, so a `field` container comes out yellow).
 
 | Preset | Palette roles | Containers, marks | Signature; avoid |
 |---|---|---|---|
 | `creator` صانع المحتوى | paper, white card, yellow accent, pink and blue support | 4 px ink outline, 36-44 px radius, hard shadow to the end side, tilt up to 6deg; marker, circle, strike, stamp, word sticker | giant word or numeral on yellow, stamp over a struck myth; no dark brands or icon clusters |
 | `notebook` دفتر ملاحظات | ruled paper, navy ink, red pen | sticky notes with tape, torn paper, hand-drawn radii; circled words, hand arrows, double underline | the circled hook on a notes page, one giant word on torn paper; no formal topics |
 | `poster` بوستر | cream, deep green ink, rust accent | square, hairline frame, label tab «شكل 3», ticket, ledger; stamp, crop marks, leader lines | numbered plate, price ticket, worked ledger; no rounded cards or shadows |
+| `swiss` سويس | light grey ground, black ink, one red accent | square, no radius, no shadow, strict hairlines; a flat red block behind the key word, a pill number | one heavy word or numeral and one red block; no rounded cards, tilt or texture |
+| `interface` واجهة | light desktop ground, white window, indigo accent | app window and app tiles, 16-24 px radius, soft shadow, dotted ground; cursor, scallop badge | a mock of the real tool inside the window, the handle in the title bar; no hand-drawn marks |
+| `heritage` تراثي | deep green gradient, cream ink, gold accent | square panels with a gold outline, arch panels, a fading lattice; stars, ornament, gold underline | one gold keyword (kashida only there), calm centred type; no hard shadows or loud stickers |
+| `presence` حضور | near-black ground, white ink, one brand-coloured light | glass cards with a soft shadow, grain, 30 px radius; the creator's portrait beside the copy on the cover | the portrait and live copy side by side, one glow in the brand colour; no light backgrounds or busy decor |
 
 ## 7. The free-lane syntax
 ### 7.1 Where it goes

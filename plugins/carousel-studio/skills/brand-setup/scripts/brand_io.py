@@ -1110,9 +1110,9 @@ def cmd_pose_edit(args):
 # "ask" is an answer too: the creator chose to be asked each time, and that is not asked again.
 OPENING_QUESTIONS = {
     "look": {"path": "ext.styleChoice", "values": ("creator", "notebook", "poster", "swiss", "interface", "heritage", "presence", "ask"),
-             "ask": {"eg": "تحب الستايل ثابت (كريتور / نوت بوك / بوستر) ولا أعرضلك الاختيار كل مرة؟",
-                     "msa-white": "هل تريد أسلوبًا ثابتًا (كريتور أو نوت بوك أو بوستر) أم أعرض عليك الاختيار كل مرة؟",
-                     "en": "Keep one look (creator, notebook or poster), or choose each time?"}},
+             "ask": {"eg": "تحب الستايل ثابت (صانع المحتوى / دفتر ملاحظات / بوستر / سويس / واجهة / تراثي / حضور) ولا أعرضلك الاختيار كل مرة؟",
+                     "msa-white": "هل تريد أسلوبًا ثابتًا (صانع المحتوى أو دفتر ملاحظات أو بوستر أو سويس أو واجهة أو تراثي أو حضور) أم أعرض عليك الاختيار كل مرة؟",
+                     "en": "Keep one look (creator, notebook, poster, swiss, interface, heritage or presence), or choose each time?"}},
     "dialect": {"path": "locale.dialect", "values": DIALECTS,
                 "ask": {"eg": "نكتب بأنهي لهجة؟", "msa-white": "بأي لهجة نكتب؟", "en": "Which dialect do we write in?"}},
     "digits": {"path": "locale.digits", "values": ("western", "arabic-indic"),
