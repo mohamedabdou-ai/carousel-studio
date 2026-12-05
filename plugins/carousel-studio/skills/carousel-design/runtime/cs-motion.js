@@ -529,9 +529,10 @@ function pCascade(ctx, P, words, o) {
 }
 
 /** The emphasis mark is revealed from the reading start with its highlight. Returns the authored time it is fully drawn. */
-function pEmphasisWipe(ctx, P, at, dur, keepWords) {
+function pEmphasisWipe(ctx, P, at, dur, keepWords, except) {
   var marks = ctx.q("mark.cs-em");
   marks.forEach(function (m, i) {
+    if (m === except) return;                                          // a mark that already carries something on screen (tally's figure) is not wiped away
     // A camera/message/curtain already showed the marked words. Retrace their underline without clipping their ink away.
     if (keepWords) {
       var r = boundsOf(ctx, Array.prototype.slice.call(m.querySelectorAll(".w")), true);
@@ -1057,6 +1058,13 @@ function outwardFrom(words, word) {
     .sort(function (a, b) { return a.d - b.d || a.i - b.i; });
 }
 
+/** The smallest rectangle holding every rectangle given. */
+function unionRect(rects) {
+  var x0 = Math.min.apply(null, rects.map(function (b) { return b.x; })), y0 = Math.min.apply(null, rects.map(function (b) { return b.y; }));
+  var x1 = Math.max.apply(null, rects.map(function (b) { return b.x + b.w; })), y1 = Math.max.apply(null, rects.map(function (b) { return b.y + b.h; }));
+  return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+}
+
 defineRecipe({ id: "tally", ships: "1.0", label: { ar: "الرقم أولًا", en: "Number first" }, feel: "story", topics: ["numbers", "stats"], requires: ["headline", "number"] }, function (ctx, P) {
   var n = ctx.number, words = headlineWords(ctx);
   if (!n) { buildSweep(ctx, P); return; }                              // nothing to count: the word cascade, so the recipe never leaves a cover empty
@@ -1069,10 +1077,17 @@ defineRecipe({ id: "tally", ships: "1.0", label: { ar: "الرقم أولًا", 
   var onStage = { opacity: 1, scale: stage.scale, x: stage.x, y: stage.y };
   P.add("number", ctx.sel(n.word), { at: 0.75, dur: 0.25, from: stage, to: onStage, ease: "out-cubic", origin: "center", delay: 0, resetTo: { opacity: 0, scale: 1, x: 0, y: 0 },
     then: [{ dt: count - 0.25, to: onStage, ease: "linear" }, { dt: 0.1, to: { opacity: 1, scale: round3(stage.scale * 1.05), x: stage.x, y: stage.y }, ease: "out-quad" }, { dt: travel, to: home, ease: "in-out-cubic" }] });
-  // The rest of the sentence waits as a ghost behind the figure (a cover with only a number on it would be an empty cover), then lights up from the figure outward.
-  order.forEach(function (x, k) { if (!inEmphasis(x.w)) P.add("word-" + x.i, ctx.sel(x.w), { at: landed + 0.1 + travel * 0.85 + k * each, dur: 0.5, from: { opacity: 0.2 }, ease: "out-cubic", delay: 0 }); });
+  // The rest of the sentence waits as a ghost around the figure (a cover with only a number on it would be an empty cover), then lights up from the figure outward.
+  // A word the figure covers, on its stage or on its way home, is not drawn at all until the figure is nearly home: nothing is ever drawn under the counting number.
+  var figMark = n.word.closest ? n.word.closest("mark.cs-em") : null;   // a figure inside the highlight keeps it: the mark is not wiped, or the figure would be clipped away while it counts
+  var pad = 14, swept = unionRect([{ x: r.x + r.w / 2 - r.w * stage.scale / 2 + stage.x, y: r.y + r.h / 2 - r.h * stage.scale / 2 + stage.y, w: r.w * stage.scale, h: r.h * stage.scale }, r]);
+  order.forEach(function (x, k) {
+    if (inEmphasis(x.w) && x.w.closest("mark.cs-em") !== figMark) return;
+    var b = ctx.rect(x.w), under = b.x < swept.x + swept.w + pad && b.x + b.w > swept.x - pad && b.y < swept.y + swept.h + pad && b.y + b.h > swept.y - pad;
+    P.add("word-" + x.i, ctx.sel(x.w), { at: landed + 0.1 + travel * 0.85 + k * each, dur: 0.5, from: { opacity: under ? 0 : 0.2 }, ease: "out-cubic", delay: 0 });
+  });
   var end = landed + 0.1 + travel * 0.85 + order.length * each + 0.4;
-  pEmphasisWipe(ctx, P, end - 0.2, 0.55);
+  pEmphasisWipe(ctx, P, end - 0.2, 0.55, false, figMark);
   pKicker(ctx, P, landed + 0.4); pMedia(ctx, P, end); pSub(ctx, P, end + 0.1); pBullets(ctx, P, end + 0.3);
   pNudge(ctx, P, 4.0); pDrift(ctx, P);
 });

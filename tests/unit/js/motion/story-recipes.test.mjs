@@ -67,6 +67,64 @@ export default {
       }
     },
     {
+      name: "tally: while the figure counts and travels, its box overlaps no visible word, and the figure itself is never clipped away (Arabic and English, 1 and 3 lines, with and without a picture, figure inside the highlight or not)",
+      async run(t) {
+        const h = await openGeometryPage();
+        try {
+          for (const chunk of ["paint", "motion", "hf"]) await h.page.addScriptTag({ content: fs.readFileSync(path.join(skill, "runtime/cs-" + chunk + ".js"), "utf8") });
+          const base = JSON.parse(fs.readFileSync("tests/cover-baseline/baseline/input/spec.json", "utf8"));
+          const r = await h.page.evaluate(async ({ base }) => {
+            const brand = JSON.parse(document.getElementById("cs-brand").textContent); if (brand.visual) { delete brand.visual.fonts; delete brand.visual.palette; }
+            const out = []; let runs = 0, frames = 0, inked = 0;
+            const heads = (en, lines, inside) => (en ? (inside ? ["==3 ideas== for a", "stronger cover", "starts here"] : ["3 ==ideas== for a", "stronger cover", "starts here"]) : (inside ? ["==٣ أفكار== جديدة", "بتغير شغلك", "من أول يوم"] : ["٣ أفكار ==جديدة==", "بتغير شغلك", "من أول يوم"])).slice(0, lines).join("\n");
+            for (const preset of ["creator", "poster"]) for (const en of [false, true]) for (const lines of [1, 3]) for (const feature of [0, 1]) for (const inside of [false, true]) {
+              const spec = JSON.parse(JSON.stringify(base)); spec.style = { presetId: preset + "@1.0" }; delete spec.frozen;
+              spec.locale = { dialect: en ? "en" : "eg", register: "dialect", digits: "western", appLanguage: en ? "en" : "ar", swipeCue: en ? "arrow-ltr" : "arrow-rtl" };
+              spec.slides[0] = { id: "s01", n: 1, type: "cover", headline: heads(en, lines, inside), kicker: en ? "For you" : "ليك", ...(feature ? { sub: en ? "An idea worth sharing." : "فكرة تستاهل المشاركة.", media: { slot: "photo", assetId: "motion-photo" } } : {}) };
+              spec.assets = [{ id: "motion-photo", kind: "photo", mime: "image/svg+xml", ref: "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="400" height="200"><rect width="400" height="200" fill="#888"/></svg>') }];
+              const deck = await CS.core.render.deck(spec, brand, { mode: "export", useFrozen: false, slideIds: ["s01"] }), el = deck.slides[0].el;
+              const tl = CS.motion.build(el, { recipe: "tally", seconds: preset === "creator" ? 5 : 6, seed: 7 }); runs++;
+              const ctrl = CS.motion.hf.install(el, tl, "cs-cover"); await ctrl.ready;
+              const slide = el.getBoundingClientRect(), k = slide.width / el.offsetWidth, holder = el.querySelector('[data-m-count="1"]'), fig = holder && holder.closest(".w");
+              if (!fig) { out.push(`${preset}/${en ? "en" : "ar"}/${lines}l/${feature}/${inside}: no figure found`); deck.dispose(); ctrl.destroy(); continue; }
+              const words = Array.from(el.querySelectorAll(".w")).filter((w) => w !== fig);
+              const rel = (n) => { const b = n.getBoundingClientRect(); return { x: (b.left - slide.left) / k, y: (b.top - slide.top) / k, w: b.width / k, h: b.height / k }; };
+              const shown = (w) => {                    // drawn at all: some opacity, and not clipped away by an ancestor's wipe
+                let a = 1; for (let n = w; n && n !== el; n = n.parentElement) {
+                  a *= parseFloat(getComputedStyle(n).opacity);
+                  const c = /inset\(([^)]*)\)/.exec(getComputedStyle(n).clipPath || "");
+                  if (c) { const v = c[1].split(/\s+/).map(parseFloat); if (v[0] + v[2] >= 99 || v[1] + v[3] >= 99) return false; }
+                }
+                return a >= 0.05;
+              };
+              const counter = tl.counters[0], from = counter.t0, to = counter.t1 + 0.1 + 0.65, bad = [];
+              for (let i = Math.floor(from * 30); i <= Math.ceil(to * 30) && i < tl.frames; i++) {
+                const time = i / 30; ctrl.seek(time); frames++;
+                const f = rel(fig);
+                if (!shown(fig)) { if (time > from + 0.3 && bad.length < 2) bad.push([+time.toFixed(2), "the figure itself is not drawn"]); continue; }
+                for (const w of words) {
+                  if (!shown(w)) continue;
+                  const b = rel(w);
+                  if (b.x < f.x + f.w && b.x + b.w > f.x && b.y < f.y + f.h && b.y + b.h > f.y && bad.length < 2) bad.push([+time.toFixed(2), w.textContent]);
+                }
+              }
+              if (inside) {                             // the figure inside the highlight: its ink is really on the canvas while it counts
+                ctrl.seek(counter.t1 - 0.2); frames++;
+                const f = rel(fig), cv = await CS.paint.toCanvas(el, { scale: 0.5 }), g = cv.getContext("2d"), d = g.getImageData(Math.max(0, Math.round(f.x / 2)), Math.max(0, Math.round(f.y / 2)), Math.max(1, Math.round(f.w / 2)), Math.max(1, Math.round(f.h / 2))).data;
+                let dark = 0; for (let p = 4; p < d.length; p += 4) if (Math.abs(d[p] - d[0]) + Math.abs(d[p + 1] - d[1]) + Math.abs(d[p + 2] - d[2]) > 120) dark++;       // ink: what differs from the box's own corner (the look decides dark or light type)
+                inked++; if (dark < 200) bad.push([counter.t1 - 0.2, "no ink of the figure on the canvas: " + dark]);
+              }
+              ctrl.destroy(); deck.dispose();
+              if (bad.length) out.push(`${preset}/${en ? "en" : "ar"}/${lines}l/${feature ? "pic" : "bare"}/${inside ? "in the highlight" : "plain"} ${JSON.stringify(bad)}`);
+            }
+            return { out, runs, frames, inked };
+          }, { base });
+          t.gte(r.runs, 2 * 2 * 2 * 2 * 2, "the check ran on every combination"); t.gte(r.inked, 8, "the ink check ran on the covers with the figure inside the highlight");
+          t.eq(r.out, [], "something is drawn under the counting figure, or the figure is not drawn");
+        } finally { await h.close(); }
+      }
+    },
+    {
       name: "tally: a cover without a number gives the word cascade, never an empty cover",
       async run(t) {
         const r = await t.page.evaluate(async () => {
@@ -82,11 +140,13 @@ export default {
       async run(t) {
         const r = await t.page.evaluate(async () => {
           const out = [];
-          for (const [fx, headline] of [["opinion", "كنت فاكر إن ==تعديل ملف== كامل محتاج ساعة، لحد ما جرّبت Claude"], ["english", "I used to think ==editing a file== took an hour, until I tried the new way"], ["opinion", null]]) {
+          for (const [fx, headline] of [["opinion", "كنت فاكر إن ==تعديل ملف== كامل محتاج ساعة، لحد ما جرّبت Claude"], ["english", "I used to think ==editing a file== took an hour, until I tried the new way"], ["opinion", null],
+            ["opinion", "كل يوم ==خطوة==\nصغيرة بتفرق في\nشغلك وفي وقتك"], ["english", "I did it in a day,\nnot a ==week=="]]) {   // nine words that fit their cover (QA: Arabic 0 BLOCK and 2 FIX for the small type, English clean)
             const spec = JSON.parse(JSON.stringify(CS_FIXTURES[fx])); if (headline) spec.slides[0] = { ...spec.slides[0], headline };
             const deck = await CS.core.render.deck(spec, null, { slideIds: ["s01"] }), el = deck.slides[0].el;
             const tl = CS.motion.build(el, { recipe: "read-along", seed: 7 }), ctrl = CS.motion.hf.install(el, tl, "cs-cover"); await ctrl.ready;
             const words = Array.from(el.querySelectorAll('.w[data-m-slot="headline"]')), lit = words.map(() => null), minOpacity = [], moved = [];
+            const slideBox = el.getBoundingClientRect(), kk = slideBox.width / el.offsetWidth, cut = words.filter((w) => { const b = w.getBoundingClientRect(); return b.left < slideBox.left - 1 || b.right > slideBox.right + 1; }).length;   // the poster itself: a headline that does not fit is not a story to judge
             for (let i = 0; i < tl.frames; i++) {
               ctrl.seek(i / 30);
               words.forEach((w, n) => {
@@ -96,7 +156,7 @@ export default {
                 if (lit[n] === null && i / 30 > 0.8 && o > 0.99) lit[n] = i / 30;
               });
             }
-            out.push({ fx, headline, n: words.length, problems: CS.motion.validate(el, tl), litAt: lit, min: Math.min(...minOpacity), moved: moved.length, recipe: tl.recipe, overlays: (tl.overlays || []).filter((o) => !/^em-trace-/.test(o.id)).length });
+            out.push({ fx, headline, n: words.length, cut, problems: CS.motion.validate(el, tl), litAt: lit, min: Math.min(...minOpacity), moved: moved.length, recipe: tl.recipe, overlays: (tl.overlays || []).filter((o) => !/^em-trace-/.test(o.id)).length });
             ctrl.destroy(); deck.dispose();
           }
           return out;
@@ -104,6 +164,7 @@ export default {
         for (const x of r) {
           const id = x.fx + " · " + x.n + " words";
           t.eq(x.recipe, "read-along"); t.eq(x.problems, [], id + " validate()");
+          if (x.n >= 9 && x.headline) t.eq(x.cut, 0, id + " the headline of nine words or more fits its cover (no word cut by the slide edge)");
           t.gte(x.min, 0.3, id + " no word ever disappears: the sentence is readable throughout the rebuild");
           t.eq(x.moved, 0, id + " no word travels, turns or scales"); t.eq(x.overlays, 0, id + " nothing but the highlight's underline trace is drawn");
           t.ok(x.litAt.every((v) => v !== null), id + " every word ends up lit");
