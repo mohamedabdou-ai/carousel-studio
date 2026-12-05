@@ -65,7 +65,7 @@ class ClaimTests(unittest.TestCase):
         by_text = {c["text"]: c for c in listing["claims"]}
         checks = self.spec()["qa"]["results"]
         self.assertTrue(any(r["rule"] == "SRC1.team-number" and r["sev"] == "BLOCK" and "40%" in r["msg"]["en"] for r in checks))
-        self.assertEqual(by_text["Two people joined."]["kind"], "count", "a number word with no unit is a count")
+        self.assertNotIn("Two people joined.", by_text, "a number word with no unit is a count of things, and a count is not proposed")
         self.assertFalse(any(r["rule"] == "SRC1.team-number" and "Two people" in r["msg"]["en"] for r in checks), "and never a BLOCK")
         self.assertTrue(any(r["rule"] == "SRC1.team-claim" and r["el"] == "caption.body" and r["sev"] == "FIX" for r in checks))
         self.assertTrue(any(r["rule"] == "SRC1.cover-consequence" and "banned" in r["msg"]["en"] for r in checks))
@@ -74,7 +74,8 @@ class ClaimTests(unittest.TestCase):
                   "--url", "https://example.test/terms", "--title", "Terms", "--quote", "Basic membership is free.",
                   "--page-date", "2026-10-11", "--caveat", "Only the basic plan is free.")
         self.edit("claim", "add", "--where", "s03.body", "--text", "Keep the idea handy.", "--kind", "other")
-        self.edit("claim", "dismiss", by_text["Two people joined."]["id"], "--reason", "count")
+        counted = self.edit("claim", "add", "--where", "s03.body", "--text", "Two people joined.", "--kind", "count")
+        self.edit("claim", "dismiss", next(c["id"] for c in self.spec()["claims"] if c["text"] == "Two people joined."), "--reason", "count")
         first = self.edit("claim", "present")
         self.assertIn("Keep the idea handy.", [a["text"] for a in first["addedMaterial"]])
         self.assertIn("Only the basic plan is free.", first["caveats"][0]["text"])
@@ -99,6 +100,28 @@ class ClaimTests(unittest.TestCase):
             with self.subTest(phrase=phrase):
                 self.assertTrue(any(c["where"] == "caption.body" and phrase in c["text"] and c["kind"] == kind for c in rows))
 
+    def test_instructions_counts_questions_examples_and_ui_states_are_not_proposed(self):
+        sys.path.insert(0, str(SCRIPTS))
+        try:
+            from _cs import claims
+        finally:
+            sys.path.remove(str(SCRIPTS))
+        none = ["Split it in two with the same look", "في Slides: السلايد دي زحمة، قسّمها اتنين بنفس الشكل", "سيب الشريط مفتوح", "اكتبه، ومعاه أكتر حاجة بتاخد وقتك فيه.",
+                "قبل ما تقول مش شغال", "هتجرّبه على أنهي ملف، وإيه أكتر حاجة بتاخد وقتك فيه؟", "مثال: الـAgent قال لعميل «تمام»", "لو المتصفح فاتح أكتر من حساب Google",
+                "والتطبيق يقدر يبعتلك إشعارات حسب الصلاحيات اللي بتديهاله.", "Three easy steps", "افتح القايمة وهتلاقي الزرار متاح", "Is it free?"]
+        env = claims.numeric_env(self.spec())
+        for sentence in none:
+            with self.subTest(sentence=sentence):
+                self.assertIsNone(claims.kind_of(sentence, env), sentence)
+        kept = [("وفقًا لتقييم مستقل من METR، التحسن تضاعف", "attribution"), ("قال المدير «الخدمة مجانية للجميع»", "price"), ("الأسعار بتبدأ من 99 جنيه", "price"),
+                ("بيبدأ في يناير 2027", "date"), ("متاح للخطط المدفوعة بس", "availability"), ("الخدمة متوفرة في مصر", "availability"), ("أرخص من البديل", "comparison"),
+                ("أكتر من 3 ملفات", "comparison"), ("وفّرنا 40% من الوقت", "number"), ("جرّب، فهي ببلاش", "price"), ("The maker says so", "attribution")]
+        for sentence, kind in kept:
+            with self.subTest(sentence=sentence):
+                self.assertEqual(claims.kind_of(sentence, env), kind, sentence)
+        # an instruction beside a fact does not hide the fact
+        self.assertEqual(claims.kind_of("اكتب الرقم، وهو 40% من الوقت", env), "number")
+
     def test_a_post_without_the_record_keeps_the_old_source_rule(self):
         sys.path.insert(0, str(SCRIPTS))
         try:
@@ -116,10 +139,10 @@ class ClaimTests(unittest.TestCase):
         self.assertEqual(blocks(spec), ["SRC1.team-number"], "the same figure written by the team is a BLOCK")
 
     def test_number_words_and_figures_are_gated_the_same_way(self):
-        self.edit("caption", "--field", "body", "Three easy steps. It arrives in three days. 3 easy steps.")
+        self.edit("caption", "--field", "body", "Three easy steps. It arrives in three days. 3 easy steps. Membership is free.")
         rows = {c["text"]: c for c in self.edit("claim", "list")["claims"] if c["where"] == "caption.body"}
         self.assertEqual(rows["It arrives in three days."]["kind"], "number", "a number word with a unit is a figure")
-        self.assertEqual(rows["Three easy steps."]["kind"], "count")
+        self.assertNotIn("Three easy steps.", rows, "a count of steps is not a claim")
         self.assertNotIn("3 easy steps.", rows, "a bare count of items is not proposed")
         checks = [(r["rule"], r["sev"]) for r in self.spec()["qa"]["results"] if r.get("el") == "caption.body"]
         self.assertIn(("SRC1.team-number", "BLOCK"), checks)

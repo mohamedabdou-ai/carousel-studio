@@ -11,3 +11,6 @@ Object.assign(CS.ui._pure, {
   lookPreviewSpec: lookPreviewSpec, coverCandidates: coverCandidates, coverOrder: coverOrder, coverPreviewSpec: coverPreviewSpec
 });
 Object.assign(CS.ui._.screens, { preview: PreviewScreen, motion: MotionScreen, copy: CopyScreen, export: ExportScreen, about: AboutScreen });
+
+Object.assign(CS.ui._, { factsPanel: FactsPanel, presentTeamAdds: presentTeamAdds, revealTeamAdds: revealTeamAdds });
+Object.assign(CS.ui._pure, { factsModel: factsModel, factsTexts: factsTexts, teamAddsModel: teamAddsModel });
