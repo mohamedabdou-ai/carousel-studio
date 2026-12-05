@@ -495,7 +495,9 @@ def gate_c4(ctx: Ctx, out: list) -> None:
             if m:
                 emit(ctx, out, "C4.bait", slide=t["slide"], el=t["el"], vars={"text": m["text"]})
     for slide in with_cta:
-        if slide["cta"].get("kind") == "keyword-dm":
+        # a CTA the intent already rules out gets that one finding, never the keyword checks too (JS twin: src/qa/hooks.js)
+        if slide["cta"].get("kind") == "keyword-dm" and not any(
+                f.get("rule") == "C4.intent" and f.get("el") == f"{slide.get('id')}.cta" for f in out):
             keyword_checks(ctx, out, slide)
     if ctx.active("C4.keyword-asset"):
         kw = next((s for s in with_cta if s["cta"].get("kind") == "keyword-dm"), None)

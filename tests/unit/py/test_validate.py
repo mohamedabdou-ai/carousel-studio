@@ -179,6 +179,7 @@ class ValidateTests(unittest.TestCase):
 
     def test_keyword_must_name_the_asset_and_use_a_topic_word_with_auto_reply(self):
         spec = self.spec()
+        spec["intent"] = "sell"  # an intent that allows a keyword CTA; one that rules it out reports C4.intent alone
         spec["brief"]["topic"] = "organize a shelf"
         spec["slides"][-1]["cta"] = {"kind": "keyword-dm", "text": "Comment shelf for the drawer chart"}
         spec["captionPack"]["asset"] = {"keyword": "shelf", "description": "drawer chart", "delivery": "instant"}

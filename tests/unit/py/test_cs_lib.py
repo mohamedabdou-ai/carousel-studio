@@ -453,6 +453,17 @@ class TextGateTests(unittest.TestCase):
         spec["captionPack"]["asset"]["keyword"] = "ورشة"
         self.assertIn("C4.keyword-promise", rules(), "a keyword that is not a topic word is still flagged")
 
+    def test_a_cta_the_intent_rules_out_gets_one_finding_not_three(self) -> None:
+        # the JS twin (tests/unit/js/qa/hook-policy.test.cjs) skips the keyword checks where C4.intent fired
+        spec = json.loads((FIXTURES / "auto" / "eg.json").read_text(encoding="utf-8"))[2]
+        brand = load("brand.eg.creator.json")
+        brand["ext"]["commentAutoReply"] = False
+        found = lambda: sorted(r["el"] + " " + r["rule"] for r in cs.qa.run_text_gates(spec, brand, gates=["C4"])
+                               if r["rule"] in ("C4.intent", "C4.keyword-promise", "C4.keyword-repeat"))
+        self.assertEqual(found(), ["s09.cta C4.keyword-promise"])
+        spec["intent"] = "save"
+        self.assertEqual(found(), ["s09.cta C4.intent"])
+
     def test_clean_decks_pass(self) -> None:
         brand = load("brand.eg.creator.json")
         for name in ("spec.eg.8slides.json", "spec.gulf.9slides.json", "spec.levant.10slides.json"):
