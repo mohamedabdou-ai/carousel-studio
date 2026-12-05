@@ -39,7 +39,6 @@ try {
     presets: CS.core.registry.listPresets().map((p) => p.id),
   }));
   if (!info.packs.includes("ramadan-2027")) fail("ramadan-2027 is not registered in the page");
-  if (!info.sheet) fail("the ornament sheet is not in the page");
   const ids = flag("presets") ? flag("presets").split(",") : info.presets;
   if (!flag("presets") && ids.length !== 7) fail("expected seven looks, got " + ids.join(","));
   for (const id of ids) {
@@ -70,6 +69,31 @@ try {
         return h;
       };
       res.pixOff = await paint(base); res.pixNull = await paint(nulled); res.pixOn = await paint(withPack);
+      // measured: no ornament box meets a chrome box, a text slot or the person, on the cover and an inner slide, in both directions
+      res.overlaps = [];
+      for (const dialect of ["eg", "en"]) {
+        const sp = JSON.parse(JSON.stringify(withPack)); sp.locale.dialect = dialect;
+        if (dialect === "en") { sp.locale.appLanguage = "en"; sp.locale.swipeCue = "arrow-ltr"; }
+        const pickIds = [sp.slides[0].id, sp.slides.find((s) => s.type === "item" || s.type === "stat").id, sp.slides.find((s) => s.type === "cta").id];
+        const d2 = await CS.core.render.deck(sp, brand, { mode: "export", useFrozen: false, slideIds: pickIds });
+        for (const r of d2.slides) {
+          const root = r.el, rb = root.getBoundingClientRect();
+          const box = (n) => { const q = n.getBoundingClientRect(); return { l: q.left - rb.left, t: q.top - rb.top, r: q.right - rb.left, b: q.bottom - rb.top }; };
+          const orn = [...root.querySelectorAll("[data-occasion-box]")].map(box);
+          const others = [...root.querySelectorAll(".cs-header *, .cs-footer *, [data-slot], [data-presenter-pose], [data-presenter-pictures] *")].filter((n) => !n.closest("[data-occasion-box]") && n.getBoundingClientRect().width > 0 && n.textContent.trim() !== "" || n.matches("[data-presenter-pose], img")).map(box);
+          if (!orn.length && !(root.dataset.type === "cover" && root.dataset.preset === "presence")) res.overlaps.push(dialect + " " + r.id + ": no ornament");
+          for (const o of orn) for (const c of others) if (o.l < c.r - 1 && c.l < o.r - 1 && o.t < c.b - 1 && c.t < o.b - 1) res.overlaps.push(dialect + " " + r.id + " " + root.dataset.type + ": ornament " + [o.l, o.t, o.r, o.b].map(Math.round) + " meets " + [c.l, c.t, c.r, c.b].map(Math.round));
+          const txt = root.textContent;
+          if (root.dataset.type === "cta" && !/رمضان|Ramadan/.test(txt)) res.overlaps.push(dialect + " " + r.id + ": no greeting on the closing slide");
+        }
+        d2.dispose();
+      }
+      const off2 = JSON.parse(JSON.stringify(withPack)); off2.style.occasionGreeting = false;
+      const dg = await CS.core.render.deck(off2, brand, { mode: "export", useFrozen: false, slideIds: [off2.slides.find((s) => s.type === "cta").id] });
+      res.greetingOff = !/رمضان/.test(dg.slides[0].el.querySelector(".cs-bridge")?.textContent || ""); dg.dispose();
+      const eid = JSON.parse(JSON.stringify(withPack)); eid.style.occasionMoment = "eid-al-fitr";
+      const de = await CS.core.render.deck(eid, brand, { mode: "export", useFrozen: false, slideIds: [eid.slides.find((s) => s.type === "cta").id] });
+      res.eidGreeting = /عيد/.test(de.slides[0].el.textContent); de.dispose();
       const A = CS.core.approval, fp = (k, s) => A.fingerprint(s, k, brand);
       res.designMoves = fp("design", base) !== fp("design", withPack);
       res.scriptStays = fp("script", base) === fp("script", withPack);
@@ -82,6 +106,9 @@ try {
     if (out.findings.length) problems.push(...out.findings);
     if (out.pixOff !== out.pixNull) problems.push("painted cover differs with occasionId null");
     if (out.pixOn === out.pixOff) problems.push("the painter does not paint the ornament");
+    if (out.overlaps.length) problems.push(...out.overlaps);
+    if (!out.greetingOff) problems.push("the greeting switch does not turn the greeting off");
+    if (!out.eidGreeting) problems.push("the Eid greeting is not used for occasionMoment eid-al-fitr");
     if (!out.designMoves) problems.push("the design fingerprint did not move");
     if (!out.scriptStays) problems.push("the script fingerprint moved");
     if (problems.length) { bad += problems.length; console.log("FAIL " + id.padEnd(10) + problems.join(" | ")); }

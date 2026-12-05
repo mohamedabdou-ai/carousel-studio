@@ -21,13 +21,13 @@
    "entries": {
     "cover": {
      "file": "swiss/cover.png",
-     "bytes": 33804,
-     "sha256": "bd0938cb9a9dbba2"
+     "bytes": 34007,
+     "sha256": "4e2f6b742e0948d6"
     },
     "cover@top": {
      "sameAs": "cover",
      "variant": "top",
-     "sha256": "bd0938cb9a9dbba2"
+     "sha256": "4e2f6b742e0948d6"
     },
     "cover@number": {
      "file": "swiss/cover-number.png",
@@ -37,14 +37,14 @@
     },
     "cover@center": {
      "file": "swiss/cover-center.png",
-     "bytes": 33810,
-     "sha256": "27ae7019133442b1",
+     "bytes": 34044,
+     "sha256": "1e4d495427985bc5",
      "variant": "center"
     },
     "frame0": {
      "file": "swiss/frame0.png",
-     "bytes": 37716,
-     "sha256": "53c2c11041953d7d",
+     "bytes": 37828,
+     "sha256": "5fdd14ca1b8e2840",
      "frame0VsPoster": 1,
      "recipe": "calm"
     }
@@ -186,29 +186,29 @@
    "entries": {
     "cover": {
      "file": "interface/cover.png",
-     "bytes": 43978,
-     "sha256": "c684262d2ad5f04f"
+     "bytes": 43843,
+     "sha256": "9bbb40e45c667cb7"
     },
     "cover@top": {
      "sameAs": "cover",
      "variant": "top",
-     "sha256": "c684262d2ad5f04f"
+     "sha256": "9bbb40e45c667cb7"
     },
     "cover@split": {
      "sameAs": "cover",
      "variant": "split",
-     "sha256": "c684262d2ad5f04f"
+     "sha256": "9bbb40e45c667cb7"
     },
     "cover@center": {
      "file": "interface/cover-center.png",
-     "bytes": 44186,
-     "sha256": "d2d55edee8b62080",
+     "bytes": 44235,
+     "sha256": "5a0b9d3ec2cf6beb",
      "variant": "center"
     },
     "frame0": {
      "file": "interface/frame0.png",
-     "bytes": 49124,
-     "sha256": "4d0963649f8adf78",
+     "bytes": 48943,
+     "sha256": "f4c8bf2fa8130b33",
      "frame0VsPoster": 1,
      "recipe": "calm"
     }

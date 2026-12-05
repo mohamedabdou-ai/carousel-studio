@@ -211,13 +211,8 @@
       "roles.accent2"
     ],
     "tokens": {
-      "roles.accent2": "#D6AE4A"
-    },
-    "motifs": [
-      "motifs/lantern.svg",
-      "motifs/crescent-window.svg",
-      "motifs/lattice-band.svg"
-    ]
+      "roles.accent2": "#E3B948"
+    }
   },
   "copyKit": {
     "greetings": {
@@ -283,5 +278,14 @@
     "noKaabaForSelling": true,
     "noDisputedMaps": true,
     "term": "الخليج العربي"
+  },
+  "palette": {
+    "ground": "#101B33",
+    "surface": "#1A2A4A",
+    "ink": "#F7EFD9",
+    "inkMuted": "#C9C2AE",
+    "accent": "#E3B948",
+    "onAccent": "#101B33",
+    "line": "#3B4F78"
   }
 }

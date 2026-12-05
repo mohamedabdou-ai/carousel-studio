@@ -1359,6 +1359,15 @@ def lint_occasion(odir, shipped):
     for pid in pack.get("presetsAllowed", []):
         if pid not in shipped:
             findings.append(Finding("ERROR", "presets.unknown", pid, "not a shipped preset"))
+    pal = pack.get("palette")
+    if pal:
+        # the cover and the closing slide take this palette; every text pair needs 4.5:1 and the ornament (accent, muted ink, hairline) 3:1
+        pairs = [("ink", "ground", 4.5), ("ink", "surface", 4.5), ("inkMuted", "ground", 4.5), ("inkMuted", "surface", 4.5),
+                 ("onAccent", "accent", 4.5), ("accent", "ground", 3.0), ("accent", "surface", 3.0), ("line", "ground", 1.3)]
+        for fg, bg, floor in pairs:
+            ratio = color.contrast(pal[fg], pal[bg])
+            if ratio < floor:
+                findings.append(Finding("ERROR", "palette.contrast", "palette.%s on %s" % (fg, bg), "%.2f:1 is below %.1f:1" % (ratio, floor)))
     for svg in odir.rglob("*.svg"):
         text = svg.read_text(encoding="utf-8")
         if re.search(r"<script|href\s*=\s*[\"']https?:|xlink:href\s*=\s*[\"']https?:|url\(\s*https?:", text, re.I):

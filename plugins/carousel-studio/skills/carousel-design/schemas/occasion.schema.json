@@ -323,6 +323,50 @@
         }
       },
       "additionalProperties": false
+    },
+    "palette": {
+      "type": "object",
+      "description": "The seasonal palette the cover and the closing slide take (night ground, surface, cream ink, muted ink, gold accent, ink on the accent, hairline). preset_lint checks every pair; inner slides keep the look's own grounds.",
+      "properties": {
+        "ground": {
+          "type": "string",
+          "pattern": "^#[0-9A-Fa-f]{6}$"
+        },
+        "surface": {
+          "type": "string",
+          "pattern": "^#[0-9A-Fa-f]{6}$"
+        },
+        "ink": {
+          "type": "string",
+          "pattern": "^#[0-9A-Fa-f]{6}$"
+        },
+        "inkMuted": {
+          "type": "string",
+          "pattern": "^#[0-9A-Fa-f]{6}$"
+        },
+        "accent": {
+          "type": "string",
+          "pattern": "^#[0-9A-Fa-f]{6}$"
+        },
+        "onAccent": {
+          "type": "string",
+          "pattern": "^#[0-9A-Fa-f]{6}$"
+        },
+        "line": {
+          "type": "string",
+          "pattern": "^#[0-9A-Fa-f]{6}$"
+        }
+      },
+      "required": [
+        "ground",
+        "surface",
+        "ink",
+        "inkMuted",
+        "accent",
+        "onAccent",
+        "line"
+      ],
+      "additionalProperties": false
     }
   },
   "required": [

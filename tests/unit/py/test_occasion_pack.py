@@ -75,20 +75,12 @@ class PackData(unittest.TestCase):
             self.assertTrue(s[flag], flag)
         self.assertEqual(s["term"], "الخليج العربي")
 
-    def test_ornament_is_vector_and_scoped(self):
-        css = (PACK / "decor.css").read_text(encoding="utf-8")
-        bare = css.replace("http://www.w3.org/2000/svg", "")        # the SVG namespace is not a network reference
-        self.assertNotRegex(bare, r"https?:|@import|<script|filter\s*:|mask|animation")
-        for sel in re.findall(r"([^{}]+)\{[^{}]*\}", re.sub(r"/\*.*?\*/", "", css, flags=re.S)):
-            for part in sel.split(","):
-                self.assertIn('[data-occasion="ramadan-2027"]', part, part)
-        self.assertLess(len(css.encode("utf-8")), 64 * 1024)
-        # the motif files are the gold drawings inside the sheet
-        for name in self.pack["overlay"]["motifs"]:
-            svg = (PACK / name).read_text(encoding="utf-8").strip()
-            enc = svg.replace("%", "%25").replace("<", "%3C").replace(">", "%3E").replace("#", "%23")
-            self.assertIn(enc, css, name)
-            self.assertNotRegex(svg, r"<text|<image|href=")
+    def test_palette_and_no_stylesheet(self):
+        # the palette is data (preset_lint checks every pair); the ornament is drawn by the engine from token colours, so the pack ships no stylesheet
+        self.assertFalse((PACK / "decor.css").exists())
+        pal = self.pack["palette"]
+        self.assertEqual(sorted(pal), sorted(["ground", "surface", "ink", "inkMuted", "accent", "onAccent", "line"]))
+        self.assertEqual(self.pack["overlay"]["tokens"]["roles.accent2"], pal["accent"])
 
 
 class PlanOffer(unittest.TestCase):
@@ -125,7 +117,6 @@ class BuiltPage(unittest.TestCase):
             r = run([DESIGN / "scripts" / "build_studio.py", "--spec", spec, "--view", "design", "--standalone", "--out", out], env=dict(ENV, CS_ALL_PRESETS="1"))
             self.assertEqual(r.returncode, 0, r.stderr)
             html = out.read_text(encoding="utf-8")
-            self.assertIn('<style data-cs-decor="occasion-ramadan-2027" data-cs-slide-css>', html)
             m = re.search(r'<script type="application/json" id="cs-occasions">(.*?)</script>', html, re.S)
             self.assertEqual([p["id"] for p in json.loads(m.group(1))], ["ramadan-2027"])
 

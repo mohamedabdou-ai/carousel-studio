@@ -63,12 +63,12 @@
       "h1": 84,
       "h2": 68,
       "title": [
-        64,
-        72
+        68,
+        88
       ],
       "body": [
-        44,
-        48
+        46,
+        50
       ],
       "small": 34,
       "micro": 30
@@ -239,7 +239,7 @@
     "stroke": 2.4,
     "cap": "round",
     "join": "round",
-    "container": "disc",
+    "container": "square",
     "radius": {
       "chip": 999,
       "tile": 28,
@@ -262,8 +262,8 @@
     "colors": {
       "note": "#F2E3B6",
       "support": [
-        "#5DB8A0",
-        "#D98A72"
+        "#F7F1E3",
+        "#EEBA66"
       ]
     },
     "mark": "outline",
