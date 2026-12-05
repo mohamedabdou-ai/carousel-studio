@@ -27,6 +27,18 @@ def _pick(obj, group):
     return {key: _value(obj, key.split(".")) for key in _inputs()[group]}
 
 
+def is_screenshot(asset):
+    """The one place that decides which picture is a screenshot (twin of isScreenshot in src/approval/approval.js). A screenshot is a real
+    capture, so the no-text check does not apply to it; it needs a complete shot record and is never flagged as AI-made."""
+    shot = asset.get("shot") if isinstance(asset, dict) else None
+    original = shot.get("original") if isinstance(shot, dict) else None
+    source = shot.get("source") if isinstance(shot, dict) else None
+    sha = original.get("sha256") if isinstance(original, dict) else None
+    return bool(isinstance(shot, dict) and shot.get("v") == 1 and shot.get("kind") == "screenshot" and asset.get("kind") == "image"
+                and asset.get("aiGenerated") is False and isinstance(source, dict) and source.get("by") in ("creator", "captured")
+                and isinstance(sha, str) and len(sha) == 64 and all(c in "0123456789abcdef" for c in sha))
+
+
 def brand_key(brand):
     return canon.hash16(_pick(brand, "brand")) if brand else None
 
@@ -58,7 +70,8 @@ def fingerprint(spec, kind, brand=None, *, brand_hash=None, media=None):
         cover = next((s for s in slides if s.get("type") in ("cover", "poster")), (slides or [{}])[0])
         payload.update(slides=[_pick(s, "designSlide") for s in slides], cover=_pick(cover, "coverSlide"),
                        hasFigure=any(s.get("number", {}).get("value") for s in slides),
-                       assets=[_pick(a, "asset") for a in spec.get("assets", [])],
+                       assets=[dict(_pick(a, "asset"), **_pick(a, "assetShot")) if a.get("shot") else _pick(a, "asset")
+                               for a in spec.get("assets", [])],
                        brand=brand_key(brand) if brand is not None else brand_hash, media=media or {})
     return canon.hash16(payload)
 

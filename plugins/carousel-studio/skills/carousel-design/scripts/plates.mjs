@@ -6,6 +6,7 @@
  *   [--prompt-id ID --tool REF --text-checked-at ISO] (embed without a manifest record)
  *   [--layout-type proof --variant screenshot --slot screenshot]
  * node plates.mjs pose --source PHOTO --out FILE.webp [--edge right|left] [--max-side PX]
+ * node plates.mjs shot list|register|crop|cover|scale|callout|place|check --dir POST ...   real screenshots (shots.mjs, plates.md "Screenshots")
  * Shared options: --spec FILE --chromium PATH --headed --timeout MS.
  * JSON goes only to stdout; progress and cs-error messages go to stderr.
  */
@@ -20,6 +21,7 @@ import { EXIT, LaneError, launchChromium, buildStudioPage, serveDirectory, prese
 import { readPlanSource, savePlanSpec } from "./plan.mjs";
 import { validateManifest, refCap, makeAsset, attachPlate, plateFindings } from "./plates-lib.mjs";
 import { measureSlots, fitImage, preparePose } from "./plates-browser.mjs";
+import { runShot, shotText } from "./shots.mjs";
 
 const SK = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const COMMANDS = ["slots", "fit", "embed", "apply", "restyle", "check", "pose"];
@@ -69,7 +71,7 @@ function schemaRuntime() {
   for (const chunk of ["core", "approval"]) vm.runInContext(fs.readFileSync(path.join(SK, `runtime/cs-${chunk}.js`), "utf8"), box, { timeout: 10000 });
   const schema = readPlanSource(path.join(SK, "schemas/spec.schema.json")).value;
   box.CS.core.schema.register("spec", schema);
-  return { schema, imageHash: asset => box.CS.core.approval.imageHash(asset), validate: spec => {
+  return { schema, imageHash: asset => box.CS.core.approval.imageHash(asset), isShot: asset => box.CS.core.approval.isScreenshot(asset), validate: spec => {
     const checked = box.CS.core.schema.validateAgainst(schema, spec);
     return checked.ok ? box.CS.core.spec.validate(spec) : { ...checked, structure: [] };
   } };
@@ -201,6 +203,8 @@ async function pictureSlots(page, spec, brand, rows) {
 }
 
 export async function runPlates(argv, { log = m => process.stderr.write(m + "\n") } = {}) {
+  // Real screenshots of a tool on how-to slides: node plates.mjs shot list|register|crop|cover|scale|callout|place|check
+  if (argv[0] === "shot") return runShot(argv.slice(1), { log });
   const o = parseArgs(argv);
   if (o.help) return { code: 0, help: USAGE };
   if (Number(process.versions.node.split(".")[0]) < 22) throw new LaneError("E_NO_CAPABILITY", "Node.js 22 or newer is required", EXIT.INTERNAL);
@@ -232,7 +236,7 @@ export async function runPlates(argv, { log = m => process.stderr.write(m + "\n"
   if (!valid.ok) {
     if (o.command !== "check") fail("spec does not match the schema: " + JSON.stringify(errors.slice(0, 4)));
     const findings = errors.map(e => ({ code: "schema", severity: "BLOCK", message: e.path + ": " + e.message }));
-    findings.push(...plateFindings(spec, null, cap));
+    findings.push(...plateFindings(spec, null, cap, runtime.isShot));
     return { code: 2, result: { ok: false, command: o.command, findings, framesMeasured: false } };
   }
   const brandFile = o.brand ? path.resolve(o.brand) : fs.existsSync(path.join(dir, "brand.json")) ? path.join(dir, "brand.json") : undefined;
@@ -295,7 +299,7 @@ export async function runPlates(argv, { log = m => process.stderr.write(m + "\n"
       return { code: 0, result: { ok: true, command: o.command, presetId: spec.style.presetId, slides } };
     }
     if (o.command === "check") {
-      const findings = plateFindings(spec, slides, cap);
+      const findings = plateFindings(spec, slides, cap, runtime.isShot);
       return { code: resultCode(findings), result: { ok: !findings.length, command: o.command, findings, slides } };
     }
     const fitted = [];
@@ -324,7 +328,7 @@ export async function runPlates(argv, { log = m => process.stderr.write(m + "\n"
       }
     }
     if (o.command === "fit") return { code: 0, result: { ok: true, command: o.command, pictures: fitted } };
-    const findings = plateFindings(spec, slides, cap).filter(f => records.some(r => r.slideId === f.slideId));
+    const findings = plateFindings(spec, slides, cap, runtime.isShot).filter(f => records.some(r => r.slideId === f.slideId));
     if (findings.length) fail("prepared pictures failed checks: " + JSON.stringify(findings));
     const changed = !isDeepStrictEqual(spec, input.value);
     if (changed) {
@@ -345,6 +349,7 @@ export async function runPlates(argv, { log = m => process.stderr.write(m + "\n"
 }
 
 function textResult(r) {
+  if (r.shot) return shotText(r);
   if (r.command === "pose") return `${r.width} × ${r.height} · ${r.bytes} B · ${r.out}`;
   if (r.slides && r.command === "slots") return r.slides.map(s => {
     const primary = s.variant === "free" && !s.supported ? `${s.slideId}: ${s.reason}` : s.slots?.some(v => v.name === "picture") ? `${s.slideId} ${s.type}/free ? authored picture slots` : s.supported ? `${s.slideId} ${s.type}/${s.variant} ${s.frame.width.toFixed(1)} × ${s.frame.height.toFixed(1)} px · ${s.ratio.toFixed(4)}:1 · subject band 55%` : `${s.slideId}: ${s.reason} → ${s.suggestion.type}/${s.suggestion.variant}`;

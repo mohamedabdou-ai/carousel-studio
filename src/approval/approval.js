@@ -114,7 +114,7 @@
       const cover = slides.find(s => s.type === "cover" || s.type === "poster") || slides[0];
       Object.assign(payload, {
         slides: slides.map(s => pick(s, "designSlide")), cover: pick(cover, "coverSlide"),
-        hasFigure: slides.some(s => Boolean(s.number?.value)), assets: (spec.assets || []).map(a => pick(a, "asset")),
+        hasFigure: slides.some(s => Boolean(s.number?.value)), assets: (spec.assets || []).map(a => a && a.shot ? Object.assign(pick(a, "asset"), pick(a, "assetShot")) : pick(a, "asset")),
         brand: brand === undefined ? brandHash || null : brandKey(brand), media: media || {}
       });
     }
@@ -230,11 +230,20 @@
   }
   /* A «no text inside» check stands for the bytes it was given for. A check without a hash is an older one and stands. When the bytes
    * cannot be read here, the digest registered at upload (the design approval's mediaDigests) stands in; with neither, "unbound". */
+  /* The one place that decides which picture is a screenshot. A screenshot is a real capture that a creator supplied or that Claude took in
+   * a browser the creator connected: it has text inside by nature, so the no-text check does not apply to it. It needs a complete shot record
+   * and is never flagged as AI-made. The twin of is_screenshot in _cs/approval.py (tested against each other). */
+  function isScreenshot(asset) {
+    const s = asset && asset.shot, o = s && typeof s === "object" && !Array.isArray(s) ? s.original : null;
+    return !!(s && s.v === 1 && s.kind === "screenshot" && asset.kind === "image" && asset.aiGenerated === false &&
+      s.source && (s.source.by === "creator" || s.source.by === "captured") && o && /^[a-f0-9]{64}$/.test(o.sha256 || ""));
+  }
   function holds(asset, check, stored) {
+    if (isScreenshot(asset)) return true;
     if (!check || check.textChecked !== true) return false;
     if (!check.bytesHash) return true;
     const now = imageHash(asset) || (asset?.ref && stored && stored[asset.ref]) || null;
     return now === null ? "unbound" : now === check.bytesHash;
   }
-  CS.core.approval = { freeText, unpresented, fold, fingerprint, matches, stamp, reconcile, afterTool, studioEdit, registerMedia, hydrate, mediaFor, imageHash, holds, reviewed: holds };
+  CS.core.approval = { freeText, unpresented, fold, fingerprint, matches, stamp, reconcile, afterTool, studioEdit, registerMedia, hydrate, mediaFor, imageHash, holds, isScreenshot, reviewed: holds };
 })();

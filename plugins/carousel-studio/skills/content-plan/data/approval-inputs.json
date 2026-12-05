@@ -21,5 +21,6 @@
   ],
   "coverSlide": ["kicker", "headline", "sub"],
   "asset": ["id", "kind", "ref", "mime", "width", "height", "mirror"],
+  "assetShot": ["shot.kind", "shot.zoomOf", "shot.steps", "shot.callouts.id", "shot.callouts.kind", "shot.callouts.at", "shot.callouts.n", "shot.callouts.zoom"],
   "brand": ["handle", "name", "visual", "ext.savedLook.palette.accent"]
 }
