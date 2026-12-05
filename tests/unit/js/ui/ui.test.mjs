@@ -20,7 +20,7 @@ const scratch = path.join(os.tmpdir(), "cs-r3", "U1");
 fs.mkdirSync(scratch, { recursive: true });
 const built = fs.mkdtempSync(path.join(scratch, "unit-"));
 const build = (out) => {
-  const result = spawnSync(process.execPath, ["tools/build.mjs", "--module", "approval", "--module", "ui", "--module", "brandbook", "--module", "visual-ui", "--out", out], { cwd: root, encoding: "utf8" });
+  const result = spawnSync(process.execPath, ["tools/build.mjs", "--module", "approval", "--module", "ui", "--module", "brandbook", "--module", "visual-ui", "--module", "export", "--out", out], { cwd: root, encoding: "utf8" });
   assert.equal(result.status, 0, result.stderr || result.stdout);
 };
 build(built);
@@ -44,7 +44,7 @@ function loadChunks(extra = {}) {
   const blocks = { "cs-ui-strings": { textContent: JSON.stringify(strings) }, ...extra.blocks };
   const sandbox = {
     console: extra.console || console,
-    TextDecoder, AbortController,
+    TextDecoder, TextEncoder, AbortController,
     setTimeout, clearTimeout,
     navigator: {},
     requestAnimationFrame: (fn) => setTimeout(fn, 0),
@@ -692,6 +692,58 @@ test("late export registration keeps capability caching, current dialect, source
     runs.push(calls);
   }
   assert.deepEqual(runs[0], runs[1]);
+});
+
+test("the still cover after a cover video that failed its file check: findings of the video file do not block a kit with no video, every other blocker still does", async () => {
+  const w = loadChunks({ coreOnly: true, internals: true });
+  w.CS.ui._.toast = () => {};
+  const calls = [];
+  const loop = { rule: "V1.loop", gate: "V1", sev: "BLOCK", el: "3x4/01-cover.mp4", slide: null };
+  const ctx = {
+    spec: { id: "post", mode: "fast", approvals: { script: { at: "2026-12-01" }, design: { at: "2026-12-01" } }, frozen: {}, slides: [{ id: "s01" }], cover: { motion: { recipe: "stamp" } } }, brand: {}, assets: () => null,
+    caps: { downloads: true }, bus: { on() {}, emit() {} }, qa: { all: [], stale: false, generation: 0, fileFindings: [] },
+    blockers() { return this.qa.fileFindings.filter((r) => r.sev === "BLOCK" && !r.overridden); },
+    anyAi: () => false, commit(fn) { this.spec = fn(this.spec); },
+  };
+  vm.runInContext(chunkText("cs-brandbook.js"), w);
+  w.CS.core.freeze = { verify: () => ({ ok: true }) }; ctx.tokens = {};
+  w.document.querySelectorAll = () => [];
+  w.CS.export = {
+    capabilities: async () => ({ videoEncoder: true, h264: true }),
+    kit: async (spec, context, opts) => {
+      calls.push(opts.video);
+      const results = opts.video === false ? [] : [loop];
+      return { zip: { path: "kit.zip", bytes: new Uint8Array([1]) }, files: [{ path: "3x4/01-cover.png", w: 1080, h: 1440 }], skipped: [], video: opts.video === false ? [] : [{ loop: { source: "file" } }],
+        report: { status: results.some((r) => r.sev === "BLOCK") ? "block" : "pass", results } };
+    },
+    save: async (files) => ({ mode: "anchor", saved: files.map((f) => f.path), failed: [], declined: [] }),
+    text: { postingGuide: () => ({ bytes: new Uint8Array() }) },
+  };
+  w.CS.ui.__test.ensureExport(ctx);
+  w.CS.ui.setUiDialect("eg");
+  // the first export: the video file fails its check
+  assert.equal((await ctx.exportKit()).failed[0].error, "export-qa");
+  assert.deepEqual(plain(ctx.exp.made.items.find((x) => x.id === "video")).action, "still");
+  assert.equal(ctx.qa.fileFindings.length, 1, "the failed video file's finding is among the findings");
+  assert.equal(ctx.exportReadiness().reason, "blocked", "with the video, the failed file still blocks");
+  assert.equal(ctx.exportReadiness({ video: false }).ok, true, "findings that belong to the video file do not block a kit with no video");
+  // the button: the kit with the still cover is made and handed over
+  const still = await ctx.exportKit({ video: false });
+  assert.deepEqual(plain(still.saved), ["kit.zip"], "the kit zip is requested");
+  assert.deepEqual(calls, [true, false], "the kit was made without the video");
+  const made = ctx.exp.made.items.find((x) => x.id === "video");
+  assert.deepEqual([made.ok, made.off, made.action], [true, true, undefined], "the card says the cover leaves as a still image, with no way out to offer");
+  assert.equal(ctx.exp.fileLoop, null, "nothing says the video is broken, or fine, about a kit that has none");
+  assert.equal(ctx.blockers().length, 0, "the failed video is no longer among the findings");
+  // later with the video again: the video is checked again from its file
+  assert.equal((await ctx.exportKit()).failed[0].error, "export-qa");
+  assert.deepEqual(calls, [true, false, true]);
+  // another blocker is not the video file's: it still stops the still-cover kit
+  ctx.qa.fileFindings = [loop, { rule: "L1.overflow", gate: "L1", sev: "BLOCK", el: "s01.headline", slide: "s01" }];
+  assert.equal(ctx.exportReadiness({ video: false }).reason, "blocked");
+  const refused = await ctx.exportKit({ video: false });
+  assert.equal(refused.failed[0].error, "blocked");
+  assert.deepEqual(calls, [true, false, true], "no kit was made");
 });
 
 test("serialized HTML notice agrees byte for byte with the Python builder", () => {
@@ -1500,15 +1552,18 @@ test("gallery strings: every recipe has its one-line fit, every reason its text,
 });
 
 /* ------------------------------------------------------------------ the Export screen says what was made */
+/** A spec the schema accepts (the unit tests of this card once used one it refuses, and so never saw the card tell every kit its caption was missing). */
+const kitSpec = (over = {}) => { const s = cleanSpec(); s.slides = s.slides.slice(0, 3); s.cover = { motion: { recipe: "highlight-sweep", seconds: 6 } };
+  s.captionPack = { firstLine: "أول سطر", keywordLine: "كلمة مفتاحية", body: "كابشن قصير للنشر", cta: "احفظه", hashtags: ["#أدوات"], perSlide: ["أ", "ب", "ج"], alt: ["وصف الغلاف", "وصف الثانية", "وصف الثالثة"] };
+  return { ...s, ...over }; };
 function kitFixture(over = {}) {
-  const spec = { format: "carousel", slides: [{ id: "s01" }, { id: "s02" }, { id: "s03" }], cover: { motion: { recipe: "highlight-sweep", seconds: 6 } },
-    captionPack: { caption: "كابشن قصير للنشر", alt: ["وصف الغلاف", "وصف الثانية", "وصف الثالثة"] }, ...(over.spec || {}) };
+  const spec = kitSpec(over.spec);
   const png = ["01-cover", "02-item", "03-item"].map((n) => ({ path: `3x4/${n}.png`, w: 1080, h: 1440 })), crop = ["01-cover", "02-item", "03-item"].map((n) => ({ path: `4x5/${n}.jpg`, w: 1080, h: 1350 }));
   const files = over.files || [...png, ...crop, { path: "3x4/01-cover.mp4" }, { path: "caption.txt" }];
   return { spec, kit: { files, skipped: over.skipped || [], report: { results: over.results || [] } } };
 }
 const summaryIn = (dialect, { spec, kit }, o) => {
-  const w = loadChunks();
+  const w = loadChunks(); vm.runInContext(chunkText("cs-export.js"), w);   // the real text files of the kit
   w.CS.ui._pure.loadUiStrings(); w.CS.ui.setUiDialect(dialect);
   return plain(w.CS.ui._.kitSummary(spec, kit, { finding: (r) => r.text, ...o }));
 };
@@ -1520,7 +1575,9 @@ test("export summary: a sound kit says what it holds in plain words, and nothing
   assert.deepEqual(s.items.map((x) => x.id), ["slides", "video", "caption", "alt"]);
   assert.ok(s.items.every((x) => x.ok && !x.fix && !x.action));
   assert.match(itemOf(s, "slides").text, /3/); assert.match(itemOf(s, "slides").text, /1080×1440/); assert.match(itemOf(s, "slides").text, /1080×1350/);
-  assert.match(itemOf(s, "caption").text, /16/, "the caption's length is stated");
+  const written = ["أول سطر"+'\n'+"كلمة مفتاحية", "كابشن قصير للنشر", "احفظه", "#أدوات"].join('\n\n');   // what caption.txt holds for this spec: the kit writes the pieces the schema allows, not a field of its own
+  assert.match(itemOf(s, "caption").text, new RegExp("(^|[^0-9])" + Array.from(written).length + "([^0-9]|$)"), "the length stated is the length of the caption the kit writes");
+  assert.equal(itemOf(s, "caption").ok && itemOf(s, "alt").ok, true, "a good kit's caption and alt lines are ticked");
   assert.equal(itemOf(summaryIn("eg", kitFixture({ spec: { cover: { motion: { recipe: "none" } } }, files: kitFixture().kit.files.filter((f) => !/mp4$/.test(f.path)) })), "video").off, true, "a still cover has no video to check, and says so");
 });
 
@@ -1559,11 +1616,46 @@ test("export summary: every failed item says what to do; a video that does not l
   s = summaryIn("en", kitFixture({ files: kitFixture().kit.files.filter((f) => !/mp4$/.test(f.path)), skipped: [{ path: "3x4/01-cover.mp4", reason: "no H.264 encoder" }] }));
   assert.deepEqual([itemOf(s, "video").ok, itemOf(s, "video").action, itemOf(s, "video").text], [false, "still", "The animated cover is missing"]);
   assert.match(itemOf(s, "video").fix, /still cover/);
-  s = summaryIn("eg", kitFixture({ spec: { captionPack: { caption: "  ", alt: [""] } }, files: kitFixture().kit.files.slice(0, 2) }));
+  s = summaryIn("eg", kitFixture({ spec: { captionPack: {} }, files: kitFixture().kit.files.slice(0, 2) }));
   assert.deepEqual(["slides", "caption", "alt"].map((id) => itemOf(s, id).ok), [false, false, false]);
   assert.match(itemOf(s, "slides").text, /المفروض 3 والموجود 2/);
   for (const id of ["slides", "caption", "alt"]) assert.ok(itemOf(s, id).fix, id + " says what to do");
   assert.equal(itemOf(s, "caption").action, undefined);
+});
+
+test("export summary: the specs of these tests are ones the schema accepts, with and without a caption", () => {
+  for (const [name, spec] of [["with a caption", kitSpec()], ["no caption at all", kitSpec({ captionPack: {} })], ["alt text only", kitSpec({ captionPack: { alt: ["وصف"] } })]]) {
+    const file = path.join(scratch, "kit-spec-" + name.replace(/\W/g, "-") + ".json");
+    fs.writeFileSync(file, JSON.stringify(spec));
+    const r = spawnSync("python", [path.join(skill, "scripts", "validate.py"), "spec", file, "--format", "json"], { encoding: "utf8", env: { ...process.env, PYTHONIOENCODING: "utf-8" } });
+    const out = JSON.parse(r.stdout || "{}");
+    assert.equal(out.ok, true, name + " is a valid spec: " + JSON.stringify(out.errors || r.stderr));
+  }
+});
+
+test("export summary: the caption and alt lines read what the kit writes; a spec with no caption is told so, and only then", () => {
+  const none = summaryIn("eg", kitFixture({ spec: { captionPack: {} } }));
+  assert.deepEqual(["caption", "alt"].map((id) => itemOf(none, id).ok), [false, false]);
+  assert.equal(none.ok, false);
+  const altOnly = summaryIn("eg", kitFixture({ spec: { captionPack: { alt: ["وصف"] } } }));
+  assert.deepEqual(["caption", "alt"].map((id) => itemOf(altOnly, id).ok), [false, true], "alt-text.txt holds a description, caption.txt is empty");
+  const pieces = summaryIn("en", kitFixture({ spec: { captionPack: { firstLine: "Hook", alt: ["a", "b", "c"] } } }));
+  assert.equal(pieces.ok, true, "a first line alone is a caption: the kit writes it");
+  assert.match(itemOf(pieces, "caption").text, /(^|[^0-9])4([^0-9]|$)/);
+  const good = summaryIn("en", kitFixture());
+  assert.equal(good.ok, true); assert.ok(good.items.every((x) => x.ok && !x.fix));
+});
+
+test("export summary: the words for a video that fails its file check are true when only its first frame is off the cover (a 4:5 file on a photo cover, a Presence cover on the software encoder)", () => {
+  // the numbers of such a file: the closing frame equals the first (no jump when it loops), the first frame is a little coarser than the still cover
+  const kit = (loop) => { const f = kitFixture({ results: [{ rule: "V1.loop", sev: "BLOCK", el: "4x5/01-cover.mp4" }] }); f.kit.video = [{ file: "4x5/01-cover.mp4", loop }]; return f; };
+  const loop = { source: "file", poster: "jpeg", frame0VsPoster: { ssim: 0.97977, psnr: 40.78 }, lastVsFrame0: { ssim: 1, psnr: 100 } };
+  for (const dialect of ["eg", "gulf", "levant", "msa-white", "en"]) {
+    const w = loadChunks(); vm.runInContext(chunkText("cs-export.js"), w); w.CS.ui._pure.loadUiStrings(); w.CS.ui.setUiDialect(dialect);
+    const text = plain(w.CS.ui._.kitSummary(kitFixture().spec, kit(loop).kit, { finding: (r) => w.CS.ui.t("finding." + r.rule) })).items.find((x) => x.id === "video").text;
+    assert.doesNotMatch(text, dialect === "en" ? /jumps|loops/ : /قفزة|يقفز|تكرر|يتكرر/, dialect + ": no jump is claimed for a file whose loop is exact: " + text);
+    assert.match(text, dialect === "en" ? /cover/ : /غلاف/, dialect + ": it speaks of the cover");
+  }
 });
 
 test("export summary: all five dialect fields read as finished text (no placeholder left, no English in the Arabic)", () => {

@@ -30,11 +30,15 @@ function kitSummary(spec, kit, o) {
   else if (!video || skipped.some(function (k) { return k.path === "3x4/01-cover.mp4"; })) items.push({ id: "video", ok: false, text: t("export.made.video.missing"), fix: t("export.made.fix.video"), action: "still" });
   else if (bad.length) items.push({ id: "video", ok: false, text: t("export.made.video.bad", { why: o.finding ? o.finding(bad[0]) : msgOf(bad[0].msg) }), fix: t("export.made.fix.video"), action: "still" });
   else items.push({ id: "video", ok: true, caution: unmeasured(kit), text: t(fileChecked(kit) ? "export.made.video.ok" : "export.made.video.made") });   // a file that could not be read back is drawn as a caution, not as a green line
-  var caption = String((spec.captionPack && spec.captionPack.caption) || "").trim(), alt = spec.captionPack && spec.captionPack.alt;
-  var altOk = Array.isArray(alt) ? alt.some(function (a) { return String(a || "").trim(); }) : !!String(alt || "").trim();
+  var caption = kitText("caption", spec), alt = kitText("alt", spec).replace(/^\d+:/gm, "").trim();   // the text the kit writes into caption.txt and alt-text.txt (alt-text.txt labels each line)
   items.push({ id: "caption", ok: !!caption, text: caption ? t("export.made.caption", { chars: Array.from(caption).length }) : t("export.made.caption.bad"), fix: caption ? "" : t("export.made.fix.caption") });
-  items.push({ id: "alt", ok: altOk, text: altOk ? t("export.made.alt") : t("export.made.alt.bad"), fix: altOk ? "" : t("export.made.fix.alt") });
+  items.push({ id: "alt", ok: !!alt, text: alt ? t("export.made.alt") : t("export.made.alt.bad"), fix: alt ? "" : t("export.made.fix.alt") });
   return { ok: items.every(function (x) { return x.ok; }), items: items };
+}
+
+/** The text of one of the kit's text files (CS.export.text.caption or .alt), exactly as the kit writes it; empty when it is empty or cannot be made. */
+function kitText(name, spec) {
+  try { return new TextDecoder().decode(CS.export.text[name](spec).bytes).trim(); } catch (e) { return ""; }
 }
 
 /** Was the cover video measured from the encoded file itself (its first frame decoded and compared with the poster)? Only then may the card say it was checked. */
@@ -103,7 +107,7 @@ function attachExport(ctx) {
     var design = !!(approvals.design && sp.frozen) && guard("freeze.verify", function () {
       return CS.core.freeze.verify(sp, ctx.tokens || CS.core.resolve.post(sp, ctx.brand)).ok;
     }, false);
-    var blockers = ctx.blockers(), delivery = ctx.deliveryMode(), video = ctx.videoIssue();
+    var blockers = ctx.blockers().filter(function (r) { return opts.video !== false || !(/^V1\./.test(r.rule || "") || /\.mp4$/.test(r.el || "")); }), delivery = ctx.deliveryMode(), video = ctx.videoIssue();
     var pending = ctx.qa.running || ctx.qa.stale || !ctx.qa.all;
     var reason = !script ? "script" : !design ? "design" : blockers.length ? "blocked" : ctx.qa.failed ? "qa-failed" :
       pending || !ctx.exp.capsChecked || delivery === "pending" ? "checking" : delivery === "none" ? "delivery" :

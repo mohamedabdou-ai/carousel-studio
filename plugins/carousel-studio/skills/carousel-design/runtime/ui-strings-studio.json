@@ -918,11 +918,11 @@
    "en": "A large area is empty."
   },
   "finding.V1.loop": {
-   "eg": "فيه قفزة لما فيديو الغلاف يبدأ من الأول.",
-   "gulf": "فيه قفزة لما يتكرر فيديو الغلاف.",
-   "levant": "في قفزة لما يرجع فيديو الغلاف من الأول.",
-   "msa-white": "يقفز فيديو الغلاف عند تكراره.",
-   "en": "The cover jumps when it loops."
+   "eg": "الفيديو مش بيرجع للغلاف بدقة كفاية.",
+   "gulf": "الفيديو ما يرجع للغلاف بدقة كافية.",
+   "levant": "الفيديو ما برجع للغلاف بدقة كافية.",
+   "msa-white": "لا يعود الفيديو إلى الغلاف بدقة كافية.",
+   "en": "The video does not land back on the cover closely enough."
   },
   "finding.element": {
    "eg": "الجزء ده",
