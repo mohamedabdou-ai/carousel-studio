@@ -70,10 +70,14 @@ function CheckScreen(ctx) {
   var filterHost = h("div", { class: "ui-chips ui-chips--pick", role: "group", "aria-label": t("check.filters") });
   var list = h("div", { class: "ui-findings" });
   var extras = h("div", {});
+  var facts = CS.ui._.factsPanel ? guard("facts panel", function () { return CS.ui._.factsPanel(ctx); }, null) : null;
   var filter = "all";
+  /* a figure no claim covers is answered in the facts panel, in the same list as the claims; the findings list keeps the rest */
+  function listed(r) { return !facts || (r.rule || r.gate) !== "SRC1.missing" || !!r.overridden; }
 
   el.appendChild(h("header", { class: "ui-screen-head" }, h("h1", { class: "ui-h1", id: "ui-h-check" }, t("check.title")), h("p", { class: "ui-lede" }, t("check.lede"))));
   el.appendChild(banner);
+  if (facts) el.appendChild(facts.el);
   el.appendChild(filterHost);
   el.appendChild(list);
   el.appendChild(cueCard);
@@ -89,7 +93,8 @@ function CheckScreen(ctx) {
     var kind = running ? "info" : sum.counts.block ? "bad" : partial || sum.counts.fix ? "warn" : "ok";
     var title = ctx.qa.failed ? t("check.run.failed") : running ? t("check.running") : sum.counts.block ? t("export.blocked.hard", { n: sum.counts.block }) :
       partial ? t("check.partial") : sum.counts.fix + sum.counts.note ? t("check.status.notes", { n: sum.counts.fix + sum.counts.note }) : t("check.empty.title");
-    var sub = running ? t("check.running.hint") : !partial && ctx.qa.at ? t("check.last", { time: new Date(ctx.qa.at).toLocaleTimeString(uiLang() === "en" ? "en-GB" : "ar-EG-u-nu-latn", { hour: "2-digit", minute: "2-digit" }) }) : "";
+    var inFacts = ctx.results().filter(function (r) { return !r.overridden && !listed(r); }).length;
+    var sub = !running && inFacts ? t("check.in-facts", { n: inFacts }) : running ? t("check.running.hint") : !partial && ctx.qa.at ? t("check.last", { time: new Date(ctx.qa.at).toLocaleTimeString(uiLang() === "en" ? "en-GB" : "ar-EG-u-nu-latn", { hour: "2-digit", minute: "2-digit" }) }) : "";
     banner.className = "ui-checkbanner ui-checkbanner--" + kind;
     banner.appendChild(h("div", { class: "ui-checkbanner-main" },
       running ? h("span", { class: "ui-spinner", "aria-hidden": "true" }) : icon(kind === "ok" ? "shield-check" : kind === "warn" ? "triangle-alert" : "circle-alert"),
@@ -110,7 +115,7 @@ function CheckScreen(ctx) {
 
   function paintFilters() {
     clear(filterHost);
-    var all = ctx.results().filter(function (r) { return !r.overridden; });
+    var all = ctx.results().filter(function (r) { return !r.overridden; });   // the same count as the banner and the header: facts-panel items included
     ["all", "BLOCK", "FIX", "NOTE"].forEach(function (sev) {
       var n = sev === "all" ? all.length : all.filter(function (r) { return r.sev === sev; }).length;
       filterHost.appendChild(h("button", {
@@ -156,7 +161,7 @@ function CheckScreen(ctx) {
 
   function paintList() {
     clear(list);
-    var all = ctx.results();
+    var all = ctx.results().filter(listed);
     var active = all.filter(function (r) { return !r.overridden && (filter === "all" || filter === r.sev); });
     var over = filter === "all" ? all.filter(function (r) { return r.overridden; }) : [];
     if (!all.length && !ctx.qa.running) {
@@ -164,6 +169,8 @@ function CheckScreen(ctx) {
       return;
     }
     active.forEach(function (r) { list.appendChild(findingCard(r)); });
+    var hidden = ctx.results().filter(function (r) { return !r.overridden && !listed(r) && (filter === "all" || filter === r.sev); }).length;
+    if (hidden) list.appendChild(h("p", { class: "ui-hint ui-findings-facts", dataset: { csFactsNote: "" } }, icon("info"), t("check.in-facts", { n: hidden })));
     if (!active.length && !ctx.qa.running) list.appendChild(h("p", { class: "ui-empty" }, t("check.filtered")));
     if (over.length) {
       list.appendChild(h("h2", { class: "ui-h2 ui-h2--sec" }, t("check.overrides")));
@@ -172,7 +179,7 @@ function CheckScreen(ctx) {
   }
 
   function paint() {
-    paintBanner(); paintCue(); paintFilters(); paintList();
+    paintBanner(); if (facts) facts.paint(); paintCue(); paintFilters(); paintList();
     clear(extras);
     runExtensions(extras, CS.ui._.checkExtras, ctx, ctx.slide());
   }

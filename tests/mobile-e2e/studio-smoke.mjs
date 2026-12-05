@@ -104,6 +104,7 @@ await scenario("edit in place, undo, restyle, digits, regenerate", { width: 1280
 if (realEngine) await scenario("Style tab: three font pairings on the cover line; a pick overrides all four type families, reset restores the preset's own", { width: 1280, height: 860 }, async (page) => {
   await ready(page, "/studio.html?mock=");
   await page.click('.ui-nav-btn[data-screen="design"]');
+  await page.click(".ui-style-options > summary");   // the pairings live in the closed «colors, fonts and options» section: open it as a creator would
   await page.waitForSelector(".ui-fontpair");
   const n = await page.locator(".ui-fontpair").count();
   if (n < 2 || n > 3) throw new Error("expected two or three pairings, found " + n);
@@ -149,7 +150,7 @@ await scenario("a closed phone tab recovers drafts and keeps a file-mode save lo
     eq(await page.locator('.ui-nav-btn[data-screen="' + id + '"]').isVisible(), true, id + " in phone rail");
   }
   await page.click('.ui-nav-btn[data-screen="design"]');
-  await page.click('.ui-preset[data-preset="poster"]');
+  await page.click('.ui-quick-look[data-quick-look="poster"]');
   await page.evaluate(() => CS.ui.current._ctx.setMotion({ recipe: "stamp", seconds: 5 }));
   await page.click('.ui-nav-btn[data-screen="copy"]');
   await page.fill('textarea[data-field="firstLine"]', "آخر تعديل على الموبايل");
@@ -287,10 +288,135 @@ await scenario("the team log: a card under the script summary and under the desi
   eq(await page.locator('.ui-team-list b').count(), 0, "markup in a log line is text, not markup");
   eq(await page.evaluate(() => /جريء/.test(document.querySelector('[data-cs-team-log] li:nth-child(2)').textContent)), true, "the pitch line is shown");
   await page.evaluate(() => CS.ui.current._ctx.go("design"));
-  await page.waitForSelector('section[data-cs-screen="design"]:not([hidden]) [data-cs-team-log]');
-  eq(await page.locator('section[data-cs-screen="design"] .ui-team-list li').count(), 6, "the design stage shows the same log");
+  await page.waitForSelector('section[data-cs-screen="design"]:not([hidden]) .ui-design > [data-cs-team-log]', { state: "attached" });
+  eq(await page.locator('section[data-cs-screen="design"] .ui-design > [data-cs-team-log] .ui-team-list li').count(), 6, "the design screen carries the same log");
+  await page.evaluate(() => { const c = CS.ui.current._ctx; c.setTab("slide"); });
+  await page.click('[data-cs-sheet="toggle"]');
+  await page.click(".ui-team--sheet summary");
+  await page.waitForSelector(".ui-team--sheet .ui-team-list li");
+  eq(await page.locator('.ui-team--sheet .ui-team-list li').count(), 6, "on a phone the log sits in the Slide tool");
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   if (overflow > 1) throw new Error("horizontal page scroll of " + overflow + "px");
+});
+
+/* ---- Studio 2b-1: the phone editor, the one-row top bar, three covers -------------------------------------------------------------------------- */
+const box = (page, sel) => page.locator(sel).first().boundingBox();
+const inView = (b, vw, vh) => b && b.x >= -1 && b.y >= -1 && b.x + b.width <= vw + 1 && b.y + b.height <= vh + 1;
+
+await scenario("phone Design: a look is chosen while the whole slide stays in view; the sheet pulls up, keeps the slide, works with the keyboard and reduced motion", { width: 390, height: 844 }, async (page) => {
+  await ready(page, "/studio.html?mock=");
+  await page.click('.ui-nav-btn[data-screen="design"]');
+  await page.waitForSelector(".ui-quick-look");
+  await page.waitForTimeout(400);
+  let slide = await box(page, ".ui-big"), sheet = await box(page, ".ui-panel");
+  if (!inView(slide, 390, 844) || slide.height < 250) throw new Error("the slide is not in view: " + JSON.stringify(slide));
+  if (slide.y + slide.height > sheet.y + 1) throw new Error("the collapsed sheet covers the slide");
+  const head = await page.locator('.ui-big [data-field="headline"]').first().boundingBox();
+  if (head && head.y + head.height > sheet.y) throw new Error("the sheet covers the headline");
+  eq(await page.locator(".ui-panel-body").first().isVisible(), false, "collapsed: the full tool is not on screen (nor in the tab order)");
+  eq(await page.locator('.ui-panel [role="tab"]').count(), 4, "four tool tabs");
+  await page.locator(".ui-quick").evaluate((el) => { el.scrollLeft = -120; });
+  const before = await page.locator(".ui-quick").evaluate((el) => el.scrollLeft);
+  const cut = await page.locator(".ui-quick-name").evaluateAll((n) => n.filter((x) => x.scrollHeight > x.clientHeight + 1 || x.scrollWidth > x.clientWidth + 1).map((x) => x.textContent));
+  eq(cut, [], "every name in the quick row is readable in full");
+  await page.evaluate(() => { const c = CS.ui.current._ctx, r = c.renderVariant; window.__variantRenders = 0; c.renderVariant = function () { window.__variantRenders++; return r.apply(this, arguments); }; });
+  await page.evaluate(() => { const c = CS.ui.current._ctx; c.setField(c.slides()[1].id, c.slides()[1].title !== undefined ? "title" : "body", "تعديل داخلي"); });
+  await page.waitForTimeout(700);
+  eq(await page.evaluate(() => window.__variantRenders), 0, "an edit to an inner slide re-renders no look thumbnail");
+  await page.click('.ui-quick-look[data-quick-look="poster"]');
+  await page.waitForTimeout(600);
+  eq((await spec(page)).style.presetId, "poster@1.0", "the look applied");
+  slide = await box(page, ".ui-big");
+  if (!inView(slide, 390, 844)) throw new Error("the slide left the screen after choosing a look");
+  eq(await page.locator(".ui-quick").evaluate((el) => el.scrollLeft), before, "the quick row keeps its scroll position after a choice");
+  eq(await page.locator('.ui-quick-look[data-quick-look="poster"]').getAttribute("aria-pressed"), "true", "the chosen look is marked");
+  await page.click('[data-cs-sheet="toggle"]');
+  eq(await page.locator('[data-cs-sheet="toggle"]').getAttribute("aria-expanded"), "true", "expanded");
+  eq(await page.locator(".ui-panel-body").first().isVisible(), true, "the full tool is shown");
+  slide = await box(page, ".ui-big");
+  sheet = await box(page, ".ui-panel");
+  if (!inView(slide, 390, 844) || slide.height < 150 || slide.y + slide.height > sheet.y + 1) throw new Error("the slide is not in view while the tool is pulled up: " + JSON.stringify([slide, sheet]));
+  await page.click('.ui-look[data-preset="swiss"]');
+  await page.waitForTimeout(500);
+  eq((await spec(page)).style.presetId, "swiss@1.0", "a look chosen in the full tool");
+  await page.keyboard.press("Escape");
+  eq(await page.locator('[data-cs-sheet="toggle"]').getAttribute("aria-expanded"), "false", "Escape puts the tool away");
+  eq(await page.evaluate(() => document.activeElement && document.activeElement.dataset.csSheet), "toggle", "focus returns to the handle");
+  /* the on-screen keyboard: the visual viewport shrinks, the editor lifts above it and the slide stays on screen */
+  await page.evaluate(() => { const vv = window.visualViewport; Object.defineProperty(vv, "height", { configurable: true, get: () => 520 }); Object.defineProperty(vv, "scale", { configurable: true, get: () => 2 }); vv.dispatchEvent(new Event("resize")); });
+  await page.waitForTimeout(200);
+  eq(await page.evaluate(() => document.querySelector(".ui-app").classList.contains("is-keyboard")), false, "a pinch-zoom is not a keyboard");
+  await page.evaluate(() => { const vv = window.visualViewport; Object.defineProperty(vv, "scale", { configurable: true, get: () => 1 }); vv.dispatchEvent(new Event("resize")); });
+  await page.waitForTimeout(200);
+  eq(await page.evaluate(() => document.querySelector(".ui-app").classList.contains("is-keyboard")), false, "a smaller viewport with nothing to type in is not a keyboard");
+  await page.locator('.ui-big [data-edit="text"]').first().focus();
+  await page.evaluate(() => window.visualViewport.dispatchEvent(new Event("resize")));
+  await page.waitForTimeout(300);
+  eq(await page.evaluate(() => document.querySelector(".ui-app").classList.contains("is-keyboard")), true, "keyboard detected while a text is being edited");
+  slide = await box(page, ".ui-big"); sheet = await box(page, ".ui-panel");
+  if (sheet.y + sheet.height > 521 || !slide || slide.height < 120 || slide.y + slide.height > sheet.y + 1) throw new Error("slide or sheet hidden by the keyboard: " + JSON.stringify([slide, sheet]));
+  await page.evaluate(() => { const vv = window.visualViewport; Object.defineProperty(vv, "height", { configurable: true, get: () => 844 }); vv.dispatchEvent(new Event("resize")); });
+  /* reduced motion: the state changes at once */
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.click('[data-cs-sheet="toggle"]');
+  eq(await page.locator(".ui-panel").getAttribute("data-sheet"), "expanded", "reduced motion still opens the tool");
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  if (overflow > 1) throw new Error("horizontal page scroll of " + overflow + "px");
+});
+
+await scenario("phone top bar: one row, every control reachable and named", { width: 390, height: 844 }, async (page) => {
+  await ready(page, "/studio.html?mock=");
+  for (const screen of ["script", "design", "check"]) {
+    await page.evaluate((s) => CS.ui.current._ctx.go(s), screen);
+    await page.waitForTimeout(300);
+    const bar = await box(page, ".ui-top");
+    if (bar.height > 66) throw new Error(screen + ": the top bar is " + bar.height + " px tall (two rows)");
+    const parts = { title: ".ui-doc-title", state: ".ui-doc-state .ui-state-mark", check: ".ui-qachip", save: '[data-cs-action="save"]', menu: '.ui-top [aria-haspopup="menu"]' };
+    for (const [name, sel] of Object.entries(parts)) {
+      const b = await box(page, sel);
+      if (!inView(b, 390, 844) || b.y + b.height > bar.y + bar.height + 1) throw new Error(screen + ": " + name + " is not in the bar " + JSON.stringify(b));
+      if (name !== "title" && name !== "state" && (b.width < 43.5 || b.height < 43.5)) throw new Error(screen + ": " + name + " is under 44 px " + JSON.stringify(b));
+    }
+    const names = await page.evaluate(() => ["#cs-app .ui-qachip", '[data-cs-action="save"]', '.ui-top [aria-haspopup="menu"]'].map((q) => { const el = document.querySelector(q); return (el.getAttribute("aria-label") || el.textContent || "").trim(); }));
+    if (names.some((n) => !n)) throw new Error("a top bar control has no name: " + JSON.stringify(names));
+    if (!(await page.locator(".ui-state-text").textContent()).trim()) throw new Error("the save state has no words for a screen reader");
+  }
+});
+
+await scenario("three covers: shown side by side on the Text and Design screens, one choice swaps everywhere, keeps where each came from, and undoes", { width: 1280, height: 860 }, async (page) => {
+  await ready(page, "/studio.html?mock=");
+  await page.evaluate(async () => {
+    const c = CS.ui.current._ctx, s = JSON.parse(JSON.stringify(c.spec));
+    s.hook = { id: "h-main", family: "P4", cover: s.slides[0].headline, source: "library", candidateId: "c1", fitted: { headline: s.slides[0].headline }, alternates: [
+      { id: "h-alt1", family: "P7", cover: "غلاف بديل أول", source: "pack", pack: "my-hooks", candidateId: "c2", fitted: { headline: "غلاف ==بديل== أول", sub: "سطر فرعي" } },
+      { id: "h-alt2", family: "P2", cover: "غلاف بديل تاني", source: "free", freeReason: "سؤال", candidateId: "c3", fitted: { headline: "غلاف بديل تاني" } }] };
+    await CS.ui.current.setSpec(s, { source: "studio" });
+  });
+  await page.waitForTimeout(600);
+  eq(await page.locator('section[data-cs-screen="script"] .ui-cover').count(), 3, "three covers on the Text screen");
+  eq(await page.locator('section[data-cs-screen="script"] .ui-cover.is-chosen').count(), 1, "one is marked chosen");
+  await page.waitForFunction(() => document.querySelectorAll('section[data-cs-screen="script"] .ui-cover-frame .cs-slide').length === 3);
+  const text = await page.locator('section[data-cs-screen="script"] .ui-hook').innerText();
+  if (/\b(P\d+|library|pack|free)\b/.test(text)) throw new Error("a code reached the creator: " + text);
+  const before = await spec(page);
+  await page.click('section[data-cs-screen="script"] .ui-cover[data-cover-id="h-alt1"]');
+  await page.waitForTimeout(500);
+  const after = await spec(page);
+  eq([after.hook.id, after.hook.source, after.hook.pack, after.hook.candidateId], ["h-alt1", "pack", "my-hooks", "c2"], "the choice carries where it came from");
+  eq([after.slides[0].headline, after.slides[0].sub], ["غلاف ==بديل== أول", "سطر فرعي"], "cover text swapped (the fitted fields)");
+  eq(after.hook.alternates.map((a) => [a.id, a.source, a.candidateId]), [["h-main", "library", "c1"], ["h-alt2", "free", "c3"]], "the other two stay as alternates, with their origin");
+  eq(await page.evaluate(() => document.activeElement && document.activeElement.dataset.coverId), "h-alt1", "focus stays on the chosen cover");
+  eq(await page.locator('section[data-cs-screen="script"] .ui-cover').evaluateAll((n) => n.map((x) => x.dataset.coverId)), ["h-main", "h-alt1", "h-alt2"], "the cards did not move");
+  await page.evaluate(() => CS.ui.current._ctx.go("design"));
+  await page.evaluate(() => CS.ui.current._ctx.setTab("slide"));
+  await page.waitForSelector('section[data-cs-screen="design"] .ui-cover');
+  eq(await page.locator('section[data-cs-screen="design"] .ui-cover').count(), 3, "three covers on the Design screen's cover");
+  await page.click('section[data-cs-screen="design"] .ui-cover[data-cover-id="h-alt2"]');
+  await page.waitForTimeout(500);
+  eq((await spec(page)).hook.id, "h-alt2", "swapped from the Design screen too");
+  await page.evaluate(() => { CS.ui.current._ctx.undo(); CS.ui.current._ctx.undo(); });
+  eq(JSON.stringify((await spec(page)).hook), JSON.stringify(before.hook), "undone to the exact first state");
+  eq((await spec(page)).slides[0].headline, before.slides[0].headline, "cover text restored");
 });
 
 await scenario("first-run hint: three steps, dismissed once, never again, and no screen is covered", { width: 390, height: 844 }, async (page) => {
@@ -332,6 +458,121 @@ for (const [label, viewport] of [["phone", { width: 390, height: 844 }], ["deskt
     const noRing = stops.filter((x) => !x.ring);
     if (noRing.length) throw new Error("no visible focus ring on: " + JSON.stringify(noRing));
     if (!stops[0].name) throw new Error("the first stop has no name");
+  });
+}
+
+/* ---- Studio 2b-2: the facts panel, what the team added, the sketch -------------------------------------------------------------------- */
+const withClaims = (sp) => {
+  const next = JSON.parse(JSON.stringify(sp));
+  next.slides[1].body = "زادت المشاهدات 40% في شهر. وكلمة تانية بسيطة.";
+  next.ext = Object.assign({}, next.ext, { source: "creator-script", scriptImport: { at: "2026-12-04T09:00:00Z", words: [] } });
+  next.claims = [
+    { id: "clm-00000001", where: "s02.body", text: "زادت المشاهدات 40% في شهر.", kind: "number", introducedBy: "creator-script", review: "proposed", status: "not-checked" },
+    { id: "clm-00000002", where: "s02.body", text: "وكلمة تانية بسيطة.", kind: "other", introducedBy: "team", review: "dismissed", status: "not-checked", reason: "name", decidedBy: "team", decidedAt: "2026-12-05T08:00:00Z" }
+  ];
+  return next;
+};
+for (const [label, viewport] of [["phone", { width: 390, height: 844 }], ["desktop", { width: 1280, height: 860 }]]) {
+  await scenario(`${label}: the facts panel lists claims in plain words, «ده كلامي» is the creator's own decision, undo takes it back`, viewport, async (page) => {
+    await ready(page, "/studio.html?mock=");
+    await page.evaluate((sp) => CS.ui.current.setSpec(sp), withClaims(await spec(page)));
+    await page.evaluate(() => CS.ui.current._ctx.go("check"));
+    await page.waitForSelector("[data-cs-facts] .ui-fact");
+    const text = await page.locator("[data-cs-facts]").innerText();
+    if (/clm-|SRC1|not-checked|creator-word|introducedBy|dismissed|"name"/.test(text) || /(?:facts|team|sketch)\.[a-z]/.test(text)) throw new Error("a code or a missing string reached the screen: " + text);
+    eq(await page.locator("[data-cs-facts] .ui-fact--open").count(), 1, "one open claim");
+    eq(await page.locator("[data-fact-quiet] li").count(), 1, "the team's set-aside is one quiet line");
+    const box = await page.locator('[data-cs-action="attest-claim"]').first().boundingBox();
+    if (box.height < 43.5) throw new Error("the tap target is " + box.height + " px");
+    await page.locator('[data-cs-action="attest-claim"]').first().click();
+    await page.waitForTimeout(400);
+    const row = (await spec(page)).claims.find((c) => c.id === "clm-00000001");
+    eq([row.status, row.review, row.decidedBy, /^\d{4}-\d\d-\d\dT/.test(row.decidedAt), String(row.creatorWords).startsWith("[Studio] ")], ["creator-word", "confirmed", "creator", true, true], "his own decision");
+    eq(await page.locator("[data-cs-facts] .ui-fact--open").count(), 0, "nothing open any more");
+    await page.keyboard.press("Control+z");
+    await page.waitForTimeout(400);
+    eq((await spec(page)).claims.find((c) => c.id === "clm-00000001").status, "not-checked", "undone");
+  });
+  await scenario(`${label}: the script approval shows what the team added instead of refusing; both answers work`, viewport, async (page) => {
+    await ready(page, "/studio.html?mock=");
+    const base = withClaims(await spec(page));
+    base.claims[0].introducedBy = "team"; base.claims[0].caveat = "في بعض الدول فقط";
+    await page.evaluate((sp) => CS.ui.current.setSpec(sp), base);
+    await page.evaluate(() => CS.ui.current._ctx.go("script"));
+    await page.waitForSelector('[data-cs-action="approve-script"]');
+    await page.locator('[data-cs-action="approve-script"]').first().click();
+    await page.waitForSelector(".ui-dialog--sheet");
+    const dialog = page.locator(".ui-dialog--sheet");
+    const text = await dialog.innerText();
+    if (!/40%/.test(text) || /clm-|SRC1/.test(text)) throw new Error("the sheet shows the wrong things: " + text);
+    await page.waitForTimeout(500);   // the sheet slides in
+    if (viewport.width < 600) {
+      const r = await dialog.boundingBox();
+      if (Math.abs(r.y + r.height - viewport.height) > 1) throw new Error("on a phone the sheet sits on the bottom edge");
+    }
+    const actions = dialog.locator(".ui-dialog-actions .ui-btn");
+    eq(await actions.count(), 2, "two actions");
+    const primary = await dialog.locator(".ui-dialog-actions .ui-btn--primary").boundingBox();
+    if (primary.y + primary.height > viewport.height) throw new Error("the actions stay in view");
+    await dialog.locator(".ui-dialog-actions .ui-btn--ghost").click();   // أراجع الأول
+    await page.waitForTimeout(500);
+    eq(Boolean((await spec(page)).approvals && (await spec(page)).approvals.script), false, "reviewing does not approve");
+    await page.locator('[data-cs-action="approve-script"]').first().click();
+    await page.waitForSelector(".ui-dialog--sheet");
+    await page.evaluate(() => { const l = document.querySelectorAll(".ui-add"); l[l.length - 1].focus(); });   // the end of the list, by focus
+    await page.locator(".ui-dialog--sheet .ui-btn--primary").click();
+    await page.waitForTimeout(900);
+    if (await page.locator(".ui-dialog .ui-btn--primary").count()) { await page.locator(".ui-dialog .ui-btn--primary").click(); await page.waitForTimeout(900); }   // the figure gate may ask "approve anyway": a different question
+    const after = await spec(page);
+    eq(Boolean(after.approvals && after.approvals.script), true, "approved");
+    eq(await page.evaluate(() => { const u = CS.core.approval.unpresented(CS.ui.current.getSpec()); return u.added.length + u.caveats.length + u.decided.length; }), 0, "marked as presented in the same step");
+    eq(await page.evaluate(() => CS.ui.current._ctx.screen), "design", "goes on to design");
+  });
+  await scenario(`${label}: a long list of additions cannot be confirmed before its end is reached; the title says how many`, viewport, async (page) => {
+    await ready(page, "/studio.html?mock=");
+    const sp = withClaims(await spec(page));
+    sp.slides.slice(2, 7).forEach((x, k) => { x.body = [1, 2, 3].map((j) => "جملة " + (k * 3 + j) + " من الفريق.").join(" "); });
+    await page.evaluate((x) => CS.ui.current.setSpec(x), sp);
+    await page.evaluate(() => CS.ui.current._ctx.go("script"));
+    await page.locator('[data-cs-action="approve-script"]').first().click();
+    await page.waitForSelector(".ui-dialog--sheet");
+    await page.waitForTimeout(600);
+    const title = await page.locator(".ui-dialog-title").innerText();
+    if (!/\d{2}/.test(title)) throw new Error("the title does not say how many: " + title);
+    const go = page.locator(".ui-dialog--sheet .ui-btn--primary");
+    eq(await go.isDisabled(), true, "disabled before the end");
+    if (!(await page.locator(".ui-adds-cue").isVisible())) throw new Error("no cue while disabled");
+    await page.evaluate(() => { const s = document.querySelector("[data-adds-scroll]"); s.scrollTop = s.scrollHeight; });
+    await page.waitForTimeout(300);
+    eq(await go.isDisabled(), false, "enabled at the end");
+    // by focus: a second open, walked with the keyboard to the last item
+    await page.locator(".ui-dialog--sheet .ui-btn--ghost").click();
+    await page.waitForTimeout(400);
+    await page.locator('[data-cs-action="approve-script"]').first().click();
+    await page.waitForSelector(".ui-dialog--sheet");
+    await page.waitForTimeout(500);
+    await page.evaluate(() => { const l = document.querySelectorAll(".ui-add"); l[l.length - 1].focus(); });
+    await page.waitForTimeout(200);
+    eq(await page.locator(".ui-dialog--sheet .ui-btn--primary").isDisabled(), false, "focus on the last item opens it");
+  });
+  if (realEngine) await scenario(`${label}: the sketch leads Preview while the script is approved and no design is built, from the spec, with no slide render`, viewport, async (page) => {
+    await ready(page, "/studio.html?mock=");
+    const sp = await spec(page);
+    sp.approvals = { script: { at: "2026-12-05T10:00:00Z", rev: sp.rev } };
+    sp.slides.forEach((x) => { delete x.visual; delete x.free; });
+    delete sp.style.planV; delete sp.frozen;
+    await page.evaluate((x) => CS.ui.current.setSpec(x), sp);
+    await page.evaluate(() => CS.ui.current._ctx.go("preview"));
+    await page.waitForSelector(".ui-sk-cell");
+    eq(await page.locator(".ui-sk-cell").count(), sp.slides.length, "one wireframe per slide");
+    eq(await page.locator(".ui-preview-body .cs-slide").count(), 0, "no slide was rendered for it");
+    eq(await page.locator('.ui-seg-btn[data-value="sketch"]').getAttribute("aria-pressed"), "true", "the default mode");
+    const over = await page.evaluate(() => { const s = document.querySelector(".ui-seg--five"); return [s.scrollWidth - s.clientWidth, document.documentElement.scrollWidth - document.documentElement.clientWidth]; });
+    if (over[0] > 1 || over[1] > 1) throw new Error("five modes do not fit: " + over);
+    await page.locator('.ui-seg-btn[data-value="feed"]').click();
+    await page.waitForSelector(".ui-phone");
+    await page.evaluate(() => CS.ui.current._ctx.go("script")); await page.evaluate(() => CS.ui.current._ctx.go("preview"));
+    await page.waitForSelector(".ui-phone");   // his choice stays
   });
 }
 

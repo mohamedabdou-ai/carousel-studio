@@ -53,6 +53,844 @@ function FirstRunHint(ctx) {
   return el;
 }
 
+  /* ---- file: looks.js ---- */
+/* brandbook/looks.js · the Style tab's looks: the shipped looks, the creator's personal look, the occasion switch.
+ *
+ * lookEntries() is the pure model (order, one-liner, what a look needs, which one is current); LooksSection() draws it as cards.
+ * The phone's quick row reads the same entries, so both places always agree. No family or preset code reaches the creator. */
+
+var LOOK_ORDER = ["creator", "notebook", "poster", "swiss", "interface", "heritage", "presence"];
+
+function presetBase(id) { return String(id || "").split("@")[0]; }
+
+/**
+ * The personal look saved in the brand: { id: "personal", kind: "personal", name, presetId, overrides } or null.
+ * Shape (the personal-style task): brand.ext.savedLook = { name, presetId, overrides }, a shipped look plus the style overrides it allows.
+ * The older savedLook (palette, fonts and a note only) is a reference kept from an earlier skill, never a look.
+ */
+function personalLookOf(brand, hasPreset) {
+  var look = brand && brand.ext && brand.ext.savedLook;
+  if (!look || typeof look !== "object") return null;
+  var base = presetBase(look.presetId || look.preset || look.base);
+  var name = typeof look.name === "string" ? look.name.trim() : look.name ? msgOf(look.name).trim() : "";
+  var all = look.overrides;
+  if (!base || !name || !all || typeof all !== "object" || Array.isArray(all)) return null;
+  if (hasPreset && !hasPreset(base)) return null;
+  var overrides = {};
+  Object.keys(all).forEach(function (k) { if (typeof all[k] === "string" && all[k]) overrides[k] = all[k]; });
+  return { id: "personal", kind: "personal", name: name, presetId: base, overrides: overrides };
+}
+
+/** A look whose cover is a person's portrait asks for one. True when the brand or the post already holds a portrait. */
+function presenterReady(spec, brand) {
+  var cover = spec && spec.cover && spec.cover.presenter;
+  if (cover && cover.assetId) return true;
+  var lib = brand && brand.visual && brand.visual.presenter;
+  return !!(lib && (lib.avatarAssetId || (lib.poses && Object.keys(lib.poses).length)));
+}
+
+function usesPresenter(preset) {
+  var cover = preset && preset.variants && preset.variants.cover;
+  return !!(cover && cover.indexOf("presenter") >= 0);
+}
+
+/** The one-line "best for" of a look: the string written for it, else the first sentence of its own description. */
+function lookBest(preset) {
+  var key = "look.best." + preset.id;
+  if (hasStr(key)) return t(key);
+  var text = msgOf(preset.description).trim();
+  var cut = text.search(/[.。]/);
+  return cut > 0 ? text.slice(0, cut + 1) : text;
+}
+
+function sameOverrides(have, want) {
+  return Object.keys(want).every(function (k) { return have && have[k] === want[k]; });
+}
+
+/** Every look for the Style tab, in display order: the personal look first, then the shipped looks. */
+function lookEntries(input) {
+  var spec = input.spec, brand = input.brand || null;
+  var base = presetBase(spec.style && spec.style.presetId);
+  var have = {};
+  input.presets.forEach(function (p) { have[p.id] = true; });
+  var personal = personalLookOf(brand, function (id) { return !!have[id]; });
+  var ready = presenterReady(spec, brand);
+  var shown = input.presets.map(function (p, i) { return { p: p, i: i }; }).sort(function (a, b) {
+    var x = LOOK_ORDER.indexOf(a.p.id), y = LOOK_ORDER.indexOf(b.p.id);
+    return (x < 0 ? 99 : x) - (y < 0 ? 99 : y) || a.i - b.i;
+  });
+  var personalOn = !!personal && personal.presetId === base && sameOverrides(spec.style && spec.style.overrides, personal.overrides);
+  var out = [];
+  if (personal) {
+    var host = input.presets.filter(function (p) { return p.id === personal.presetId; })[0];
+    out.push(Object.assign({}, personal, { best: t("look.personal.sub"), needs: null, needsText: "", current: personalOn, version: host.version }));
+  }
+  shown.forEach(function (x) {
+    var p = x.p, needs = usesPresenter(p) && !ready ? "photo" : null;
+    out.push({ id: p.id, kind: "preset", name: msgOf(p.name), best: lookBest(p), presetId: p.id, version: p.version, needs: needs, needsText: needs ? t("look.needs." + needs) : "", current: !personalOn && p.id === base });
+  });
+  return out;
+}
+
+/** The post's own cover as it looks in `entry`: the shipped look plain, the personal look with its values; occasion and label carry over. */
+function lookPreviewSpec(spec, entry) {
+  var style = { presetId: entry.presetId + "@" + (entry.version || "1.0") };
+  if (spec.style.occasionId) style.occasionId = spec.style.occasionId;
+  if (spec.style.metaLabel) style.metaLabel = spec.style.metaLabel;
+  if (entry.kind === "personal" && Object.keys(entry.overrides).length) style.overrides = entry.overrides;
+  return Object.assign({}, spec, { style: style });
+}
+
+/** The style after choosing `entry`. The personal look's own values leave with it; the creator's other overrides stay. */
+function styleForLook(style, entry, personal, version) {
+  var next = Object.assign({}, style, { presetId: entry.presetId + "@" + version });
+  var ov = Object.assign({}, style.overrides || {});
+  if (personal) Object.keys(personal.overrides).forEach(function (k) { if (ov[k] === personal.overrides[k]) delete ov[k]; });
+  if (entry.kind === "personal") Object.assign(ov, entry.overrides);
+  if (Object.keys(ov).length) next.overrides = ov; else delete next.overrides;
+  return next;
+}
+
+function applyLook(ctx, entry) {
+  if (entry.current) return false;
+  var personal = lookEntries({ presets: ctx.presets(), spec: ctx.spec, brand: ctx.brand }).filter(function (e) { return e.kind === "personal"; })[0] || null;
+  var changed = ctx.commit(function (spec) {
+    return Object.assign({}, spec, { style: styleForLook(spec.style, entry, personal, entry.version || "1.0") });
+  }, { path: "/style" });
+  if (changed) toast(t("style.preset.applied", { name: entry.name }), "ok", { action: { label: t("common.undo"), fn: function () { ctx.undo(); } } });
+  return changed;
+}
+
+/** The creator's own cover in one look, as a frame that fills itself once it is on screen. */
+function lookFrame(ctx, entry, cls) {
+  var variant = lookPreviewSpec(ctx.spec, entry);
+  return thumbFrame(ctx, thumbKey("look:" + entry.id, variant, entry.overrides || null), variant, cls);
+}
+
+function lookCard(ctx, entry) {
+  var f = lookFrame(ctx, entry, "ui-preset-frame");
+  var ids = U.uid("look");
+  var kids = [f.frame, h("span", { class: "ui-look-body" },
+    h("span", { class: "ui-preset-name" }, h("span", {}, entry.name), entry.current ? icon("check") : null),
+    h("span", { class: "ui-look-best", id: ids + "-b" }, entry.best),
+    entry.needs ? h("span", { class: "ui-look-needs", id: ids + "-n" }, icon("info"), h("span", {}, entry.needsText)) : null)];
+  return h("button", {
+    type: "button", class: "ui-preset ui-look" + (entry.kind === "personal" ? " ui-look--personal" : ""), dataset: { preset: entry.id, look: entry.kind },
+    "aria-pressed": String(entry.current), "aria-describedby": ids + "-b" + (entry.needs ? " " + ids + "-n" : ""),
+    onclick: function () { applyLook(ctx, entry); }
+  }, kids);
+}
+
+/** One switch for each occasion pack the page carries (the occasion pack of the season). Only one can be on at a time. */
+function occasionSwitches(ctx) {
+  var packs = guard("occasions", function () { return CS.core.registry.listOccasions(); }, []);
+  if (!packs.length) return null;
+  var current = ctx.spec.style.occasionId || "";
+  var base = presetBase(ctx.spec.style.presetId);
+  var box = h("div", { class: "ui-toggles ui-occasions", role: "group", "aria-label": t("style.occasion") });
+  packs.forEach(function (pack) {
+    var allowed = !(pack.presetsAllowed && pack.presetsAllowed.length) || pack.presetsAllowed.indexOf(base) >= 0;
+    var sw = switchBox(msgOf(pack.names), current === pack.id, function (on) { ctx.applyOccasion(on ? pack.id : ""); }, t("style.occasion.hint"));
+    sw.dataset.csOccasion = pack.id;
+    if (!allowed) sw.querySelector("input").disabled = true;
+    box.appendChild(sw);
+  });
+  return box;
+}
+
+/** The Style tab's first section: the looks, then the occasion switch. */
+function LooksSection(ctx) {
+  var entries = lookEntries({ presets: ctx.presets(), spec: ctx.spec, brand: ctx.brand });
+  var grid = h("div", { class: "ui-presets ui-looks" + (entries.length === 3 ? " ui-looks--3" : "") });
+  entries.forEach(function (e) { grid.appendChild(lookCard(ctx, e)); });
+  var body = [grid];
+  var occ = occasionSwitches(ctx);
+  if (occ) body.push(occ);
+  return U.sec(t("style.presets"), null, body, "ui-preset-gallery");
+}
+
+  /* ---- file: covers.js ---- */
+/* brandbook/covers.js · three covers to choose from: the chosen hook and the two alternates the hook step wrote into the spec.
+ *
+ * Choosing one is a change of spec.hook through ctx.commit with path "/hook". The hook workflow's wrapper (tools/hook-engine/studio.js) completes it:
+ * it carries the alternate's fitted fields onto the cover slide and keeps the old cover, with where it came from, as an alternate.
+ * swapHookSpec() lives there, is the only place that knows how a cover is swapped, and coverPreviewSpec() calls it to draw what a choice will give. */
+
+/** The chosen cover first, then the alternates, each with where it came from. */
+function coverCandidates(spec) {
+  var hook = spec && spec.hook;
+  if (!hook || !hook.id) return [];
+  var out = [Object.assign({ role: "chosen" }, hookInfo(hook))];
+  (hook.alternates || []).forEach(function (a) { out.push(Object.assign({ role: "alternate" }, hookInfo(a))); });
+  return out;
+}
+
+function hookInfo(h0) {
+  return { id: h0.id, cover: String(h0.cover || h0.text || ""), source: h0.source || "", pack: h0.pack || "" };
+}
+
+/** Keep the cards where they were while the same three covers are on show; a new set starts with the chosen one first. */
+function coverOrder(candidates, previous) {
+  var ids = candidates.map(function (c) { return c.id; });
+  if (previous && previous.length === ids.length && ids.every(function (id) { return previous.indexOf(id) >= 0; })) return previous.slice();
+  var chosen = candidates.filter(function (c) { return c.role === "chosen"; }).map(function (c) { return c.id; });
+  return chosen.concat(ids.filter(function (id) { return chosen.indexOf(id) < 0; }));
+}
+
+function swapOpts(ctx) { return { heroMax: ctx.plugin && ctx.plugin.cover && ctx.plugin.cover.heroMaxWords, words: ctx.words }; }
+
+/** The spec as it will be after choosing alternate `id`: the hook workflow's own swap (tools/hook-engine/studio.js), read-only. */
+function coverPreviewSpec(spec, id, opts) { return swapHookSpec(spec, id, opts); }
+
+/** Choose a cover: one change of the hook, undoable from the toast. True when something changed. */
+function chooseCover(ctx, id) {
+  var cur = ctx.spec.hook;
+  if (!cur || cur.id === id || !(cur.alternates || []).some(function (a) { return a.id === id; })) return false;
+  var first = ctx.slides()[0] || {};
+  // The edit only names the cover; the hook workflow's wrapper on ctx.commit (path "/hook") does the swap.
+  var changed = ctx.commit(function (spec) {
+    return Object.assign({}, spec, { hook: Object.assign({}, spec.hook, { id: id }) });
+  }, { path: "/hook", slides: [first.id] });
+  if (!changed) return false;
+  ctx.runTextQa();
+  U.toast(t("script.hook.swapped"), "ok", { action: { label: t("common.undo"), fn: function () { ctx.undo(); } } });
+  return true;
+}
+
+function sourceLine(c) {
+  return c.source && hasStr("covers.src." + c.source) ? t("covers.src." + c.source) : "";
+}
+
+/** A frame that shows `variantSpec`'s cover. The render waits until the frame is on screen and is reused while the cover's own inputs are unchanged. */
+function thumbFrame(ctx, key, variantSpec, cls) {
+  var cache = ctx.thumbCache || (ctx.thumbCache = new Map());
+  var c = ctx.canvas(), f = makeFrame(c.w, c.h, cls + " is-loading");
+  function show(node) {
+    if (!f.frame.isConnected) return;
+    f.inner.appendChild(node.cloneNode(true));
+    f.frame.classList.remove("is-loading");
+  }
+  function paint() {
+    ctx.renderVariant(key, variantSpec, 0).then(function (node) {
+      cache.set(key, node.cloneNode(true));
+      if (cache.size > 64) cache.delete(cache.keys().next().value);
+      show(node);
+    }, function (e) { reportError("thumbnail", e); f.frame.classList.remove("is-loading"); f.frame.classList.add("is-failed"); });
+  }
+  if (cache.has(key)) { f.inner.appendChild(cache.get(key).cloneNode(true)); f.frame.classList.remove("is-loading"); }
+  else if (typeof IntersectionObserver === "undefined") paint();
+  else {
+    var io = new IntersectionObserver(function (entries) {
+      if (entries.some(function (e) { return e.isIntersecting; })) { io.disconnect(); paint(); }
+    }, { rootMargin: "120px" });
+    requestAnimationFrame(function () { io.observe(f.frame); });
+  }
+  return f;
+}
+
+/** What a cover thumbnail depends on: the cover slide, the style, the locale and the canvas (never the other slides or the revision). */
+function thumbKey(prefix, spec, extra) {
+  return prefix + "|" + JSON.stringify([spec.slides[0] || {}, spec.style, spec.locale, spec.canvas || null, extra || null]);
+}
+
+function coverFrame(ctx, c, cls) {
+  var variant = c.role === "chosen" || c.pressed ? ctx.spec : coverPreviewSpec(ctx.spec, c.id, swapOpts(ctx));
+  return thumbFrame(ctx, thumbKey("cover:" + c.id, variant), variant, cls);
+}
+
+/** Three real rendered covers side by side. Used on the Text screen and in the Slide tab of the cover. */
+function CoverChooser(ctx) {
+  var list = coverCandidates(ctx.spec);
+  if (list.length < 2) return null;
+  var order = coverOrder(list, ctx.coverOrder);
+  ctx.coverOrder = order;
+  var byId = {};
+  list.forEach(function (c) { byId[c.id] = c; });
+  var wrap = h("div", { class: "ui-covers", role: "radiogroup", "aria-label": t("covers.title"), dataset: { csCovers: "" } });
+  order.forEach(function (id, i) {
+    var c = byId[id], chosen = c.role === "chosen";
+    var f = coverFrame(ctx, c, "ui-cover-frame");
+    var src = sourceLine(c);
+    wrap.appendChild(h("button", {
+      type: "button", role: "radio", class: "ui-cover" + (chosen ? " is-chosen" : ""), "aria-checked": String(chosen), tabindex: chosen ? "0" : "-1", dataset: { coverId: id },
+      "aria-label": t("covers.n", { n: i + 1 }) + " · " + (chosen ? t("covers.chosen") : t("covers.alt")) + " · " + c.cover.replace(/==/g, ""),
+      onclick: function () {
+        if (!chooseCover(ctx, id)) return;
+        // The screens rebuild on the change: put focus back on the same cover's new card.
+        var again = Array.prototype.filter.call(ctx.root.querySelectorAll('[data-cover-id="' + id + '"]'), function (n) { return n.offsetParent; })[0];
+        if (again) again.focus({ preventScroll: true });
+      }
+    }, f.frame, h("span", { class: "ui-cover-meta" },
+      h("span", { class: "ui-cover-state" }, chosen ? icon("check") : null, t(chosen ? "covers.chosen" : "covers.alt")),
+      src ? h("span", { class: "ui-cover-src" }, src) : null)));
+  });
+  /* roving focus: the arrows move between the covers (in reading order), Space or Enter chooses */
+  wrap.addEventListener("keydown", function (e) {
+    var keys = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: 1, ArrowUp: -1 };
+    if (!keys[e.key]) return;
+    var cards = Array.prototype.slice.call(wrap.querySelectorAll(".ui-cover"));
+    var at = cards.indexOf(document.activeElement);
+    if (at < 0) return;
+    e.preventDefault();
+    var step = keys[e.key] * (e.key.indexOf("Left") >= 0 || e.key.indexOf("Right") >= 0 ? (uiDir() === "rtl" ? -1 : 1) : 1);
+    var to = cards[(at + step + cards.length) % cards.length];
+    cards.forEach(function (n) { n.tabIndex = n === to ? 0 : -1; });
+    to.focus();
+  });
+  return wrap;
+}
+
+  /* ---- file: facts.js ---- */
+/* brandbook/facts.js · «فحص الحقايق»: every sentence of the post that could be wrong, where it is, and where it stands, in the creator's words.
+ *
+ * The model (factsModel) is a pure read of spec.claims and the findings of the figure gate; the panel on the Check screen draws it.
+ * The creator's tap is the creator's own decision and is written by CS.core.approval.attest, the twin of `spec_edit.py claim attest --creator`;
+ * nothing here writes a decision of the team. No id, kind, status or reason code is ever drawn: each has a sentence in the string files. */
+
+var FACT_REASONS = { name: 1, count: 1, step: 1, "date-line": 1 };
+var FACT_STATE_ICON = { official: "shield-check", other: "link", own: "badge-check", open: "circle" };
+
+/** The words of a field as a reader sees them: highlight markers gone, whitespace collapsed. */
+function factsPlain(text) {
+  return String(text == null ? "" : text).replace(/==/g, "").split(/\s+/).filter(Boolean).join(" ");
+}
+
+/** The plain words of every place a claim can sit: {slideId: text, caption: text}. */
+function factsTexts(spec) {
+  var out = { caption: "" };
+  function join(parts) { return parts.filter(function (x) { return typeof x === "string" && x; }).map(factsPlain).join(" \n "); }
+  (spec.slides || []).forEach(function (s) {
+    if (!s || typeof s !== "object") return;
+    var parts = [s.kicker, s.headline, s.title, s.sub, s.body, s.attribution, s.cta && s.cta.text].concat(s.bullets || [], (s.sides || []).map(function (x) { return x && x.text; }),
+      (s.items || []).reduce(function (a, i) { return a.concat([i && i.title, i && i.text]); }, []), ((s.demo && s.demo.lines) || []).map(function (l) { return l && l.text; }));
+    if (s.number && s.number.value != null && s.number.value !== "") parts.push(s.number.value + (s.number.unit ? " " + s.number.unit : ""));
+    out[s.id] = join(parts);
+  });
+  var pack = spec.captionPack;
+  if (pack && typeof pack === "object") out.caption = join([pack.firstLine, pack.keywordLine, pack.body, pack.cta]);
+  return out;
+}
+
+/** The place of a claim: {slide: id | null, caption: bool, n: slide number | 0}, or null when the place no longer exists. */
+function factPlace(spec, where) {
+  var m = /^(s\d+)\./.exec(String(where || ""));
+  if (m) {
+    var at = (spec.slides || []).findIndex(function (s) { return s && s.id === m[1]; });
+    return at < 0 ? null : { slide: m[1], caption: false, n: at + 1 };
+  }
+  return /^caption\./.test(String(where || "")) ? { slide: null, caption: true, n: 0 } : null;
+}
+
+function factSafeUrl(url) { return /^https?:\/\/[^\s]+$/i.test(String(url || "")) ? String(url) : ""; }
+
+/**
+ * What the panel shows. figures: the open findings of the figure gate, [{slide, text, finding}] (figures no claim covers).
+ * rows: every claim whose words are still on the post, in reading order; state is official | other | own | open.
+ * quiet: the claims the team set aside as not claims. A decision made for an older post (reason "legacy") was never a decision and is not listed.
+ */
+function factsModel(spec, figures) {
+  var texts = factsTexts(spec), rows = [], quiet = [];
+  (spec.claims || []).forEach(function (c, index) {
+    if (!c || typeof c !== "object" || !c.id) return;
+    var place = factPlace(spec, c.where);
+    var plain = factsPlain(c.text);
+    if (!place || !plain || (place.caption ? texts.caption : texts[place.slide] || "").indexOf(plain) < 0) return;
+    if (c.review === "dismissed") {
+      if (c.decidedBy === "team" && c.reason !== "legacy") quiet.push({ id: c.id, text: plain, place: place, reason: FACT_REASONS[c.reason] ? c.reason : "other", order: index });
+      return;
+    }
+    var src = c.source && typeof c.source === "object" ? c.source : {};
+    var state = c.status === "official" ? "official" : c.status === "third-party" ? "other" : c.status === "creator-word" ? "own" : "open";
+    rows.push({ id: c.id, key: c.id, text: plain, place: place, state: state, title: src.title ? String(src.title) : "", date: src.pageDate ? String(src.pageDate) : "",
+      url: factSafeUrl(src.url), caveat: c.caveat ? String(c.caveat) : "", order: index });
+  });
+  var byPlace = function (a, b) { return (a.place.caption ? 1e4 : a.place.n) - (b.place.caption ? 1e4 : b.place.n) || a.order - b.order; };
+  rows.sort(byPlace);
+  quiet.sort(byPlace);
+  var open = (figures || []).map(function (f, i) {
+    var at = (spec.slides || []).findIndex(function (s) { return s && s.id === f.slide; });
+    return { key: "figure:" + (f.slide || "") + ":" + i, figure: true, finding: f.finding, text: factsPlain(f.text), place: { slide: f.slide || null, caption: false, n: at + 1 }, state: "open", title: "", date: "", url: "", caveat: "" };
+  });
+  var all = rows.concat(open);
+  return { rows: rows, figures: open, quiet: quiet, open: all.filter(function (r) { return r.state === "open"; }).length, done: all.filter(function (r) { return r.state !== "open"; }).length };
+}
+
+/** The sentence a figure finding quotes, the way «الرقم ده من عندي» records it. */
+function figureText(ctx, finding) {
+  var quoted = /«([^»]+)»|“([^”]+)”/.exec(msgOf(finding.msg) || "");
+  return quoted ? quoted[1] || quoted[2] : ctx.findingText ? ctx.findingText(finding) : "";
+}
+
+function openFactTarget(ctx, place) {
+  if (place.caption) { ctx.go("copy"); return; }
+  if (place.slide && ctx.slide(place.slide)) { ctx.select(place.slide); ctx.go("design"); }
+}
+
+/** One creator's tap on «ده كلامي»: his own decision, written once for the Studio and the command line. Only a claim that is still open can be answered. */
+function attestAsCreator(ctx, id) {
+  var row = (ctx.spec.claims || []).filter(function (c) { return c && c.id === id; })[0];
+  if (!row || row.status !== "not-checked" || row.review === "dismissed") return false;
+  var words = "[Studio] " + t("facts.act.mine");
+  var done = ctx.commit(function (spec) { return CS.core.approval.attest(spec, id, words, isoNow()); }, { layout: false, slides: [], path: "/claims" });
+  if (!done) return false;
+  ctx.runTextQa();
+  U.toast(t("facts.done"), "ok", { action: { label: t("common.undo"), fn: function () { ctx.undo(); ctx.runTextQa(); } } });
+  return true;
+}
+
+function factShort(text) {
+  var words = String(text).split(" "), out = "";
+  for (var i = 0; i < words.length && out.length + words[i].length < 54; i++) out += (out ? " " : "") + words[i];
+  return out + (out.length < text.length ? "…" : "");
+}
+
+/** The panel: what needs him first, as cards with their actions; what is settled after it, one compact line each in a closed group.
+ *  It draws itself again on paint(); it keeps what he opened and the control that had focus. */
+function FactsPanel(ctx) {
+  var headId = uid("facts");
+  var el = h("section", { class: "ui-fchk", dataset: { csFacts: "" }, "aria-labelledby": headId });
+  var quietOpen = false, settledOpen = false;
+
+  function key(node, k, act) { node.dataset.factKey = k; if (act) node.dataset.factAct = act; return node; }
+
+  function sourceLine(r) {
+    var parts = [];
+    if (r.title) parts.push(h("span", { class: "ui-fact-src-title", dir: "auto" }, r.title));
+    if (r.date) parts.push(h("span", { class: "ui-fact-src-date", dir: "ltr" }, r.date));
+    if (!parts.length && !r.url) return null;
+    var line = h("p", { class: "ui-fact-src" }, parts.reduce(function (a, p, i) { return i ? a.concat([h("span", { class: "ui-fact-dot", "aria-hidden": "true" }, "·"), p]) : [p]; }, []));
+    if (r.url) line.appendChild(key(h("a", { class: "ui-fact-link", href: r.url, target: "_blank", rel: "noopener noreferrer" }, icon("external-link"), t("facts.act.open-source")), r.key, "link"));
+    return line;
+  }
+
+  function placeButton(r) {
+    var label = r.place.caption ? t("facts.where.caption") : t("slide.n", { n: r.place.n });
+    var b = key(h("button", { type: "button", class: "ui-fact-where", "aria-label": label + " · " + t("facts.act.go") }, label, icon("arrow-right", "ui-i-dir")), r.key, "where");
+    b.addEventListener("click", function () { openFactTarget(ctx, r.place); });
+    return b;
+  }
+
+  function stateLine(r) { return h("span", { class: "ui-fact-state" }, icon(FACT_STATE_ICON[r.state]), t("facts.state." + r.state)); }
+  function caveatLine(r) {
+    return r.caveat ? h("p", { class: "ui-fact-caveat" }, icon("info"), h("span", {}, h("strong", {}, t("facts.caveat") + ": "), h("span", { dir: "auto" }, r.caveat))) : null;
+  }
+  function rowNode(r, cls, kids) {
+    return key(h("li", { class: "ui-fact " + cls, tabindex: "-1", dataset: { fact: r.id || "", factState: r.state } }, kids), r.key);
+  }
+
+  /** An open item: the whole sentence, where it is, and what he can do about it. */
+  function openCard(r) {
+    var mine = key(h("button", { type: "button", class: "ui-btn ui-btn--secondary ui-btn--sm", dataset: { csAction: r.figure ? "attest-number" : "attest-claim" } }, icon("badge-check"), t(r.figure ? "check.attest" : "facts.act.mine")), r.key, "mine");
+    mine.addEventListener("click", function () { if (r.figure) ctx.attestNumber(r.finding); else attestAsCreator(ctx, r.id); });
+    var edit = key(h("button", { type: "button", class: "ui-btn ui-btn--ghost ui-btn--sm" }, icon("pencil"), t("facts.act.edit")), r.key, "edit");
+    edit.addEventListener("click", function () { openFactTarget(ctx, r.place); });
+    return rowNode(r, "ui-fact--open",
+      [h("p", { class: "ui-fact-text", dir: "auto" }, "«" + r.text + "»"),
+        h("div", { class: "ui-fact-meta" }, stateLine(r), placeButton(r)),
+        r.figure ? h("p", { class: "ui-hint ui-fact-hint" }, t("facts.figure.hint")) : null,
+        caveatLine(r), h("div", { class: "ui-fact-actions" }, mine, edit)]);
+  }
+
+  /** A settled item: one compact line, its source and caveat kept under it. */
+  function settledLine(r) {
+    return rowNode(r, "ui-fact--settled ui-fact--" + r.state,
+      [h("div", { class: "ui-fact-line" }, h("span", { class: "ui-fact-line-text", dir: "auto" }, "«" + factShort(r.text) + "»"), stateLine(r), placeButton(r)), sourceLine(r), caveatLine(r)]);
+  }
+
+  function group(cls, summaryText, n, rows, build, isOpen, onToggle, attr) {
+    if (!rows.length) return null;
+    var box = h("details", { class: cls, dataset: attr }, h("summary", {}, icon("chevron-down"), h("span", {}, summaryText), h("span", { class: "ui-chip-count" }, String(n))), h("ul", { class: "ui-fact-quiet-list" }, rows.map(build)));
+    box.open = isOpen;
+    box.addEventListener("toggle", function () { onToggle(box.open); });
+    return box;
+  }
+
+  function quietBlock(list) {
+    return group("ui-fact-quiet", t("facts.quiet"), list.length, list, function (q) {
+      return h("li", { class: "ui-fact-q", tabindex: "-1", dataset: { fact: q.id } },
+        h("span", { class: "ui-fact-q-text", dir: "auto" }, "«" + q.text + "»"),
+        h("span", { class: "ui-hint" }, t("facts.reason." + q.reason) + " · " + (q.place.caption ? t("facts.where.caption") : t("slide.n", { n: q.place.n }))));
+    }, quietOpen, function (o) { quietOpen = o; }, { factQuiet: "" });
+  }
+
+  function paint() {
+    var active = document.activeElement && el.contains(document.activeElement) ? document.activeElement : null;
+    var focus = active && active.dataset.factKey ? [active.dataset.factKey, active.dataset.factAct || ""] : null;
+    var figures = ctx.results().filter(function (r) { return (r.rule || r.gate) === "SRC1.missing" && !r.overridden; })
+      .map(function (r) { return { slide: r.slide || null, text: figureText(ctx, r), finding: r }; });
+    var model = factsModel(ctx.spec, figures);
+    var all = model.rows.concat(model.figures), open = all.filter(function (r) { return r.state === "open"; }), settled = all.filter(function (r) { return r.state !== "open"; });
+    clear(el);
+    el.appendChild(h("header", { class: "ui-fchk-head" }, h("h2", { class: "ui-h2", id: headId }, t("facts.title")), h("p", { class: "ui-hint" }, t("facts.lede"))));
+    if (!all.length && !model.quiet.length) { el.appendChild(h("p", { class: "ui-fchk-empty" }, icon("shield-check"), t("facts.empty"))); return; }
+    if (open.length) {
+      el.appendChild(h("div", { class: "ui-fchk-count", role: "status" }, h("span", { class: "ui-pill ui-pill--warn" }, icon("circle"), h("span", {}, t("facts.count.open")), h("b", { class: "ui-fchk-n" }, String(open.length)))));
+      el.appendChild(h("ul", { class: "ui-fact-list" }, open.map(openCard)));
+    } else if (all.length) {
+      el.appendChild(h("p", { class: "ui-fchk-clear", role: "status" }, icon("circle-check"), t("facts.all-clear")));
+    }
+    var done = group("ui-fact-settled", t("facts.count.done"), settled.length, settled, settledLine, settledOpen, function (o) { settledOpen = o; }, { factSettled: "" });
+    if (done) el.appendChild(done);
+    var quiet = quietBlock(model.quiet);
+    if (quiet) el.appendChild(quiet);
+    if (focus) {
+      var again = el.querySelector('[data-fact-key="' + focus[0].replace(/"/g, "") + '"][data-fact-act="' + focus[1] + '"]') || el.querySelector('li[data-fact-key="' + focus[0].replace(/"/g, "") + '"]') || el.querySelector(".ui-fact-list .ui-btn");
+      if (again) again.focus({ preventScroll: true });
+    }
+  }
+  return { el: el, paint: paint };
+}
+
+  /* ---- file: teamadds.js ---- */
+/* brandbook/teamadds.js · what the team added to the creator's script, shown inside the script approval.
+ *
+ * When he presses approve and CS.core.approval.unpresented(spec) is not empty, he is shown the sentences the team added to his words, the
+ * caveats that came with sources and the team's decisions on figures, each with its slide: a bottom sheet on a phone, a dialog on a desktop.
+ * «شفتهم، اعتمد النص» resolves "go" (the approval then marks them presented in the same commit); «أراجع الأول» resolves "review". */
+
+/** Where a sentence sits, in the creator's terms. */
+function placeOfWhere(spec, where) {
+  var place = factPlace(spec, where);
+  return place || { slide: null, caption: false, n: 0 };
+}
+
+function placeLabel(place) {
+  return place.caption ? t("facts.where.caption") : place.n ? t("slide.n", { n: place.n }) : "";
+}
+
+/** The three lists of the sheet, from what unpresented returned. Pure. */
+function teamAddsModel(spec, pending) {
+  var added = (pending.added || []).map(function (a) { return { text: a.text, place: placeOfWhere(spec, a.where) }; });
+  var caveats = (pending.caveats || []).map(function (c) { return { id: c.id, text: factsPlain(c.text), note: String(c.caveat), place: placeOfWhere(spec, c.where) }; });
+  var decided = (pending.decided || []).map(function (c) {
+    var how = c.review === "dismissed" ? "set-aside" : c.status === "official" ? "official" : "other";
+    return { id: c.id, text: factsPlain(c.text), how: how, reason: FACT_REASONS[c.reason] ? c.reason : "other", place: placeOfWhere(spec, c.where) };
+  });
+  return { added: added, caveats: caveats, decided: decided, count: added.length + caveats.length + decided.length };
+}
+
+function teamAddsBody(model) {
+  function section(key, rows, build) {
+    if (!rows.length) return null;
+    return h("section", { class: "ui-adds-sec", dataset: { addsSection: key } },
+      h("h3", { class: "ui-adds-h" }, t("team.adds." + key), h("span", { class: "ui-chip-count" }, String(rows.length))),
+      h("ul", { class: "ui-adds-list" }, rows.map(build)));
+  }
+  function item(place, sentence, extra) {
+    return h("li", { class: "ui-add", tabindex: "0" },
+      h("p", { class: "ui-add-text", dir: "auto" }, "«" + sentence + "»"),
+      extra || null,
+      placeLabel(place) ? h("span", { class: "ui-add-where" }, placeLabel(place)) : null);
+  }
+  var body = h("div", { class: "ui-dialog-scroll ui-adds", tabindex: "0", dataset: { addsScroll: "" } }, h("p", { class: "ui-dialog-text" }, t("team.adds.lede")));
+  [
+    section("added", model.added, function (r) { return item(r.place, r.text); }),
+    section("caveats", model.caveats, function (r) { return item(r.place, r.text, h("p", { class: "ui-fact-caveat" }, icon("info"), h("span", { dir: "auto" }, r.note))); }),
+    section("decided", model.decided, function (r) {
+      return item(r.place, r.text, h("p", { class: "ui-add-how" }, icon(r.how === "set-aside" ? "minus" : "shield-check"),
+        t("team.decided." + r.how, { reason: t("facts.reason." + r.reason) })));
+    })
+  ].forEach(function (node) { if (node) body.appendChild(node); });
+  return body;
+}
+
+/** True when a scroll box shows its end: scrolled down to it, or its whole content fits. */
+function reachedEnd(box) { return box.scrollTop + box.clientHeight >= box.scrollHeight - 2; }
+
+/** The sheet. It cannot be confirmed before its end is seen: the confirm button waits until the list has been scrolled to its end, or fits, or its
+ *  last item has had focus (a keyboard or screen-reader user walks the items). Resolves "go", "review", or null when it was dismissed. */
+function presentTeamAdds(ctx, pending) {
+  var model = teamAddsModel(ctx.spec, pending), scroll = teamAddsBody(model), cueId = uid("adds-cue");
+  var cue = h("p", { class: "ui-adds-cue", id: cueId, role: "status" }, icon("arrow-down"), t("team.adds.cue"));
+  var wrap = h("div", { class: "ui-adds-wrap" }, scroll, cue);
+  return dialog({
+    title: t("team.adds.title", { n: model.count }), body: wrap, className: "ui-dialog--sheet",
+    actions: [{ label: t("team.adds.review"), value: "review", kind: "ghost" }, { label: t("team.adds.go"), value: "go", kind: "primary" }],
+    ready: function (dlg) {
+      var go = dlg.buttons[1], items = scroll.querySelectorAll(".ui-add"), last = items[items.length - 1], seen = false;
+      function open() { if (seen) return; seen = true; go.disabled = false; go.removeAttribute("aria-describedby"); cue.hidden = true; }
+      function check() { if (!seen && reachedEnd(scroll)) open(); }
+      go.disabled = true;
+      go.setAttribute("aria-describedby", cueId);
+      scroll.addEventListener("scroll", check, { passive: true });
+      if (last) last.addEventListener("focus", open);
+      setTimeout(check, 60);
+      setTimeout(check, 400);
+    }
+  });
+}
+
+/** «أراجع الأول»: take him to the first thing he has not seen: a sentence on its slide, or a caveat or decision on the facts panel. */
+function revealTeamAdds(ctx, pending) {
+  var model = teamAddsModel(ctx.spec, pending);
+  var first = model.added[0];
+  if (first) {
+    if (first.place.caption) { ctx.go("copy"); return; }
+    if (first.place.slide && ctx.slide(first.place.slide)) {
+      ctx.select(first.place.slide);
+      ctx.go("script");
+      raf().then(function () {
+        var card = ctx.root.querySelector('[data-cs-screen="script"] [data-sid="' + first.place.slide + '"]');
+        if (!card) return;
+        card.scrollIntoView({ block: "center" });
+        var field = card.querySelector("textarea, [contenteditable=true], input");
+        if (field) field.focus({ preventScroll: true });
+      });
+      return;
+    }
+  }
+  var claim = model.caveats[0] || model.decided[0];
+  ctx.go("check");
+  raf().then(function () {
+    var row = claim && ctx.root.querySelector('[data-cs-screen="check"] [data-fact="' + claim.id + '"]');
+    var group = row && row.closest("details");
+    if (group) group.open = true;   // a settled or set-aside item lives in a closed group
+    if (row) { row.scrollIntoView({ block: "center" }); row.focus({ preventScroll: true }); }
+  });
+}
+
+  /* ---- file: editor.js ---- */
+/* brandbook/editor.js · the phone editor: the tools sheet under the slide (its state, its quick row, the keyboard) and the choices each tool offers.
+ *
+ * The Design screen builds the panel (tabs and the full tool). On a phone this file turns it into a bottom sheet: a grip, the four tool tabs,
+ * the current tool's main choices as one scrolling row, and a button that pulls the full tool up. From 760 px the sheet parts are hidden
+ * by the stylesheet and the panel stays a side panel. Nothing here waits for a transition to finish, so reduced motion behaves the same. */
+
+var PHONE_QUERY = "(max-width: 759px)";
+var SHEET_FLICK = 0.5;      // px per ms: a flick decides by direction alone
+var SHEET_SLIP = 24;        // px: a slower drag shorter than this is a slip of the thumb
+var SLOT_ICONS = { none: "minus", icon: "sparkles", photo: "image", cutout: "scissors", plate: "frame", screenshot: "scan-line", ui: "layout-grid" };
+var KEYBOARD_MIN = 80;      // px: a smaller gap is the browser's own bar moving, not a keyboard
+
+/** The sheet's next state. open: current state; ev: {type: toggle|open|close|drag, dy, vy} (dy > 0 is down, vy in px per ms). */
+function sheetNext(open, ev) {
+  switch (ev.type) {
+    case "toggle": return !open;
+    case "open": return true;
+    case "close": return false;
+    case "drag":
+      if (Math.abs(ev.vy || 0) > SHEET_FLICK) return ev.vy < 0;
+      if (Math.abs(ev.dy || 0) < SHEET_SLIP) return open;
+      return ev.dy < 0;
+    default: return open;
+  }
+}
+
+/** True for an element a keyboard types into. */
+function isEditableEl(el) {
+  if (!el) return false;
+  var tag = el.tagName;
+  if (tag === "TEXTAREA" || tag === "SELECT") return true;
+  if (tag === "INPUT") return !/^(checkbox|radio|button|submit|range|color|file)$/i.test(el.type || "text");
+  return !!el.isContentEditable;
+}
+
+/** Pixels of the layout viewport covered by the on-screen keyboard, from the visual viewport. */
+function keyboardInset(layoutHeight, vv) {
+  if (!vv) return 0;
+  if ((vv.scale || 1) > 1.02) return 0;   // a pinch shrinks the visual viewport too: that is zoom, not a keyboard
+  var gap = Math.round(layoutHeight - vv.height - (vv.offsetTop || 0));
+  return gap > KEYBOARD_MIN ? gap : 0;
+}
+
+function firstEditable(ctx) { return ctx.root.querySelector('.ui-big [data-edit="text"]'); }
+
+/** The main choices of each tool, as plain descriptors: {key, kind: look|cover|chip|action, label, icon, pressed, disabled, entry, run}. */
+function quickChoices(ctx, tool) {
+  var s = ctx.slide(), out = [];
+  if (tool === "style") {
+    var runLook = ctx.applyLook || function (e) { return applyLook(ctx, e); };
+    lookEntries({ presets: ctx.presets(), spec: ctx.spec, brand: ctx.brand }).forEach(function (e) {
+      out.push({ key: "look:" + e.id, kind: "look", label: e.name, pressed: e.current, entry: e, run: function () { runLook(e); } });
+    });
+  } else if (tool === "text") {
+    out.push({ key: "edit", kind: "action", icon: "pencil", label: t("quick.text.edit"), run: function () {
+      var n = firstEditable(ctx);
+      if (n) { n.focus(); var r = document.createRange(); r.selectNodeContents(n); r.collapse(false); var sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(r); }
+    } });
+    ["western", "arabic-indic"].forEach(function (v) {
+      out.push({ key: "digits:" + v, kind: "chip", icon: "hash", label: t("digits." + v), pressed: ctx.spec.locale.digits === v, run: function () { ctx.setDigits(v); } });
+    });
+    var rules = CS.core && CS.core.registry ? guard("rules", function () { return CS.core.registry.rules(); }, null) : null;
+    var dialects = rules && rules.locale && rules.locale.dialects ? Object.keys(rules.locale.dialects) : [];
+    dialects.forEach(function (d) {
+      out.push({ key: "dialect:" + d, kind: "chip", icon: "languages", label: U.dialectLabel(d), pressed: ctx.spec.locale.dialect === d, run: function () { ctx.setDialect(d); } });
+    });
+  } else if (tool === "visual" && s) {
+    var media = s.media || { slot: "none" };
+    U.MEDIA_SLOTS.forEach(function (v) {
+      out.push({ key: "slot:" + v, kind: "chip", icon: SLOT_ICONS[v] || "image", label: t("media.slot." + v), pressed: media.slot === v, run: function () { ctx.setSlide(s.id, { media: Object.assign({}, s.media, { slot: v }) }); } });
+    });
+    out.push({ key: "upload", kind: "action", icon: "upload", label: t("visual.upload"), run: function () {
+      var input = h("input", { type: "file", accept: "image/*,video/mp4,video/webm", hidden: true });
+      input.addEventListener("change", function () {
+        var f = input.files && input.files[0];
+        if (f) ctx.attachFile(s.id, f, media.slot && media.slot !== "none" ? media.slot : "photo");
+        input.remove();
+      });
+      ctx.root.appendChild(input);
+      input.click();
+    } });
+  } else if (tool === "slide" && s) {
+    if (ctx.index() === 0) {
+      coverCandidates(ctx.spec).forEach(function (c) {
+        out.push({ key: "cover:" + c.id, kind: "cover", id: c.id, label: t("covers.n", { n: out.length + 1 }), pressed: c.role === "chosen", cand: c, run: function () { chooseCover(ctx, c.id); } });
+      });
+    }
+    var preset = ctx.preset(), variants = (preset && preset.variants && preset.variants[s.type]) || [];
+    if (variants.length > 1) variants.forEach(function (v) {
+      out.push({ key: "variant:" + v, kind: "chip", icon: "layout-grid", label: t("variant." + v), pressed: (s.variant || variants[0]) === v, run: function () { ctx.setSlide(s.id, { variant: v === variants[0] ? undefined : v }, { origin: "variant" }); } });
+    });
+    var i = ctx.index(), n = ctx.slides().length;
+    out.push({ key: "move:-1", kind: "action", icon: "arrow-up", label: t("slide.move-earlier"), disabled: i <= 0, run: function () { ctx.moveSlide(s.id, -1); } });
+    out.push({ key: "move:1", kind: "action", icon: "arrow-down", label: t("slide.move-later"), disabled: i >= n - 1, run: function () { ctx.moveSlide(s.id, 1); } });
+    out.push({ key: "duplicate", kind: "action", icon: "copy-plus", label: t("slide.duplicate"), run: function () { var id = ctx.duplicateSlide(s.id); if (id) ctx.select(id); } });
+  }
+  return out;
+}
+
+/** One item of the quick row. */
+function quickItem(ctx, c) {
+  var common = { type: "button", dataset: { quick: c.key }, onclick: c.run };
+  if (c.kind === "look") {
+    return h("button", Object.assign({}, common, { class: "ui-quick-item ui-quick-look", "aria-pressed": String(c.pressed), dataset: { quick: c.key, quickLook: c.entry.id } }),
+      lookFrame(ctx, c.entry, "ui-quick-frame").frame, h("span", { class: "ui-quick-name" }, c.label));
+  }
+  if (c.kind === "cover") {
+    return h("button", Object.assign({}, common, { class: "ui-quick-item ui-quick-cover", "aria-pressed": String(c.pressed), "aria-label": c.label + " · " + (c.pressed ? t("covers.chosen") : t("covers.alt")), dataset: { quick: c.key, coverId: c.id } }),
+      coverFrame(ctx, c, "ui-quick-frame").frame, h("span", { class: "ui-quick-name" }, t(c.pressed ? "covers.chosen" : "covers.alt")));
+  }
+  var attrs = Object.assign({}, common, { class: "ui-quick-item ui-quick-tile", disabled: !!c.disabled });
+  if (c.kind === "chip") attrs["aria-pressed"] = String(!!c.pressed);
+  return h("button", attrs, h("span", { class: "ui-quick-glyph", "aria-hidden": "true" }, icon(c.icon || "sparkles")), h("span", { class: "ui-quick-name" }, c.label));
+}
+
+/**
+ * Turn the Design panel into the phone sheet. parts: { panel, tablist, body, tabs }.
+ * Returns { refresh(), open(), close(), isOpen() }; refresh() redraws the quick row after the tool or the spec changed.
+ */
+function ToolSheet(ctx, parts) {
+  var panel = parts.panel, host = panel.parentNode;
+  var state = { open: false, tool: null };
+  var bodyId = U.uid("tool");
+  parts.body.id = bodyId;
+  var grip = h("div", { class: "ui-sheet-grip", "aria-hidden": "true" }, h("span"));
+  var toggle = h("button", { type: "button", class: "ui-btn ui-btn--icon ui-btn--ghost ui-sheet-toggle", "aria-controls": bodyId, dataset: { csSheet: "toggle" },
+    onclick: function () { set(sheetNext(state.open, { type: "toggle" })); } }, icon("chevron-up"));
+  var bar = h("div", { class: "ui-sheet-bar" }, parts.tablist, toggle);
+  var quick = h("div", { class: "ui-quick", role: "group", "aria-label": t("sheet.quick"), dataset: { csQuick: "" } });
+  clear(panel);
+  [grip, bar, quick, parts.body].forEach(function (n) { panel.appendChild(n); });
+  var region = host && host.classList && host.classList.contains("ui-design") ? host : null;
+
+  function paintState() {
+    var v = state.open ? "expanded" : "collapsed";
+    panel.dataset.sheet = v;
+    if (region) region.dataset.sheet = v;
+    toggle.setAttribute("aria-expanded", String(state.open));
+    var label = t(state.open ? "sheet.close" : "sheet.open");
+    toggle.setAttribute("aria-label", label);
+    toggle.title = label;
+  }
+  function set(open) {
+    if (open === state.open) return;
+    state.open = open;
+    paintState();
+    measure();
+  }
+
+  /** The stage leaves room for the sheet: its height, measured, becomes a variable the stylesheet reads. */
+  function measure() {
+    ctx.root.style.setProperty("--ui-sheet-h", Math.ceil(panel.getBoundingClientRect().height) + "px");
+  }
+  var sizeWatch = typeof ResizeObserver !== "undefined" ? new ResizeObserver(function () { if (panel.isConnected) measure(); else dispose(); }) : null;
+  if (sizeWatch) sizeWatch.observe(panel);
+
+  /* a thumb drag on the grip or the bar: its direction and speed decide */
+  var drag = null;
+  function dragStart(e) {
+    if (e.target.closest && e.target.closest("button")) return;
+    drag = { y: e.clientY, t: e.timeStamp, id: e.pointerId, node: e.currentTarget };
+    if (drag.node.setPointerCapture) { try { drag.node.setPointerCapture(e.pointerId); } catch (x) { /* a synthetic pointer */ } }
+  }
+  function dragEnd(e) {
+    if (!drag || drag.id !== e.pointerId) return;
+    if (drag.node.releasePointerCapture) { try { drag.node.releasePointerCapture(e.pointerId); } catch (x) { /* already released */ } }
+    var dy = e.clientY - drag.y, dt = Math.max(1, e.timeStamp - drag.t);
+    drag = null;
+    set(sheetNext(state.open, { type: "drag", dy: dy, vy: dy / dt }));
+  }
+  [grip, bar].forEach(function (n) {
+    n.addEventListener("pointerdown", dragStart);
+    n.addEventListener("pointerup", dragEnd);
+    n.addEventListener("pointercancel", function (e) {
+      if (drag && drag.node.releasePointerCapture) { try { drag.node.releasePointerCapture(e.pointerId); } catch (x) { /* already released */ } }
+      drag = null;
+    });
+  });
+
+  /* touching the tool that is already on pulls the full tool up or puts it away (phone only) */
+  var before = null;
+  parts.tablist.addEventListener("click", function (e) { before = ctx.tab; }, true);
+  parts.tablist.addEventListener("click", function (e) {
+    var b = e.target.closest && e.target.closest("[data-cs-tab]");
+    if (b && b.dataset.csTab === before && matchMedia(PHONE_QUERY).matches) set(sheetNext(state.open, { type: "toggle" }));
+  });
+  /* Escape puts the full tool away, wherever focus is (a choice rebuilds the tool and drops focus), unless a menu or dialog is open */
+  function onEscape(e) {
+    if (!panel.isConnected) { dispose(); return; }
+    if (e.key !== "Escape" || !state.open || !matchMedia(PHONE_QUERY).matches) return;
+    if (document.querySelector(".ui-menu, .ui-overlay")) return;
+    set(false);
+    toggle.focus();
+  }
+  function dispose() {
+    document.removeEventListener("keydown", onEscape);
+    if (sizeWatch) sizeWatch.disconnect();
+  }
+  document.addEventListener("keydown", onEscape);
+  if (ctx.addDisposer) ctx.addDisposer(dispose);
+
+  /** Redraw the quick row, keeping its scroll position and the focused item. */
+  function refresh() {
+    var tool = ctx.tab;
+    var keep = quick.scrollLeft, focused = document.activeElement && quick.contains(document.activeElement) ? document.activeElement.dataset.quick : null;
+    var firstOfTool = state.tool !== tool;
+    state.tool = tool;
+    clear(quick);
+    var items = quickChoices(ctx, tool);
+    items.forEach(function (c) { quick.appendChild(quickItem(ctx, c)); });
+    quick.appendChild(h("button", { type: "button", class: "ui-quick-item ui-quick-tile ui-quick-more", onclick: function () { set(true); toggle.focus(); } },
+      h("span", { class: "ui-quick-glyph", "aria-hidden": "true" }, icon("chevron-up")), h("span", { class: "ui-quick-name" }, t("sheet.more"))));
+    if (firstOfTool) {
+      var on = quick.querySelector('[aria-pressed="true"]');
+      quick.scrollLeft = 0;
+      if (on && quick.clientWidth) quick.scrollLeft += (on.getBoundingClientRect().left + on.getBoundingClientRect().right - quick.getBoundingClientRect().left - quick.getBoundingClientRect().right) / 2;
+    } else quick.scrollLeft = keep;
+    if (focused) { var again = quick.querySelector('[data-quick="' + focused.replace(/"/g, "") + '"]'); if (again) again.focus({ preventScroll: true }); }
+    measure();
+  }
+  paintState();
+  return { refresh: refresh, open: function () { set(true); }, close: function () { set(false); }, isOpen: function () { return state.open; } };
+}
+
+/** Follow the visual viewport: the on-screen keyboard lifts the editor and hides the rail, so the slide and the tools stay in view. */
+function watchKeyboard(root) {
+  var vv = window.visualViewport;
+  if (!vv) return function () {};
+  function apply() {
+    var inset = isEditableEl(document.activeElement) ? keyboardInset(window.innerHeight, vv) : 0;
+    root.style.setProperty("--ui-kb", inset + "px");
+    root.classList.toggle("is-keyboard", inset > 0);
+  }
+  vv.addEventListener("resize", apply);
+  vv.addEventListener("scroll", apply);
+  document.addEventListener("focusin", apply);
+  document.addEventListener("focusout", function () { setTimeout(apply, 0); });
+  apply();
+  return function () { vv.removeEventListener("resize", apply); vv.removeEventListener("scroll", apply); document.removeEventListener("focusin", apply); root.classList.remove("is-keyboard"); };
+}
+
   /* ---- file: css.js ---- */
 /* brandbook/css.js · styles of the Brand Book. They live with the book so the printable copy can reuse them.
  * Colours come only from the --bb-* tokens that mountBook sets from the brand palette. */
@@ -900,7 +1738,10 @@ function deepMerge(base, patch) {
   /* ---- file: screens/preview.js ---- */
 /* ui/screen-preview.js · how the post will look: the phone feed, the profile grid, the 130 px tile test and the guide overlays. */
 
-var PREVIEW_VIEWS = ["feed", "grid", "tile", "guides"];
+/* The sketch lives in cs-visual-ui.js (it is pure, and render_contact.mjs loads it without a page); a page without that chunk simply has no sketch mode. */
+function sketchPure() { return CS.ui._pure && typeof CS.ui._pure.sketchModel === "function" ? CS.ui._pure : null; }
+function needsSketch(spec) { var k = sketchPure(); return !!k && k.needsSketch(spec); }
+function previewViews() { return sketchPure() ? ["sketch", "feed", "grid", "tile", "guides"] : ["feed", "grid", "tile", "guides"]; }
 
 function monogram(ctx) {
   var name = (ctx.brand && ctx.brand.name) || (ctx.brand && ctx.brand.handle) || "?";
@@ -920,9 +1761,10 @@ function handleOf(ctx) {
 
 function PreviewScreen(ctx) {
   var el = h("section", { class: "ui-screen ui-screen--preview", dataset: { csScreen: "preview" }, "aria-labelledby": "ui-h-preview" });
-  var view = "feed";
+  var chosen = false;                       // until he picks a mode, the sketch leads while the design is still to be built
+  var view = needsSketch(ctx.spec) ? "sketch" : "feed";
   var body = h("div", { class: "ui-preview-body" });
-  var switcher = segmented(PREVIEW_VIEWS.map(function (v) { return { value: v, label: t("preview." + v) }; }), view, function (v) { view = v; paint(); }, "ui-seg--wide");
+  var switcher = segmented(previewViews().map(function (v) { return { value: v, label: t("preview." + v) }; }), view, function (v) { chosen = true; view = v; paint(); }, "ui-seg--wide ui-seg--five");
   var stale = true;
   var guideSel = null;
   var active = false, coverFrame = null, coverVisible = true, tileTimer = 0;
@@ -936,6 +1778,26 @@ function PreviewScreen(ctx) {
   el.appendChild(h("header", { class: "ui-screen-head" }, h("h1", { class: "ui-h1", id: "ui-h-preview" }, t("preview.title")), h("p", { class: "ui-lede" }, t("preview.lede"))));
   el.appendChild(switcher);
   el.appendChild(body);
+
+  /* ---- sketch ----------------------------------------------------------------------------------------------- */
+  function sketchView() {
+    var K = sketchPure(), model = K.sketchModel(ctx.spec, ctx.brand);
+    var cells = model.slides.map(function (sl) {
+      var tag = hasStr("type." + sl.type) ? t("type." + sl.type) : t("sketch.type.unknown"), role = sl.role && hasStr(sl.role) ? t(sl.role) : "";
+      var label = t("slide.n", { n: sl.n }) + " · " + tag + (sl.title ? " · " + sl.title : "") + (role ? " · " + role : "");
+      return h("li", { class: "ui-sk-item" }, h("button", { type: "button", class: "ui-sk-cell", dataset: { sketch: sl.id, sketchType: sl.type }, "aria-label": label, title: t("sketch.open"),
+        onclick: function () { ctx.select(sl.id); ctx.go("script"); } },
+        h("span", { class: "ui-sk-art", html: K.sketchSvg(sl, model) }),
+        h("span", { class: "ui-sk-cap" }, h("span", { class: "ui-sk-head" }, h("b", { class: "ui-sk-n" }, String(sl.n)), h("span", { class: "ui-sk-type" }, tag)),
+          sl.title ? h("span", { class: "ui-sk-title", dir: "auto" }, sl.title) : null,
+          role ? h("span", { class: "ui-sk-does" }, role) : null)));
+    });
+    var next = needsSketch(ctx.spec);
+    return h("div", { class: "ui-sketch" },
+      h("div", { class: "ui-sketch-intro" }, h("p", { class: "ui-sketch-lede" }, t(next ? "sketch.lede.pre" : "sketch.lede")),
+        next ? h("button", { type: "button", class: "ui-btn ui-btn--primary", dataset: { csAction: "sketch-go" }, onclick: function () { ctx.go("design"); } }, t("sketch.go"), icon("arrow-right", "ui-i-dir")) : null),
+      h("ol", { class: "ui-sk-grid", "aria-label": t("preview.sketch") }, cells));
+  }
 
   /* ---- feed ------------------------------------------------------------------------------------------------- */
   function captionPreview() {
@@ -1070,7 +1932,7 @@ function PreviewScreen(ctx) {
     clear(body);
     switcher.setValue(view);
     if (!ctx.slides().length) { body.appendChild(h("p", { class: "ui-empty" }, t("preview.empty"))); return; }
-    body.appendChild(view === "feed" ? feed() : view === "grid" ? grid() : view === "tile" ? tile() : guideView());
+    body.appendChild(view === "sketch" ? sketchView() : view === "feed" ? feed() : view === "grid" ? grid() : view === "tile" ? tile() : guideView());
     refreshCover();
     stale = false;
   }
@@ -1082,7 +1944,11 @@ function PreviewScreen(ctx) {
 
   return {
     el: el,
-    show: function () { active = true; if (stale || !body.firstChild) paint(); },
+    show: function () {
+      active = true;
+      if (!chosen) { var lead = needsSketch(ctx.spec) ? "sketch" : "feed"; if (lead !== view) { view = lead; stale = true; } }
+      if (stale || !body.firstChild) paint();
+    },
     hide: function () { active = false; clearTimeout(tileTimer); playback.clear(); coverFrame = null; releaseFrames(body); stale = true; }
   };
 }
@@ -2053,10 +2919,41 @@ CS.ui.mountBrandHome = mountBrandHome;
 CS.ui._.firstRunHint = FirstRunHint;
 CS.ui._pure = CS.ui._pure || {};
 CS.ui._pure.motionLabel = motionLabel;
+Object.assign(CS.ui._, { looksSection: LooksSection, coverChooser: CoverChooser, chooseCover: chooseCover, toolSheet: ToolSheet, watchKeyboard: watchKeyboard });
+Object.assign(CS.ui._pure, {
+  sheetNext: sheetNext, keyboardInset: keyboardInset, isEditableEl: isEditableEl, swapHookSpec: swapHookSpec, thumbKey: thumbKey, lookFrame: lookFrame, quickChoices: quickChoices, lookEntries: lookEntries, personalLookOf: personalLookOf, styleForLook: styleForLook,
+  lookPreviewSpec: lookPreviewSpec, coverCandidates: coverCandidates, coverOrder: coverOrder, coverPreviewSpec: coverPreviewSpec
+});
 Object.assign(CS.ui._.screens, { preview: PreviewScreen, motion: MotionScreen, copy: CopyScreen, export: ExportScreen, about: AboutScreen });
+
+Object.assign(CS.ui._, { factsPanel: FactsPanel, presentTeamAdds: presentTeamAdds, revealTeamAdds: revealTeamAdds });
+Object.assign(CS.ui._pure, { factsModel: factsModel, factsTexts: factsTexts, teamAddsModel: teamAddsModel });
 
 // The Script screen can choose an alternate again after a save. Carry its scored record
 // and measured fields through the same commit that changes the visible cover.
+// swapHookSpec is the one place that knows how a cover is swapped: the commit below and the Studio's cover previews both call it.
+const COVER_FIELDS = ["headline", "sub", "kicker"];
+function swapHookSpec(spec, altId, opts) {
+  const cur = spec.hook, alt = cur?.alternates?.find(a => a.id === altId);
+  if (!alt) return spec;
+  const rest = cur.alternates.filter(a => a !== alt);
+  const slides = spec.slides.slice(), first = slides[0] && { ...slides[0] };
+  if (alt.source && alt.fitted) {
+    const { alternates, ...old } = cur;
+    if (first) { for (const field of COVER_FIELDS) delete first[field]; slides[0] = Object.assign(first, alt.fitted); }
+    return { ...spec, slides, hook: { ...alt, alternates: [old, ...rest] } };
+  }
+  // an older alternate has no fitted record: place its cover text with the shared cover rule
+  const old = { id: cur.id, family: cur.family, cover: cur.cover };
+  for (const k of ["text", "score", "slide2", "source", "candidateId", "templateId", "pack", "freeReason", "fitted"]) if (cur[k] !== undefined) old[k] = cur[k];
+  if (first && (first.type === "cover" || first.type === "poster") && alt.cover) {
+    const place = CS.ui._pure.placeCover(alt.cover, opts?.heroMax, opts?.words);
+    first.headline = place.headline;
+    if (place.sub) first.sub = place.sub;
+    slides[0] = first;
+  }
+  return { ...spec, slides, hook: { ...alt, alternates: [old, ...rest].slice(0, 2) } };
+}
 const mountHookStudio = CS.ui.mountStudio;
 CS.ui.mountStudio = function (...args) {
   const controller = mountHookStudio.apply(this, args);
@@ -2065,15 +2962,9 @@ CS.ui.mountStudio = function (...args) {
     if (options?.path !== "/hook") return commit.call(this, edit, options);
     return commit.call(this, previous => {
       const next = edit(previous);
-      const current = previous.hook;
-      const picked = current?.alternates?.find(a => a.id === next.hook?.id);
-      if (!picked?.source || !picked.fitted) return next;
-      const { alternates, ...old } = current;
-      const slide = { ...next.slides[0] };
-      for (const field of ["headline", "sub", "kicker"]) delete slide[field];
-      Object.assign(slide, picked.fitted);
-      return { ...next, slides: [slide, ...next.slides.slice(1)],
-        hook: { ...picked, alternates: [old, ...alternates.filter(a => a !== picked)] } };
+      const id = next.hook?.id;
+      if (!id || id === previous.hook?.id || !previous.hook?.alternates?.some(a => a.id === id)) return next;
+      return swapHookSpec(previous, id, { heroMax: ctx.plugin?.cover?.heroMaxWords, words: ctx.words });
     }, options);
   };
   return controller;

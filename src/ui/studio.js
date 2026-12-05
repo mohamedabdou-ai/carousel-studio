@@ -27,6 +27,16 @@ var SCREENS = [
   { id: "export", icon: "package-open", build: lateScreen("export") },
   { id: "about", icon: "info", build: lateScreen("about") }
 ];
+/** The small mark of the save state. Its shape tells the states apart, so colour is never the only difference. */
+function saveIndicator(key) {
+  switch (key) {
+    case "save.saving": return { shape: "spinner", tone: "mute" };
+    case "top.unsaved": case "save.file-unsaved": return { shape: "dot", tone: "warn" };
+    case "save.no-storage": return { shape: "slash", tone: "warn" };
+    case "save.device-time": case "save.host-time": return { shape: "check", tone: "ok" };
+    default: return { shape: "ring", tone: "mute" };
+  }
+}
 var NEXT_SCREEN = { script: "design", design: "preview", preview: "motion", motion: "copy", copy: "check", check: "export" };
 
 function applyTheme(mode) {
@@ -70,6 +80,7 @@ function mountStudio(root, data, opts) {
   var built = {};
   var chrome = {};
   var disposers = [];
+  ctx.addDisposer = function (fn) { disposers.push(fn); };
   var pendingInput = false;
   var topSize = null;
   var noticeDismissed = local.get("cs-save-hint:" + ctx.spec.id) === "1";
@@ -97,8 +108,10 @@ function mountStudio(root, data, opts) {
 
   /* ---- top bar ---------------------------------------------------------------------------------------------- */
   function buildTop() {
-    chrome.title = h("span", { class: "ui-doc-title" });
-    chrome.state = h("span", { class: "ui-doc-state", role: "status", "aria-live": "polite" });
+    chrome.title = h("span", { class: "ui-doc-title", dir: "auto" });
+    chrome.stateMark = h("span", { class: "ui-state-mark", "aria-hidden": "true" });
+    chrome.stateText = h("span", { class: "ui-state-text" });
+    chrome.state = h("span", { class: "ui-doc-state", role: "status", "aria-live": "polite" }, chrome.stateMark, chrome.stateText);
     chrome.undo = h("button", { type: "button", class: "ui-btn ui-btn--icon ui-btn--ghost", "aria-label": t("top.undo"), title: t("top.undo"), onclick: function () { ctx.undo(); } }, icon("undo-2", "ui-i-dir"));
     chrome.redo = h("button", { type: "button", class: "ui-btn ui-btn--icon ui-btn--ghost", "aria-label": t("top.redo"), title: t("top.redo"), onclick: function () { ctx.redo(); } }, icon("redo-2", "ui-i-dir"));
     chrome.qa = h("button", { type: "button", class: "ui-qachip", onclick: function () { ctx.go("check"); } });
@@ -126,12 +139,15 @@ function mountStudio(root, data, opts) {
     var next = theme === "auto" ? "light" : theme === "light" ? "dark" : "auto";
     var phone = window.matchMedia("(max-width: 759px)").matches;
     var shortcuts = phone ? [
+      { label: chrome.stateText.textContent, icon: "info", disabled: true },
+      ctx.caps.publish === false || !ctx.writer ? { label: t("save.explain"), icon: "circle-help", onSelect: function () { dialog({ title: t("save.explain"), body: t("save.file-help"), actions: [{ label: t("common.close"), value: true, kind: "primary" }] }); } } : null,
+      { divider: true },
       { label: t("top.undo"), icon: "undo-2", disabled: !ctx.canUndo(), onSelect: ctx.undo },
       { label: t("top.redo"), icon: "redo-2", disabled: !ctx.canRedo(), onSelect: ctx.redo },
       { label: t("nav.preview"), icon: "smartphone", onSelect: function () { ctx.go("preview"); } },
       { divider: true }
     ] : [];
-    openMenu(chrome.menu, shortcuts.concat([
+    openMenu(chrome.menu, shortcuts.filter(Boolean).concat([
       { label: t("menu.theme", { mode: t("theme." + theme) }), hint: t("theme." + next), icon: theme === "dark" ? "moon" : "sun", onSelect: function () { applyTheme(next); } },
       { label: uiDialect === "en" ? t("menu.lang.ar") : t("menu.lang.en"), icon: "languages", onSelect: toggleLanguage },
       { divider: true },
@@ -150,7 +166,7 @@ function mountStudio(root, data, opts) {
 
   function paintTop() {
     var topic = (ctx.spec.brief && ctx.spec.brief.topic) || (ctx.brand && ctx.brand.name) || t("app.name");
-    chrome.title.innerHTML = bidi(topic);
+    chrome.title.textContent = topic;   // plain text: its own first strong letter sets its direction, so a long title is cut at its end
     chrome.title.title = topic;
     var localTime = ctx.deviceSavedAt();
     var unsaved = pendingInput || (ctx.dirty && !localTime);
@@ -158,7 +174,15 @@ function mountStudio(root, data, opts) {
     var stateKey = ctx.busy.save ? "save.saving" : !ctx.draftDurable ? "save.no-storage" :
       unsaved ? (ctx.caps.publish === false || !ctx.writer ? "save.file-unsaved" : "top.unsaved") : localTime ? "save.device-time" : time ? "save.host-time" : "save.original";
     var state = t(stateKey, { time: time ? new Date(time).toLocaleTimeString(uiLang(), { hour: "2-digit", minute: "2-digit" }) : "" });
-    if (chrome.state.textContent !== state) chrome.state.textContent = state;
+    if (chrome.stateText.textContent !== state) chrome.stateText.textContent = state;
+    var mark = saveIndicator(stateKey);
+    if (chrome.stateMark.dataset.shape !== mark.shape) {
+      chrome.stateMark.dataset.shape = mark.shape;
+      clear(chrome.stateMark);
+      if (mark.shape === "check") chrome.stateMark.appendChild(icon("check"));
+      else if (mark.shape === "slash") chrome.stateMark.appendChild(icon("triangle-alert"));
+    }
+    chrome.state.dataset.tone = mark.tone;
     chrome.state.classList.toggle("is-dirty", unsaved || !ctx.draftDurable);
     chrome.notice.hidden = noticeDismissed || (ctx.caps.publish !== false && ctx.writer);
     chrome.undo.disabled = !ctx.canUndo();
@@ -167,12 +191,11 @@ function mountStudio(root, data, opts) {
     chrome.qa.className = "ui-qachip ui-qachip--" + sum.status;
     clear(chrome.qa);
     chrome.qa.appendChild(icon("shield-check"));
-    chrome.qa.appendChild(h("span", {}, t("nav.check")));
-    // The chip and rail both count the most urgent open severity.
-    var count = counts.block || counts.fix || counts.note;
+    chrome.qa.appendChild(h("span", { class: "ui-qa-label" }, t("nav.check")));
+    // The chip and rail count every open item, the same number as the banner and the chips on the Check screen.
+    var count = counts.block + counts.fix + counts.note;   // the one count: the banner, the chips and this badge all show the total
     if (count) chrome.qa.appendChild(h("span", { class: "ui-qa-count" }, String(count)));
-    var severity = counts.block ? "BLOCK" : counts.fix ? "FIX" : "NOTE";
-    chrome.qa.title = t("top.qa.open") + (count ? " · " + t("sev." + severity) + " (" + count + ")" : "");
+    chrome.qa.title = t("top.qa.open") + (count ? " · " + count : "");
     chrome.qa.setAttribute("aria-label", chrome.qa.title);
     clear(chrome.save);
     chrome.save.appendChild(ctx.busy.save ? h("span", { class: "ui-spinner", "aria-hidden": "true" }) : icon("save"));
@@ -240,7 +263,8 @@ function mountStudio(root, data, opts) {
       b.textContent = text || "";
       b.className = "ui-nav-badge" + (kind ? " ui-nav-badge--" + kind : "");
     }
-    badge("check", sum.counts.block ? String(sum.counts.block) : sum.counts.fix ? String(sum.counts.fix) : "", sum.counts.block ? "bad" : "warn");
+    var open = sum.counts.block + sum.counts.fix + sum.counts.note;
+    badge("check", open ? String(open) : "", sum.counts.block ? "bad" : "warn");
     badge("script", ctx.spec.approvals && ctx.spec.approvals.script ? "✓" : "", "ok");
     badge("design", ctx.spec.frozen ? "✓" : "", "ok");
   }
@@ -345,6 +369,7 @@ function mountStudio(root, data, opts) {
   disposers.push(function () { document.removeEventListener("keydown", onKey); });
 
   /* ---- start ------------------------------------------------------------------------------------------------ */
+  disposers.push(CS.ui._.watchKeyboard ? CS.ui._.watchKeyboard(root) : function () {});
   buildShell();
   var cfgView = data.config && data.config.view;
   var firstScreen = cfgView === "design" ? "design" : "script";

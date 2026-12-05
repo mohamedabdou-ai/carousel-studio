@@ -5,6 +5,11 @@
   "files": [
     "shared.js",
     "firstrun.js",
+    "looks.js",
+    "covers.js",
+    "facts.js",
+    "teamadds.js",
+    "editor.js",
     "css.js",
     "book.js",
     "printable.js",
