@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """preset_lint.py: check a preset (or an occasion pack) against the rules every look must obey (CONTRACT 6).
 
-    preset_lint.py (--all | --preset DIR | --occasion DIR) [--styles DIR] [--fonts DIR] [--archetypes FILE]
+    preset_lint.py (--all | --preset DIR | --occasion DIR | --look FILE) [--brand FILE] [--verdict FILE] [--styles DIR] [--fonts DIR] [--archetypes FILE]
                    [--strict | --no-strict] [--chart-gap PX] [--write-index] [--format text|json]
 
 A preset is tokens + decor.css + variant flags, never new layout. This tool checks, for each preset folder:
@@ -43,6 +43,12 @@ findings, however many custom properties lie between. When a value stands for mo
 as they are; each PR package runs its own preset with --strict and the integration beat sets STRICT_DEFAULT (--no-strict opts out).
 --write-index regenerates styles/index.json (names, fonts, preview paths) from the preset folders, in the order of the existing index.
 --occasion DIR checks an occasion pack (pack.json against occasion.schema.json, overlay keys, motif files).
+--look FILE checks a personal look (CONTRACT 6.4a): the brief of a creator's own style (a shipped look plus token overrides, `_cs/looks.py`). The brief is read
+for what it may contain (three references from two sources, no pointer to a picture, every override explained by a trait); then the base preset is patched with
+the brand's palette (--brand, the brand layer of the resolver) and the overrides (the post layer), a locked path is an error, and every colour check of this
+tool runs on the patched preset: contrast, gradient stops, tones, graphics, fonts. A finding the base does not have is a failure whatever its severity, because a
+WARN means the engine would nudge the colour and the trait sheet would show a value the slides do not use. --verdict FILE writes the verdict, bound to the
+canonical hash of the base and its overrides: brand_io.py saves a look only with a matching verdict.
 Exit codes: 0 clean, 1 warnings only, 2 errors, 64 usage, 65 unparseable JSON, 66 input missing.
 """
 import argparse
@@ -53,7 +59,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 try:
-    from _cs import CSError, color, paths, schema  # noqa: E402
+    from _cs import CSError, color, looks, paths, schema  # noqa: E402
 except ImportError as exc:  # the shared package is synced next to the scripts; say so plainly
     sys.stderr.write("cs-error: E_DEP_LOAD: the shared _cs package is missing next to this script: %s\n" % exc)
     sys.exit(70)
@@ -1336,6 +1342,192 @@ def build_index(styles_dir, index, ctx):
     return {"schemaVersion": 1, "version": index.get("version", "1.0.0"), "default": index.get("default", entries[0]["id"] if entries else "swiss"), "presets": entries}
 
 
+# ---- personal looks (CONTRACT 6.4a) -------------------------------------------------------------------------------------------
+
+LOOK_CHECKS = ("contrast", "background", "tones", "graphics", "fonts")
+
+
+def patch_preset(preset, overrides, brand=None):
+    """A copy of `preset` as the resolver would see it with the brand's palette and fonts (brand layer) and then `overrides` (post layer): the same order
+    as src/core/resolve.js post(). A role the brand gives and the surface it does not: the surface follows (applyBrand); a post override of the background does not
+    re-derive the surface, so the preset's own literal stays. Returns (patched, locked_hits)."""
+    import copy
+    out = copy.deepcopy(preset)
+    out.setdefault("roles", {})
+    out.setdefault("type", {})
+    bind = set(out.get("brandBindings") or [])
+    vis = _d(_d(brand).get("visual"))
+    pal = _d(vis.get("palette"))
+    given = set()
+    for role in looks.BOUND_ROLES:
+        value = _hex(pal.get(role)) if role in bind else None
+        if value:
+            out["roles"][role] = value
+            given.add(role)
+    if (given & {"bg", "ink"}) and "surface" not in given:
+        out["roles"].pop("surface", None)
+    if "accent" in given and "accent2" not in given:
+        out["roles"].pop("accent2", None)
+    fonts = _d(vis.get("fonts"))
+    if "fonts" in bind:
+        for key, slots in (("display", ("display", "heading")), ("body", ("body",)), ("latin", ("latin",))):
+            if isinstance(fonts.get(key), str) and fonts[key]:
+                for slot in slots:
+                    out["type"].setdefault(slot, {})["family"] = fonts[key]
+    locks = [x for x in _l(vis.get("locks")) if isinstance(x, str)]
+    hits = [path for path in overrides if any(path == lock or path.startswith(lock + ".") for lock in locks)]
+    for path, value in overrides.items():
+        if path in hits:
+            continue
+        parts = path.split(".")
+        if parts[0] == "roles":
+            out["roles"][parts[1]] = value
+        elif parts[0] == "type" and parts[1] == "scale":
+            node = out["type"].setdefault("scale", {})
+            node[parts[2]] = [int(x) for x in value.split(",")] if parts[2] not in ("heroTarget", "small", "micro") else int(value)
+        elif parts[0] == "type":
+            node = out["type"].setdefault(parts[1], {})
+            node[parts[2]] = int(value) if parts[2] == "wght" else float(value) if parts[2] == "lh" else value
+        elif path == "layout.headlineWidth":
+            out.setdefault("layout", {})["headlineWidth"] = [float(x) for x in value.split(",")]
+        else:
+            out.setdefault(parts[0], {})[parts[1]] = value
+    return out, hits
+
+
+def _look_findings(preset, ctx):
+    found = lint_contrast(preset) + lint_background(preset) + lint_tones(preset) + lint_graphics(preset, ctx.get("chart_gap", CHART_GAP_PX)) + lint_fonts(preset, ctx["registry"], ctx["coverage"])
+    return found
+
+
+def _floor_findings(preset, overrides):
+    """The sizes the resolver would raise (finalize): the hero's lower end under floors.hero, the body's under floors.body, small and micro under floors.meta."""
+    floors = _d(preset.get("floors"))
+    out = []
+    scale = _d(_d(preset.get("type")).get("scale"))
+    for key, floor, label in (("hero", floors.get("hero"), "hero"), ("body", floors.get("body"), "body")):
+        if "type.scale." + key in overrides and isinstance(floor, (int, float)) and scale.get(key) and scale[key][0] < floor:
+            out.append(Finding("ERROR", "floors.size", "type.scale." + key, "%s starts at %d px, under the floor %d px (the engine would raise it)" % (label, scale[key][0], floor)))
+    meta = floors.get("meta")
+    for key in ("small", "micro"):
+        if "type.scale." + key in overrides and isinstance(meta, (int, float)) and scale.get(key) is not None and scale[key] < meta:
+            out.append(Finding("ERROR", "floors.size", "type.scale." + key, "%s is %d px, under the floor %d px for small text (the engine would raise it)" % (key, scale[key], meta)))
+    return out
+
+
+def contrast_table(preset):
+    """The pairs lint_contrast checks, with their ratios, for the trait sheet: [{pair, ratio, floor}]."""
+    roles, floors = preset.get("roles", {}), preset.get("floors", {})
+    body = floors.get("contrastBody", 4.5)
+    base = base_roles(preset)
+    if not base:
+        return []
+    pairs = [("ink", "bg"), ("ink", "surface"), ("inkMuted", "bg"), ("inkMuted", "surface")]
+    out = [{"pair": "%s on %s" % (a, b), "ratio": round(color.contrast(base[a], base[b]), 2), "floor": body} for a, b in pairs]
+    out.append({"pair": "onAccent on accent", "ratio": round(color.contrast(color.on_color(base["accent"]), base["accent"]), 2), "floor": body})
+    return out
+
+
+def free_texts(brief):
+    """The words the session wrote for the creator: [(where, text)]. The sheet shows them as they are, so they are checked as they are."""
+    out = []
+    if not isinstance(brief, dict):
+        return out
+    if isinstance(brief.get("name"), str):
+        out.append(("name", brief["name"]))
+    for i, t in enumerate(brief.get("traits") if isinstance(brief.get("traits"), list) else []):
+        for key in ("seen", "chosen"):
+            if isinstance(t, dict) and isinstance(t.get(key), str):
+                out.append(("traits.%d.%s" % (i, key), t[key]))
+    for i, d in enumerate(_d(brief.get("notTaken")).get("devices") if isinstance(_d(brief.get("notTaken")).get("devices"), list) else []):
+        if isinstance(d, dict) and isinstance(d.get("what"), str):
+            out.append(("notTaken.devices.%d.what" % i, d["what"]))
+    for i, l in enumerate(brief.get("limits") if isinstance(brief.get("limits"), list) else []):
+        if isinstance(l, dict) and isinstance(l.get("why"), str):
+            out.append(("limits.%d.why" % i, l["why"]))
+    return out
+
+
+def dialect_flags(brief, dialect):
+    """Words from another dialect in the free text, by the plugin's own dialect check (arabic-proofread's `_cs.lint`, the deny and warn markers of the brand's
+    dialect). (flags, checked): checked is False where this skill carries no dialect rules (then the sheet script, which does, is the gate)."""
+    if dialect in (None, "en"):
+        return [], dialect == "en"
+    try:
+        from _cs import lint as cslint
+    except ImportError:
+        return [], False
+    flags = []
+    for where, text in free_texts(brief):
+        for issue in cslint.lint_text(text, dialect=dialect):
+            if issue["rule"] in ("deny-marker", "warn-marker"):
+                flags.append({"where": where, "value": issue["original"], "sev": issue["sev"], "rule": issue["rule"]})
+    return flags, True
+
+
+def lint_look(brief, ctx, brand=None, styles_dir=None, dialect=None):
+    """The verdict on one brief: {ok, presetId, lookHash, findings, problems, contrast, look}. `problems` come from looks.validate_brief, `findings` from the preset lint.
+    ok is true only with no problem that stops the look, no finding the base preset does not already have, and no locked path touched."""
+    registry = ctx["registry"]
+    fonts = {f["id"] for f in registry.get("families", [])}
+    look, problems = looks.validate_brief(brief, fonts=fonts)
+    blocking = [p for p in problems if p["code"] != "value-not-canonical"]
+    verdict = {"ok": False, "presetId": brief.get("presetId") if isinstance(brief, dict) else None, "lookHash": None, "briefHash": looks.brief_hash(brief) if isinstance(brief, dict) else None,
+               "brandHash": looks.brand_hash(brand), "findings": [], "problems": problems, "contrast": [], "look": look, "dialect": dialect, "dialectFlags": [], "dialectChecked": False}
+    if look is None or blocking:
+        verdict["say"] = [looks.say(p, dialect or "eg") for p in problems if p["code"] != "value-not-canonical"]
+        return verdict
+    pdir = Path(styles_dir or ctx.get("styles") or SKILL / "styles") / look["presetId"]
+    pj = pdir / "preset.json"
+    if not pj.is_file():
+        verdict["problems"] = problems + [looks.Problem("base-unknown", "presetId", value=look["presetId"])]
+        return verdict
+    preset = paths.read_json(pj, strict_keys=True)
+    _, check_problems = looks.check_overrides(look["overrides"], preset.get("brandBindings") or [], fonts)
+    problems = problems + [p for p in check_problems if p not in problems]
+    patched, locked = patch_preset(preset, look["overrides"], brand)
+    for path in locked:
+        problems.append(looks.Problem("path-locked", path))
+    base_patched, _ = patch_preset(preset, {}, brand)
+    baseline = {(f["code"], f["where"], f["message"]) for f in _look_findings(base_patched, ctx)}
+    findings = [f for f in _look_findings(patched, ctx) if (f["code"], f["where"], f["message"]) not in baseline] + _floor_findings(patched, look["overrides"])
+    flags, checked = dialect_flags(brief, dialect)
+    verdict.update(problems=problems, findings=findings, contrast=contrast_table(patched), look=look, dialectFlags=flags, dialectChecked=checked)
+    for f in flags:
+        problems.append(looks.Problem("dialect-flag", f["where"], value=f["value"]))
+    verdict["ok"] = not findings and not [p for p in problems if p["code"] != "value-not-canonical"]
+    verdict["say"] = [looks.say(p, dialect or "eg") for p in problems if p["code"] != "value-not-canonical"]
+    if verdict["ok"]:
+        verdict["lookHash"] = looks.look_hash(look["presetId"], look["overrides"])
+    elif findings and "roles.accent" in look["overrides"]:
+        near = nearest_accent(preset, look, brand, ctx, baseline)
+        if near:
+            verdict["suggest"] = {"roles.accent": near}
+    return verdict
+
+
+def nearest_accent(preset, look, brand, ctx, baseline):
+    """The accent closest to the creator's own (same hue and chroma, lightness moved in steps of 0.01 of OKLCH L) that leaves no new finding, or None.
+    The creator's accent usually fails on the dark tones or on the accent field, and a small lightness step is the smallest honest change."""
+    start = look["overrides"]["roles.accent"]
+    try:
+        lightness, chroma, hue = color.to_oklch(start)
+    except (CSError, ValueError):
+        return None
+    for step in range(1, 61):
+        for sign in (1, -1):
+            level = lightness + sign * step * 0.01
+            if not 0.05 <= level <= 0.97:
+                continue
+            candidate = color.from_oklch(level, chroma, hue)
+            trial = dict(look["overrides"], **{"roles.accent": candidate})
+            patched, _ = patch_preset(preset, trial, brand)
+            fresh = [f for f in _look_findings(patched, ctx) if (f["code"], f["where"], f["message"]) not in baseline] + _floor_findings(patched, trial)
+            if not fresh:
+                return candidate.upper()
+    return None
+
+
 # ---- occasion packs ---------------------------------------------------------------------------------------------------------
 
 OVERLAY_KEYS = ("roles.accent2", "background.texture", "decor.motif")
@@ -1391,6 +1583,10 @@ def build_parser():
     g.add_argument("--all", action="store_true", help="every preset folder of --styles")
     g.add_argument("--preset", help="one preset folder")
     g.add_argument("--occasion", help="one occasion pack folder")
+    g.add_argument("--look", help="the brief of a personal look (JSON file): its overrides are linted on the base preset (CONTRACT 6.4a)")
+    p.add_argument("--brand", help="with --look: the brand.json whose palette, fonts and locks sit under the overrides")
+    p.add_argument("--verdict", help="with --look: write the verdict (JSON) to this file (for the sheet and for a person to read; the brand writer never trusts it)")
+    p.add_argument("--dialect", choices=("eg", "gulf", "levant", "msa-white", "en"), help="with --look: the brand's dialect; sentences are printed in it and the free text is checked for other dialects' words")
     p.add_argument("--styles", default=str(SKILL / "styles"), help="styles folder (default: this skill's)")
     p.add_argument("--fonts", default=str(SKILL / "fonts"), help="fonts folder with registry.json and coverage.json")
     p.add_argument("--archetypes", default=str(SKILL / "templates" / "archetypes.html"), help="archetypes.html")
@@ -1426,6 +1622,26 @@ def load_json(path, what):
         sys.exit(65)
 
 
+def main_look(args, styles, fonts):
+    """--look: the verdict on one personal look. Exit 0 clean, 2 not clean, 65 unparseable, 66 missing."""
+    brief = load_json(args.look, "the look brief")
+    brand = load_json(args.brand, "the brand") if args.brand else None
+    ctx = {"registry": load_json(fonts / "registry.json", "fonts/registry.json"), "coverage": load_json(fonts / "coverage.json", "fonts/coverage.json"),
+           "chart_gap": args.chart_gap, "styles": styles}
+    verdict = lint_look(brief, ctx, brand, styles, args.dialect)
+    if args.verdict:
+        paths.write_json(Path(args.verdict), verdict)
+    if args.format == "json":
+        sys.stdout.write(json.dumps(verdict, ensure_ascii=False, indent=2) + "\n")
+    else:
+        sys.stdout.write("look %s on %s  %s\n" % (verdict["look"]["name"] if verdict.get("look") else "?", verdict.get("presetId"), "ok" if verdict["ok"] else "not clean"))
+        for p in verdict["problems"]:
+            sys.stdout.write("  PROBLEM %-20s %s %s\n" % (p["code"], p.get("where", ""), looks.say(p, args.dialect or "en")))
+        for f in verdict["findings"]:
+            sys.stdout.write("  %-5s %-22s %s  %s\n" % (f["sev"], f["code"], f["where"], f["message"]))
+    return 0 if verdict["ok"] else 2
+
+
 def main(argv=None):
     args = build_parser().parse_args(argv)
     strict = args.strict or (STRICT_DEFAULT and not args.no_strict)
@@ -1435,6 +1651,8 @@ def main(argv=None):
     index = load_json(index_path, "styles/index.json") if index_path.is_file() else {"presets": []}
     results = {}
     set_findings = None
+    if args.look:
+        return main_look(args, styles, fonts)
     if args.occasion:
         shipped = [p["id"] for p in index.get("presets", [])]
         results[Path(args.occasion).name] = lint_occasion(Path(args.occasion), shipped)

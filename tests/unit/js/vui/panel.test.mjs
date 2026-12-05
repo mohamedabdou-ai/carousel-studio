@@ -173,7 +173,7 @@ test("CS.vui is created first, and the chunk does nothing without cs-ui", () => 
 test("the chunk registers the plan section, the numeral and chart editors, and the items and demo editors", () => {
   const { sb, U } = studio();
   assert.equal(typeof sb.CS.vui.plan, "function");
-  assert.deepEqual(Object.keys(U.panels.visual), ["plan", "numeral", "chart"]);
+  assert.deepEqual(Object.keys(U.panels.visual), ["plan", "numeral", "chart", "person"]);   // person: the creator's pose picker (Presence), run first by the Image tab
   assert.equal(typeof U.editors.items, "function");
   assert.equal(typeof U.editors.demo, "function");
   assert.ok(U.addableTypes().includes("grid") && U.addableTypes().includes("timeline"), "the items editor unlocks grid and timeline");

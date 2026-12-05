@@ -53,6 +53,7 @@ if (waiting) throw new Error(`conformance: ${waiting} qa-visual gate(s) wait for
 /* The data blocks of the Studio page (<script type="application/json" id="cs-icon-...">), as the node shim of CS.visual._.block reads them. */
 const ICON_BLOCKS = { "cs-icon-pack": "pack", "cs-icon-index": "index", "cs-icon-concepts": "concepts", "cs-icon-stem": "stem", "cs-icon-objects": "objects" };
 CS.visual._.blocks = Object.fromEntries(Object.entries(ICON_BLOCKS).map(([id, file]) => [id, readJson(join(SKILL, "data/icons", file + ".json"))]));
+CS.visual._.blocks["cs-free-design"] = readJson(join(SKILL, "data/free-design.json")); /* a slide with a free layout needs its contract (the screenshot corpus has some) */
 { /* the gates must see real capabilities and lookup data, or VA3 and VA7 skip their checks and still count as executed */
   const caps = CS.visual.caps(), packed = Object.keys(CS.visual._.blocks["cs-icon-pack"].icons || {}).length, objects = (CS.visual._.blocks["cs-icon-objects"].objects || []).length;
   if (!caps || !caps.art || !Object.keys(caps.art).length || !caps.recipes.length || !Object.keys(caps.variants).length) throw new Error("conformance: CS.visual.caps() is empty; src/art did not load");

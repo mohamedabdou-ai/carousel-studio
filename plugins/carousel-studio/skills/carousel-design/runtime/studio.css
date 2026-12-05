@@ -633,6 +633,27 @@ textarea.ui-input:not(.ui-text) { resize: vertical; }
 .ui-mtile-wrap.is-off strong { color: var(--ui-ink-2); }
 .ui-transport { display: flex; align-items: center; gap: var(--ui-s-2); }
 .ui-time { font-family: var(--ui-mono); font-size: var(--ui-fs-meta); color: var(--ui-ink-2); white-space: nowrap; min-width: 74px; text-align: end; }
+
+/* The creator's pose picker (Image tab, Presence posts): the same card as the looks, a thumbnail on top, the reason under it when it is off. */
+.ui-poses { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--ui-s-1); }   /* all five poses in one row, whatever the width */
+.ui-pose { justify-items: stretch; align-content: start; text-align: center; min-width: 0; padding: 3px; gap: var(--ui-s-1); }
+.ui-pose-thumb { display: grid; place-items: center; aspect-ratio: 4 / 5; overflow: hidden; border-radius: var(--ui-r-1); background: var(--ui-well); color: var(--ui-muted); }
+.ui-pose-thumb img { inline-size: 100%; block-size: 100%; object-fit: cover; object-position: 50% 10%; }
+.ui-pose .ui-preset-name { display: flex; gap: 2px; align-items: center; justify-content: center; flex-wrap: wrap; font-size: var(--ui-fs-meta); line-height: 1.3; }
+.ui-pose .ui-preset-name .ui-i { flex: none; inline-size: 1em; block-size: 1em; color: var(--ui-accent); }
+.ui-pose-why { color: var(--ui-muted); font-size: var(--ui-fs-micro); line-height: 1.3; overflow-wrap: anywhere; }
+.ui-pose.is-off, .ui-pose:disabled { opacity: 1; background: var(--ui-surface-2); cursor: not-allowed; }
+.ui-pose.is-off .ui-pose-thumb img { opacity: .4; filter: grayscale(.7); }
+.ui-pose.is-off .ui-preset-name { color: var(--ui-muted); }
+.ui-pose:hover:not(:disabled) { border-color: var(--ui-accent); }
+.ui-person .ui-actions-grid { grid-template-columns: 1fr; }
+@media (max-width: 759px) {   /* a phone's sheet: title, five poses, side and the actions in one screen */
+  .ui-person .ui-sec-head .ui-hint { display: none; }
+  .ui-person .ui-field { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ui-s-1) var(--ui-s-3); }
+  .ui-person .ui-field .ui-hint { flex-basis: 100%; }
+  .ui-person .ui-actions-grid { grid-template-columns: 1fr 1fr; }
+  .ui-person .ui-pose-thumb { aspect-ratio: 1; }
+}
 .ui-motion-info { display: grid; gap: var(--ui-s-3); }
 .ui-loopbadge { min-height: 20px; }
 
@@ -1090,6 +1111,10 @@ textarea.ui-input:not(.ui-text) { resize: vertical; }
   .ui-quick-item { flex: none; display: grid; justify-items: center; align-content: start; gap: var(--ui-s-1); width: var(--ui-tile); min-inline-size: 0; padding: var(--ui-s-1); border: 1.5px solid transparent; border-radius: var(--ui-r-2); background: none; color: var(--ui-ink); }
   .ui-quick-item[aria-pressed="true"] { border-color: var(--ui-accent); background: var(--ui-accent-soft); }
   .ui-quick-item:disabled { opacity: .45; }
+  .ui-quick-item.is-off { opacity: .5; }
+  .ui-quick-photo { display: grid; place-items: center; width: 100%; aspect-ratio: 4 / 5; overflow: hidden; border-radius: var(--ui-r-1); background: var(--ui-well); color: var(--ui-muted); }
+  .ui-quick-photo img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 10%; }
+  .ui-quick-item.is-off .ui-quick-photo img { filter: grayscale(.7); }
   .ui-quick-look, .ui-quick-cover { width: var(--ui-tile-look); }
   .ui-quick-frame { width: var(--ui-thumb); border-radius: var(--ui-r-0); }
   .ui-quick-glyph { display: grid; place-items: center; width: 100%; aspect-ratio: 1; border-radius: var(--ui-r-1); background: var(--ui-surface-2); box-shadow: inset 0 0 0 1px var(--ui-line); color: var(--ui-ink-2); }

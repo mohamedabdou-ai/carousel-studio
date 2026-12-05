@@ -719,6 +719,26 @@ function quickChoices(ctx, tool) {
     });
   } else if (tool === "visual" && s) {
     var media = s.media || { slot: "none" };
+    var person = CS.visual && CS.visual.person, pm = person && person.applies(ctx.spec, ctx.brand) && CS.vui && CS.vui.person ? CS.vui.person.modelFor(ctx, s) : null;
+    if (pm && pm.ok && pm.library) {   /* Presence: the creator's own pose first. A tile that is off still answers a tap, with its reason. */
+      var why = function (code) { return code ? t("person.why." + code) : ""; }, go = function (kind, value) { CS.vui.person.change(ctx, s, kind, value); };
+      (pm.reason && !pm.shown ? [] : pm.poses.filter(function (p) { return p.state !== "missing"; })).forEach(function (p) {   /* no room for the person here: only the add tile, and it says why when tapped */
+        var off = p.state === "blocked" || pm.checking;
+        out.push({ key: "pose:" + p.key, kind: "pose", label: t("person.pose." + p.key), pressed: p.state === "current", off: off, reason: why(p.reason), assetId: p.assetId,
+          run: function () { if (off) U.toast(t("person.pose." + p.key) + ": " + why(p.reason), "info"); else if (p.state !== "current") go("pose", p.key); } });
+      });
+      if (pm.shown) {
+        pm.sides.forEach(function (o) {
+          var off = o.state === "blocked";
+          out.push({ key: "side:" + o.side, kind: "chip", icon: o.side === "left" ? "arrow-left" : "arrow-right", label: t("person.side." + o.side), pressed: o.state === "current", off: off, reason: why(o.reason),
+            run: function () { if (off) U.toast(why(o.reason), "info"); else if (o.state !== "current") go("side", o.side); } });
+        });
+        out.push({ key: "person:remove", kind: "action", icon: "x", label: t("person.remove.short"), off: !pm.canRemove.ok, reason: why(pm.canRemove.reason),
+          run: function () { if (pm.canRemove.ok) go("remove"); else U.toast(why(pm.canRemove.reason), "info"); } });
+      } else out.push({ key: "person:add", kind: "action", icon: "plus", label: t("person.add.short"), off: !pm.canAdd.ok, reason: why(pm.canAdd.reason),
+        run: function () { if (pm.canAdd.ok) go("add"); else U.toast(why(pm.canAdd.reason) || t("person.checking"), "info"); } });
+      if (pm.choice) out.push({ key: "person:reset", kind: "action", icon: "rotate-ccw", label: t("person.auto.short"), run: function () { go("reset"); } });
+    }
     U.MEDIA_SLOTS.forEach(function (v) {
       out.push({ key: "slot:" + v, kind: "chip", icon: SLOT_ICONS[v] || "image", label: t("media.slot." + v), pressed: media.slot === v, run: function () { ctx.setSlide(s.id, { media: Object.assign({}, s.media, { slot: v }) }); } });
     });
@@ -761,7 +781,13 @@ function quickItem(ctx, c) {
     return h("button", Object.assign({}, common, { class: "ui-quick-item ui-quick-cover", "aria-pressed": String(c.pressed), "aria-label": c.label + " · " + (c.pressed ? t("covers.chosen") : t("covers.alt")), dataset: { quick: c.key, coverId: c.id } }),
       coverFrame(ctx, c, "ui-quick-frame").frame, h("span", { class: "ui-quick-name" }, t(c.pressed ? "covers.chosen" : "covers.alt")));
   }
-  var attrs = Object.assign({}, common, { class: "ui-quick-item ui-quick-tile", disabled: !!c.disabled });
+  if (c.kind === "pose") {
+    var asset = c.assetId ? ctx.assets(c.assetId) : null;
+    return h("button", Object.assign({}, common, { class: "ui-quick-item ui-quick-pose" + (c.off ? " is-off" : ""), "aria-pressed": String(c.pressed), "aria-disabled": c.off ? "true" : null,
+      "aria-label": c.label + (c.reason ? ". " + c.reason : ""), dataset: { quick: c.key, pose: c.key.slice(5) } }),
+      h("span", { class: "ui-quick-photo", "aria-hidden": "true" }, asset && asset.url ? h("img", { src: asset.url, alt: "", draggable: "false" }) : icon("image")), h("span", { class: "ui-quick-name" }, c.label));
+  }
+  var attrs = Object.assign({}, common, { class: "ui-quick-item ui-quick-tile" + (c.off ? " is-off" : ""), disabled: !!c.disabled, "aria-disabled": c.off ? "true" : null });
   if (c.kind === "chip") attrs["aria-pressed"] = String(!!c.pressed);
   return h("button", attrs, h("span", { class: "ui-quick-glyph", "aria-hidden": "true" }, icon(c.icon || "sparkles")), h("span", { class: "ui-quick-name" }, c.label));
 }

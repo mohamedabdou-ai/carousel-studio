@@ -1,8 +1,10 @@
 """Review fingerprints. The browser uses the same field lists and canonical JSON."""
 from __future__ import annotations
 
+import base64
 import hashlib
 import json
+import re
 from functools import lru_cache
 from pathlib import Path
 
@@ -25,6 +27,49 @@ def _value(obj, path):
 
 def _pick(obj, group):
     return {key: _value(obj, key.split(".")) for key in _inputs()[group]}
+
+
+def image_hash(asset):
+    """The engine's FNV-1a 64 of an embedded picture's bytes (twin of imageHash in approval.js); None for a hosted picture."""
+    match = re.match(r"^data:image/[^,]+;base64,(.+)$", str(asset.get("ref") or ""), re.I | re.S) if isinstance(asset, dict) else None
+    if not match:
+        return None
+    try:
+        data = base64.b64decode(match.group(1))
+    except ValueError:
+        return None
+    h = 0xCBF29CE484222325
+    for byte in data:
+        h = ((h ^ byte) * 0x100000001B3) & 0xFFFFFFFFFFFFFFFF
+    return "%016x" % h
+
+
+def is_screenshot(asset, root=None):
+    """The one place that decides which picture is a screenshot (twin of isScreenshot in src/approval/approval.js): a complete shot record on an
+    image that is not flagged AI-made, whose prepared bytes are the ones the record fingerprints. With ``root`` (the post folder) the original
+    file kept in shots/original/ must also match its recorded SHA-256."""
+    shot = asset.get("shot") if isinstance(asset, dict) else None
+    original = shot.get("original") if isinstance(shot, dict) else None
+    source = shot.get("source") if isinstance(shot, dict) else None
+    output = shot.get("output") if isinstance(shot, dict) else None
+    sha = original.get("sha256") if isinstance(original, dict) else None
+    ok = bool(isinstance(shot, dict) and shot.get("v") == 1 and shot.get("kind") == "screenshot" and asset.get("kind") == "image"
+              and asset.get("aiGenerated") is False and isinstance(source, dict) and source.get("by") in ("creator", "captured")
+              and isinstance(sha, str) and len(sha) == 64 and all(c in "0123456789abcdef" for c in sha)
+              and isinstance(output, dict) and image_hash(asset) is not None and output.get("hash") == image_hash(asset))
+    if ok and root is not None:
+        base = (Path(root) / "shots").resolve()
+        file = (Path(root) / original.get("file", "")).resolve()
+        try:
+            ok = file.is_relative_to(base) and hashlib.sha256(file.read_bytes()).hexdigest() == sha
+        except OSError:
+            ok = False
+    return ok
+
+
+def verify_shots(spec, root):
+    """Ids of the screenshots of a post folder whose original is missing or changed, or whose prepared bytes are not the record's."""
+    return [a.get("id") for a in spec.get("assets", []) if isinstance(a, dict) and a.get("shot") and not is_screenshot(a, root)]
 
 
 def brand_key(brand):
@@ -58,7 +103,8 @@ def fingerprint(spec, kind, brand=None, *, brand_hash=None, media=None):
         cover = next((s for s in slides if s.get("type") in ("cover", "poster")), (slides or [{}])[0])
         payload.update(slides=[_pick(s, "designSlide") for s in slides], cover=_pick(cover, "coverSlide"),
                        hasFigure=any(s.get("number", {}).get("value") for s in slides),
-                       assets=[_pick(a, "asset") for a in spec.get("assets", [])],
+                       assets=[dict(_pick(a, "asset"), **_pick(a, "assetShot")) if a.get("shot") else _pick(a, "asset")
+                               for a in spec.get("assets", [])],
                        brand=brand_key(brand) if brand is not None else brand_hash, media=media or {})
     return canon.hash16(payload)
 

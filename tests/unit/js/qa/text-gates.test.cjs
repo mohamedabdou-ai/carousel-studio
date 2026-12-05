@@ -769,3 +769,31 @@ test("A1: without the approval chunk a recorded check is reported as unverifiabl
   spec.ext = { assetChecks: { pic: { textChecked: true, at: "2026-12-01T10:00:00Z", bytesHash: "x" } } };
   assert.deepEqual(plain(await CS.qa.runExport({ spec, files: [] })).filter(r => r.gate === "A1").map(r => r.rule), ["A1.check-unbound"]);
 });
+
+test("A1: a recorded screenshot is exempt from the no-text check only; every other A1 rule still runs on it", async () => {
+  const { CS } = load();
+  const shot = { v: 1, kind: "screenshot", step: 1, source: { by: "creator" }, original: { file: "shots/original/a.png", sha256: "a".repeat(64), width: 100, height: 60 }, output: { hash: "d0aa6218672cf5ab" }, steps: [], callouts: [] };
+  const base = () => { const spec = cleanSpec(); spec.slides.forEach(s => { delete s.media; }); slide(spec, "s03").free = { html: '<div data-picture="pic"></div>' }; return spec; };
+  const a1 = async spec => plain(await CS.qa.runExport({ spec, files: [] })).filter(r => r.gate === "A1").map(r => r.rule).sort();
+  const png = "data:image/png;base64,AQID";
+  // a plate whose slide says it is AI-made, with no check recorded, is held to the check ...
+  const plate = base(); plate.assets = [{ id: "pic", kind: "image", ref: png, aiGenerated: true }];
+  assert.deepEqual(await a1(plate), ["A1.text-check"]);
+  // ... a screenshot is not asked for it, but a stale AI flag on its slide still raises A1.flag (the plates lane raises the same)
+  const screenshot = base(); screenshot.assets = [{ id: "pic", kind: "image", ref: png, aiGenerated: false, shot }];
+  slide(screenshot, "s03").media = { slot: "photo", assetId: "pic", ai: true, calmZone: "bottom" };
+  assert.deepEqual(await a1(screenshot), ["A1.flag"]);
+  // a screenshot placed in a layout is quiet
+  const quiet = base(); quiet.assets = [{ id: "pic", kind: "image", ref: png, aiGenerated: false, shot }];
+  assert.deepEqual(await a1(quiet), []);
+  // a missing asset is still reported
+  const gone = base(); gone.assets = [];
+  assert.deepEqual(await a1(gone), ["A1.asset-missing"]);
+  // a record that is incomplete, on a picture flagged AI-made, or on bytes it does not fingerprint exempts nothing
+  const incomplete = base(); incomplete.assets = [{ id: "pic", kind: "image", ref: png, aiGenerated: true, shot: { ...shot, original: { ...shot.original, sha256: "x" } } }];
+  assert.deepEqual(await a1(incomplete), ["A1.text-check"]);
+  const flagged = base(); flagged.assets = [{ id: "pic", kind: "image", ref: png, aiGenerated: true, shot }];
+  assert.deepEqual(await a1(flagged), ["A1.text-check"]);
+  const handWritten = base(); handWritten.assets = [{ id: "pic", kind: "image", ref: "data:image/png;base64,AQIE", aiGenerated: true, shot }];
+  assert.deepEqual(await a1(handWritten), ["A1.text-check"], "a hand-written record on another picture");
+});

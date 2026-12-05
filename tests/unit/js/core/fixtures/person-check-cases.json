@@ -1,0 +1,11 @@
+{
+  "description": "Shared by the JS engine (presenter-picker.test.js) and validate.py (test_person_choice.py): the same slide lists must give the same list of paths.",
+  "cases": [
+    { "name": "no choice", "slides": [{ "type": "cover" }, { "type": "item" }], "paths": [] },
+    { "name": "a pose, a side and an add are fine on a laid-out slide", "slides": [{ "type": "cover", "visual": { "person": { "pose": "presenting" } } }, { "type": "item", "visual": { "person": { "pose": "thinking", "side": "right" } } }, { "type": "item", "visual": { "person": { "show": true } } }], "paths": [] },
+    { "name": "removing the person cannot also name a pose or a side", "slides": [{ "type": "cover" }, { "type": "item", "visual": { "person": { "show": false, "pose": "talking" } } }, { "type": "item", "visual": { "person": { "show": false, "side": "left" } } }], "paths": ["/slides/1/visual/person", "/slides/2/visual/person"] },
+    { "name": "the cover keeps its person and its side", "slides": [{ "type": "cover", "visual": { "person": { "show": false } } }, { "type": "item" }], "paths": ["/slides/0/visual/person"] },
+    { "name": "the cover's side is fixed", "slides": [{ "type": "cover", "visual": { "person": { "side": "left" } } }, { "type": "item" }], "paths": ["/slides/0/visual/person"] },
+    { "name": "a hand-designed slide fixes its own side but may change pose or lose the person", "slides": [{ "type": "cover" }, { "type": "item", "free": { "html": "<div></div>" }, "visual": { "person": { "side": "right" } } }, { "type": "item", "free": { "html": "<div></div>" }, "visual": { "person": { "pose": "pointing" } } }, { "type": "item", "free": { "html": "<div></div>" }, "visual": { "person": { "show": false } } }], "paths": ["/slides/1/visual/person"] }
+  ]
+}

@@ -394,10 +394,29 @@ class PathsOfEveryScriptTests(unittest.TestCase):
         self.assertFalse((self.elsewhere / "lib.json").exists())
 
     def test_plan_out(self):
-        for out in (self.elsewhere / "plan.json", self.brand_file.parent / ".." / ".." / "elsewhere" / "plan.json"):
-            res = run(sys.executable, SKILLS / "content-plan" / "scripts" / "plan.py", "new", "--brand", self.brand_file, "--month", "2026-12", "--out", out)
+        outside = Path(tempfile.mkdtemp())  # beside the workspace, not inside it
+        self.addCleanup(shutil.rmtree, outside, True)
+        script = SKILLS / "content-plan" / "scripts" / "plan.py"
+        for out in (outside / "plan.json", self.brand_file.parent / ".." / ".." / ".." / outside.name / "plan.json"):
+            res = run(sys.executable, script, "new", "--brand", self.brand_file, "--month", "2026-12", "--out", out)
             self.assertEqual(res.returncode, 64, (out, res.stdout, res.stderr))
-        self.assertFalse((self.elsewhere / "plan.json").exists())
+        self.assertFalse((outside / "plan.json").exists())
+        # anywhere inside the workspace the brand lives in is the creator's own place
+        res = run(sys.executable, script, "new", "--brand", self.brand_file, "--month", "2026-12", "--out", self.root / "plan.json")
+        self.assertEqual(res.returncode, 0, (res.stdout, res.stderr))
+        self.assertTrue((self.root / "plan.json").is_file())
+        # so is the folder the command runs in: a relative --out from a project folder that is not the workspace
+        project = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, project, True)
+        res = subprocess.run([sys.executable, str(script), "new", "--brand", str(self.brand_file), "--month", "2026-12", "--out", "plan.json"],
+                             capture_output=True, text=True, encoding="utf-8", env=ENV, timeout=120, cwd=project)
+        self.assertEqual(res.returncode, 0, (res.stdout, res.stderr))
+        self.assertTrue((project / "plan.json").is_file())
+        # and from there a path that climbs out of the project folder is still refused
+        res = subprocess.run([sys.executable, str(script), "new", "--brand", str(self.brand_file), "--month", "2026-12", "--out", str(Path("..") / outside.name / "plan.json")],
+                             capture_output=True, text=True, encoding="utf-8", env=ENV, timeout=120, cwd=project)
+        self.assertEqual(res.returncode, 64, (res.stdout, res.stderr))
+        self.assertFalse((outside / "plan.json").exists())
 
     def test_brand_io_slug_cannot_climb_out_of_the_workspace(self):
         for slug in ("../evil", "a/b", "..", "x" * 80):

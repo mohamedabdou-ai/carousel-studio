@@ -116,7 +116,9 @@ export function attachPlate(spec, record, asset) {
   return out;
 }
 
-export function plateFindings(spec, frames, cap) {
+/** `isShot` is CS.core.approval.isScreenshot: the one decision that a picture is a real screenshot, which has text inside by nature. */
+export function plateFindings(spec, frames, cap, isShot) {
+  if (typeof isShot !== "function") throw new Error("plateFindings needs isShot (CS.core.approval.isScreenshot): the screenshot exemption is decided in one place");
   const out = [], byId = new Map((frames || []).map(f => [f.slideId, f]));
   const add = (slideId, code, message, severity = "BLOCK") => out.push({ slideId, code, severity, message });
   for (const slide of Array.isArray(spec?.slides) ? spec.slides : []) {
@@ -132,7 +134,7 @@ export function plateFindings(spec, frames, cap) {
     else if (managed && still && f?.supported && Math.abs(a.width / a.height / f.ratio - 1) > Math.max(.005, 1 / a.height)) add(slide.id, "ratio", "picture ratio differs from the current frame; run restyle", "FIX");
     if (m.ai === true && a.aiGenerated !== true) add(slide.id, "flag", "AI picture lacks aiGenerated: true");
     if ((m.ai || a.aiGenerated) && (!a.tool || !a.promptId)) add(slide.id, "provenance", "AI picture needs tool and promptId");
-    if ((m.ai || a.aiGenerated) && !(spec.ext?.assetChecks?.[a.id]?.textChecked === true && isoTime(spec.ext.assetChecks[a.id].at))) add(slide.id, "text-check", "dated no-text confirmation is missing");
+    if (!isShot(a) && (m.ai || a.aiGenerated) && !(spec.ext?.assetChecks?.[a.id]?.textChecked === true && isoTime(spec.ext.assetChecks[a.id].at))) add(slide.id, "text-check", "dated no-text confirmation is missing");
     if ((m.ai || a.aiGenerated || m.slot === "plate") && (!m.calmZone || m.calmZone === "none")) add(slide.id, "calm-zone", "picture needs a legal calmZone");
   }
   return out;

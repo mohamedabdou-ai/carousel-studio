@@ -1,0 +1,134 @@
+{
+  "specVersion": 1,
+  "id": "post-20260101-0001",
+  "rev": 1,
+  "brief": {
+    "topic": "كتابة كاروسيل بيتحفظ",
+    "input": "idea"
+  },
+  "format": "carousel",
+  "mode": "fast",
+  "checkpoint": "script",
+  "canvas": {
+    "preset": "ig-3x4",
+    "w": 1080,
+    "h": 1440,
+    "safe": [
+      34,
+      45,
+      1012,
+      1350
+    ],
+    "exports": [
+      "3x4",
+      "4x5"
+    ]
+  },
+  "locale": {
+    "dialect": "eg",
+    "register": "dialect",
+    "digits": "western",
+    "appLanguage": "ar",
+    "swipeCue": "arrow-rtl"
+  },
+  "intent": "save",
+  "awareness": "problem",
+  "contentType": "value",
+  "architecture": "listicle",
+  "style": {
+    "presetId": "swiss@1.0"
+  },
+  "sources": [
+    {
+      "id": "src1",
+      "kind": "ownData",
+      "ref": "استطلاع على متابعين الحساب، أكتوبر 2026",
+      "excerpt": "74% من المشاركين قالوا إنهم بيقرأوا أول سلايدين بس."
+    }
+  ],
+  "cover": {
+    "motion": {
+      "recipe": "calm",
+      "feel": "calm",
+      "seconds": 6,
+      "fps": 30,
+      "source": "internal"
+    }
+  },
+  "assets": [],
+  "slides": [
+    {
+      "id": "s01",
+      "n": 1,
+      "type": "cover",
+      "kicker": "دليل عملي",
+      "headline": "5 خطوات\n==كاروسيل== بيتحفظ",
+      "sub": "من غير تصميم معقد"
+    },
+    {
+      "id": "s02",
+      "n": 2,
+      "type": "item",
+      "ord": 1,
+      "title": "ابدأ بالنتيجة",
+      "body": "اكتب اللي هيطلع بيه القارئ في أول سطر، مش اسم الموضوع.",
+      "bridge": "الخطوة التانية أسهل"
+    },
+    {
+      "id": "s03",
+      "n": 3,
+      "type": "step",
+      "ord": 1,
+      "title": "اكتب فكرة واحدة في السلايد",
+      "body": "لو احتجت أكتر من جملتين، قسّمها على سلايدين.",
+      "bridge": "وبعدها رقم يثبّت الكلام"
+    },
+    {
+      "id": "s04",
+      "n": 4,
+      "type": "stat",
+      "number": {
+        "value": "74",
+        "unit": "%",
+        "sourceId": "src1"
+      },
+      "title": "من الناس بتقرا أول سلايدين بس",
+      "body": "عشان كده التانية مهمة زي الغلاف.",
+      "bridge": "شوف الفرق بين الاتنين",
+      "sourceIds": [
+        "src1"
+      ]
+    },
+    {
+      "id": "s05",
+      "n": 5,
+      "type": "compare",
+      "title": "قبل وبعد",
+      "sides": [
+        {
+          "label": "قبل",
+          "text": "عنوان عام بيشرح الموضوع"
+        },
+        {
+          "label": "بعد",
+          "text": "عنوان بيوعد بنتيجة محددة"
+        }
+      ],
+      "bridge": "وفيه أسطورة منتشرة"
+    },
+    {
+      "id": "s06",
+      "n": 6,
+      "type": "cta",
+      "title": "احفظ البوست ده",
+      "body": "ارجعله قبل ما تنشر البوست الجاي.",
+      "cta": {
+        "kind": "save",
+        "text": "احفظه لحد ما تحتاجه"
+      }
+    }
+  ],
+  "brand": {
+    "slug": "sample"
+  }
+}

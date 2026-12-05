@@ -702,9 +702,12 @@ def cmd_new(a) -> int:
     plan, warnings, occasions = build_plan(brand, year, month, opts)
     must_validate(plan)
     target = out_path(brand_file, plan["brandSlug"], plan["period"], a.out)
-    if a.out:
-        try:  # a plan is written beside the brand it belongs to, never through a ../ or into another folder
-            paths.confine(target, Path(brand_file).resolve().parent, "--out")
+    if a.out and not paths.inside(Path.cwd(), target):
+        # a plan is written inside the workspace its brand lives in (<workspace>/brands/<slug>/brand.json), or inside the brand's own folder
+        # for a brand kept elsewhere, or inside the folder the command runs in: never through a ../ that leaves all of them
+        home = Path(brand_file).resolve().parent
+        try:
+            paths.confine(target, home.parent.parent if home.parent.name == "brands" else home, "--out")
         except Exception as exc:
             raise Fail("E_USAGE", str(exc), 64) from exc
     try:

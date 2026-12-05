@@ -50,7 +50,10 @@ EDITED = ("spec", "preset", "brand", "qa-report")
 BASELINE = {"spec": 31_360, "preset": 13_960, "brand": 33_459, "qa-report": 8_767}  # bytes on disk
 # 2.0: the brand schema grew to 38,237 B in the canonical layout (hook packs and history, the Presence pose library, the Trust approval records and
 # fingerprints), so its budget is the measured size + 1,000 B: 39,237 B.
-BUDGET = {"spec": 59_537, "preset": 26_000, "brand": 39_237}
+# 2.0 screenshots on how-to slides: the shot record on an asset (original fingerprint, steps, callouts, the placement, the bytes fingerprint of the
+# prepared picture) takes the spec from 58,537 B to 68,575 B in the canonical layout (+10,038 B); round 2 adds layout.fit, the width the frame has in each
+# installed look (+531 B, 69,106 B in all); with the per-slide pose choice of Presence part 3 the merged file is 70,130 B; budget = measured size + 1,000 B.
+BUDGET = {"spec": 71_130, "preset": 26_000, "brand": 39_237}
 # On-disk ceilings, rounded up to the next 50 bytes above what the fix round measured. They are not budgets; they only make growth visible. Raising one is a
 # decision to record. qa-report is not on the card: 8,850 became 9,350 for the optional top-level `stats` (the executed-gate counts, wave 2b), then 9,400 when the lead let a
 # gate count 0 (minimum 1 became 0) and the schema description said why (round 3). The spec went 47,950 -> 48,650 for slide.free, the free design lane
@@ -60,8 +63,11 @@ BUDGET = {"spec": 59_537, "preset": 26_000, "brand": 39_237}
 # 2.0: the spec grew from 52,265 B to 58,109 B in the canonical layout: the presenter cover and footer avatar (Presence), the hook trace and
 # alternates (hook engine 2, +3.2 KB), the claims and approval records (Trust), and the Studio's cover choices. The trace fields shared by
 # hook and hookRef (fitted, source) are now defined once under $defs (-478 B). The occasion greeting and moment (the Ramadan pack) bring it to
-# 58,537 B; the cover-motion work adds three recipe ids and `cover.motion.proposal` (the motion designer's proposal and reason), 59,311 B. Budget = measured size + 1,000 B; the ceiling sits just above the real size, so each later growth has to be written here.
-DISK_CEILING = {"spec": 59_800, "preset": 24_650, "brand": BUDGET["brand"], "qa-report": 10_000}  # 9_400 until the report listed the notes the team accepted (one optional property, `known`)
+# 58,537 B. Presence part 3 adds slide.visual.person (the creator's pose, side and add or remove per slide, +1,024 B in the canonical layout).
+# The cover-motion work adds three recipe ids and `cover.motion.proposal` (the motion designer's proposal and reason, +920 B): with every 2.0 feature
+# merged the file is 71,050 B, inside the budget of 71,130 B that was set before it landed (80 B left: the next field needs a recorded decision).
+# Budget = measured size + 1,000 B when it was set; the ceiling sits just above the real size, so each later growth has to be written here.
+DISK_CEILING = {"spec": 71_100, "preset": 24_500, "brand": BUDGET["brand"], "qa-report": 10_000}  # qa-report: 9_400 until the report listed the notes the team accepted (one optional property, `known`)
 TASHKEEL = re.compile("[\u064b-\u065f\u0670]")  # U+064B..U+065F and the dagger alef: the marks GR-7 forbids in authored copy (U+0640 is the lint's)
 ARABIC = re.compile("[\u0600-\u06ff]")
 ENV = {**os.environ, "PYTHONIOENCODING": "utf-8", "PYTHONUTF8": "1"}
@@ -512,8 +518,8 @@ class SchemaDefsTests(unittest.TestCase):
             self.assertLess(len((EXAMPLES / name).read_bytes()), 20_000, name)
 
     def test_the_amended_budget_holds_on_disk(self) -> None:
-        """Spec <= 59.1 KB (52 KB until 1.2.0 added the clip cover and the logo slot, 54 KB until 2.0), preset <= 26 KB, brand within the card's +2 KB, measured on the file as it is written."""
-        self.assertEqual(BUDGET, {"spec": 59_537, "preset": 26_000, "brand": 39_237})
+        """Spec <= 71.1 KB (59.5 KB before the screenshot record and the pose choice; 52 KB until 1.2.0 added the clip cover and the logo slot, 54 KB until 2.0), preset <= 26 KB, brand within the card's +2 KB, measured on the file as it is written."""
+        self.assertEqual(BUDGET, {"spec": 71_130, "preset": 26_000, "brand": 39_237})
         for kind, limit in BUDGET.items():
             size = self.measured(kind)[0]
             self.assertLessEqual(size, limit, f"{kind}: {size} bytes on disk, limit {limit}")

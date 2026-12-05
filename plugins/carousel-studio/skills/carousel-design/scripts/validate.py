@@ -328,6 +328,45 @@ def structure_checks(spec, checkpoint, brand=None):
     return out
 
 
+# ---- the creator's person choice (slide.visual.person) -------------------------------------------------------------------------
+
+
+def person_checks(spec):
+    """Structure errors of a slide's person choice, word for word as the JavaScript engine reports them (CS.visual.person.check):
+    ``[{path, message}]``. A choice that contradicts itself, or asks the cover or a hand-designed slide for something its layout fixes."""
+    out = []
+    for i, s in enumerate(spec.get("slides") or []):
+        person = ((s or {}).get("visual") or {}).get("person") if isinstance(s, dict) else None
+        if not isinstance(person, dict):
+            continue
+        at = "/slides/%d/visual/person" % i
+        hand = isinstance(s.get("free"), dict) and isinstance(s["free"].get("html"), str) and s.get("type") != "cover"
+        if person.get("show") is False and (person.get("pose") or person.get("side")):
+            out.append({"path": at, "message": "a slide without the person cannot also choose a pose or a side"})
+        if s.get("type") == "cover" and person.get("show") is False:
+            out.append({"path": at, "message": "the cover keeps its person; choose another cover layout to drop it"})
+        if s.get("type") == "cover" and person.get("side"):
+            out.append({"path": at, "message": "the cover's layout fixes the person's side"})
+        if hand and person.get("side"):
+            out.append({"path": at, "message": "a hand-designed slide fixes the person's side in its own layout"})
+    return out
+
+
+def person_notes(spec, brand):
+    """``PERSON.pose-missing``: a pose the creator asked for that the brand's pose library does not hold (the nearest pose shows instead)."""
+    library = (((brand or {}).get("visual") or {}).get("presenter")) or {}
+    if library.get("version") != 1:
+        return []
+    poses = library.get("poses") or {}
+    out = []
+    for i, s in enumerate(spec.get("slides") or []):
+        pose = ((((s or {}).get("visual") or {}).get("person")) or {}).get("pose") if isinstance(s, dict) else None
+        if pose and pose not in poses:
+            out.append({"path": "/slides/%d/visual/person/pose" % i, "code": "PERSON.pose-missing",
+                        "message": "the %s pose chosen for this slide is not in the brand's pose library, so the nearest pose shows instead" % pose})
+    return out
+
+
 # ---- lint ---------------------------------------------------------------------------------------------------------------------
 
 
@@ -429,8 +468,10 @@ def main(argv=None):
         structure += team_checks(args.file, doc, args.checkpoint)
     free_structure, free_notes = free_checks(doc) if args.kind == "spec" and not errors else ([], [])
     structure += free_structure
+    structure += person_checks(doc) if args.kind == "spec" and not errors else []
     qa = run_lint(doc, brand, history) if args.lint and not errors else None
     notes = (note_checks(doc, args.checkpoint) if args.checkpoint and not errors else []) + free_notes
+    notes += person_notes(doc, brand) if args.kind == "spec" and not errors else []
     if qa:  # a note whose text gate reported the same slide is not said twice
         said = {(r["rule"], r.get("slide")) for r in qa["results"]}
         notes = [n for n in notes if (n["code"], doc["slides"][int(n["path"].split("/")[2])].get("id")) not in said]

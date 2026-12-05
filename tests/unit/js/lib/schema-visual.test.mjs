@@ -26,6 +26,8 @@ const VISUAL = readJson("docs/examples/spec.visual.example.json");
 // Additional visual samples form another valid short post, rather than an oversized carousel.
 const MORE = clone(VISUAL);
 MORE.slides = [VISUAL.slides[0], ...VISUAL.ext.visualExamples, VISUAL.slides.at(-1)].map((s, i) => ({ ...s, n: i + 1 }));
+// The creator's own choice for the person on a slide (Presence, 2.0): pose, side and show together are a valid choice.
+MORE.slides[1] = { ...MORE.slides[1], visual: { ...MORE.slides[1].visual, person: { pose: "pointing", side: "left", show: true } } };
 const NEGATIVE = clone(VISUAL);
 NEGATIVE.slides = NEGATIVE.slides.filter((s) => !["s02", "s13"].includes(s.id)).concat(VISUAL.ext.visualExamples.filter((s) => s.id !== "s11")).map((s, i) => ({ ...s, n: i + 1 }));
 const SPEC = readJson("docs/examples/spec.example.json");

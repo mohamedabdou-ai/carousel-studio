@@ -220,6 +220,8 @@ Fix and render again, at most two rounds a slide; then hand that slide to the pl
 
 ### Presence person slide (2.0)
 
+The creator may choose the pose, or no person, for a person slide (`slide.visual.person`, see `presets.md`); the reserved picture name resolves to the chosen pose. Its side is fixed by the layout you wrote, so a side choice is refused on a free slide.
+
 Use the brand’s frequency and choose the pose by the slide’s job. The cover uses `presenting` or `arms-crossed`, a list uses `pointing`, a question or choice uses `thinking`, a figure or opinion uses `arms-crossed`, and the closing slide uses `talking`. Keep steps, tables and dense slides full width. Take the nearest pose when the exact one is missing (a list uses `pointing`, then `talking`, `presenting`, `arms-crossed`), preferring a cut-out to a framed portrait; never the same pose on two slides in a row. A closing that asks a question uses `thinking`; a plain call to action uses `talking`. Drop the person as soon as the copy needs a smaller type size. Group the slide into at most four elements including the person. Under a slide that carries a sourced figure put the source and its date in live type, using the existing `attribution` field when present. A count of items needs no line, and nothing is written in the creator’s name that the creator did not write. The footer slide counter is chrome.
 
 For a short question slide with `title` and `body`, the reserved picture name resolves to the pose in the brand. A text column with a flexible width gives the copy back its space when the pose is omitted.
@@ -277,3 +279,110 @@ Use exactly one form for each picture (several independent placeholders are allo
 Size and place it with the allowed CSS, for example `.f-picture{width:100%;height:520px;flex-shrink:0;border-radius:24px}`. Give it a real height; the engine creates, resolves and fits the image without changing its position. The free lane still bypasses `slide.media`, so use the placeholder for every free picture. Keep `img`, `src`, `srcset`, `url()` and `background-image` out of authored HTML/CSS. Use creator-supplied or approved text-free artwork, with the same usage rights and AI inspection record as every other image. `plates.mjs slots` reports authored picture boxes; it does not rewrite your free HTML.
 
 AI imagery in free picture and cover logo slots keeps the A1 inspection gate. Record the creator's no-text inspection in `ext.assetChecks[assetId]`, using the spec asset record id; reinspect a replaced image. The engine supplies the standard bottom calm-zone metadata for these inline frames.
+
+## 11. Screenshots in a how-to post (2.0)
+
+A screenshot is a real picture of a tool, supplied by the creator or taken by Claude with a browser tool he connected, on a page he named. It is an asset with a `shot` record (`plates.md`, Screenshots) and goes on a slide through the same empty `data-picture` placeholder as every other picture. `node <skill>/scripts/plates.mjs shot place --dir POST --slide s03 --asset shot-3` writes exactly the layouts below into `slide.free` through the shared approval path, after measuring the room with the slide's real text and the real width of each label; write one by hand only when you design without it. The three recipes use logical edges and tokens only, so they hold in every shipped look and in both directions: the frame is `dir="ltr"` (a picture of a tool is never mirrored, and pins and boxes sit on the pixels they point at), and each label carries its own direction.
+
+**What a callout is.** A *box* (the accent outline over the control), a numbered *pin* on it, an *arrow* (axis-aligned, its pin at the tail) and a *zoom inset* (a second picture cut from the same original at full resolution, in the quietest corner). The labels are never over the picture: they sit in a *legend band* above it, outside the frame, a numbered pin and a label for each callout (and, on a pair, the tab word; on a zoom slide, the locator), so a label cannot hide part of the screenshot. Boxes, pins and insets stay inside the picture and the headline stays clear. Coordinates are stored on the picture's record as rectangles of the original file, so a re-crop moves them with the pixels or flags the ones it leaves out.
+
+**The frame takes the room, in every look.** The legend band is as high as its lines need; the box under it (`f-fit`) takes all the room that is left and its width follows from the picture's ratio; the frame inside it (`f-shot`) is exactly that wide, with the same ratio. Both ratios are written, nothing about a room is measured into the layout, so a restyle needs no command: a roomy look shows the picture larger than a tight one, always whole (contain, never cut) and with its callouts on the pixels they point at (they are percentages of the picture). `place` measures the finished layout in every look installed in the build and keeps the width each look gives the picture in the record (`shot.layout.fit`, in slide px), which is what the readability gate reads for the look the post is in.
+
+**Rules.** At most three callouts on a slide. Labels are real text (a short action in the brand's voice, for example «اختار Notifications»), at least 34 px, editable in the Studio (`data-edit="label-c1"`). The smallest text of the picture (measured from its pixels) should be drawn at 22 px or more on the slide in every look (gate `SS1.unreadable`, a FIX that names the remedy; a BLOCK under 12 px): crop to the part that matters, or add a zoom inset on a small control. **Shape the crop like the room.** A picture whose ratio differs from its room's leaves the difference empty; `place` says how much and which ratio would fill it (`crop --ratio W:H`), and `place --fit` makes that crop. A crop edge never runs through a line of text or a control: `crop` moves it to the nearest gap and says so (`--exact` keeps the rectangle as given).
+
+**Shared rules**, once per slide after the base of section 7.6 (about 4 KB, so a slide's own rules stay under 1 KB):
+```css
+.f-root{gap:24px}
+.f-head{display:flex;align-items:center;gap:28px}
+.f-ord{flex:none;margin:0;display:grid;place-items:center;inline-size:96px;block-size:96px;box-sizing:border-box;border:4px solid var(--cs-ink);border-radius:50%;background:var(--cs-accent);color:var(--cs-on-accent);font-family:var(--cs-font-latin);font-size:52px;font-weight:800;line-height:1}
+.f-stage{flex:1;min-block-size:0;display:flex;flex-direction:column;align-items:center;gap:16px}
+.f-stack{flex:1;min-block-size:0;display:flex;flex-direction:column;gap:32px}
+.f-stack.f-side{flex-direction:row;gap:24px}
+.f-slot{flex:1 1 0;min-block-size:0;min-inline-size:0;display:flex;flex-direction:column;align-items:center;gap:16px}
+.f-fit{flex:1 1 0;min-block-size:0;max-inline-size:100%;display:flex;align-items:center;justify-content:center}
+.f-shot{flex:none;inline-size:100%;box-sizing:border-box;background:var(--cs-ink);border-radius:14px;box-shadow:0 0 0 4px var(--cs-ink)}
+.f-band{flex:none;inline-size:100%;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:16px}
+.f-leg{display:flex;align-items:center;gap:12px}
+.f-area{position:relative;inline-size:100%;block-size:100%;background:var(--cs-surface);border-radius:14px;overflow:hidden}
+.f-pic,.f-zpic{border:0;border-radius:0;box-shadow:none}
+.f-pic{position:absolute;inset-inline-start:0;inset-block-start:0;inline-size:100%;block-size:100%}
+.f-bx,.f-ar,.f-zm,.f-pin{position:absolute}
+.f-bx{box-sizing:border-box;border:6px solid var(--cs-accent);border-radius:12px;box-shadow:0 0 0 3px var(--cs-on-accent)}
+.f-mk{flex:none;display:grid;place-items:center;inline-size:64px;block-size:64px;box-sizing:border-box;border:4px solid var(--cs-ink);border-radius:50%;background:var(--cs-accent);color:var(--cs-on-accent);font-family:var(--cs-font-latin);font-size:38px;font-weight:800;line-height:1}
+.f-pin{z-index:3;box-shadow:0 0 0 3px var(--cs-bg)}
+.f-chip,.f-tab{margin:0;box-sizing:border-box;block-size:64px;display:flex;align-items:center;padding-inline:26px;border-radius:32px;font-size:var(--cs-fs-small);font-weight:700;line-height:1;white-space:nowrap}
+.f-chip{background:var(--cs-accent);color:var(--cs-on-accent)}
+.f-tab{flex:none;background:var(--cs-ink);color:var(--cs-bg)}
+.f-ar{background:var(--cs-accent);box-shadow:0 0 0 3px var(--cs-on-accent);z-index:2}
+.f-ar-down,.f-ar-up{inline-size:12px}
+.f-ar-inline-end,.f-ar-inline-start{block-size:12px}
+.f-ar::after{content:"";position:absolute;inline-size:30px;block-size:30px;box-sizing:border-box;transform:rotate(45deg)}
+.f-ar-down::after{inset-block-end:-4px;inset-inline-start:50%;margin-inline-start:-15px;border-block-end:12px solid var(--cs-accent);border-inline-end:12px solid var(--cs-accent)}
+.f-ar-up::after{inset-block-start:-4px;inset-inline-start:50%;margin-inline-start:-15px;border-block-start:12px solid var(--cs-accent);border-inline-start:12px solid var(--cs-accent)}
+.f-ar-inline-end::after{inset-inline-end:-4px;inset-block-start:50%;margin-block-start:-15px;border-block-start:12px solid var(--cs-accent);border-inline-end:12px solid var(--cs-accent)}
+.f-ar-inline-start::after{inset-inline-start:-4px;inset-block-start:50%;margin-block-start:-15px;border-block-end:12px solid var(--cs-accent);border-inline-start:12px solid var(--cs-accent)}
+.f-zm{box-sizing:border-box;border:6px solid var(--cs-accent);border-radius:12px;box-shadow:0 0 0 3px var(--cs-on-accent);background:var(--cs-surface);z-index:2;overflow:hidden}
+.f-zpic{position:absolute;inset-inline-start:0;inset-block-start:0;inline-size:100%;block-size:100%}
+.f-loc{flex:none;position:relative;box-sizing:border-box;border:6px solid var(--cs-ink);border-radius:12px;background:var(--cs-surface);overflow:hidden}
+.f-lbx{position:absolute;box-sizing:border-box;border:4px solid var(--cs-accent);box-shadow:0 0 0 2px var(--cs-on-accent)}
+```
+
+**Step slide: a framed screenshot with its callouts.** Slide fields `title`, `body`, `bridge` (an `ord` field becomes the number chip in front of the title). The two aspect ratios come from the picture; the pin and the box are percentages of it.
+```html
+<div class="f-root">
+ <h2 class="f-title" data-field="title"></h2>
+ <div class="f-stage">
+  <div class="f-band">
+   <div class="f-leg">
+    <div class="f-mk" data-role="small">1</div>
+    <p class="f-chip" data-role="small" dir="rtl" data-edit="label-c1">من امتى</p>
+   </div>
+  </div>
+  <div class="f-fit">
+   <div class="f-shot" dir="ltr">
+    <div class="f-area">
+     <div class="f-pic" data-picture="shot-3" data-fit="contain"></div>
+     <div class="f-bx f-c1"></div>
+     <div class="f-mk f-pin f-c1p" data-role="small">1</div>
+    </div>
+   </div>
+  </div>
+ </div>
+ <p class="f-body" data-field="body"></p>
+ <p class="f-bridge" data-field="bridge" data-role="small"></p>
+</div>
+```
+```css
+.f-fit{aspect-ratio:1.88333}
+.f-shot{aspect-ratio:1.88333}
+.f-shot .f-c1{inset-inline-start:8.8%;inset-block-start:54%;inline-size:31%;block-size:13%}
+.f-shot .f-c1p{inset-inline-start:37.92%;inset-block-start:44.27%}
+```
+An arrow replaces the box and moves the pin to its tail: `<div class="f-ar f-ar-inline-end f-c1a"></div>` with `inset-inline-start`, `inset-block-start` and `inline-size` in percentages (`block-size` for a vertical one); the pin follows it. A zoom inset adds `<div class="f-zm f-c1z"><div class="f-zpic" data-picture="shot-3-z1" data-fit="contain"></div></div>` inside `f-area` (the close-up is its own asset, `callout --kind zoom` cuts it from the original) with the rectangle of the quietest free corner.
+
+**Zoom slide: a close-up with a locator.** The close-up (`shot-3-z1`, cut from `shot-3` at full resolution) fills the frame and carries the callouts; a small copy of the whole screen sits in the legend band, outside the close-up, with a box on the place the close-up came from, so the viewer is never lost. Only the lines below differ from the step slide:
+```html
+<div class="f-band">
+ ... the legend entries ...
+ <div class="f-loc f-wh"><div class="f-zpic" data-picture="shot-3" data-fit="contain"></div><div class="f-lbx f-hb"></div></div>
+</div>
+```
+```css
+.f-wh{inline-size:129px;block-size:112px}
+.f-wh .f-hb{inset-inline-start:6.94%;inset-block-start:44.39%;inline-size:56.94%;block-size:44.07%}
+```
+
+**Before and after: a pair.** Two slots, in a column or side by side (`f-stack f-side`; `place` decides against the tightest look: it stacks when side by side would make a picture's text unreadable or give the pictures less room), each with its own legend band that starts with the tab word («قبل», «بعد»; "Before", "After" in English) and a frame under it. Each frame is the step recipe with its classes prefixed (`f-ashot`, `f-bshot`, `f-afit`, `f-ac1`, `f-bc1`):
+```html
+<div class="f-stack">
+ <div class="f-slot">
+  <div class="f-band">
+   <p class="f-tab" data-role="small" dir="rtl" data-edit="tab-a">قبل</p>
+   ... the legend entries, labels as label-ac1 ...
+  </div>
+  <div class="f-fit f-afit"> <div class="f-shot f-ashot" dir="ltr"> ... the frame, as in the step recipe ... </div> </div>
+ </div>
+ <div class="f-slot"> ... the same with f-b ... </div>
+</div>
+```
+In every look the accent is the callout colour and the ink is its outline, so the same markup reads on a yellow, a rust and a red-pen palette. A recap slide after the steps is an ordinary free layout (section 7.6): the three steps as a checklist, each row a tick and the step in words.

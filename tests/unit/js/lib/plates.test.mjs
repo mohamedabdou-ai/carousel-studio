@@ -36,15 +36,15 @@ test("video refs and creator pictures do not inherit managed still-plate restric
   const frame = [{ slideId: "s02", supported: true, ratio: 3 }];
   const make = asset => ({ slides: [{ id: "s02", media: { slot: "plate", assetId: asset.id, calmZone: "bottom" } }], assets: [asset] });
   const video = make({ id: "clip", kind: "video", ref: "asset:clip-upload", width: 100, height: 100 });
-  assert.deepEqual(plateFindings(video, frame, 1000), []);
+  assert.deepEqual(plateFindings(video, frame, 1000, () => false), []);
   const managedVideo = make({ ...video.assets[0], id: "plate-s02" });
-  assert.deepEqual(plateFindings(managedVideo, frame, 1000), []);
+  assert.deepEqual(plateFindings(managedVideo, frame, 1000, () => false), []);
   const own = make({ id: "upload-picture", kind: "image", ref: "data:image/png;base64,AA==", width: 100, height: 100 });
-  assert.deepEqual(plateFindings(own, frame, 1000), []);
+  assert.deepEqual(plateFindings(own, frame, 1000, () => false), []);
   own.assets[0].ref = "https://pictures.example/photo.png";
-  assert.ok(plateFindings(own, frame, 1000).some(f => f.code === "ref"));
+  assert.ok(plateFindings(own, frame, 1000, () => false).some(f => f.code === "ref"));
   delete video.assets[0].width;
-  assert.ok(plateFindings(video, frame, 1000).some(f => f.code === "dimensions"));
+  assert.ok(plateFindings(video, frame, 1000, () => false).some(f => f.code === "dimensions"));
 });
 
 test("reapplying pictures preserves frames and backdrops and only resets zoom on asset replacement", () => {
@@ -136,12 +136,12 @@ test("check reports stale ratios, cap violations, absent checks and ignored medi
   const r = record(), a = makeAsset(r, { ref: "data:image/jpeg;base64,/9j/2Q==", width: 1000, height: 500, bytes: 4 }, 100);
   const spec = attachPlate({ slides: [{ id: "s02", type: "proof" }], assets: [] }, r, a);
   const rows = [{ slideId: "s02", supported: true, ratio: 2 }];
-  assert.deepEqual(plateFindings(spec, rows, 100), []);
-  assert.ok(plateFindings(spec, [{ ...rows[0], ratio: 3 }], 100).some(x => x.code === "ratio"));
-  assert.ok(plateFindings(spec, rows, 24).some(x => x.code === "cap"));
+  assert.deepEqual(plateFindings(spec, rows, 100, () => false), []);
+  assert.ok(plateFindings(spec, [{ ...rows[0], ratio: 3 }], 100, () => false).some(x => x.code === "ratio"));
+  assert.ok(plateFindings(spec, rows, 24, () => false).some(x => x.code === "cap"));
   delete spec.ext.assetChecks;
-  assert.ok(plateFindings(spec, rows, 100).some(x => x.code === "text-check"));
-  assert.ok(plateFindings(spec, [{ slideId: "s02", supported: false, reason: "free" }], 100).some(x => x.code === "ignored"));
+  assert.ok(plateFindings(spec, rows, 100, () => false).some(x => x.code === "text-check"));
+  assert.ok(plateFindings(spec, [{ slideId: "s02", supported: false, reason: "free" }], 100, () => false).some(x => x.code === "ignored"));
 });
 
 test("bad arguments use the house usage exit code", () => {
@@ -178,8 +178,8 @@ test("invalid manifest roots fail as input errors before any write or browser la
 });
 
 test("check tolerates malformed container shapes while returning schema diagnostics", () => {
-  assert.deepEqual(plateFindings({ slides: [null], assets: {} }, null, 100), []);
-  assert.deepEqual(plateFindings(null, null, 100), []);
+  assert.deepEqual(plateFindings({ slides: [null], assets: {} }, null, 100, () => false), []);
+  assert.deepEqual(plateFindings(null, null, 100, () => false), []);
 });
 
 test("replacing an asset used by another slide is refused", () => {
