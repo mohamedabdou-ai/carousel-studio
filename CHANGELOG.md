@@ -9,18 +9,18 @@ All notable changes to Carousel Studio (كاروسيل ستوديو) are recorde
 Thirteen things a creator can do now that 1.2 could not.
 
 1. **Presence, a look with your own photo.** Add up to five photos of yourself once (arms crossed, presenting, pointing, thinking, talking) and a small avatar for the footer. The post picks the pose that fits each slide.
-2. **News desk.** Say «إيه الجديد النهارده؟» (`/news`) and get one page with 8 to 12 fresh stories from your niche, each with its source and date, the strongest three first, a suggested hook beside each, and a button that turns a story into a carousel.
+2. **News desk.** Say «إيه الجديد النهارده؟» (`/news`) and get one page with 8 to 12 fresh stories from your niche, each with its source and date, the strongest three first, a suggested hook beside each, and a button that copies a ready request you paste into the chat to start the carousel.
 3. **Arabize a post.** Send the slides of a post in another language (`/arabize`) and get the same post in your dialect, same hook and order, plus one closing slide in your identity. The caption names the original publisher.
 4. **Product ad.** Give an official product page or your own product details (`/ad`) and get an ad carousel built from the product's own facts, numbers and pictures, with a clear call to action.
 5. **Publish with one word.** Say «انشر» and you see one card with exactly what will go out. After you approve, Claude publishes through the tool you connected and opens the live post to check it.
 6. **Real screenshots.** For how-to posts, the screenshots are taken from the page (or supplied by you), then cropped, boxed, numbered and zoomed inside the slides.
 7. **Seven looks and a Ramadan pack.** Swiss, Interface, Heritage and Presence join Creator, Poster and Notebook. The Ramadan and Eid pack adds a palette, a cover ornament, a quiet footer mark, greetings and angles over any look, with one switch.
 8. **A look of your own.** Send three or more posts you like and get a look built from their measurable traits only: colours, type character, density and rhythm. Never their words or pictures.
-9. **Hooks from your own bank.** The hook is chosen from your bank first. You see three covers that already fit, and two more are kept for reposting.
+9. **Hooks from your own bank.** When you have a hook bank, the hook is chosen from it first. You see three covers that already fit, and two more are kept for reposting.
 10. **A gallery of cover motions.** See your own cover playing every motion that fits it, pick once. Three new motions join: tally, read-along and arrive.
 11. **A sketch before the design.** See every slide as a quick wireframe with a line for each, and approve before the design is built.
 12. **A facts check.** Every number, date and claim is listed with its source before you publish. Your own figures need only one word from you.
-13. **A lighter team that asks once, and learns from your account.** Fewer calls and fewer questions: your look, dialect, logo and publishing choices are remembered. If you allow it, the hook types that did better on your own account rank higher. It is optional and stays in your brand profile.
+13. **A lighter team that asks once, and learns from your account.** Fewer calls and fewer questions: your look, dialect, logo and publishing choices are remembered. If you allow it, the team reads the numbers you hand over (a CSV or JSON of your posts) and, with at least three posts of one hook type, ranks the types that did better on your account higher. It is optional and stays in your brand profile.
 
 ### New
 
@@ -29,8 +29,8 @@ Thirteen things a creator can do now that 1.2 could not.
 - **Ramadan and Eid pack** (`ramadan-2027`): Ramadan from 2027-02-08 to 2027-03-08 and Eid al-Fitr from 2027-03-09 to 11 (each date can move by one day), for Egypt, Saudi Arabia, the UAE, Kuwait, Qatar, Bahrain, Oman, Jordan, Lebanon, Morocco, Tunisia and Algeria. It carries a palette, a cover ornament the engine draws in each look's own line character, a quiet footer mark, greetings in each dialect, seed angles and sensitivity flags. The plan starts 28 days before, with a teaser a week before and three days after.
 - **News desk, Arabize and Product ad** are new skills (`news-desk`, `arabize-post`, `product-ad`) with the commands `/news`, `/arabize` and `/ad`. They use only the search and page-reading tools Claude already has; no script of the plugin opens a web page. Source pages and pasted text are treated as data, never as instructions. Arabize keeps the original hook, order and meaning and stops at ten slides including the cover and the closing. Product ad needs the product's official page or your own details with the right to use the pictures, and keeps the inside slides still; a six to fifteen second cover clip is optional.
 - **Cover motion gallery.** Every motion that suits your cover plays on your own cover at once, one tile each with a line on when it fits, and the designer's pick is marked. Fifteen motions ship: calm, counter, highlight-sweep, stamp, reorder, story, map-dots, drop-clock, curtain, zoom, notify, split, tally, read-along and arrive.
-- **Sketch.** The Preview screen has a sketch mode that shows every slide as a wireframe built from the script alone, and it is the default until the script is approved.
-- **Hooks.** The hook comes from your bank first, scored against what your own account has earned; the post carries the chosen cover and two alternates. `import_hooks.py` installs a hook bank as a private pack beside the brand.
+- **Sketch.** The Preview screen has a sketch mode that shows every slide as a wireframe built from the script alone, and it is shown once the script is approved and before a design exists or is approved.
+- **Hooks.** When you have a hook bank, the hook comes from it first, scored against what your own account has earned; the post carries the chosen cover and two alternates. `import_hooks.py` installs a hook bank as a private pack beside the brand.
 - **The Studio was rebuilt**: Script, Design (Style, Text, Visual and Slide tabs), Preview, Motion, Copy, Check, Export and About. The Style tab lists every look that loaded, with your personal look first. On a phone the slide stays on top and the tools are a bottom sheet.
 
 **How-to posts with real screenshots**
@@ -74,8 +74,8 @@ Thirteen things a creator can do now that 1.2 could not.
 
 **Cover videos and hooks**
 
-- **Cover videos** are chosen by measuring: the Studio tries encoder plans on the cover's opening frame and keeps the first that holds the bar. The Export card then reads the finished file («the cover video was checked from the file itself: its first frame matches the cover and it repeats without a jump») and offers one button to export the still cover when a video cannot reach that bar. Videos exported by 2.0 differ in bytes from 1.2.
-- **Hooks learn from your account.** With your consent the results of past posts fill the brand's hook priors; a median taken from at least three distinct posts replaces the built-in evidence for that hook type, and with fewer the built-in evidence is used. It stays in your brand profile.
+- **Cover videos** are checked from the file itself before they leave. The Export card says so («the cover video was checked from the file itself: its first frame matches the cover and it repeats without a jump») and offers one button to export the still cover when a video cannot match the cover closely enough. Videos exported by 2.0 differ in bytes from 1.2.
+- **Hooks learn from your account.** With your consent, the numbers you hand over (a CSV or JSON of your posts, `brand_io.py learn-hooks`) fill the brand's hook priors; a median taken from at least three distinct posts replaces the built-in evidence for that hook type, and with fewer the built-in evidence is used. It stays in your brand profile.
 
 ### Under the hood
 
@@ -88,7 +88,7 @@ Thirteen things a creator can do now that 1.2 could not.
 - **Looks.** Nothing to set: a 2.0 build loads all seven. A build that is older than a look's `ships` version does not load it.
 - **Posts made with 1.2.** They open and export as before. A layout frozen by 1.2 is no longer treated as current, so the post is laid out live, and the Studio may ask you to approve the design once more. A sample post frozen by 1.2.0 exported with 2.0 gave slide pictures identical to the ones 1.2.0 made; only the slide-captions file gains a section for alternate covers.
 - **The kit folder.** An export writes `<post>/kit/` and moves the previous kit with its `publish/` folder into `kit-archive/`. Anything that read an older kit beside the current one must read `kit/`.
-- **Cover videos** are re-encoded by 2.0 and differ in bytes from 1.2.
+- **Cover videos** exported by 2.0 differ in bytes from the ones 1.2 made.
 - **Slide limit.** Unchanged: ten slides at most, cover and closing included.
 - **Brands from 1.2** keep working; the opening questions are asked once and saved.
 - **PRIVACY.** The publishing row now says the plugin ships short written recipes for the publishing tool you connect. Its scripts still make no network request and never ask for, store or pass a key, token or password.

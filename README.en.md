@@ -45,18 +45,25 @@ Free and open source, and it runs in the Claude app on desktop, web and phone, i
 Thirteen things you can do now:
 
 1. **Presence, a look with your own photo.** Add up to five photos of yourself once (arms crossed, presenting, pointing, thinking, talking). The post picks the pose that fits each slide, and the text stays real Arabic text you can edit.
-2. **The news desk.** Ask «إيه الجديد النهارده؟» and get one page with 8 to 12 fresh stories from your niche, each with its source and date, the strongest three first, a suggested hook beside each, and a button that turns a story into a carousel.
+2. **The news desk.** Ask «إيه الجديد النهارده؟» and get one page with 8 to 12 fresh stories from your niche, each with its source and date, the strongest three first, a suggested hook beside each, and a button that copies a ready request you paste into the chat to start the carousel.
 3. **Arabize a post.** Send the slides of a post in another language and get the same post in your dialect: same hook, same order, plus a closing slide in your identity. The caption names the original publisher.
 4. **A product ad.** Give it the official product page, or the details and pictures you own, and get an ad carousel built from the product's own facts and numbers, ending on one clear call to action.
 5. **Publish with one word.** Say «انشر» and see one card with exactly what will go out. After you approve, Claude publishes through the tool you connected and opens the live post to check it.
-6. **Real screenshots.** In how-to posts, screenshots are taken from the page (or supplied by you), then cropped, boxed, numbered and zoomed inside the slides.
+6. **Real screenshots.** In how-to posts, Claude takes the screenshots from the page with the browser tool you connected, or you supply them, then crops them, boxes them, numbers them and zooms in inside the slides.
 7. **Seven looks and a Ramadan pack.** Swiss, Interface, Heritage and Presence join Creator, Poster and Notebook. The Ramadan and Eid pack adds its palette, a cover ornament and greetings in your dialect over any look, with one switch.
 8. **A look of your own.** Send three or more posts you like and get a look built from their measurable traits only: colours, type character, density and rhythm. Never their words or pictures.
-9. **Hooks from your own bank.** The hook is chosen from your bank first. You see three covers that already fit, and two more are kept for reposting.
-10. **A gallery of cover motions.** See your own cover playing every motion that fits it and pick once. Three new motions join, including a counter that counts the number on your cover and a read-along that lights the words in order.
+9. **Hooks from your own bank.** If you have a hook bank, the hook is chosen from it first. You see three covers that already fit, and two more are kept for reposting.
+10. **A gallery of cover motions.** See your own cover playing every motion that fits it and pick once. Three new motions join: «Number first» counts the number on your cover up, «Read-along» lights the words in order, and «Arrives, then speaks».
 11. **A sketch before the design.** See every slide as a quick wireframe with a line for each, and approve before the design is built.
 12. **A facts check.** Every number, date and claim is listed next to its source before you publish. Your own figures need only a word from you.
-13. **A lighter team that asks once, and learns from your account.** Your choices (look, dialect, logo, how you publish) are remembered, so you are not asked twice. If you allow it, the hook types that did better on your account rank higher, and that information stays in your brand profile.
+13. **A lighter team that asks once, and learns from your account.** Your choices (look, dialect, logo, how you publish) are remembered, so you are not asked twice. If you allow it, the team reads the numbers you hand over (a CSV or JSON of your posts) and, with at least three posts of one hook type, ranks the types that did better on your account higher. That information stays in your brand profile.
+
+**Stronger too:**
+
+- The Studio is rebuilt for the phone first: the slide on top, the tools in a bottom sheet.
+- After an export the kit is checked and you get one verdict line.
+- Alt text is written from the final slides, as exported.
+- A personal look shows first on the Style tab.
 
 <a id="why"></a>
 

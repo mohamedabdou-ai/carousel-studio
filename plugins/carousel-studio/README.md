@@ -17,15 +17,16 @@ Carousel Studio is a full writing and design team inside Claude, built for Arabi
 ## New in 2.0
 
 - **Presence**, a look with your own photo: add up to five poses once and each slide gets the one that fits.
-- **News desk** (`/news`): 8 to 12 fresh stories from your niche, each with its source and date, a suggested hook and a button that turns it into a carousel.
+- **News desk** (`/news`): 8 to 12 fresh stories from your niche, each with its source and date, a suggested hook and a button that copies a ready request you paste into the chat to start the carousel.
 - **Arabize a post** (`/arabize`): the same post in your dialect, with a closing slide in your identity.
 - **Product ad** (`/ad`): an ad carousel built from the product's own page, facts and pictures.
 - **Publish with one word:** one card with exactly what will go out, and only your «انشر» sends it.
-- **Real screenshots** in how-to posts, cropped, boxed, numbered and zoomed inside the slides.
+- **Real screenshots** in how-to posts, taken from the page with the browser tool you connected or supplied by you, then cropped, boxed, numbered and zoomed inside the slides.
 - **Seven looks and a Ramadan and Eid pack**, and **a look of your own** built from posts you like.
-- **Hooks from your own bank**, three covers to choose from and two kept for reposting.
+- **Hooks from your own bank**, when you have one: three covers to choose from and two kept for reposting.
 - **A gallery of cover motions**, **a sketch before the design** and **a facts check** with each claim beside its source.
-- **A lighter team** that asks once and, if you allow it, learns which hooks work on your account.
+- **A lighter team** that asks once and, if you allow it, reads the numbers you hand over (a CSV or JSON of your posts) and, from at least three posts of one hook type, learns which hooks work on your account.
+- **Stronger too:** the Studio is rebuilt for the phone first, the kit is checked after export with one verdict line, alt text is written from the final slides, and a personal look shows first on the Style tab.
 
 ## What the team does
 
