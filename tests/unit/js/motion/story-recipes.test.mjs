@@ -1,0 +1,176 @@
+// The three recipes of the cover-motion gallery (2.0): tally (a cover with a number), read-along (a long sentence) and arrive (Presence, the person then the words).
+// Each is judged at the frame level on a real cover: what is on screen at every sampled moment, never only the timeline.
+import fs from "node:fs";
+import path from "node:path";
+import { openGeometryPage } from "../../../geometry/page.mjs";
+import { presenceCatalog } from "../../../mobile-e2e/presence-fixture.mjs";
+
+const skill = path.join(process.cwd(), "plugins/carousel-studio/skills/carousel-design");
+
+export default {
+  module: "motion",
+  tests: [
+    {
+      name: "tally: the figure counts from zero to its real value and lands on it, in the brand's digits, with the sentence formed after it",
+      async run(t) {
+        const r = await t.page.evaluate(async () => {
+          const out = [];
+          for (const digits of ["western", "arabic-indic"]) for (const headline of ["٤١٣ مستخدم ==بدّلوا== العادة", "كان ==88%== من الناس", "جرّب 3.5 ساعات", "2,400 كلمة في ==دقيقة=="]) {
+            const spec = JSON.parse(JSON.stringify(CS_FIXTURES.counter));
+            spec.locale.digits = digits; spec.slides[0] = { ...spec.slides[0], headline };
+            const deck = await CS.core.render.deck(spec, null, { slideIds: ["s01"] }), el = deck.slides[0].el;
+            const poster = el.querySelector('[data-m-slot="headline"]') && Array.from(el.querySelectorAll('.w[data-m-slot="headline"]')).map((w) => w.textContent).join("|");
+            const tl = CS.motion.build(el, { recipe: "tally", seed: 7 });
+            const ctrl = CS.motion.hf.install(el, tl, "cs-cover"); await ctrl.ready;
+            const holder = el.querySelector('[data-m-count="1"]'), counter = tl.counters[0], num = (s) => parseFloat(s.replace(/[٠-٩]/g, (c) => "٠١٢٣٤٥٦٧٨٩".indexOf(c)).replace(/٫/g, ".").replace(/[٬,]/g, "").replace(/[^0-9.]/g, ""));
+            const shown = [], rects = [], words = Array.from(el.querySelectorAll('.w[data-m-slot="headline"]')), numberWord = holder.closest(".w");
+            const slide = el.getBoundingClientRect(), k = slide.width / el.offsetWidth;
+            for (let i = 0; i < tl.frames; i++) {
+              ctrl.seek(i / 30);
+              shown.push([i / 30, holder.textContent]);
+              const b = numberWord.getBoundingClientRect(); rects.push({ x: (b.left - slide.left) / k, y: (b.top - slide.top) / k, w: b.width / k, h: b.height / k, o: parseFloat(getComputedStyle(numberWord).opacity) });
+            }
+            ctrl.seek(counter.t0 - 0.01);
+            const hiddenBefore = words.filter((w) => w !== numberWord).map((w) => parseFloat(getComputedStyle(w).opacity)).filter((o) => o > 0.05).length;
+            ctrl.seek(counter.t1);
+            const hiddenAtLanding = words.filter((w) => w !== numberWord).map((w) => parseFloat(getComputedStyle(w).opacity)).filter((o) => o > 0.05).length;
+            ctrl.seek(0); const atRest = holder.textContent; ctrl.seek(tl.duration); const atEnd = holder.textContent;
+            const first = tl.tracks.filter((x) => /^word-/.test(x.id)).map((x) => x.t0);
+            out.push({ digits, headline, problems: CS.motion.validate(el, tl), counter: { from: counter.from, to: counter.to, t0: counter.t0, t1: counter.t1 }, values: shown.map(([s, text]) => [s, text, num(text)]),
+              atRest, atEnd, rects, hiddenBefore, hiddenAtLanding, firstWord: Math.min(...first), poster, recipe: tl.recipe, fallback: tl.fallbackFrom || null });
+            ctrl.destroy(); deck.dispose();
+          }
+          return out;
+        });
+        for (const x of r) {
+          const id = x.digits + " · " + x.headline;
+          t.eq([x.recipe, x.fallback], ["tally", null], id + " is the recipe itself");
+          t.eq(x.problems, [], id + " validate()");
+          t.eq(x.counter.from, 0, id + " counts from zero");
+          const values = x.values.map((v) => v[2]), stated = x.counter.to;
+          t.ok(values.every((v) => v <= stated + 1e-9), id + " never shows a value above the one it states: " + Math.max(...values) + " > " + stated);
+          const during = x.values.filter((v) => v[0] >= x.counter.t0 && v[0] <= x.counter.t1).map((v) => v[2]);
+          t.ok(during.every((v, i) => i === 0 || v >= during[i - 1] - 1e-9), id + " counts up without stepping back");
+          t.eq(x.atEnd, x.atRest, id + " lands exactly on the poster's own text, in the poster's own digits");
+          t.ok(x.values.filter((v) => v[0] >= x.counter.t1).every((v) => v[1] === x.atRest), id + " from the landing on, the text is the stated one");
+          if (x.digits === "arabic-indic") t.ok(x.values.every((v) => !/[0-9]/.test(v[1])), id + " never shows a western digit in an Arabic-Indic cover");
+          t.eq(x.hiddenBefore, 0, id + " the figure is the only piece of the headline on screen when it starts");
+          t.eq(x.hiddenAtLanding, 0, id + " the sentence has not started when the figure lands");
+          t.gte(x.firstWord, x.counter.t1 - 0.001, id + " the words arrive after the figure has landed");
+          // the figure, enlarged on the stage, stays inside the slide and clear of its edges
+          const shownRects = x.rects.filter((b) => b.o > 0.5);
+          t.ok(shownRects.every((b) => b.x >= 24 && b.y >= 24 && b.x + b.w <= 1080 - 24 && b.y + b.h <= 1440 - 24), id + " the figure never leaves the safe box");
+          const last = x.rects[x.rects.length - 1], first = x.rects[0];
+          t.near(last.x, first.x, 0.6, id + " the figure ends where the poster has it"); t.near(last.w, first.w, 0.6, id + " and at its size");
+        }
+      }
+    },
+    {
+      name: "tally: a cover without a number gives the word cascade, never an empty cover",
+      async run(t) {
+        const r = await t.page.evaluate(async () => {
+          const deck = await CS.core.render.deck(CS_FIXTURES.opinion, null, { slideIds: ["s01"] }), el = deck.slides[0].el;
+          const tl = CS.motion.build(el, { recipe: "tally", seed: 7 }), plain = CS.motion.build(el, { recipe: "highlight-sweep", seed: 7 }); deck.dispose();
+          return { same: JSON.stringify(tl.tracks) === JSON.stringify(plain.tracks), counters: tl.counters.length };
+        });
+        t.ok(r.same && r.counters === 0, "no number: the cascade");
+      }
+    },
+    {
+      name: "read-along: the whole sentence stays on screen, every word is lit once in reading order, and nothing moves",
+      async run(t) {
+        const r = await t.page.evaluate(async () => {
+          const out = [];
+          for (const [fx, headline] of [["opinion", "كنت فاكر إن ==تعديل ملف== كامل محتاج ساعة، لحد ما جرّبت Claude"], ["english", "I used to think ==editing a file== took an hour, until I tried the new way"], ["opinion", null]]) {
+            const spec = JSON.parse(JSON.stringify(CS_FIXTURES[fx])); if (headline) spec.slides[0] = { ...spec.slides[0], headline };
+            const deck = await CS.core.render.deck(spec, null, { slideIds: ["s01"] }), el = deck.slides[0].el;
+            const tl = CS.motion.build(el, { recipe: "read-along", seed: 7 }), ctrl = CS.motion.hf.install(el, tl, "cs-cover"); await ctrl.ready;
+            const words = Array.from(el.querySelectorAll('.w[data-m-slot="headline"]')), lit = words.map(() => null), minOpacity = [], moved = [];
+            for (let i = 0; i < tl.frames; i++) {
+              ctrl.seek(i / 30);
+              words.forEach((w, n) => {
+                const o = parseFloat(getComputedStyle(w).opacity), tf = getComputedStyle(w).transform;
+                if (i / 30 >= 0.75) minOpacity.push(o);
+                if (tf !== "none" && tf !== "matrix(1, 0, 0, 1, 0, 0)") moved.push([i, n, tf]);
+                if (lit[n] === null && i / 30 > 0.8 && o > 0.99) lit[n] = i / 30;
+              });
+            }
+            out.push({ fx, headline, n: words.length, problems: CS.motion.validate(el, tl), litAt: lit, min: Math.min(...minOpacity), moved: moved.length, recipe: tl.recipe, overlays: (tl.overlays || []).length });
+            ctrl.destroy(); deck.dispose();
+          }
+          return out;
+        });
+        for (const x of r) {
+          const id = x.fx + " · " + x.n + " words";
+          t.eq(x.recipe, "read-along"); t.eq(x.problems, [], id + " validate()");
+          t.gte(x.min, 0.3, id + " no word ever disappears: the sentence is readable throughout the rebuild");
+          t.eq(x.moved, 0, id + " no word travels, turns or scales"); t.eq(x.overlays, 0, id + " nothing is drawn over the words");
+          t.ok(x.litAt.every((v) => v !== null), id + " every word ends up lit");
+          t.ok(x.litAt.every((v, i) => i === 0 || v >= x.litAt[i - 1] - 1 / 30), id + " words are lit in reading order: " + JSON.stringify(x.litAt));
+        }
+      }
+    },
+    {
+      name: "arrive: the person enters first, the words follow, nothing is drawn over the person and no word passes in front of the face",
+      async run(t) {
+        const h = await openGeometryPage();
+        try {
+          for (const chunk of ["paint", "motion", "hf"]) await h.page.addScriptTag({ content: fs.readFileSync(path.join(skill, "runtime/cs-" + chunk + ".js"), "utf8") });
+          const base = JSON.parse(fs.readFileSync("tests/cover-baseline/baseline/input/spec.json", "utf8"));
+          const showcase = { ...structuredClone(base), assets: base.assets || [], sources: base.sources || [] };
+          const results = await h.page.evaluate(async ({ base, presenter }) => {
+            const brand = JSON.parse(document.getElementById("cs-brand").textContent); if (brand.visual) { delete brand.visual.fonts; delete brand.visual.palette; }
+            const out = [];
+            for (const [en, headline, sub] of [[false, "عدّل ملف ==Google==\nبـClaude", "من غير ما تفتح تاب"], [true, "Edit a ==Google file==\nwith Claude", "Without a second tab"], [false, "٥ أفكار ==لغلاف أقوى==", null]]) for (const seconds of [5, 6]) {
+              const spec = JSON.parse(JSON.stringify(base)); spec.style = { presetId: "presence@1.0", metaLabel: "Claude" }; delete spec.frozen;
+              spec.locale = { dialect: en ? "en" : "eg", register: "dialect", digits: "western", appLanguage: en ? "en" : "ar", swipeCue: en ? "arrow-ltr" : "arrow-rtl" };
+              spec.assets = [...(spec.assets || []).filter((a) => a.id !== presenter.id), presenter];
+              spec.cover = { ...(spec.cover || {}), presenter: { assetId: presenter.id, treatment: "cutout" } };
+              spec.slides[0] = { id: "s01", n: 1, type: "cover", headline, ...(sub ? { sub } : {}), variant: "presenter" };
+              const deck = await CS.core.render.deck(spec, brand, { mode: "export", useFrozen: false, slideIds: ["s01"] }), el = deck.slides[0].el;
+              const host = el.querySelector('[data-slot="presenter"]'), poster = await CS.paint.toCanvas(el, { scale: 1 });
+              if (!host) { out.push({ en, seconds, missing: true }); deck.dispose(); continue; }
+              const slide = el.getBoundingClientRect(), k = slide.width / el.offsetWidth, rel = (n) => { const b = n.getBoundingClientRect(); return { x: (b.left - slide.left) / k, y: (b.top - slide.top) / k, w: b.width / k, h: b.height / k }; };
+              const img = host.querySelector("img"), ib = rel(img), css = getComputedStyle(img); let fw = ib.w, fh = ib.h;
+              if (img.naturalWidth && (css.objectFit === "cover" || css.objectFit === "contain")) { const s = (css.objectFit === "cover" ? Math.max : Math.min)(ib.w / img.naturalWidth, ib.h / img.naturalHeight); fw = img.naturalWidth * s; fh = img.naturalHeight * s; }
+              const pos = css.objectPosition.split(/\s+/), off = (v, sp) => /px$/.test(v) ? parseFloat(v) : sp * ((parseFloat(v) || 0) / 100), fx = (host.dataset.presenterFace || "0.25,0.1,0.5,0.45").split(",").map(Number);
+              const fl = Math.max(ib.x + off(pos[0], ib.w - fw) + fx[0] * fw, ib.x), ft = Math.max(ib.y + off(pos[1], ib.h - fh) + fx[1] * fh, ib.y);
+              const face = { x: fl, y: ft, w: Math.min(ib.x + off(pos[0], ib.w - fw) + (fx[0] + fx[2]) * fw, ib.x + ib.w) - fl, h: Math.min(ib.y + off(pos[1], ib.h - fh) + (fx[1] + fx[3]) * fh, ib.y + ib.h) - ft };
+              const tl = CS.motion.build(el, { recipe: "arrive", seconds, seed: 7 }), ctrl = CS.motion.hf.install(el, tl, "cs-cover"); await ctrl.ready;
+              const words = Array.from(el.querySelectorAll(".w")), crossed = [];
+              for (let i = 0; i < tl.frames; i++) {
+                ctrl.seek(i / 30);
+                if (i % 2) continue;
+                words.forEach((w) => {
+                  let a = 1; for (let n = w; n && n !== el; n = n.parentElement) a *= parseFloat(getComputedStyle(n).opacity);
+                  if (a < 0.05) return;
+                  const b = rel(w);
+                  if (b.x < face.x + face.w && b.x + b.w > face.x && b.y < face.y + face.h && b.y + b.h > face.y && crossed.length < 3) crossed.push([+(i / 30).toFixed(2), w.textContent]);
+                });
+              }
+              ctrl.seek(0); const first = await CS.paint.toCanvas(el, { scale: 1 });
+              ctrl.seek(tl.times.settleBy); const hold = await CS.paint.toCanvas(el, { scale: 1 });
+              ctrl.seek((tl.frames - 1) / 30); const last = await CS.paint.toCanvas(el, { scale: 1 });
+              const person = tl.tracks.find((x) => x.id === "arrive-person"), wordTracks = tl.tracks.filter((x) => /^word-/.test(x.id));
+              out.push({ en, seconds, problems: CS.motion.validate(el, tl), crossed, overlays: (tl.overlays || []).length, recipe: tl.recipe, fallback: tl.fallbackFrom || null,
+                personAt: person && person.t0, firstWordAt: Math.min(...wordTracks.map((x) => x.t0)), personKeys: person && Object.keys(person.from),
+                loop: [CS.paint.metrics.ssim(first, poster), CS.paint.metrics.ssim(hold, poster), CS.paint.metrics.ssim(last, poster)], ends: Math.max(...tl.tracks.map((x) => x.t1 + (x.then || []).reduce((s, y) => s + y.dt, 0))) });
+              ctrl.destroy(); deck.dispose();
+            }
+            return out;
+          }, { base: showcase, presenter: presenceCatalog(showcase).assets.find((a) => a.id === "demo-presenter") });
+          t.gte(results.length, 6);
+          for (const x of results) {
+            const id = (x.en ? "en" : "ar") + "/" + x.seconds + "s";
+            if (x.missing) t.fail(id + ": the cover has no presenter to arrive");
+            t.eq([x.recipe, x.fallback], ["arrive", null], id + " is the recipe itself"); t.eq(x.problems, [], id + " validate()");
+            t.eq(x.overlays, 0, id + " nothing is drawn over the person"); t.eq(x.personKeys.sort(), ["opacity", "y"], id + " the person only fades in and rises inside its own box");
+            t.lte(x.personAt, 0.76, id + " the person is the first piece"); t.gte(x.firstWordAt, x.personAt + 0.5, id + " the words start after the person has arrived");
+            t.eq(x.crossed, [], id + " no visible word passes in front of the face");
+            t.eq(x.loop.map((v) => Math.round(v * 1e4) / 1e4), [1, 1, 1], id + " frame 0, the hold and the last frame are the poster"); t.lte(x.ends, 5.6 + 0.0005, id + " settled by 5.6 s");
+          }
+        } finally { await h.close(); }
+      }
+    }
+  ]
+};

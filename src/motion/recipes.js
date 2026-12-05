@@ -282,7 +282,7 @@ defineRecipe({ id: "counter", label: { ar: "عدّاد", en: "Counter" }, feel: 
 });
 
 /* ------------------------------------------------------------------ highlight-sweep (the word cascade) */
-defineRecipe({ id: "highlight-sweep", label: { ar: "كلمات متتابعة", en: "Word cascade" }, feel: "calm", topics: ["opinion", "default"], requires: ["headline"] }, function (ctx, P) {
+function buildSweep(ctx, P) {
   var words = headlineWords(ctx), count = words.length, firstEm = -1;
   words.forEach(function (w, i) { if (firstEm < 0 && inEmphasis(w)) firstEm = i; });
   pKicker(ctx, P, 0.75);
@@ -299,7 +299,8 @@ defineRecipe({ id: "highlight-sweep", label: { ar: "كلمات متتابعة", 
   pBullets(ctx, P, 2.9);
   pNudge(ctx, P, 3.9);
   pDrift(ctx, P);
-});
+}
+defineRecipe({ id: "highlight-sweep", label: { ar: "كلمات متتابعة", en: "Word cascade" }, feel: "calm", topics: ["opinion", "default"], requires: ["headline"] }, buildSweep);
 
 /* ------------------------------------------------------------------ stamp */
 function buildStamp(ctx, P) {
@@ -591,6 +592,80 @@ defineRecipe({ id: "split", ships: "1.0", label: { ar: "قبل/بعد", en: "Bef
       then: [{ dt: 0.3, to: { opacity: 1, clipInset: [0, 0, 0, 0] } }, { dt: 0.3, to: { opacity: 0, clipInset: [0, 0, 0, 0] } }] });
   }
   pSub(ctx, P, 3.8); pMedia(ctx, P, 4.05); pKicker(ctx, P, 4.2); pBullets(ctx, P, 4.3); pNudge(ctx, P, 4.44);
+});
+
+/* ------------------------------------------------------------------ tally: the figure first, then the sentence forms around it */
+/** The headline words, nearest to `word` first (the reading order breaks ties), so a sentence can grow outward from its figure. */
+function outwardFrom(words, word) {
+  var at = Math.max(0, words.indexOf(word));
+  return words.map(function (w, i) { return { w: w, i: i, d: Math.abs(i - at) }; }).filter(function (x) { return x.w !== word; })
+    .sort(function (a, b) { return a.d - b.d || a.i - b.i; });
+}
+
+defineRecipe({ id: "tally", ships: "1.0", label: { ar: "الرقم أولًا", en: "Number first" }, feel: "story", topics: ["numbers", "stats"], requires: ["headline", "number"] }, function (ctx, P) {
+  var n = ctx.number, words = headlineWords(ctx);
+  if (!n) { buildSweep(ctx, P); return; }                              // nothing to count: the word cascade, so the recipe never leaves a cover empty
+  // The figure takes the stage: it grows to fill the middle of the body (never past its safe box), counts from zero to its own value and slows
+  // into it, then travels to its place in the headline while the sentence forms around it, nearest word first.
+  var safe = bodyBounds(ctx), r = ctx.rect(n.word), big = Math.max(1, Math.min(4, safe.w * 0.7 / Math.max(1, r.w), safe.h * 0.4 / Math.max(1, r.h)));
+  var stage = big < 1.25 ? { opacity: 0, scale: 1, x: 0, y: 0 } : { opacity: 0, scale: round3(big), x: round3(safe.x + safe.w / 2 - (r.x + r.w / 2)), y: round3(safe.y + safe.h / 2 - (r.y + r.h / 2)) };
+  var count = 1.5, landed = 0.75 + count, travel = 0.65, order = outwardFrom(words, n.word), each = Math.min(0.1, 1.2 / Math.max(1, order.length)), home = { opacity: 1, scale: 1, x: 0, y: 0 };
+  P.counter("count", '[data-m-count="1"]', { at: 0.75, dur: count, from: 0, to: n.value, decimals: n.decimals, ease: "out-quint" });
+  var onStage = { opacity: 1, scale: stage.scale, x: stage.x, y: stage.y };
+  P.add("number", ctx.sel(n.word), { at: 0.75, dur: 0.25, from: stage, to: onStage, ease: "out-cubic", origin: "center", delay: 0, resetTo: { opacity: 0, scale: 1, x: 0, y: 0 },
+    then: [{ dt: count - 0.25, to: onStage, ease: "linear" }, { dt: 0.1, to: { opacity: 1, scale: round3(stage.scale * 1.05), x: stage.x, y: stage.y }, ease: "out-quad" }, { dt: travel, to: home, ease: "in-out-cubic" }] });
+  order.forEach(function (x, k) { P.add("word-" + x.i, ctx.sel(x.w), { at: landed + 0.1 + travel * 0.85 + k * each, dur: 0.5, from: { opacity: 0, y: 40 }, ease: "out-cubic", origin: "center" }); });
+  var end = landed + 0.1 + travel * 0.85 + order.length * each + 0.4;
+  pEmphasisWipe(ctx, P, end - 0.2, 0.55);
+  pKicker(ctx, P, landed + 0.4); pMedia(ctx, P, end); pSub(ctx, P, end + 0.1); pBullets(ctx, P, end + 0.3);
+  pNudge(ctx, P, 4.0); pDrift(ctx, P);
+});
+
+/* ------------------------------------------------------------------ read-along: the sentence stays, and a light reads it */
+defineRecipe({ id: "read-along", ships: "1.0", label: { ar: "قراءة متتابعة", en: "Read-along" }, feel: "calm", topics: ["long", "explain"], requires: ["headline"] }, function (ctx, P) {
+  var words = headlineWords(ctx), each = Math.min(0.16, 2.4 / Math.max(1, words.length - 1));
+  // The whole sentence is on screen from the first frame of the rebuild, dimmed; each word is lit in reading order (opacity only, nothing travels).
+  pKicker(ctx, P, 0.75);
+  words.forEach(function (w, i) { P.add("read-" + i, ctx.sel(w), { at: 0.9 + i * each, dur: 0.38, from: { opacity: 0.32 }, ease: "out-quad", delay: 0 }); });
+  var done = 0.9 + (words.length - 1) * each + 0.38;
+  pEmphasisWipe(ctx, P, done - 0.1, 0.6, true);
+  pMedia(ctx, P, done); pSub(ctx, P, done + 0.15); pBullets(ctx, P, done + 0.4);
+  pNudge(ctx, P, 4.0); pDrift(ctx, P);
+});
+
+/* ------------------------------------------------------------------ arrive: the person, then the words (Presence) */
+/** The protected face of a presenter cover in slide pixels: the pose's own box or the default one, measured the way gate D2.presenter-face does. */
+function presenterFace(ctx, host) {
+  var img = host.querySelector("img"), box = ctx.rect(img || host), face = (host.getAttribute("data-presenter-face") || "").split(",").map(Number);
+  if (face.length !== 4 || !face.every(isFinite) || face[2] <= 0 || face[3] <= 0) face = [0.25, 0.1, 0.5, 0.45];
+  var w = box.w, h = box.h, css = img ? window.getComputedStyle(img) : null;
+  if (img && img.naturalWidth && img.naturalHeight && css && (css.objectFit === "cover" || css.objectFit === "contain")) {
+    var k = (css.objectFit === "cover" ? Math.max : Math.min)(w / img.naturalWidth, h / img.naturalHeight); w = img.naturalWidth * k; h = img.naturalHeight * k;
+  }
+  var pos = (css ? css.objectPosition : "50% 50%").split(/\s+/);
+  function off(v, space) { return v && /px$/.test(v) ? parseFloat(v) : space * ((parseFloat(v) || 0) / 100); }
+  var x = box.x + off(pos[0], box.w - w) + face[0] * w, y = box.y + off(pos[1], box.h - h) + face[1] * h, l = Math.max(x, box.x), t = Math.max(y, box.y);
+  return { x: l, y: t, w: Math.min(x + face[2] * w, box.x + box.w) - l, h: Math.min(y + face[3] * h, box.y + box.h) - t };
+}
+
+defineRecipe({ id: "arrive", ships: "1.0", label: { ar: "يدخل ثم يتكلم", en: "Arrives, then speaks" }, feel: "story", topics: ["presenter"], requires: ["headline", "presenter"] }, function (ctx, P) {
+  var host = ctx.q('[data-slot="presenter"]')[0], words = headlineWords(ctx);
+  if (!host) { buildSweep(ctx, P); return; }
+  var face = presenterFace(ctx, host), pad = 16;
+  // The person comes first and rises into place inside its own box (opacity and 36 px of travel, no overlay, nothing painted over it).
+  P.add("arrive-person", ctx.sel(host), { at: 0.75, dur: 0.9, from: { opacity: 0, y: 36 }, ease: "out-cubic", delay: 0 });
+  // The words follow in reading order. A word that would pass in front of the face while it rises simply fades where it stands.
+  var each = Math.min(0.12, 1.6 / Math.max(1, words.length - 1)), at = 1.55;
+  words.forEach(function (w, i) {
+    if (inEmphasis(w)) return;                                          // the marked words arrive last, with their highlight
+    var r = ctx.rect(w), travel = 30, path = { x: r.x - pad, y: r.y - pad, w: r.w + 2 * pad, h: r.h + travel + 2 * pad };
+    var near = path.x < face.x + face.w && path.x + path.w > face.x && path.y < face.y + face.h && path.y + path.h > face.y;
+    P.add("word-" + i, ctx.sel(w), { at: at + i * each, dur: 0.5, from: near ? { opacity: 0 } : { opacity: 0, y: travel }, ease: "out-cubic", origin: "center" });
+  });
+  var done = at + words.length * each + 0.35;
+  pEmphasisWipe(ctx, P, done - 0.2, 0.55);
+  pKicker(ctx, P, 0.75); pMedia(ctx, P, done); pSub(ctx, P, done + 0.1); pBullets(ctx, P, done + 0.3);
+  pNudge(ctx, P, 4.0);
 });
 
 /* ------------------------------------------------------------------ none, and the ids that ship in v1.1 */
