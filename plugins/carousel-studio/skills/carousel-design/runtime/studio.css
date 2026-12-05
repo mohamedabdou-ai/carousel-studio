@@ -1292,7 +1292,7 @@ textarea.ui-input:not(.ui-text) { resize: vertical; }
   .ui-screen--motion .ui-motion-left .ui-switch .ui-hint { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .ui-screen--motion .ui-motion-left .ui-verdict-main { gap: 6px; align-items: center; }
   .ui-screen--motion .ui-motion-left .ui-verdict-main .ui-i { width: 16px; height: 16px; }
-  .ui-screen--motion .ui-motion-left .ui-verdict-main strong { font-size: 12px; line-height: 1.3; }
+  .ui-screen--motion .ui-motion-left .ui-verdict-main strong { font-size: var(--ui-fs-micro); line-height: 1.3; }
   /* closed, the loop sentence gives the player its height with two lines (a third would take about a third of its width); pulled up, where the player is a thumbnail anyway, it is shown whole */
   .ui-motion:has(.ui-motion-right[data-sheet="collapsed"]) .ui-motion-left .ui-verdict-main strong { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
   .ui-motion-right .ui-sheet-grip { height: var(--ui-s-4); }
