@@ -5,6 +5,8 @@ accounts or designs they learn from; you read the pictures, vote for the nearest
 this release ships, and pre-fill the visual answers for the user to confirm. Nothing is scraped and nothing
 is copied.
 
+This file is the analysis of the creator's own work, inspiration and competitors, recorded in `references[]`. A personal look built from other creators' posts is a separate flow (`personal-look.md`); its references are never recorded in `references[]` or `ext.derived`.
+
 ## 1. Principles
 1. **Screenshots the user gives you, nothing else.** Do not fetch accounts, feeds or links. A link
    is only opened when the user supplied it, a web tool exists, and the user asked for it.

@@ -118,7 +118,7 @@ MANIFEST: dict[str, tuple[Entry, ...]] = {
         Entry("data", ("locale-defaults.json", "glossary.json", "approval-inputs.json"), "data"),
         _FREE_DESIGN,
         Entry("scripts", ("validate.py",), "scripts"),
-        _cs("__init__", "paths", "schema", "canon", "text", "color", "free", "hook_history", "approval"),
+        _cs("__init__", "paths", "schema", "canon", "text", "color", "free", "hook_history", "approval", "looks"),
     ),
     "arabic-proofread": (
         Entry("data", ("qa-rules.json", "glossary.json"), "data"),

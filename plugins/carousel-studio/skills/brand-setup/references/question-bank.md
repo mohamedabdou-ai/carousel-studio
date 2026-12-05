@@ -316,6 +316,14 @@ Branch only · 1 yes (colours and fonts exist) · 2 no (use the starter). *Why:*
 - msa-white: أين تظهر؟ 1. كل شريحة مناسبة 2. الغلاف والختام 3. الغلاف فقط
 - en: Where should you appear? 1. Every fitting slide 2. Cover and closing 3. Cover only
 
+#### VI-15 · a personal look from posts you like (optional, asked once)
+`ext.savedLook` (saved by `brand_io.py look-save` after the creator approves the trait sheet) · yes or later. *Why:* a few posts you like can become a style of your own; only measurable traits are taken, never words, logos or pictures.
+- eg: عايز ستايل مخصوص ليك؟ ابعتلي 3 بوستات أو أكتر عجبوك من صنّاع مختلفين (اتنين على الأقل)، وأنا باخد منهم الألوان والخطوط والإيقاع بس، من غير كلام ولا لوجو ولا صور. أو قول «بعدين».
+- gulf: تبي ستايل خاص فيك؟ أرسل لي 3 بوستات أو أكثر عجبتك من صنّاع مختلفين (اثنين على الأقل)، وأنا آخذ منها الألوان والخطوط والإيقاع بس، بدون كلام ولا شعار ولا صور. أو قل «بعدين».
+- levant: بدك ستايل خاص فيك؟ ابعتلي 3 بوستات أو أكتر عجبوك من صنّاع مختلفين (اتنين عالأقل)، وأنا باخد منهم الألوان والخطوط والإيقاع بس، بلا كلام ولا لوغو ولا صور. أو قول «بعدين».
+- msa-white: هل تريد أسلوبًا خاصًا بك؟ أرسل 3 منشورات أو أكثر أعجبتك من صنّاع مختلفين (اثنان على الأقل)، وآخذ منها الألوان والخطوط والإيقاع فقط، دون نصوص أو شعارات أو صور. أو قل «لاحقًا».
+- en: Want a style of your own? Send 3 or more posts you like from different creators (at least two), and I take only colours, type and rhythm from them: no words, logos or pictures. Or say "later".
+
 #### VI-06 · your own work (references, kind own)
 `references[]` kind `own` · 3 to 8 screenshots. *Why:* your best work shows the look you already use.
 - eg: ابعت 3 لـ8 سكرين شوت من أحسن كاروسيلات أو بوستات عملتها. هقرا أسلوبها وأقترح عليك الستايل الأقرب.

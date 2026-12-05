@@ -1,0 +1,439 @@
+{
+  "schemaVersion": 1,
+  "note": "Words of the personal-look trait sheet (look_sheet.mjs). One sentence per dialect the plugin keeps; labels of settings are shared by the Arabic dialects. {name} {base} {n} {m} are filled by the script.",
+  "dialects": [
+    "eg",
+    "gulf",
+    "levant",
+    "msa-white",
+    "en"
+  ],
+  "sentences": {
+    "title": {
+      "eg": "ستايلك: {name}",
+      "gulf": "ستايلك: {name}",
+      "levant": "ستايلك: {name}",
+      "msa-white": "أسلوبك: {name}",
+      "en": "Your style: {name}"
+    },
+    "sub": {
+      "eg": "مبني على ستايل {base}، ومطلّع من {n} بوستات لـ {m} صنّاع مختلفين",
+      "gulf": "مبني على ستايل {base}، ومستخرج من {n} بوستات لـ {m} صنّاع مختلفين",
+      "levant": "مبني على ستايل {base}، ومطلّع من {n} بوستات لـ {m} صنّاع مختلفين",
+      "msa-white": "مبني على أسلوب {base}، ومستخلص من {n} منشورات لـ {m} صنّاع مختلفين",
+      "en": "Built on the {base} look, read from {n} posts by {m} different creators"
+    },
+    "traits": {
+      "eg": "الصفات اللي اتقرت وإيه اللي اخترناه",
+      "gulf": "الصفات اللي انقرت وإيش اللي اخترناه",
+      "levant": "الصفات يلي انقرت وشو اللي اخترناه",
+      "msa-white": "الصفات التي قُرئت وما اخترناه",
+      "en": "What was read, and what was chosen"
+    },
+    "colTrait": {
+      "eg": "الصفة",
+      "gulf": "الصفة",
+      "levant": "الصفة",
+      "msa-white": "الصفة",
+      "en": "Trait"
+    },
+    "colSeen": {
+      "eg": "اللي شفناه",
+      "gulf": "اللي شفناه",
+      "levant": "اللي شفناه",
+      "msa-white": "ما رأيناه",
+      "en": "What we saw"
+    },
+    "colChosen": {
+      "eg": "اللي اخترناه",
+      "gulf": "اللي اخترناه",
+      "levant": "اللي اخترناه",
+      "msa-white": "ما اخترناه",
+      "en": "What we chose"
+    },
+    "viaOverride": {
+      "eg": "تعديل في ستايلك",
+      "gulf": "تعديل في ستايلك",
+      "levant": "تعديل بستايلك",
+      "msa-white": "تعديل في أسلوبك",
+      "en": "Set in your style"
+    },
+    "viaBase": {
+      "eg": "من الستايل الأساسي ({base})",
+      "gulf": "من الستايل الأساسي ({base})",
+      "levant": "من الستايل الأساسي ({base})",
+      "msa-white": "من الأسلوب الأساسي ({base})",
+      "en": "From the base look ({base})"
+    },
+    "notTakenH": {
+      "eg": "اللي ما اتاخدش",
+      "gulf": "اللي ما انأخذ",
+      "levant": "اللي ما انأخد",
+      "msa-white": "ما لم يُؤخذ",
+      "en": "What was not taken"
+    },
+    "notTaken": {
+      "words": {
+        "eg": "أي كلمة أو عنوان من البوستات دي",
+        "gulf": "أي كلمة أو عنوان من هالبوستات",
+        "levant": "أي كلمة أو عنوان من هالبوستات",
+        "msa-white": "أي كلمة أو عنوان من هذه المنشورات",
+        "en": "Any word or headline from these posts"
+      },
+      "logos": {
+        "eg": "أي لوجو أو علامة مائية",
+        "gulf": "أي لوقو أو علامة مائية",
+        "levant": "أي لوغو أو علامة مائية",
+        "msa-white": "أي شعار أو علامة مائية",
+        "en": "Any logo or watermark"
+      },
+      "photos": {
+        "eg": "أي صورة فوتوغرافية",
+        "gulf": "أي صورة فوتوغرافية",
+        "levant": "أي صورة فوتوغرافية",
+        "msa-white": "أي صورة فوتوغرافية",
+        "en": "Any photograph"
+      },
+      "illustrations": {
+        "eg": "أي رسمة أو أيقونة بتخص صاحبها",
+        "gulf": "أي رسمة أو أيقونة تخص صاحبها",
+        "levant": "أي رسمة أو أيقونة بتخص صاحبها",
+        "msa-white": "أي رسمة أو أيقونة تخص صاحبها",
+        "en": "Any illustration or icon that belongs to its maker"
+      },
+      "devices": {
+        "eg": "أي علامة مميزة لصانع بعينه",
+        "gulf": "أي علامة مميزة لصانع بعينه",
+        "levant": "أي علامة مميزة لصانع بعينو",
+        "msa-white": "أي علامة مميزة لصانع بعينه",
+        "en": "Any signature device of a named creator"
+      },
+      "pixels": {
+        "eg": "ولا بكسل واحد من أي صورة منهم",
+        "gulf": "ولا بكسل واحد من أي صورة منها",
+        "levant": "ولا بكسل واحد من أي صورة منها",
+        "msa-white": "ولا بكسل واحد من أي صورة منها",
+        "en": "Not a single pixel of any of them"
+      }
+    },
+    "devicesNone": {
+      "eg": "ما لقيناش علامة مميزة لصانع واحد بعينه في البوستات دي.",
+      "gulf": "ما لقينا علامة مميزة لصانع واحد بعينه في هالبوستات.",
+      "levant": "ما لقينا علامة مميزة لصانع واحد بعينو بهالبوستات.",
+      "msa-white": "لم نجد علامة مميزة لصانع بعينه في هذه المنشورات.",
+      "en": "No signature device of one particular creator was found in these posts."
+    },
+    "devicesSome": {
+      "eg": "علامات مميزة شفناها واستبعدناها:",
+      "gulf": "علامات مميزة شفناها واستبعدناها:",
+      "levant": "علامات مميزة شفناها واستبعدناها:",
+      "msa-white": "علامات مميزة رأيناها واستبعدناها:",
+      "en": "Signature devices we saw and left out:"
+    },
+    "limitsH": {
+      "eg": "اللي مقدرناش نعمله",
+      "gulf": "اللي ما قدرنا نسويه",
+      "levant": "اللي ما قدرنا نعملو",
+      "msa-white": "ما لم نستطع تنفيذه",
+      "en": "What could not be done"
+    },
+    "cornersLimit": {
+      "eg": "شكل الزوايا والحدود والظل جزء من الستايل الأساسي ومفيش تعديل بيغيّره. اخترنا الستايل الأساسي الأقرب، ومفيش حاجة اتزيّفت.",
+      "gulf": "شكل الزوايا والحدود والظل جزء من الستايل الأساسي وما فيه تعديل يغيّره. اخترنا الأساسي الأقرب، وما تزيّف شي.",
+      "levant": "شكل الزوايا والحدود والظل جزء من الستايل الأساسي وما في تعديل بيغيّره. اخترنا الأقرب، وما انزيّف شي.",
+      "msa-white": "شكل الزوايا والحدود والظل جزء من الأسلوب الأساسي ولا يوجد تعديل يغيّره. اخترنا الأقرب إليه، ولم يُزيَّف شيء.",
+      "en": "Corner shape, outlines and shadows belong to the base look and no setting changes them. We picked the nearest base, and nothing was faked."
+    },
+    "contactH": {
+      "eg": "قبل وبعد: نفس السلايدات في الاتنين",
+      "gulf": "قبل وبعد: نفس السلايدات في الاثنين",
+      "levant": "قبل وبعد: نفس السلايدات بالاتنين",
+      "msa-white": "قبل وبعد: السلايدات نفسها في الاثنين",
+      "en": "Before and after: the same slides in both"
+    },
+    "rowBase": {
+      "eg": "الستايل الأساسي: {base}",
+      "gulf": "الستايل الأساسي: {base}",
+      "levant": "الستايل الأساسي: {base}",
+      "msa-white": "الأسلوب الأساسي: {base}",
+      "en": "Base look: {base}"
+    },
+    "rowLook": {
+      "eg": "ستايلك: {name}",
+      "gulf": "ستايلك: {name}",
+      "levant": "ستايلك: {name}",
+      "msa-white": "أسلوبك: {name}",
+      "en": "Your style: {name}"
+    },
+    "contrastH": {
+      "eg": "وضوح النص",
+      "gulf": "وضوح النص",
+      "levant": "وضوح النص",
+      "msa-white": "وضوح النص",
+      "en": "Text clarity"
+    },
+    "contrastLine": {
+      "eg": "أضعف زوج ألوان عنده {ratio}:1 والحد المطلوب {floor}:1",
+      "gulf": "أضعف زوج ألوان عنده {ratio}:1 والحد المطلوب {floor}:1",
+      "levant": "أضعف زوج ألوان عنده {ratio}:1 والحد المطلوب {floor}:1",
+      "msa-white": "أضعف زوج ألوان نسبته {ratio}:1 والحد المطلوب {floor}:1",
+      "en": "Weakest colour pair: {ratio}:1 against a floor of {floor}:1"
+    },
+    "gatesLine": {
+      "eg": "اتفحصت {slides} سلايدات في الستايل ده ومفيش ملاحظة مانعة",
+      "gulf": "اتفحصت {slides} سلايدات بهالستايل وما فيه ملاحظة مانعة",
+      "levant": "انفحصو {slides} سلايدات بهالستايل ومافي ملاحظة مانعة",
+      "msa-white": "فُحصت {slides} شرائح بهذا الأسلوب ولا توجد ملاحظة مانعة",
+      "en": "{slides} slides were checked in this style and none is blocked"
+    },
+    "footer": {
+      "eg": "لسه ما اتحفظش حاجة. لو عجبك قول «احفظه»، ولو عايز تعديل قولي إيه هو.",
+      "gulf": "للحين ما انحفظ شي. لو عجبك قول «احفظه»، ولو تبي تعديل قل لي إيش هو.",
+      "levant": "لسا ما انحفظ شي. إذا عجبك قول «احفظو»، وإذا بدّك تعديل خبّرني شو هو.",
+      "msa-white": "لم يُحفظ شيء بعد. إن أعجبك فقل «احفظه»، وإن أردت تعديلًا فأخبرني به.",
+      "en": "Nothing is saved yet. If you like it say \"save it\"; if you want a change tell me what."
+    }
+  },
+  "labels": {
+    "traits": {
+      "palette": {
+        "ar": "الألوان",
+        "en": "Colours"
+      },
+      "type": {
+        "ar": "الخطوط",
+        "en": "Type"
+      },
+      "density": {
+        "ar": "كثافة الكلام",
+        "en": "Density"
+      },
+      "rhythm": {
+        "ar": "إيقاع الصفحة",
+        "en": "Page rhythm"
+      },
+      "corners": {
+        "ar": "الزوايا",
+        "en": "Corners"
+      },
+      "stroke": {
+        "ar": "الخطوط والتمييز",
+        "en": "Lines and emphasis"
+      },
+      "texture": {
+        "ar": "الخامة",
+        "en": "Texture"
+      }
+    },
+    "paths": {
+      "roles.bg": {
+        "ar": "الخلفية",
+        "en": "Background"
+      },
+      "roles.surface": {
+        "ar": "الكروت",
+        "en": "Cards"
+      },
+      "roles.ink": {
+        "ar": "النص",
+        "en": "Text"
+      },
+      "roles.inkMuted": {
+        "ar": "النص الثانوي",
+        "en": "Muted text"
+      },
+      "roles.accent": {
+        "ar": "لون التمييز",
+        "en": "Accent"
+      },
+      "type.display.family": {
+        "ar": "خط العنوان الكبير",
+        "en": "Display font"
+      },
+      "type.display.wght": {
+        "ar": "سُمك العنوان الكبير",
+        "en": "Display weight"
+      },
+      "type.display.lh": {
+        "ar": "تباعد سطور العنوان",
+        "en": "Display line height"
+      },
+      "type.heading.family": {
+        "ar": "خط العناوين",
+        "en": "Heading font"
+      },
+      "type.heading.wght": {
+        "ar": "سُمك العناوين",
+        "en": "Heading weight"
+      },
+      "type.heading.lh": {
+        "ar": "تباعد العناوين",
+        "en": "Heading line height"
+      },
+      "type.body.family": {
+        "ar": "خط النص",
+        "en": "Body font"
+      },
+      "type.body.wght": {
+        "ar": "سُمك النص",
+        "en": "Body weight"
+      },
+      "type.body.lh": {
+        "ar": "تباعد النص",
+        "en": "Body line height"
+      },
+      "type.latin.family": {
+        "ar": "خط اللاتيني",
+        "en": "Latin font"
+      },
+      "type.latin.wght": {
+        "ar": "سُمك اللاتيني",
+        "en": "Latin weight"
+      },
+      "type.scale.hero": {
+        "ar": "حجم العنوان الرئيسي",
+        "en": "Headline size"
+      },
+      "type.scale.heroTarget": {
+        "ar": "الحجم المفضّل للعنوان",
+        "en": "Preferred headline size"
+      },
+      "type.scale.h1": {
+        "ar": "العنوان الأول",
+        "en": "Heading 1"
+      },
+      "type.scale.h2": {
+        "ar": "العنوان الثاني",
+        "en": "Heading 2"
+      },
+      "type.scale.title": {
+        "ar": "عنوان السلايد",
+        "en": "Slide title"
+      },
+      "type.scale.body": {
+        "ar": "حجم النص",
+        "en": "Body size"
+      },
+      "type.scale.small": {
+        "ar": "النص الصغير",
+        "en": "Small text"
+      },
+      "type.scale.micro": {
+        "ar": "أصغر نص",
+        "en": "Smallest text"
+      },
+      "layout.align": {
+        "ar": "اتجاه النص",
+        "en": "Text alignment"
+      },
+      "layout.coverAnchor": {
+        "ar": "مكان العنوان في الغلاف",
+        "en": "Cover headline position"
+      },
+      "layout.headlineWidth": {
+        "ar": "عرض العنوان من السلايد",
+        "en": "Headline width"
+      },
+      "decor.highlight": {
+        "ar": "تمييز الكلمة",
+        "en": "Word emphasis"
+      },
+      "decor.numbering": {
+        "ar": "شكل الترقيم",
+        "en": "Numbering"
+      },
+      "decor.texture": {
+        "ar": "الخامة",
+        "en": "Texture"
+      }
+    },
+    "values": {
+      "layout.align": {
+        "start": {
+          "ar": "على الحافة (يمين في العربي)",
+          "en": "at the start edge"
+        },
+        "center": {
+          "ar": "في النص",
+          "en": "centred"
+        }
+      },
+      "layout.coverAnchor": {
+        "top": {
+          "ar": "فوق",
+          "en": "top"
+        },
+        "center": {
+          "ar": "في النص",
+          "en": "centre"
+        }
+      },
+      "decor.highlight": {
+        "bar": {
+          "ar": "شريط",
+          "en": "bar"
+        },
+        "underline": {
+          "ar": "خط تحت",
+          "en": "underline"
+        },
+        "marker": {
+          "ar": "ماركر",
+          "en": "marker"
+        },
+        "color": {
+          "ar": "لون الكلمة",
+          "en": "colour"
+        }
+      },
+      "decor.numbering": {
+        "ghost": {
+          "ar": "رقم باهت كبير",
+          "en": "large faint number"
+        },
+        "pill": {
+          "ar": "كبسولة",
+          "en": "pill"
+        },
+        "plain": {
+          "ar": "رقم عادي",
+          "en": "plain"
+        }
+      },
+      "decor.texture": {
+        "none": {
+          "ar": "بدون",
+          "en": "none"
+        },
+        "grain": {
+          "ar": "حبيبات",
+          "en": "grain"
+        },
+        "ruled": {
+          "ar": "سطور",
+          "en": "ruled lines"
+        },
+        "grid": {
+          "ar": "شبكة",
+          "en": "grid"
+        },
+        "dots": {
+          "ar": "نقط",
+          "en": "dots"
+        },
+        "paper": {
+          "ar": "ورق",
+          "en": "paper"
+        },
+        "pattern": {
+          "ar": "زخرفة",
+          "en": "pattern"
+        }
+      }
+    },
+    "unseen": {
+      "ar": "ما ظهرش بوضوح",
+      "en": "not clear in the posts"
+    }
+  }
+}
