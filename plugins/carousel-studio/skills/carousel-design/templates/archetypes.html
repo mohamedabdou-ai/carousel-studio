@@ -352,6 +352,9 @@
    zone ends at y 1259, the bottom keep-outs begin at y 1255. */
 .cs-slide .cs-content[data-recipe]::before, .cs-slide .cs-content[data-recipe]::after{ display:none; }
 .cs-slide .cs-content[data-recipe]{ gap:24px; padding-block-start:0; padding-block-end:4px; }
+/* The stack fit rounds within a pixel. Leave that pixel above the bottom corners when these looks end in a bridge. */
+.cs-slide:is([data-preset="swiss"], [data-preset="interface"], [data-preset="presence"])
+  .cs-content:is([data-recipe="over"], [data-recipe="full"]):has(> .cs-bridge){ padding-block-end:5px; }
 .cs-slide .cs-anchor-slot{ flex:1 1 0; display:flex; align-items:center; justify-content:center; overflow:visible; min-block-size:var(--cs-anchor-min, 280px); max-block-size:var(--cs-anchor-max, none); }
 .cs-slide .cs-content[data-recipe] > .cs-anchor-slot{ margin-block:16px; }
 .cs-slide .cs-content[data-recipe] > .cs-anchor-slot:last-child{ margin-block-end:0; }
@@ -362,6 +365,8 @@
 .cs-slide:is([data-anchor-kind="field"],[data-anchor-kind="rows"]) .cs-content[data-recipe="full"] > .cs-anchor-slot{ min-block-size:0; }
 .cs-slide .cs-content[data-recipe="center"] > .cs-anchor-slot,
 .cs-slide .cs-content[data-recipe="center"] > .cs-anchor-slot:last-child{ min-block-size:var(--cs-anchor-min, 440px); max-block-size:var(--cs-anchor-max, 560px); align-self:center; inline-size:100%; max-inline-size:560px; margin-block:auto; }
+/* A trailing plate has one 24px flex gap above it. Split that gap across its two sides. */
+.cs-slide[data-preset="interface"] .cs-a-share[data-recipe="center"] > .cs-anchor-slot:last-child:not(:first-child){ inset-block-start:-12px; }
 /* a user asset on the nine types that never had a media slot outweighs the two spacers */
 .cs-slide :is(.cs-a-stat, .cs-a-compare, .cs-a-myth-fact, .cs-a-checklist, .cs-a-summary, .cs-a-setup, .cs-a-share, .cs-a-cta, .cs-a-offer) > .cs-media-slot:not([data-media-kind="icon"]){ flex-grow:6; }
 /* item:side-number with a recipe is the plain flex stack: the pill above the title */

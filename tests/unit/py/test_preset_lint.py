@@ -885,7 +885,9 @@ class VariantTests(unittest.TestCase):
         self.assertEqual({(f["code"], f["where"]) for f in found}, {("variants.flag", "stat/tiles"), ("variants.flag", "quote/bubble"), ("variants.flag", "poster/half"), ("variants.type", "nope")})
 
     def test_the_shipped_presets_stay_within_the_offer(self) -> None:
-        for pid in ("swiss", "creator", "notebook", "poster", "interface", "heritage"):
+        index = json.loads((SKILL / "styles" / "index.json").read_text(encoding="utf-8"))
+        for entry in index["presets"]:
+            pid = entry["id"]
             self.assertEqual(pl.lint_variants_chrome(shipped(pid), self.offered), [], pid)
 
 

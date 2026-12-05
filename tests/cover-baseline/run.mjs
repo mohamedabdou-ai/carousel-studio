@@ -26,7 +26,7 @@ import fs from "node:fs";
 import crypto from "node:crypto";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { cliOptions, openRoot, PRESETS, tempDir } from "../parity/lib/studio.mjs";
+import { cliOptions, openRoot, PRESETS, SKILL_REL, tempDir } from "../parity/lib/studio.mjs";
 import { decodePng, ssim } from "../parity/lib/ssim.mjs";
 import { presenceCatalog } from "../mobile-e2e/presence-fixture.mjs";
 
@@ -121,9 +121,12 @@ const read = (file) => JSON.parse(fs.readFileSync(file, "utf8"));
 const inputDir = path.join(baselineDir, "input");
 
 async function main() {
-  const known = [...PRESETS, "presence"];
-  const presets = opts.presets || (capture ? PRESETS : known);
-  if (!presets.length || presets.some(id => !known.includes(id))) usage(64, "--preset must name one of: " + known.join(", "));
+  // Unscoped capture reproduces the six original reference looks from the pristine 1.0 tree.
+  let presets = opts.presets || (capture ? PRESETS : null);
+  if (presets) {
+    const known = read(path.join(opts.root, SKILL_REL, "styles/index.json")).presets.map(p => p.id);
+    if (!presets.length || presets.some(id => !known.includes(id))) usage(64, "--preset must name one of: " + known.join(", "));
+  }
   let spec0, brandFile;
   const manifestPath = path.join(baselineDir, "manifest.json");
   const scoped = capture && opts.presets && fs.existsSync(manifestPath);
@@ -141,6 +144,10 @@ async function main() {
   const studio = await openRoot({ root: opts.root, runtime: opts.runtime, spec: spec0, brand: brandFile, chromium: opts.chromium });
   const results = {};
   try {
+    if (!presets) {
+      const loaded = await studio.page.evaluate(() => CS.core.registry.listPresets().map(p => p.id));
+      presets = [...new Set([...Object.keys(read(manifestPath).presets), ...loaded])];
+    }
     for (const id of presets) {
       const r = await paintPreset(studio.page, id === "presence" ? presenceCatalog(spec0) : spec0, id, { cover: true, variants: true, frame0: true });
       if (r.missing) { process.stderr.write(`the preset ${id} is not shipped by ${opts.root}\n`); return 70; }

@@ -9,7 +9,7 @@
 //
 // 2. On its own (node tests/parity/painters.test.mjs [--root DIR] [--runtime DIR] [--spec FILE] [--preset a,b] [--min 0.98] [--max-below 6] [--json FILE]):
 //    the FULL matrix. The real Studio page of the tree in --root (default: this repository) renders every slide type of the showcase deck
-//    in every shipped preset (18 types x 6 presets = 108 slides) and each is painted by both painters at scale 1. The contract's
+//    in every look that Studio registers and each is painted by both painters at scale 1. The contract's
 //    bound is 0.98 for all of them; this matrix is the measurement behind it. Round 3 (F1) passes with at most 6 slides below 0.98
 //    (102 of 108), which are listed with their scores: the `proof` slide (an <img> SVG asset) in five presets and the interface cover.
 //    --spec FILE renders another deck than the root's showcase. --runtime DIR lays a private chunk build over the root's runtime/ (node tools/build.mjs --module paint --out DIR) so a source change is
@@ -17,7 +17,7 @@
 import { pathToFileURL } from "node:url";
 import fs from "node:fs";
 import path from "node:path";
-import { cliOptions, openRoot, PRESETS } from "./lib/studio.mjs";
+import { cliOptions, openRoot } from "./lib/studio.mjs";
 
 const SLIDES = [["mistakes", 4], ["heritage", 4], ["counter", 2]];
 
@@ -25,7 +25,7 @@ const SLIDES = [["mistakes", 4], ["heritage", 4], ["counter", 2]];
 export async function parityMatrix({ root, runtime, spec, presets, min = 0.98, chromium, log = () => {} } = {}) {
   const studio = await openRoot({ root, runtime, spec, chromium });
   try {
-    const ids = presets || PRESETS;
+    const ids = presets || await studio.page.evaluate(() => CS.core.registry.listPresets().map(p => p.id));
     const rows = {}, below = [];
     let version = null, total = 0;
     for (const id of ids) {

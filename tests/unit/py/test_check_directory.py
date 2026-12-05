@@ -363,8 +363,15 @@ class CheckDirectoryTest(unittest.TestCase):
         self.assertIn("plugins[0].version differs", messages)
 
     def test_changelog_must_lead_with_the_plugin_version(self) -> None:
-        self.fx.write("CHANGELOG.md", "# Changelog\n\n## [2.0.0] - 2027-01-01\n", base="repo")
+        manifest = self.fx.plugin / ".claude-plugin" / "plugin.json"
+        version = json.loads(manifest.read_text(encoding="utf-8"))["version"]
+        major_minor, patch = version.rsplit(".", 1)
+        other = f"{major_minor}.{int(patch) + 1}"
+        heading = "# Changelog\n\n## [{}] - 2027-01-01\n"
+        self.fx.write("CHANGELOG.md", heading.format(other), base="repo")
         self.assertFires("M03", "CHANGELOG.md", scope="repo")
+        self.fx.write("CHANGELOG.md", heading.format(version), base="repo")
+        self.assertNotIn("M03", self.fx.rules("repo"))
 
     def test_skill_frontmatter(self) -> None:
         long_desc = "x" * 1100

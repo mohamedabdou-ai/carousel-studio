@@ -408,6 +408,23 @@
       ],
       "additionalProperties": false
     },
+    "chromeRows": {
+      "type": "object",
+      "description": "Measured chrome rows on the 1080x1440 design canvas. The header keeps its top inset and the footer keeps its bottom inset at other canvas heights.",
+      "properties": {
+        "header": {
+          "$ref": "#/$defs/chromeRow"
+        },
+        "footer": {
+          "$ref": "#/$defs/chromeRow"
+        }
+      },
+      "required": [
+        "header",
+        "footer"
+      ],
+      "additionalProperties": false
+    },
     "variants": {
       "type": "object",
       "additionalProperties": {
@@ -804,6 +821,34 @@
     "slideType"
   ],
   "$defs": {
+    "chromeRow": {
+      "type": "object",
+      "properties": {
+        "x": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "y": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "w": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "h": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "required": [
+        "x",
+        "y",
+        "w",
+        "h"
+      ],
+      "additionalProperties": false
+    },
     "chromeSlot": {
       "type": "string",
       "enum": [

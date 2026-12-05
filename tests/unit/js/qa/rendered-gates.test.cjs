@@ -91,6 +91,54 @@ test("D2: overflow, content box, keep-outs, chrome bands and chrome drift", opts
   assert.equal(rules("tight-line-height").some((r) => r.startsWith("D2")), false, "a font content area taller than the line box is trimmed to the line box");
 });
 
+test("D2 reports a bridge crossing the keep-out while a fitting story beat keeps its requested icon", opts, async () => {
+  const { openGeometryPage } = await import("../../../geometry/page.mjs");
+  const page = await openGeometryPage();
+  try {
+    const spec = structuredClone(require("../../../fixtures/spec.eg.8slides.json"));
+    spec.style.presetId = "presence@1.0";
+    spec.slides[1] = {
+      id: "s02", n: 2, type: "story-beat", title: "القراء اختاروا الحكاية الأقصر",
+      body: "اختبرنا طريقتين في الكتابة، وسألنا القراء عن اختيارهم.", bridge: "وبعدها رقم يثبّت الكلام",
+      visual: { recipe: "full", anchor: { kind: "icon", icon: "focus" }, tone: "base" }
+    };
+    const result = await page.page.evaluate(async spec => {
+      const r = await CS.core.render.slide(spec, null, 1, { mode: "export", useFrozen: false });
+      try {
+        const overflow = async () => (await CS.qa.runRendered({ spec, deck: { slides: [r] } }, { gates: ["D2"] }))
+          .some(f => f.rule === "D2.overflow" && f.el === "s02.bridge" && f.sev === "BLOCK");
+        const anchor = r.el.dataset.anchorKind || null, clean = await overflow();
+        const bridge = r.el.querySelector('[data-slot="bridge"]');
+        const bottom = bridge.getBoundingClientRect().bottom - r.el.getBoundingClientRect().top;
+        const corner = CS.core.registry.geometry(1440, { inner: true }).keepOuts.find(zone => zone.id === "bottom-right");
+        // Recreate the subpixel overlap with the original font sizes. The fit report carries this to D2.
+        bridge.style.insetBlockStart = (corner.y - bottom + 0.25) + "px";
+        const frozenSizes = Object.fromEntries(Object.entries(r.fit.slots).map(([key, slot]) => [key, slot.fontPx]));
+        r.fit = CS.core.fit.fitSlide(r.el, r.tokens, { frozenSizes });
+        return { anchor, clean, planted: await overflow() };
+      } finally { r.el.remove(); }
+    }, spec);
+    assert.equal(result.anchor, "icon", "an unclipped bridge keeps the requested artwork in the export");
+    assert.equal(result.clean, false);
+    assert.equal(result.planted, true, "D2 blocks the bridge slot at a subpixel keep-out crossing");
+  } finally { await page.close(); }
+});
+
+test("D2 measures the registered chrome rows and their corner edges at both native heights", opts, () => {
+  out = out || runScenario();
+  for (const height of [1440, 1350]) {
+    assert.deepEqual(rules("declared-clean-" + height), [], "row and corner edges may meet");
+    assert.deepEqual(rules("declared-scaled-" + height), [], "the same row in a phone-width preview");
+    assert.ok(has("declared-narrow-" + height, "D2.chrome-band", "s01.header"), "the row itself shrank by one pixel");
+    assert.ok(has("declared-item-" + height, "D2.chrome-band", "s01.handle"), "the handle rose one pixel above its row");
+    assert.ok(has("declared-corner-" + height, "D2.keep-out", "s01.swipe"), "one pixel of the swipe cue entered the left overlay");
+    assert.ok(has("declared-bottom-text-" + height, "D2.keep-out", "s01.note"), "bottom overlays follow the native height");
+    assert.equal(has("declared-steady-" + height, "D2.chrome-drift"), false, "the same declared footer applies to cover and inner");
+    assert.equal(has("declared-drift-" + height, "D2.chrome-band"), false, "the moved counter still fits its row");
+    assert.ok(has("declared-drift-" + height, "D2.chrome-drift"), "a nine-pixel offset inside the declared footer is detected");
+  }
+});
+
 test("D1/D3: slide size and type floors", opts, () => {
   assert.deepEqual(rules("render-size").filter((r) => r.startsWith("D2")), [], "a mis-sized slide does not cascade into geometry noise");
   assert.ok(has("render-size", "D1.render-size", "s01"));

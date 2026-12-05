@@ -28,6 +28,10 @@
     "counter": {"slot": "footer-start", "format": "{i}/{n}"},
     "swipe": {"slot": "footer-center", "style": "label+chevron"}
   },
+  "chromeRows": {
+    "header": {"x": 234, "y": 69, "w": 612, "h": 49},
+    "footer": {"x": 174, "y": 1322, "w": 732, "h": 49}
+  },
   "variants": {
     "cover": ["presenter", "top", "photo", "split", "number", "center"],
     "rehook": ["base", "split", "big-number", "statement"],

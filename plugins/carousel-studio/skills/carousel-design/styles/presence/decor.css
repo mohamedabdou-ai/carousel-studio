@@ -1,15 +1,15 @@
 /* Colour and surface treatments shared by the presenter cover and authored free slides. */
 .cs-slide[data-preset="presence"] {
   --cs-light-x: 300px;
-  --cs-light-y: calc(100% - 510px);
+  --cs-light-y: calc(var(--cs-h, 1440px) - 510px);
 }
 .cs-slide[data-preset="presence"][data-type="checklist"] {
   --cs-light-x: 120px;
-  --cs-light-y: 240px;
+  --cs-light-y: 400px;
 }
 .cs-slide[data-preset="presence"][data-type="checklist"][data-presenter="1"] {
   --cs-light-x: 230px;
-  --cs-light-y: calc(100% - 510px);
+  --cs-light-y: calc(var(--cs-h, 1440px) - 510px);
 }
 .cs-slide[data-preset="presence"] .cs-bg {
   --cs-glow-center: var(--cs-light-x);
@@ -28,7 +28,7 @@
   background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 200'%3E%3Cdefs%3E%3CradialGradient id='light' gradientUnits='userSpaceOnUse' cx='100' cy='100' r='100'%3E%3Cstop offset='.32' stop-color='{{accent}}' stop-opacity='0'/%3E%3Cstop offset='.44' stop-color='{{accent}}' stop-opacity='.24'/%3E%3Cstop offset='1' stop-color='{{accent}}' stop-opacity='0'/%3E%3C/radialGradient%3E%3C/defs%3E%3Cpath d='M100 100L114.47 -2.99 123.39 -1.33ZM100 100L143.95 5.74 152 9.93ZM100 100L169.59 22.71 176.06 29.07ZM100 100L189.15 46.44 193.47 54.41ZM100 100L200.91 74.84 202.72 83.73ZM100 100L203.86 105.44 202.99 114.47ZM100 100L197.73 135.57 194.26 143.95ZM100 100L183.06 162.59 177.29 169.59ZM100 100L161.13 184.14 153.56 189.15ZM100 100L133.86 198.33 125.16 200.91ZM100 100L103.63 203.94 94.56 203.86ZM100 100L73.08 200.46 64.43 197.73ZM100 100L44.89 188.2 37.41 183.06ZM100 100L21.51 168.23 15.86 161.13ZM100 100L4.99 142.3 1.67 133.86ZM100 100L-3.22 112.67 -3.94 103.63ZM100 100L-2.42 81.94 -0.46 73.08ZM100 100L7.34 52.78 11.8 44.89ZM100 100L25.19 27.76 31.77 21.51ZM100 100L49.58 9.04 57.7 4.99ZM100 100L78.38 -1.73 87.33 -3.22Z' fill='url(%23light)'/%3E%3C/svg%3E") center / 100% 100% no-repeat;
 }
 .cs-slide[data-preset="presence"][dir="ltr"] .cs-bg {
-  --cs-glow-center: calc(100% - var(--cs-light-x));
+  --cs-glow-center: calc(var(--cs-w, 1080px) - var(--cs-light-x));
   --cs-glow-corner: 0%;
 }
 .cs-slide[data-preset="presence"][dir="ltr"] .cs-decor {
@@ -240,6 +240,7 @@
 .cs-slide[data-preset="presence"][data-hl="underline"] .cs-em {
   color: inherit;
   text-decoration: underline var(--cs-accent) .08em;
+  text-decoration-skip-ink: none;
   text-underline-offset: .14em;
 }
 .cs-slide[data-preset="presence"][data-hl="color"] .cs-em {
@@ -298,28 +299,8 @@
   min-block-size: 128px;
   max-block-size: 280px;
 }
-.cs-slide[data-preset="presence"][data-type="grid"] .cs-a-grid .cs-item {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  align-content: center;
-  align-items: center;
-  column-gap: 18px;
-}
-.cs-slide[data-preset="presence"][data-type="grid"] .cs-item > [data-part="icon"] {
-  inline-size: 74px;
-  block-size: 74px;
-}
-.cs-slide[data-preset="presence"][data-type="grid"] .cs-item > [data-part="text"] {
-  grid-column: 1 / -1;
-}
-
-.cs-slide[data-preset="presence"][data-variant="bento"] .cs-a-grid .cs-item > [data-part="title"] {
-  grid-column: 2;
-  grid-row: 1;
-}
-.cs-slide[data-preset="presence"][data-variant="bento"] .cs-a-grid .cs-item > [data-part="icon"] {
-  grid-column: 1;
-  grid-row: 1;
+.cs-slide[data-preset="presence"][data-type="grid"] .cs-item > [data-part="title"] {
+  font-weight: 700;
 }
 .cs-slide[data-preset="presence"][data-variant="presenter"][data-hl="color"] .cs-headline .cs-em {
   color: var(--cs-accent);

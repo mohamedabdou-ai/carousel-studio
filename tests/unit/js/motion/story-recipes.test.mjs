@@ -84,17 +84,17 @@ export default {
               { id: "indic-in", digits: "arabic-indic", ar: "==٣ أفكار== جديدة\nبتغير شغلك" }, { id: "indic-out", digits: "arabic-indic", ar: "٣ أفكار ==جديدة==\nبتغير شغلك" },
               { id: "wrap", en: "==3 ideas for a stronger cover that starts here== today", ar: "==٣ أفكار جديدة بتغير شغلك من أول يوم== وبس" }];
             const jobs = [];
-            for (const preset of ["creator", "poster", "notebook", "heritage", "interface", "swiss", "presence"]) for (const en of [false, true]) for (const lines of [1, 3]) for (const feature of [0, 1]) for (const inside of [false, true]) {
-              if ((preset === "notebook" || preset === "swiss" || preset === "presence") && !(inside && !feature)) continue;
-              jobs.push({ preset, en, lines, feature, inside, id: (en ? "en/" : "ar/") + lines + "l/" + (feature ? "pic" : "bare") + "/" + (inside ? "in the highlight" : "plain"), headline: heads(en, lines, inside), digits: "western" });
+            const presets = CS.core.registry.listPresets();
+            for (const { id: preset, version } of presets) for (const en of [false, true]) for (const lines of [1, 3]) for (const feature of [0, 1]) for (const inside of [false, true]) {
+              jobs.push({ preset, version, en, lines, feature, inside, id: (en ? "en/" : "ar/") + lines + "l/" + (feature ? "pic" : "bare") + "/" + (inside ? "in the highlight" : "plain"), headline: heads(en, lines, inside), digits: "western" });
             }
-            for (const preset of ["creator", "poster", "notebook", "heritage", "interface", "swiss"]) for (const x of extras) for (const en of [false, true]) {
+            for (const { id: preset, version } of presets) for (const x of extras) for (const en of [false, true]) {
               if (en && !x.en) continue; if (!en && !x.ar) continue;
-              jobs.push({ preset, en, lines: 0, feature: 0, inside: x.id.endsWith("-in") || x.id === "percent" || x.id === "wrap", id: (en ? "en/" : "ar/") + x.id, headline: en ? x.en : x.ar, digits: x.digits || "western" });
+              jobs.push({ preset, version, en, lines: 0, feature: 0, inside: x.id.endsWith("-in") || x.id === "percent" || x.id === "wrap", id: (en ? "en/" : "ar/") + x.id, headline: en ? x.en : x.ar, digits: x.digits || "western" });
             }
             for (const j of jobs) {
               const { preset, en, feature, inside } = j, label = preset + "/" + j.id;
-              const spec = JSON.parse(JSON.stringify(base)); spec.style = { presetId: preset + "@1.0" }; delete spec.frozen;
+              const spec = JSON.parse(JSON.stringify(base)); spec.style = { presetId: preset + "@" + j.version }; delete spec.frozen;
               spec.locale = { dialect: en ? "en" : "eg", register: "dialect", digits: j.digits, appLanguage: en ? "en" : "ar", swipeCue: en ? "arrow-ltr" : "arrow-rtl" };
               spec.slides[0] = { id: "s01", n: 1, type: "cover", headline: j.headline, kicker: en ? "For you" : "ليك", ...(feature ? { sub: en ? "An idea worth sharing." : "فكرة تستاهل المشاركة.", media: { slot: "photo", assetId: "motion-photo" } } : {}) };
               spec.assets = [{ id: "motion-photo", kind: "photo", mime: "image/svg+xml", ref: "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="400" height="200"><rect width="400" height="200" fill="#888"/></svg>') }];
@@ -163,9 +163,10 @@ export default {
               ctrl.destroy(); deck.dispose();
               if (bad.length) out.push(`${label} ${JSON.stringify(bad)}`);
             }
-            return { out, runs, frames, inked, resetFrames, paintedInReset };
+            return { out, runs, frames, inked, resetFrames, paintedInReset, presetCount: presets.length };
           }, { base });
-          t.eq(r.runs, 136, "the check ran on every combination (76 plain runs and 60 of the other headlines)");
+          t.gte(r.presetCount, 7, "the 2.0 release includes at least seven looks");
+          t.eq(r.runs, r.presetCount * (16 + 10), "every look ran 16 plain covers and 10 other headlines");
           t.gte(r.inked, 8, "the ink check ran on the covers with the figure inside the highlight");
           t.gte(r.paintedInReset, 100, "the reset check saw highlights painted while their words fade: " + r.paintedInReset + " in " + r.resetFrames + " frames");
           t.eq(r.out, [], "something is drawn under the counting figure, a highlight outstays its word, or the figure is not drawn");

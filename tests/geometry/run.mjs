@@ -6,10 +6,10 @@
 // The numbers below are copied from research/10-structure-draft.md section 9.1 (and, for the inner footer, spec S-1) on purpose, not read from
 // data/platform-instagram.json: the data file is what D2 reads, so a check against the data file cannot notice when it drifts from the design. This test
 //   1. fails when the data file differs from the draft (safe box, content box, bands, keep-outs) and, once the data carries `geometry.inner`, from S-1,
-//   2. renders each of the 20 archetypes (tools/examples/showcase.spec.json) in each preset at 1080 x 1440 and measures every visible text run
+//   2. renders each of the 20 archetypes (tools/examples/showcase.spec.json) in each preset at both native heights and measures every visible text run
 //      and every chrome item (handle, meta, counter, swipe cue, save pill),
-//   3. fails when text leaves the content box, when chrome leaves its band, when anything touches a keep-out zone (measured from the safe-box
-//      corners), or when anything is cut by the 4:5 crop (y 45 to 1395) or by the grid crop (x 34 to 1046),
+//   3. fails when text leaves the content box, chrome leaves its band, a declared row changes bounds, a keep-out is entered, or a crop cuts an item.
+//      Declared rows use exact coordinates, allow edge contact and require zero overlap with all four keep-outs on both canvases,
 //   4. layout sheet (package E3, tests/geometry/layout-probe.js): for every type x recipe of spec 4.3 (staged recipes: under over full center) and both
 //      canvases (1440, 1350), where the arithmetic of spec 4.2 says floor-size text and the minimum anchor fit, the sheet must realise it: the text fits,
 //      the centring spacers are off, the anchor lies in the stack, text and bridge keep their order, nothing is a void;
@@ -49,11 +49,12 @@ const DRAFT = {
 };
 /** Spec S-1: on inner slides (not the cover) the footer sits lower and narrower, clear of the two bottom keep-outs (x < 174, x > 906). Edge-relative like the rest. */
 const INNER = { footer: { x: 174, y: 1275, w: 732, h: 80 }, body: { x: 114, y: 261, w: 852, h: 998 }, vars: { "--cs-pad-bottom": "85px", "--cs-footer-pad-x": "60px" }, padX: 60 };
+const PRESENCE_ROWS = { header: { x: 234, y: 69, w: 612, h: 49 }, footer: { x: 174, y: 1322, w: 732, h: 49 } };
 /** Chrome that a preset deliberately draws inside the header band, with the clause of the spec that allows it: { presetId: [{ edges: [y, ...], vlines: [x, ...], why }] }. Empty on purpose:
  *  a decoration edge or line in y 165-245 is a failure for every preset (spec S-7: this assertion is live now). Do not add a preset to hide a defect; fix its decor.css. */
 const BAND_CHROME = {};
 /** Who fixes a band failure, for the summary line only (the failure itself is never excused). */
-const BAND_OWNER = { interface: "PR5 (title-bar edge at y 206 through the handle row, spec 6.5 and S-7)", poster: "PR2 (the header rule starts at y 243, 2 px inside the band: decor.css .cs-decor::before, move it to y 245)" };
+const BAND_OWNER = { poster: "PR2 (the header rule starts at y 243, 2 px inside the band: decor.css .cs-decor::before, move it to y 245)" };
 const TOL = 1;
 
 let bad = 0;
@@ -67,6 +68,7 @@ if (!same(platform.contentBox, DRAFT.contentBox)) fail("data contentBox differs 
 if (!same(platform.bands.header, DRAFT.header)) fail("data header band differs from the draft");
 if (!same(platform.bands.footer, DRAFT.footer) || platform.bands.footer.itemMaxHeightPx !== DRAFT.footer.itemMaxHeightPx) fail("data footer band differs from the draft");
 if (!same(platform.crop4x5, DRAFT.crop4x5)) fail("data crop4x5 differs from the draft");
+if (!same(platform.gridCrop4x5, DRAFT.gridCrop)) fail("data profile-grid crop differs from the draft");
 DRAFT.keepOuts.forEach((z) => { const d = platform.keepOuts.find((k) => k.id === z.id); if (!d || !same(d, z)) fail("data keep-out " + z.id + " differs from the draft"); });
 if (platform.keepOuts.length !== DRAFT.keepOuts.length) fail("data has " + platform.keepOuts.length + " keep-outs, the draft has " + DRAFT.keepOuts.length);
 /* S-1 in the data (Q1 writes geometry.inner): when it is there it must say what the spec says, and then the rendered inner slides must follow it */
@@ -94,8 +96,8 @@ await studio.page.addScriptTag({ content: fs.readFileSync(path.join(ROOT, "tests
 const runtimeInner = await studio.page.evaluate(() => { try { const g = CS.core.registry.geometry(1440, { inner: true }); return g.footer.y === 1275 && g.body.h === 998; } catch (e) { return false; } });
 console.log("info inner footer (S-1): data " + (innerData ? "present" : "absent") + ", runtime " + (runtimeInner ? "follows it" : "does not follow it yet (E2b)") + (innerData && !runtimeInner ? ": rendered inner slides are measured against the 1.0 band; the CSS contract is tested with custom properties below" : ""));
 
-const inside = (r, b) => r.x >= b.x - TOL && r.y >= b.y - TOL && r.x + r.w <= b.x + b.w + TOL && r.y + r.h <= b.y + b.h + TOL;
-const touches = (r, b) => r.x < b.x + b.w - TOL && r.x + r.w > b.x + TOL && r.y < b.y + b.h - TOL && r.y + r.h > b.y + TOL;
+const inside = (r, b, t = TOL) => r.x >= b.x - t && r.y >= b.y - t && r.x + r.w <= b.x + b.w + t && r.y + r.h <= b.y + b.h + t;
+const touches = (r, b, t = TOL) => r.x < b.x + b.w - t && r.x + r.w > b.x + t && r.y < b.y + b.h - t && r.y + r.h > b.y + t;
 
 /** Header band: decoration under the chrome. Two screenshots of the same slide (chrome and text hidden), with and without the decoration layer and the slide's own
  *  pseudo-elements; the difference is the decoration. The whole contracted band is scanned, every row y 165-245 over x 114-966: a line or an edge (a fill that starts or ends
@@ -230,12 +232,19 @@ try {
   }
 
   for (const id of presets) {
-    const hasArt = await studio.page.evaluate((id) => !!CS.core.registry.getPreset(id).art, id);
-    const slides = await studio.page.evaluate(async ({ showcase, id }) => {
+    const { hasArt, chromeRows } = await studio.page.evaluate(id => {
+      const p = CS.core.registry.getPreset(id);
+      return { hasArt: !!p.art, chromeRows: p.chromeRows || null };
+    }, id);
+    if (id === "presence" && (!chromeRows || !same(chromeRows.header, PRESENCE_ROWS.header) || !same(chromeRows.footer, PRESENCE_ROWS.footer))) {
+      fail("presence preset differs from the approved chrome row rectangles");
+    }
+    const measureSlides = (height) => studio.page.evaluate(async ({ showcase, id, height }) => {
       const brand = JSON.parse(document.getElementById("cs-brand").textContent);
       if (brand.visual) { delete brand.visual.palette; delete brand.visual.fonts; }
       const spec = JSON.parse(JSON.stringify(showcase));
       spec.style.presetId = id + "@1.0";
+      spec.canvas = { ...spec.canvas, h: height, preset: height === 1350 ? "ig-4x5" : "ig-3x4" };
       const deck = await CS.core.render.deck(spec, brand, { mode: "export", useFrozen: false });
       const out = deck.slides.map((s) => {
         const sr = s.el.getBoundingClientRect(), k = 1080 / sr.width;
@@ -264,29 +273,54 @@ try {
           if (r.width <= 0 || r.height <= 0) return;
           chrome.push({ name, header: !!el.closest(".cs-header"), rect: rel(r) });
         });
-        return { id: s.id, type: (spec.slides[s.index] || {}).type, w: sr.width, texts, chrome };
+        const rows = {};
+        for (const name of ["header", "footer"]) {
+          const el = s.el.querySelector(".cs-" + name);
+          if (el) rows[name] = rel(el.getBoundingClientRect());
+        }
+        const type = spec.slides[s.index].type, offered = CS.core.registry.getArchetype(type).chrome;
+        return { id: s.id, type, offered, height, w: sr.width, h: sr.height, texts, chrome, rows };
       });
       deck.dispose();
       return out;
-    }, { showcase, id });
+    }, { showcase, id, height });
+    const slides = [...await measureSlides(1440), ...await measureSlides(1350)];
     let problems = 0;
     for (const S of slides) {
-      if (Math.abs(S.w - 1080) > 1) { fail(`${id} ${S.type}: rendered at ${S.w}px wide, not 1080`); problems++; continue; }
+      if (Math.abs(S.w - 1080) > TOL || S.h !== S.height) { fail(`${id} ${S.type}: rendered at ${S.w}x${S.h}, expected 1080x${S.height}`); problems++; continue; }
       measured += S.texts.length + S.chrome.length;
-      const report = (what, rect) => { problems++; fail(`${id} ${S.type} (${S.id}): ${what} at x${Math.round(rect.x)} y${Math.round(rect.y)} w${Math.round(rect.w)} h${Math.round(rect.h)}`); };
-      const footerBand = hasArt && innerData && runtimeInner && S.type !== "cover" && S.type !== "poster" ? innerData.bands.footer : DRAFT.footer;
+      const report = (what, rect) => { problems++; fail(`${id} ${S.type}@${S.height} (${S.id}): ${what}` + (rect ? ` at x${rect.x} y${rect.y} w${rect.w} h${rect.h}` : "")); };
+      const dh = S.height - 1440;
+      const content = { ...DRAFT.contentBox, h: DRAFT.contentBox.h + dh };
+      const safe = { ...DRAFT.safeBox, h: DRAFT.safeBox.h + dh };
+      const feed = dh === 0 ? DRAFT.crop4x5 : { x: 0, y: 0, w: 1080, h: S.height };
+      const grid = { ...DRAFT.gridCrop, y: feed.y, h: feed.h };
+      const zones = DRAFT.keepOuts.map(z => z.id.startsWith("bottom-") ? { ...z, y: z.y + dh } : z);
+      const standardFooter = hasArt && innerData && runtimeInner && S.type !== "cover" && S.type !== "poster" ? innerData.bands.footer : DRAFT.footer;
+      const footer = chromeRows?.footer || standardFooter;
+      const bands = { header: chromeRows?.header || DRAFT.header, footer: { ...footer, y: footer.y + dh } };
+      const checkBounds = (label, rect, tolerance) => {
+        for (const z of zones) if (touches(rect, z, tolerance)) report(`${label} is in the ${z.id} keep-out`, rect);
+        if (!inside(rect, safe, tolerance)) report(`${label} leaves the safe box`, rect);
+        if (!inside(rect, feed, tolerance) || !inside(rect, grid, tolerance)) report(`${label} is cut by a crop`, rect);
+      };
+      if (chromeRows) for (const name of ["header", "footer"]) {
+        const actual = S.rows[name];
+        if (!actual || !same(actual, bands[name])) report(`${name} differs from declared row ${JSON.stringify(bands[name])}`, actual);
+        if (actual) checkBounds(name, actual, 0);
+      }
+      if (id === "presence") for (const name of ["meta", "handle", "counter", ...(S.type === "cover" ? ["swipe"] : [])]) {
+        if (S.offered.includes(name) && !S.chrome.some(c => c.name === name)) report(`missing visible ${name}`);
+      }
       for (const t of S.texts) {
-        if (!t.inChrome && !inside(t.rect, DRAFT.contentBox)) report(`text "${t.el}" leaves the content box`, t.rect);
-        for (const z of DRAFT.keepOuts) if (touches(t.rect, z)) report(`text "${t.el}" is in the ${z.id} keep-out`, t.rect);
-        if (!inside(t.rect, DRAFT.crop4x5)) report(`text "${t.el}" is cut by the 4:5 crop`, t.rect);
-        if (!inside(t.rect, DRAFT.gridCrop)) report(`text "${t.el}" is cut by the grid crop`, t.rect);
+        if (!t.inChrome && !inside(t.rect, content)) report(`text "${t.el}" leaves the content box`, t.rect);
+        checkBounds(`text "${t.el}"`, t.rect, t.inChrome && chromeRows ? 0 : TOL);
       }
       for (const c of S.chrome) {
-        const band = c.header ? DRAFT.header : footerBand;
-        if (!inside(c.rect, band)) report(`${c.name} leaves the ${c.header ? "header" : "footer"} band`, c.rect);
-        if (!c.header && c.rect.h > DRAFT.footer.itemMaxHeightPx + TOL) report(`${c.name} is taller than ${DRAFT.footer.itemMaxHeightPx}px`, c.rect);
-        for (const z of DRAFT.keepOuts) if (touches(c.rect, z)) report(`${c.name} is in the ${z.id} keep-out`, c.rect);
-        if (!inside(c.rect, DRAFT.crop4x5) || !inside(c.rect, DRAFT.gridCrop)) report(`${c.name} is cut by a crop`, c.rect);
+        const name = c.header ? "header" : "footer", tolerance = chromeRows ? 0 : TOL;
+        if (!inside(c.rect, bands[name], tolerance)) report(`${c.name} leaves the ${name} band`, c.rect);
+        if (!c.header && c.rect.h > DRAFT.footer.itemMaxHeightPx + tolerance) report(`${c.name} is taller than ${DRAFT.footer.itemMaxHeightPx}px`, c.rect);
+        checkBounds(c.name, c.rect, tolerance);
       }
     }
 
@@ -340,6 +374,23 @@ try {
           r.itemNodes.forEach((m) => Object.values(m.texts).forEach((t) => { out.lines += t.length; }));
           P.dispose(r);
         }
+        // The production filler uses h2 at a 44px floor. Exercise its actual type and icons as well as the sheet's stand-ins.
+        if (id === "presence") for (const h of [1440, 1350]) {
+          const items = P.makeItems("grid", 3, 0, { boundary: true, lang: dialect }).map((item) => ({ ...item, icon: "check" }));
+          const grid = { id: "s02", n: 2, type: "grid", variant: "bento", title: dialect === "en" ? "Three ideas" : "ثلاث أفكار",
+            items, visual: { tone: "base", anchor: { kind: "none" } } };
+          const deckSpec = { ...spec, canvas: { ...spec.canvas, h, preset: h === 1440 ? "ig-3x4" : "ig-4x5" }, slides: [spec.slides[0], grid] };
+          const copy = CS.qa.runText({ spec: deckSpec, brand }, { gates: ["C2"] }).filter((f) => f.slide === grid.id);
+          const r = await CS.core.render.slide(deckSpec, brand, 1, { mode: "export", useFrozen: false });
+          try {
+            const titles = r.el.querySelectorAll('.cs-item [data-part="title"]');
+            const findings = await CS.qa.runRendered({ spec: deckSpec, brand, deck: { slides: [r] } }, { gates: ["D2"] });
+            const over = findings.filter((f) => f.rule === "D2.overflow");
+            if (copy.length || titles.length !== items.length || over.length) {
+              out.problems.push(`production bento ${dialect}@${h}: ${titles.length}/${items.length} titles, C2 [${copy.map((f) => f.rule)}], D2.overflow [${over.map((f) => f.el)}]`);
+            }
+          } finally { r.el.remove(); }
+        }
       }
       return out;
     }, { showcase, id, itemCases, dialects: ["ar", "en"] });
@@ -381,7 +432,7 @@ try {
     }, { showcase, id });
     if (gaps && gaps.glyphGap !== undefined && gaps.glyphGap < 8 - TOL) { problems++; fail(`${id}: the save pill keeps ${gaps.glyphGap} px between its glyph and its text (8 px minimum, S-14)`); }
 
-    console.log(`${problems ? "FAIL" : "ok  "} ${id.padEnd(10)} ${slides.length} archetypes${verbose ? ", " + slides.reduce((n, s) => n + s.texts.length + s.chrome.length, 0) + " boxes" : ""}, ${feasible.length} recipe runs, ${itemRes.runs} item layouts (${itemRes.lines} lines of text inside cells), header band ${bandHits.size ? "CROSSED" : "clear on " + bandTypes.length + " types"}`);
+    console.log(`${problems ? "FAIL" : "ok  "} ${id.padEnd(10)} ${bandTypes.length} archetypes at 1440 and 1350${verbose ? ", " + slides.reduce((n, s) => n + s.texts.length + s.chrome.length, 0) + " boxes" : ""}, ${feasible.length} recipe runs, ${itemRes.runs} item layouts (${itemRes.lines} lines of text inside cells), header band ${bandHits.size ? "CROSSED" : "clear on " + bandTypes.length + " types"}`);
   }
   if (!measured) fail("nothing was measured: no text and no chrome was found");
   try { await (await import('./pictures.mjs')).checkPictures(studio.page); }

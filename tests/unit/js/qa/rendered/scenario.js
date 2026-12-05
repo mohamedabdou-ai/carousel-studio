@@ -175,6 +175,49 @@
   var outsideBand = makeSlide("s01", "item", { handleStyle: "position:relative;top:-60px" });
   await runCase("band", [outsideBand]);
 
+  // A registered look can declare its measured rows. Use a different ID and
+  // coordinates from the shipping look to prove the gate actually reads them.
+  const declaredRows = { header: { x: 244, y: 70, w: 592, h: 49 }, footer: { x: 174, y: 1320, w: 732, h: 49 } };
+  const rowPreset = { id: "row-probe", chromeRows: declaredRows };
+  CS.core.registry.hasPreset = id => id === rowPreset.id;
+  CS.core.registry.getPreset = () => rowPreset;
+  for (const height of [1440, 1350]) {
+    const options = { canvas: { w: 1080, h: height } };
+    const rowTokens = tokens({ presetId: rowPreset.id, art: {} });
+    function rowSlide(id, type) {
+      const el = makeSlide(id, type);
+      el.style.height = height + "px";
+      for (const [name, r] of Object.entries(declaredRows)) {
+        const row = el.querySelector(".cs-" + name);
+        Object.assign(row.style, { left: r.x + "px", top: (r.y + (name === "footer" ? height - 1440 : 0)) + "px", width: r.w + "px", height: r.h + "px" });
+      }
+      return el;
+    }
+    async function checkRows(label, mutate) {
+      const el = rowSlide("s01", "item");
+      if (mutate) mutate(el);
+      await runCase(label + height, [el], rowTokens, options, { gates: ["D2"] });
+    }
+    await checkRows("declared-clean-");
+    await checkRows("declared-scaled-", el => { el.style.transformOrigin = "0 0"; el.style.transform = "scale(.36111)"; });
+    await checkRows("declared-narrow-", el => { el.querySelector(".cs-header").style.width = declaredRows.header.w - 1 + "px"; });
+    await checkRows("declared-item-", el => { el.querySelector("[data-slot=handle]").style.transform = "translateY(-1px)"; });
+    await checkRows("declared-corner-", el => { el.querySelector("[data-slot=swipe]").style.transform = "translateX(-1px)"; });
+    await checkRows("declared-bottom-text-", el => {
+      const note = document.createElement("span");
+      note.dataset.slot = "note";
+      note.textContent = "x";
+      note.style.cssText = "position:absolute;left:40px;top:" + (height - 181) + "px;font:20px/20px Arial";
+      el.append(note);
+    });
+    const deck = [rowSlide("s01", "cover"), rowSlide("s02", "item")];
+    await runCase("declared-steady-" + height, deck, rowTokens, options, { gates: ["D2"] });
+    deck[1].querySelector("[data-slot=counter]").style.transform = "translateX(9px)";
+    await runCase("declared-drift-" + height, deck, rowTokens, options, { gates: ["D2"] });
+  }
+  delete CS.core.registry.hasPreset;
+  delete CS.core.registry.getPreset;
+
   var chromeOutside = makeSlide("s01", "item", { handleStyle: "position:relative;top:-150px" });
   await runCase("chrome-outside", [chromeOutside], null, null, { gates: ["D2"] });
   await runCase("chrome-outside-repeat", [chromeOutside], null, null, { gates: ["D2"] });

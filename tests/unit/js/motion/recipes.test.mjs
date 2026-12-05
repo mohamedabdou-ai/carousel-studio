@@ -25,7 +25,7 @@ export default {
       }
     },
     {
-      name: "new stories: real six-preset matrix, RTL/LTR, 1–3 lines, sub/no-sub, photo/mock/no-media, 5/6 seconds",
+      name: "new stories: every loaded look, RTL/LTR, 1–3 lines, sub/no-sub, photo/mock/no-media, 5/6 seconds",
       async run(t) {
         const h = await openGeometryPage(), skill = path.join(process.cwd(), "plugins/carousel-studio/skills/carousel-design");
         try {
@@ -34,8 +34,9 @@ export default {
           const r = await h.page.evaluate(async (base) => {
             const brand = JSON.parse(document.getElementById("cs-brand").textContent); if (brand.visual) { delete brand.visual.fonts; delete brand.visual.palette; }
             const problems = []; let builds = 0, cases = 0, notifyMinPadding = Infinity, notifyWordChecks = 0;
-            for (const preset of ["creator", "poster", "notebook", "heritage", "interface", "swiss"]) for (const en of [false, true]) for (const lines of [1, 2, 3]) for (const feature of [0, 1, 2]) {
-              const spec = JSON.parse(JSON.stringify(base)); spec.style = { presetId: preset + "@1.0" }; delete spec.frozen;
+            const presets = CS.core.registry.listPresets();
+            for (const { id: preset, version } of presets) for (const en of [false, true]) for (const lines of [1, 2, 3]) for (const feature of [0, 1, 2]) {
+              const spec = JSON.parse(JSON.stringify(base)); spec.style = { presetId: preset + "@" + version }; delete spec.frozen;
               spec.locale = { dialect: en ? "en" : "eg", register: "dialect", digits: "western", appLanguage: en ? "en" : "ar", swipeCue: en ? "arrow-ltr" : "arrow-rtl" };
               const realCover = !en && (lines === 3 ? (preset === "notebook" ? ["انهيار سهم", "Reddit…", "والسبب؟"] : preset === "poster" ? ["Claude", "بيراجع…", "والمحامي؟"] : null) : lines === 2 && preset === "creator" ? ["==90 دقيقة==…", "على إنستجرام!"] : null);
               const headline = (realCover || (en ? ["A ==change==", "for your work", "starts here"] : ["فكرة ==جديدة==", "بتغير شغلك", "من أول يوم"])).slice(0, lines).join("\n");
@@ -153,10 +154,13 @@ export default {
                 cases++;
               } finally { deck.dispose(); }
             }
-            return { problems, builds, cases, notifyMinPadding, notifyWordChecks };
+            return { problems, builds, cases, presetCount: presets.length, notifyMinPadding, notifyWordChecks };
           }, base);
           console.log("# notify matrix: " + JSON.stringify({ minimumPadding: r.notifyMinPadding, wordChecks: r.notifyWordChecks }));
-          t.eq(r.problems, [], "all real layouts build valid deterministic motion and clean up"); t.eq(r.cases, 108); t.eq(r.builds, 864);
+          t.gte(r.presetCount, 7, "the 2.0 release includes at least seven looks");
+          t.eq(r.cases, r.presetCount * 2 * 3 * 3);
+          t.eq(r.builds, r.cases * 4 * 2);
+          t.eq(r.problems, [], "all real layouts build valid deterministic motion and clean up");
         } finally { await h.close(); }
       }
     },

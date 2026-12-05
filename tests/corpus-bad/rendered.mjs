@@ -56,7 +56,7 @@ const ROLES = ["display", "heading", "body", "latin"];
  * ignores a brand font that is not registered (resolve.js applyBrand), while build_studio.py embeds the fonts of the brand (wanted_fonts): a page with the
  * preset fonts alone draws, and measures, a different deck than the Studio does. An id that the registry does not hold is an error, not a skip.
  */
-export function neededFontIds({ floor = false } = {}) {
+export function neededFontIds({ floor = false, presets = PRESETS } = {}) {
   const reg = readJson(path.join(SK, "fonts/registry.json")), known = new Set(reg.families.map((f) => f.id)), ids = [];
   const add = (id, from) => {
     if (typeof id !== "string" || !id) return;
@@ -71,7 +71,7 @@ export function neededFontIds({ floor = false } = {}) {
     if (typeof n.path === "string" && /\/overrides$/.test(n.path) && n.value && typeof n.value === "object") family(n.value, from);
     for (const [k, v] of Object.entries(n)) { if (k === "overrides" && v && typeof v === "object") family(v, from); scan(v, from); }
   };
-  for (const id of PRESETS) for (const role of ROLES) add(readJson(path.join(SK, "styles", id, "preset.json")).type?.[role]?.family, `preset ${id}`);
+  for (const id of presets) for (const role of ROLES) add(readJson(path.join(SK, "styles", id, "preset.json")).type?.[role]?.family, `preset ${id}`);
   const brand = (ref, from) => { if (ref) { const f = readJson(path.join(ROOT, ref)).visual?.fonts || {}; for (const k of ["display", "body", "latin"]) add(f[k], `brand ${ref} (${from})`); } };
   for (const d of loadSlice().decks) { brand(d.brand, d.id); scan(resolveRef(d.base), d.id); scan(d.patch, d.id); }
   for (const c of loadRenderedCases().cases) if (c.scope === "rendered") scan(c.patch || [], c.id);
@@ -85,7 +85,7 @@ export function neededFontIds({ floor = false } = {}) {
 /* ---- the page ---------------------------------------------------------------------------------------------------------------------- */
 function pageHtml(opts) {
   const reg = readJson(path.join(SK, "fonts/registry.json")), cov = readJson(path.join(SK, "fonts/coverage.json"));
-  const presets = PRESETS.map((id) => ({ preset: readJson(path.join(SK, "styles", id, "preset.json")), css: read(path.join(SK, "styles", id, "decor.css")) }));
+  const presets = (opts.presets || PRESETS).map((id) => ({ preset: readJson(path.join(SK, "styles", id, "preset.json")), css: read(path.join(SK, "styles", id, "decor.css")) }));
   const byId = Object.fromEntries(reg.families.map((f) => [f.id, f])), ids = neededFontIds(opts);
   const faces = ids.flatMap((i) => byId[i].files.map((f) => {
     const w = Array.isArray(f.wght) ? f.wght.join(" ") : f.wght;

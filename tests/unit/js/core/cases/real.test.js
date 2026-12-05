@@ -1,4 +1,4 @@
-/* real presets (styles/index.json, run with --real-presets): the engine against the six shipped presets.
+/* real presets (styles/index.json, run with --real-presets): the engine against every indexed preset.
  * What these tests guard: presets register and resolve cleanly, every preset x type x variant fits, the floors hold on the presets' own
  * defaults, fonts cover the copy, and decor.css only refers to hooks (classes, data attributes and their values) that compose really emits. */
 (function () {
@@ -66,10 +66,10 @@
     } finally { deck.dispose(); }
   });
 
-  test("real: the six presets register in index order and their variants exist in the archetypes", async function () {
+  test("real: the release presets register in index order and their variants exist in the archetypes", async function () {
     await FX.setup({ real: true });
     CST.deepEq(CS.core.registry.listPresets().map(function (p) { return p.id; }), ids(), "registered in styles/index.json order");
-    CST.deepEq(ids(), ["swiss", "creator", "notebook", "poster", "interface", "heritage"], "the v1 set of Q37");
+    CST.deepEq(ids(), ["swiss", "creator", "notebook", "poster", "interface", "heritage", "presence"], "the 2.0 release inventory");
     CS.core.registry.listPresets().forEach(function (p) {
       Object.keys(p.variants).forEach(function (t) {
         var a = CS.core.registry.getArchetype(t);

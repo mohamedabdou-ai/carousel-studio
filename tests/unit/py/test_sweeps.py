@@ -48,6 +48,10 @@ def read(path: Path) -> str:
     return path.read_text(encoding="utf-8")
 
 
+def preset_dirs():
+    return [SK / "styles" / entry["dir"] for entry in json.loads(read(SK / "styles" / "index.json"))["presets"]]
+
+
 def source_files():
     for base, dirs, files in os.walk(REPO):
         dirs[:] = sorted(d for d in dirs if d not in SKIP_DIRS)
@@ -80,10 +84,10 @@ class PeekSweepTests(unittest.TestCase):
     def test_the_layout_and_the_presets_draw_no_edge_cards(self) -> None:
         sheet = read(SK / "templates" / "archetypes.html")
         self.assertNotIn("peek", sheet.lower())
-        for preset in ("swiss", "creator", "notebook", "poster", "interface", "heritage"):
-            css = read(SK / "styles" / preset / "decor.css")
-            self.assertNotIn("peek", css.lower(), preset)
-            self.assertNotIn("data-edge", css, preset)
+        for preset in preset_dirs():
+            css = read(preset / "decor.css")
+            self.assertNotIn("peek", css.lower(), preset.name)
+            self.assertNotIn("data-edge", css, preset.name)
 
     def test_compose_adds_nothing_to_the_decor_layer_for_the_neutral_cue(self) -> None:
         compose = read(REPO / "src" / "core" / "compose.js")
@@ -184,9 +188,9 @@ class TypeSweepTests(unittest.TestCase):
             self.assertIsNotNone(m, t)
             self.assertEqual((m.group(1), m.group(2)), (VARIANT_OF[t], VARIANT_OF[t]))
             self.assertIn('class="cs-content cs-a-%s"' % t, sheet)
-            for preset in ("swiss", "creator", "notebook", "poster", "interface", "heritage"):
-                variants = json.loads(read(SK / "styles" / preset / "preset.json"))["variants"]
-                self.assertEqual(variants[t], [VARIANT_OF[t]], "%s %s" % (preset, t))
+            for preset in preset_dirs():
+                variants = json.loads(read(preset / "preset.json"))["variants"]
+                self.assertEqual(variants[t], [VARIANT_OF[t]], "%s %s" % (preset.name, t))
 
     def test_qa_rule_lists_carry_the_new_types(self) -> None:
         rules = json.loads(read(SK / "data" / "qa-rules.json"))
@@ -284,8 +288,8 @@ class VersionTests(unittest.TestCase):
         cls.version = json.loads(read(PLUGIN / ".claude-plugin" / "plugin.json"))["version"]
         cls.engine = "cs-" + cls.version
 
-    def test_the_plugin_is_1_2_x(self) -> None:
-        self.assertRegex(self.version, r"^1\.2\.[0-9]+$")
+    def test_the_plugin_is_2_0_x(self) -> None:
+        self.assertRegex(self.version, r"^2\.0\.[0-9]+$")
 
     def test_manifests_agree(self) -> None:
         market = json.loads(read(REPO / ".claude-plugin" / "marketplace.json"))

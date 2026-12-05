@@ -4,7 +4,7 @@
 //    the slide edge, beyond the 4:5 crop (the frames of 4x5/01-cover.mp4 show y 45 to 1395 only), or beyond the recipe's own camera clip. 1 px of tolerance for rounding, no exemption for a
 //    travelling element: once it is readable it is whole.
 //  * At rest: on frame 0, on the hold and on the last frame every text element lies inside the engine's safeBox (platform-instagram.json: x 34, y 45, 1012 by 1350).
-//  * Frames: every frame of every recipe (30 frames a second of a 5 or 6 s loop). Measured here: about 70 s for the 672 runs over the six looks, about 6 s for the Presence run.
+//  * Frames: every frame of a 5 or 6 s loop at 30 fps, on all loaded looks and separately on a Presence cover with a presenter.
 //
 // What exists today and is not changed by this task is named in PINS below with its measured number; the test fails when a recipe goes beyond it, or when a case that is not listed shows any cut.
 import fs from "node:fs";
@@ -70,12 +70,13 @@ export default {
           await load(h);
           const base = JSON.parse(fs.readFileSync("tests/cover-baseline/baseline/input/spec.json", "utf8"));
           const t0 = Date.now();
-          const r = await h.page.evaluate(async ({ base, tol, boxes }) => {
+          const { rows: r, recipeCount, presetCount } = await h.page.evaluate(async ({ base, tol, boxes }) => {
             const brand = JSON.parse(document.getElementById("cs-brand").textContent); if (brand.visual) { delete brand.visual.fonts; delete brand.visual.palette; }
             const ids = CS.motion.list({ shippedOnly: true }).map((x) => x.id).filter((id) => id !== "none" && id !== "arrive");
             const rows = [];
-            for (const preset of ["creator", "poster", "notebook", "heritage", "interface", "swiss"]) for (const en of [false, true]) for (const lines of [1, 3]) for (const feature of [0, 1]) {
-              const spec = JSON.parse(JSON.stringify(base)); spec.style = { presetId: preset + "@1.0" }; delete spec.frozen;
+            const presets = CS.core.registry.listPresets();
+            for (const { id: preset, version } of presets) for (const en of [false, true]) for (const lines of [1, 3]) for (const feature of [0, 1]) {
+              const spec = JSON.parse(JSON.stringify(base)); spec.style = { presetId: preset + "@" + version }; delete spec.frozen;
               spec.locale = { dialect: en ? "en" : "eg", register: "dialect", digits: "western", appLanguage: en ? "en" : "ar", swipeCue: en ? "arrow-ltr" : "arrow-rtl" };
               const headline = (en ? ["3 ==ideas== for a", "stronger cover", "starts here"] : ["٣ أفكار ==جديدة==", "بتغير شغلك", "من أول يوم"]).slice(0, lines).join("\n");
               spec.slides[0] = { id: "s01", n: 1, type: "cover", headline, kicker: en ? "For you" : "ليك", ...(feature ? { sub: en ? "An idea worth sharing." : "فكرة تستاهل المشاركة.", media: { slot: "photo", assetId: "motion-photo" } } : {}) };
@@ -88,18 +89,20 @@ export default {
               }
               deck.dispose();
             }
-            return rows;
+            return { rows, recipeCount: ids.length, presetCount: presets.length };
           }, { base, tol: TOLERANCE, boxes: BOXES });
           const ms = Date.now() - t0;
           const j = judge(r);
           if (process.env.CS_PROBE_REPORT) fs.writeFileSync(process.env.CS_PROBE_REPORT, JSON.stringify({ ms, runs: r.length, worst: j.worst, spans: j.spans, bad: j.bad, rest: j.rest, figures: r.filter((x) => x.res.figures).length, zoomClip: r.filter((x) => x.id === "zoom").every((x) => x.res.clip) }, null, 1));
-          t.gte(r.length, 6 * 2 * 2 * 2 * 12, "the check really ran over every recipe, look, language, size and picture (" + Math.round(ms / 1000) + " s)");
+          t.gte(presetCount, 7, "the 2.0 release includes at least seven looks");
+          t.gte(recipeCount, 12, "the shipped recipes were available");
+          t.eq(r.length, presetCount * 2 * 2 * 2 * recipeCount, "every recipe, look, language, size and picture ran (" + Math.round(ms / 1000) + " s)");
           t.ok(r.every((x) => x.res.n > 0), "every run saw readable text");
           t.eq(j.bad, [], "a readable text element is cut by the slide edge, the 4:5 crop or the camera's clip");
           t.eq(j.rest, [], "a text element rests outside the safe box");
           t.ok(r.every((x) => x.res.sampled === x.res.frames), "every frame of every run is sampled");
           t.ok(r.filter((x) => x.id === "zoom").length > 0 && r.filter((x) => x.id === "zoom").every((x) => x.res.clip), "zoom runs under its camera clip, so the clip rule really judged it");
-          t.gte(r.filter((x) => x.res.figures > 0).length, 6 * 2 * 2 * 2 * 7, "the drawn pieces of the story (bubble, symbols, ring, panels) were judged too");
+          t.gte(r.filter((x) => x.res.figures > 0).length, presetCount * 2 * 2 * 2 * 7, "the drawn pieces of the story (bubble, symbols, ring, panels) were judged too");
         } finally { await h.close(); }
       }
     },

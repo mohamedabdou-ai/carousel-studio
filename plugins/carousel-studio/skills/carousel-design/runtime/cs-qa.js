@@ -2086,14 +2086,18 @@ const CHROME_SLOTS = ["handle", "meta", "counter", "swipe", "savepill", "rail"];
 const chromeNode = (S, name) => S.el.querySelector(name === "rail" ? ".cs-rail" : '[data-slot="' + name + '"]');
 const chromeHidden = (el, S, name) => hiddenWithin(name === "rail" ? el.parentElement : el, S.el) ||
   getComputedStyle(el).display === "none" || getComputedStyle(el).visibility === "hidden";
-function chromeBand(S, el, p) {
-  const header = !!el.closest(".cs-header");
-  if (S.tokens?.presetId === "presence" && CS.core.registry.geometry) {
-    const g = CS.core.registry.geometry(S.H, { presetId: "presence" });
-    return header ? g.header : Object.assign({ itemMaxHeightPx: g.itemMax }, g.footer);
-  }
-  return header ? p.header : p.innerFooter && S.tokens?.art &&
+function chromeBand(S, header, p) {
+  if (header) return S.chromeRows?.header || p.header;
+  const standard = p.innerFooter && S.tokens?.art &&
     (p.coverTypes || ["cover", "poster"]).indexOf(S.type) < 0 ? p.innerFooter : p.footer;
+  const row = S.chromeRows?.footer || standard;
+  return row && { ...row, y: row.y + S.heightDelta, itemMaxHeightPx: standard?.itemMaxHeightPx || p.footer?.itemMaxHeightPx };
+}
+function chromeRect(S, el) {
+  const r = S.rel(el.getBoundingClientRect());
+  // Undo the preview transform to the nearest browser layout unit before an exact row comparison.
+  if (S.chromeRows) for (const k of ["x", "y", "w", "h"]) r[k] = Math.round(r[k] * 64) / 64;
+  return r;
 }
 const INVISIBLE_CODES = new Set([0x00a0, 0x200b, 0x200c, 0x200d, 0x200e, 0x200f, 0x2060, 0xfe0f, 0x0a, 0x09, 0x20, 0x202f]);
 
@@ -2213,6 +2217,9 @@ function slideInfo(sr, ctx) {
   const scale = box.width / (el.offsetWidth || W) || 1;
   const id = sr.id || el.getAttribute("data-cs-slide") || "";
   const slide = (ctx.spec.slides || []).find((s) => s.id === id) || {};
+  const tokens = sr.tokens || ctx.tokens || null;
+  const presetId = tokens?.presetId || el.dataset.preset;
+  const registry = CS.core.registry;
   const S = {
     sr,
     el,
@@ -2223,7 +2230,9 @@ function slideInfo(sr, ctx) {
     W,
     H,
     scale,
-    tokens: sr.tokens || ctx.tokens || null,
+    tokens,
+    chromeRows: registry.hasPreset?.(presetId) ? registry.getPreset(presetId).chromeRows : null,
+    heightDelta: H - (ctx.bundle?.platform?.canvases?.["ig-3x4"]?.h || 1440),
     rel(r) {
       return { x: (r.left - box.left) / scale, y: (r.top - box.top) / scale, w: r.width / scale, h: r.height / scale };
     }
@@ -2380,26 +2389,40 @@ function gateD2(rc) {
 
     if (active(rc, "D2.keep-out", S.slide)) {
       const p = param(rc, "D2.keep-out");
-      texts.forEach((it) => {
-        (p.zones || []).forEach((z) => {
-          if (it.rects.some((r) => intersects(r, z, p.tolerancePx)) && once("D2.keep-out", it.key, z.id)) {
+      const zones = (p.zones || []).map(z => z.id.startsWith("bottom-") ? { ...z, y: z.y + S.heightDelta } : z);
+      const check = (key, rects, tolerance) => {
+        zones.forEach((z) => {
+          if (rects.some((r) => intersects(r, z, tolerance)) && once("D2.keep-out", key, z.id)) {
             const nm = ZONE_NAMES[z.id] || { ar: z.id, en: z.id };
-            emit(rc, out, "D2.keep-out", { slide: S.id, el: it.key, vars: { el: it.key, zoneAr: nm.ar, zoneEn: nm.en } });
+            emit(rc, out, "D2.keep-out", { slide: S.id, el: key, vars: { el: key, zoneAr: nm.ar, zoneEn: nm.en } });
           }
         });
-      });
+      };
+      texts.forEach(it => check(it.key, it.rects, p.tolerancePx));
+      if (S.chromeRows) for (const name of CHROME_SLOTS) {
+        const el = chromeNode(S, name);
+        if (el && !chromeHidden(el, S, name)) check(S.id + "." + name, [chromeRect(S, el)], 0);
+      }
     }
 
     if (active(rc, "D2.chrome-band", S.slide)) {
       const p = param(rc, "D2.chrome-band");
+      if (S.chromeRows) for (const name of ["header", "footer"]) {
+        const el = S.el.querySelector(".cs-" + name);
+        const actual = el && chromeRect(S, el), band = chromeBand(S, name === "header", p);
+        if (!actual || ["x", "y", "w", "h"].some(k => actual[k] !== band[k])) {
+          const key = S.id + "." + name;
+          emit(rc, out, "D2.chrome-band", { slide: S.id, el: key, vars: { el: key } });
+        }
+      }
       CHROME_SLOTS.forEach((name) => {
         const el = chromeNode(S, name);
         if (!el || chromeHidden(el, S, name)) return;
-        const r = S.rel(el.getBoundingClientRect());
+        const r = chromeRect(S, el);
         if (r.w <= 0 || r.h <= 0) return;
         const inHeader = !!el.closest(".cs-header");
-        const band = chromeBand(S, el, p);
-        const t = p.tolerancePx;
+        const band = chromeBand(S, inHeader, p);
+        const t = S.chromeRows ? 0 : p.tolerancePx;
         let bad = r.x < band.x - t || r.x + r.w > band.x + band.w + t || r.y < band.y - t || r.y + r.h > band.y + band.h + t;
         if (!inHeader && band.itemMaxHeightPx && r.h > band.itemMaxHeightPx + t) bad = true;
         if (bad && once("D2.chrome-band", name)) emit(rc, out, "D2.chrome-band", { slide: S.id, el: S.id + "." + name, vars: { el: S.id + "." + name } });
@@ -2438,7 +2461,7 @@ function gateD2(rc) {
         const el = chromeNode(S, name);
         if (!el || chromeHidden(el, S, name)) return;
         const r = S.rel(el.getBoundingClientRect());
-        const band = chromeBand(S, el, p) || { x: 0, y: 0, w: S.W, h: S.H };
+        const band = chromeBand(S, !!el.closest(".cs-header"), p) || { x: 0, y: 0, w: S.W, h: S.H };
         r.x -= band.x; r.y -= band.y;
         if (r.w > 0 && r.h > 0) rows.push({ S, r, band });
       });

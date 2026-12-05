@@ -5,12 +5,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { withQav } from '../qav/harness.mjs';
+import { buildPresetIds } from '../../../parity/lib/studio.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..');
 const sk = path.join(root, 'plugins/carousel-studio/skills/carousel-design');
 const read = p => fs.readFileSync(path.join(sk, p), 'utf8');
 const json = p => JSON.parse(read(p));
-const presets = ['swiss', 'creator', 'notebook', 'poster', 'interface', 'heritage'];
 
 test('D6: archetype reference variants and fields agree with the templates', () => {
   const doc = read('references/archetypes.md'), html = read('templates/archetypes.html');
@@ -39,8 +39,9 @@ test('package D rendered regressions', async t => {
           document.body.appendChild(el); return el;
         }) };
       };
-    }, { presets: presets.map(id => ({ preset: json(`styles/${id}/preset.json`), css: read(`styles/${id}/decor.css`) })),
+    }, { presets: buildPresetIds().map(id => ({ preset: json(`styles/${id}/preset.json`), css: read(`styles/${id}/decor.css`) })),
       free: json('data/free-design.json'), copy: json('data/rules/copy.json'), ortho: json('data/rules/ortho.json') });
+    const presets = await h.page.evaluate(() => CS.core.registry.listPresets().map(p => p.id));
 
     for (const [copy, pieces] of [
       ['الساعة 10:30 ص', ['10', ':', '30']], ['نسبة 3:1', ['3', ':', '1']],
@@ -137,7 +138,7 @@ test('package D rendered regressions', async t => {
       }
     });
 
-    await t.test('D1: absent and unresolved optional media use the same text layout in six presets', async () => {
+    await t.test('D1: absent and unresolved optional media use the same text layout in every loaded look', async () => {
       const rows = await h.page.evaluate(presets => {
         const out = [];
         for (const preset of presets) {

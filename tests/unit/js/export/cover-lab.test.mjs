@@ -63,7 +63,8 @@ export default {
         const brand = JSON.parse(fs.readFileSync("tests/fixtures/brand.eg.creator.json", "utf8"));
         try {
           for (const mode of ["covers", "style-sheet"]) {
-            const r = await render.coverLab(h.page, spec(), brand, { mode, presets: ["creator", "notebook", "poster"], candidates: [{ headline: "فكرة جديدة لمشروعك" }] });
+            const r = await render.coverLab(h.page, spec(), brand, { mode, presets: ["all"], candidates: [{ headline: "فكرة جديدة لمشروعك" }] });
+            t.gte(new Set(r.rows.map(row => row.preset)).size, 7, "every 2.0 release look has a brand preview");
             for (const row of r.rows) { t.ok(!row.error, JSON.stringify(row)); t.ok(!row.findings.some(f => f.rule === "D7.no-brand"), JSON.stringify(row)); }
           }
         } finally { await h.close(); }
@@ -88,6 +89,7 @@ export default {
             }
             return out;
           }, spec());
+          t.gte(new Set(rows.map(row => row.preset)).size, 7, "the clip-window matrix covers the release looks");
           for (const r of rows) {
             t.ok(r.media, JSON.stringify(r));
             t.near(r.media.w, r.content.w, 1, JSON.stringify(r));
@@ -127,7 +129,9 @@ export default {
           }, { s, fields });
           t.ok(approved.ok, "the accepted fields freeze without text drift: " + JSON.stringify(approved));
           const sheet = await render.coverLab(h.page, s, null, { mode: "style-sheet", presets: ["all"] });
-          t.eq(sheet.rows.map(r => r.preset).sort(), ["creator", "notebook", "poster"]);
+          const loaded = await h.page.evaluate(() => CS.core.registry.listPresets().map(p => p.id).sort());
+          t.gte(loaded.length, 7, "the 2.0 release includes at least seven looks");
+          t.eq(sheet.rows.map(r => r.preset).sort(), loaded);
           t.ok(sheet.rows.every(r => r.previewSlides.length === 2), "both actual slides per style");
           t.ok(sheet.image.length > 1000, "labelled picture returned");
         } finally { await h.close(); }
@@ -194,8 +198,9 @@ export default {
               let sum = 0, median = 0; for (let i = 0; i < 256; i++) { sum += hist[i]; if (sum >= values.length / 2) { median = i; break; } }
               return values.filter(value => Math.abs(value - median) > 18).length;
             }
-            for (const preset of ["creator", "poster", "notebook"]) for (const recipe of ["stamp", "highlight-sweep", "story", "counter"]) {
-              s.style = { presetId: preset + "@1.0" }; delete s.frozen;
+            const presets = CS.core.registry.listPresets();
+            for (const { id: preset, version } of presets) for (const recipe of ["stamp", "highlight-sweep", "story", "counter"]) {
+              s.style = { presetId: preset + "@" + version }; delete s.frozen;
               s.slides[0] = { id: "s01", n: 1, type: "cover", variant: "number", headline: "5 أفكار تحسن عملك" };
               const deck = await CS.core.render.deck(s, null, { useFrozen: false, slideIds: ["s01"] }), el = deck.slides[0].el;
               const poster = await CS.paint.toCanvas(el, { scale: .3 });
@@ -240,9 +245,11 @@ export default {
               }
               ctrl.destroy(); deck.dispose();
             }
-            return { errors, scores, visibility };
+            return { errors, scores, visibility, presetCount: presets.length };
           }, spec());
           t.eq(r.errors, []);
+          t.gte(r.presetCount, 7, "the 2.0 release includes at least seven looks");
+          t.eq(r.scores.length, r.presetCount * 4, "all four motions ran on every loaded look");
           for (const r0 of r.scores) t.gte(r0.ssim, .995, JSON.stringify(r0));
           for (const v of r.visibility) t.gte(v.min, .25, "no nearly blank frame: " + JSON.stringify(v));
           for (const v of r.visibility) t.gte(v.inkRatio, .25, "content ink at the least visible frame, excluding chrome: " + JSON.stringify(v));

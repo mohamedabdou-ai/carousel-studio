@@ -17,13 +17,27 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { spawnSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { findPython, launchChromium, openStudio } from "../../../plugins/carousel-studio/skills/carousel-design/scripts/cover_video.mjs";
 
 export const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 export const SKILL_REL = "plugins/carousel-studio/skills/carousel-design";
 export const PRESETS = ["swiss", "creator", "notebook", "poster", "interface", "heritage"];
+
+/** The same registry the Studio builder embeds, for test pages assembled without a full Studio. */
+export function buildPresetIds() {
+  const [python, ...args] = findPython();
+  const script = [
+    "import json",
+    "from pathlib import Path",
+    "from build_studio import load_presets",
+    "print(json.dumps([preset['id'] for preset in load_presets(Path('..'))[1]]))"
+  ].join("\n");
+  return JSON.parse(execFileSync(python, [...args, "-B", "-X", "utf8", "-c", script], {
+    cwd: path.join(REPO, SKILL_REL, "scripts"), encoding: "utf8", windowsHide: true
+  }));
+}
 
 export function tempDir(prefix) {
   const base = process.env.CS_TMP || os.tmpdir();

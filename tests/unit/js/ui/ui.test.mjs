@@ -10,6 +10,7 @@ import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
+import { buildPresetIds } from "../../../parity/lib/studio.mjs";
 
 const { load: loadQa, cleanSpec } = createRequire(import.meta.url)("../qa/support/env.cjs");
 const qa = loadQa().CS.qa;
@@ -334,13 +335,14 @@ test("renumber shares ordinals across item and step layouts so C6 counts every m
 });
 
 const registryFamilies = JSON.parse(fs.readFileSync(path.join(skill, "fonts", "registry.json"), "utf8")).families;
+const loadedPresetIds = buildPresetIds();
 const presetOwn = (id) => {
   const type = JSON.parse(fs.readFileSync(path.join(skill, "styles", id, "preset.json"), "utf8")).type;
   return { display: type.display.family, body: type.body.family, latin: type.latin.family };
 };
 
 test("fontPairings: the preset's own pairing leads, three distinct display faces, no stock face on the Style tab", () => {
-  for (const id of ["swiss", "creator", "notebook", "poster", "interface", "heritage"]) {
+  for (const id of loadedPresetIds) {
     const out = plain(P.fontPairings(registryFamilies, presetOwn(id), id, false));
     assert.ok(out.length >= 2 && out.length <= 3, id + ": two or three pairings");
     assert.deepEqual(out[0], presetOwn(id), id + ": its own pairing first");
@@ -1181,7 +1183,7 @@ test("the new words exist in all five dialects and no look line or cover line sh
     assert.ok(typeof v === "string" && v.length > 0, k + " in " + d);
     assert.ok(!/\b(P\d+|F\d+|S\d+)\b/.test(v), k + " shows a code");
   }
-  for (const id of ["creator", "notebook", "poster", "swiss", "interface", "heritage", "presence"]) assert.ok(strings.strings["look.best." + id], id);
+  for (const id of loadedPresetIds) assert.ok(strings.strings["look.best." + id], id);
 });
 
 test("a pinch is not a keyboard: zoom is ignored, and only an editable element counts", () => {
