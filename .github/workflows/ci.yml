@@ -33,7 +33,7 @@ jobs:
         run: python tools/sync_shared.py --check
       - name: The creative team's agents and briefs match team/
         run: python tools/sync_team.py --check
-      # All thirteen chunks (nine of 1.0, four of the visual language) must exist and equal a fresh build; the table shows each size against its ceiling.
+      # All fourteen chunks (nine of 1.0, four of the visual language, the approval chunk of 2.0) must exist and equal a fresh build; the table shows each size against its ceiling.
       - name: Runtime chunks match their sources
         run: node tools/build.mjs --check --report
       - name: Directory policy (the plugin folder, which is what the directory counts)

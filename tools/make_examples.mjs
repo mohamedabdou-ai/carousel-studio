@@ -7,7 +7,7 @@
 //          digits (poster) and the English post (interface)          -> <out>/studio-<name>.html
 // renders  every shipped preset x the eighteen slides of tools/examples/showcase.spec.json (every archetype family), painted by the
 //          Studio's own engine and exporter in headless Chromium     -> <out>/renders/<preset>/<NN>-<type>.png, <out>/renders/index.html
-// videos   the animated cover of every shipped preset (swiss, creator, notebook, poster, interface, heritage), each on its own fixture post,
+// videos   the animated cover of each of the six looks that have a fixture post here (swiss, creator, notebook, poster, interface, heritage; presence needs the creator's own photo, so it has none), each on its own fixture post,
 //          in the preset's own colours and faces and with the recipe that suits the post, rendered through HyperFrames and checked with
 //          check_video.mjs                                            -> <out>/videos/<preset>-cover.mp4, <out>/videos/index.html
 // kit      the 5-mistakes publishing kit (3:4 and 4:5, with the source files), as the Claude Code lane writes it with render.mjs

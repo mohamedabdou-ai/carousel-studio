@@ -292,7 +292,26 @@ class WaveTwoLaneContracts(unittest.TestCase):
         self.assertIn("--repo-max-files " + budget, ci)
         self.assertIn("--repo-max-files " + budget, contributing)
         self.assertIn("Raised to " + budget, contributing)
-        self.assertRegex(contributing, r"\(it has \d+\)")
+        # the numbers in the paragraph are the tree's numbers: the plugin folder as the directory check counts it, and the tracked files
+        # (when git is there), with the ratchet at the tracked count plus 25
+        cd = support.load_tool("check_directory.py")
+        plugin_root = self.repo / "plugins" / "carousel-studio"
+        scan = cd.Scan(plugin_root, "plugin", 480, cd.Identity.load())
+        self.assertIn("(it has %d)" % len(scan.files), contributing, "CONTRIBUTING.md: the plugin folder's file count is not the tree's")
+        tracked = self.tracked_file_count()
+        if tracked is not None:
+            self.assertIn("holds {:,} tracked files".format(tracked), contributing, "CONTRIBUTING.md: the tracked file count is not the tree's")
+            self.assertEqual(int(budget), tracked + 25, "the ratchet is the tracked count plus 25")
+            self.assertIn("({:,})".format(int(budget)), contributing, "CONTRIBUTING.md: the ceiling written as a number is not the ratchet")
+
+    def tracked_file_count(self):
+        """The number of files git tracks in this tree, or None when there is no git here (an exported copy)."""
+        import subprocess
+        try:
+            out = subprocess.run(["git", "ls-files", "-z"], cwd=str(self.repo), capture_output=True, check=True).stdout
+        except (OSError, subprocess.CalledProcessError):
+            return None
+        return len([p for p in out.split(bytes([0])) if p])
 
     def test_privacy_discloses_both_local_browser_downloads_and_consent(self):
         privacy = (self.repo / "PRIVACY.md").read_text(encoding="utf-8")
