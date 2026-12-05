@@ -7,6 +7,7 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { openRoot, REPO } from "../../parity/lib/studio.mjs";
 import { presenceCatalog } from "../../mobile-e2e/presence-fixture.mjs";
+import { NO_ENCODER_MARK, REQUIRE_HW_VIDEO } from "./policy.mjs";
 import { checkVideo } from "../../../plugins/carousel-studio/skills/carousel-design/scripts/check_video.mjs";
 
 export const showcase = () => JSON.parse(fs.readFileSync(path.join(REPO, "tools/examples/showcase.spec.json"), "utf8"));
@@ -32,7 +33,12 @@ export function coverSpec(kind, { recipe = "highlight-sweep", seconds = 6 } = {}
  * Exports the cover of `spec` as a kit on a real-engine page (`variants4x5` adds the 4:5 file and its JPEG) and runs check_video.mjs on what comes out.
  * Returns { checks: { "3x4": checkVideo result, "4x5"? }, studio: the page's own verdict per file, run: CS.export.mp4.lastRun, bytes, posterGap }.
  */
-export async function exportAndCheck(spec, { variants4x5 = false, patch = "" } = {}) {
+export const SOFTWARE_ONLY = `(() => {
+  const real = VideoEncoder.isConfigSupported.bind(VideoEncoder);
+  VideoEncoder.isConfigSupported = async (c) => c.hardwareAcceleration === "prefer-hardware" || c.bitrateMode === "quantizer" ? { supported: false } : real(c);
+})()`;   // a browser whose only H.264 encoder is the software one (the bundled Chromium of the tests); CS_VIDEO_SOFTWARE_ONLY=1 puts every export of this harness on it, to see what that machine would do
+
+export async function exportAndCheck(spec, { variants4x5 = false, patch = process.env.CS_VIDEO_SOFTWARE_ONLY === "1" ? SOFTWARE_ONLY : "" } = {}) {
   const h = await openRoot({ spec, channelFirst: true });
   const work = fs.mkdtempSync(path.join(os.tmpdir(), "cs-real-"));
   try {
@@ -44,7 +50,7 @@ export async function exportAndCheck(spec, { variants4x5 = false, patch = "" } =
       const pick = (p) => { const f = kit.files.find((x) => x.path === p); return f ? b64(f.bytes) : null; };
       const summary = CS.ui._.kitSummary(c.spec, kit, { video: true });
       return { files: { "3x4/01-cover.mp4": pick("3x4/01-cover.mp4"), "3x4/01-cover.png": pick("3x4/01-cover.png"), "4x5/01-cover.mp4": pick("4x5/01-cover.mp4"), "4x5/01-cover.jpg": pick("4x5/01-cover.jpg") },
-        video: kit.video, findings: kit.report.results.filter((r) => /^V1\./.test(r.rule)).map((r) => ({ rule: r.rule, sev: r.sev })), run: CS.export.mp4.lastRun,
+        video: kit.video, findings: kit.report.results.filter((r) => /^V1\./.test(r.rule)).map((r) => ({ rule: r.rule, sev: r.sev, el: r.el })), run: CS.export.mp4.lastRun,
         videoLine: summary.items.find((i) => i.id === "video") };
     }, [variants4x5, patch]);
     const checks = {};
@@ -61,4 +67,30 @@ export async function exportAndCheck(spec, { variants4x5 = false, patch = "" } =
 
 export function ffmpegAvailable() {
   return ["ffprobe", "ffmpeg"].every((tool) => { const p = spawnSync(tool, ["-version"], { windowsHide: true }); return !p.error && !p.status; });
+}
+
+/**
+ * What the page measured on the file against what check_video.mjs measured, as one policy for every look-bar test: the same decision, numbers within the
+ * guard. `variant` is "3x4" or "4x5" (the 4:5 file is compared by check_video.mjs with the JPEG poster of the kit and its own floor).
+ */
+export function agree(t, r, label, variant = "3x4") {
+  const at = variant === "4x5" ? 1 : 0, c = r.checks[variant], studio = r.video[at].loop, ff = c.loop.frame0VsPoster;
+  t.eq(studio.source, "file", label + ": the loop numbers of the Studio come from the encoded file");
+  t.ok(studio.frame0VsPoster.ssim - ff.ssim <= 0.0012 && ff.ssim - studio.frame0VsPoster.ssim <= 0.003, `${label} ${variant}: SSIM in the page ${studio.frame0VsPoster.ssim}, in check_video ${ff.ssim}`);
+  t.ok(studio.frame0VsPoster.psnr - ff.psnr <= 5 && ff.psnr - studio.frame0VsPoster.psnr <= 1, `${label} ${variant}: PSNR in the page ${studio.frame0VsPoster.psnr}, in check_video ${ff.psnr}`);
+  const file = variant + "/01-cover.mp4", pageSaysBad = r.findings.some((f) => f.rule === "V1.loop" && f.sev === "BLOCK" && f.el === file), checkSaysBad = c.results.some((f) => f.rule === "V1.loop");
+  t.eq(pageSaysBad, checkSaysBad, `${label} ${variant}: the Studio's verdict and check_video's differ (page ${JSON.stringify(studio.frame0VsPoster)}, check ${JSON.stringify(ff)})`);
+}
+
+/**
+ * After the agreement: a look whose first frame no plan on this machine could write inside the bar (plus the page's guard) is a skip that says so, with the best
+ * number measured; with CS_REQUIRE_HW_VIDEO=1 it is a failure, so a release run on a machine with a hardware encoder cannot pass by skipping.
+ */
+export function reachesTheBar(t, run, label) {
+  const bar = JSON.parse(fs.readFileSync(path.join(REPO, "plugins/carousel-studio/skills/carousel-design/data/platform-instagram.json"), "utf8")).plugin.motion;
+  const tries = (run && run.tries) || [], reached = tries.some((x) => x.ssim - 0.0012 >= bar.posterSsimMin && x.psnr - 5 >= bar.posterPsnrMinDb);
+  if (reached) return;
+  const best = tries.reduce((m, x) => Math.max(m, x.ssim), -1), why = `${NO_ENCODER_MARK}: ${label}, best first-frame SSIM measured ${best} of ${tries.length} trials (bar ${bar.posterSsimMin} plus the page's guard)`;
+  if (REQUIRE_HW_VIDEO) t.fail(why + "; CS_REQUIRE_HW_VIDEO=1 does not allow a skip");
+  t.skip(why);
 }

@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { checkVideo } from "../../plugins/carousel-studio/skills/carousel-design/scripts/check_video.mjs";
-import { coverSpec, exportAndCheck, ffmpegAvailable } from "./harness/real-engine.mjs";
+import { agree, coverSpec, exportAndCheck, ffmpegAvailable, reachesTheBar } from "./harness/real-engine.mjs";
 const CASES = [["mistakes", "story"], ["counter", "counter"], ["urgent", "drop-clock"], ["spread", "map-dots"], ["myth", "stamp"], ["steps", "reorder"], ["opinion", "highlight-sweep"], ["opinion", "calm"], ["heritage", "story"], ["heritage", "counter"], ["opinion", "curtain"], ["opinion", "zoom"], ["counter", "notify"], ["english", "split"]];
 CASES.push(...["curtain", "zoom", "notify", "split"].map((id) => ["bare", id]));
 CASES.push(["counter", "tally"], ["opinion", "read-along"], ["mistakes", "read-along"]);
@@ -110,6 +110,8 @@ export const hardwareTests = [
       const r = await exportAndCheck(coverSpec("presence", { recipe: "arrive", seconds }), { variants4x5: false }), c = r.checks["3x4"];
       console.log(`# arrive on Presence ${seconds}s: ${JSON.stringify({ counts: c.counts, frames: c.info.frames, stillShare: c.stillShare, thin: c.thinRunSeconds, loop: c.loop, run: { p: r.run.preference, qp: r.run.qp, o: r.run.opening } })}`);
       t.eq(r.run.tries.length > 0, true, "the first frame was measured before the real encode");
+      agree(t, r, `arrive on Presence ${seconds} s`);
+      reachesTheBar(t, r.run, `arrive on a Presence person cover (${seconds} s)`);
       t.eq(c.counts.block, 0, "V1 BLOCKs: " + JSON.stringify(c.results)); t.eq(c.counts.fix, 0, "V1 FIXes: " + JSON.stringify(c.results));
       t.eq(c.info.frames, seconds * 30); t.eq(c.blankFrames, 0); t.lte(c.flashesPerSecondMax, 3);
       t.gte(c.loop.lastVsFrame0.ssim, 0.995); t.gte(c.loop.lastVsFrame0.psnr, 45);
