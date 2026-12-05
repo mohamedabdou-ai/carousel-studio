@@ -3,6 +3,8 @@
 // callouts are rectangles in 0..1 of the original, so a re-crop moves them with the picture or flags them.
 // Labels are real text in the slide's free layout (data-edit literals); the record keeps a copy only to place them before the layout exists.
 import { createHash } from "node:crypto";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 
 export const MAX_CALLOUTS = 3;            // more than this on one slide is a FIX
 export const MIN_TEXT_SLIDE_PX = 22;      // FIX floor: the smallest text of a shot, as drawn on the 1080 px slide (about 8 px on a 390 px phone)
@@ -574,3 +576,5 @@ export function labelsFromHtml(html) {
 export function picturesOf(html) {
   return [...String(html || "").matchAll(/data-picture="([^"]+)"/g)].map(m => m[1]);
 }
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url) && process.argv.includes("--help")) process.stdout.write("usage: import the pure helpers from shots-lib.mjs; run node shots.mjs --help for the screenshot commands\n");

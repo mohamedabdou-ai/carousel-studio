@@ -657,7 +657,8 @@ export function shotText(r) {
 
 if (process.argv[1] && pathToFileURL(path.resolve(process.argv[1])).href === import.meta.url) {
   const argv = process.argv.slice(2), text = argv.includes("--format") && argv[argv.indexOf("--format") + 1] === "text";
-  runShot(argv).then(({ code, result }) => { process.stdout.write((text ? shotText(result) : JSON.stringify(result)) + "\n"); process.exitCode = code; }).catch(e => {
+  if (argv.includes("--help") || argv.includes("-h")) process.stdout.write(USAGE + String.fromCharCode(10));
+  else runShot(argv).then(({ code, result }) => { process.stdout.write((text ? shotText(result) : JSON.stringify(result)) + "\n"); process.exitCode = code; }).catch(e => {
     const code = e.exit || (e.code === "ENOENT" ? EXIT.NOINPUT : EXIT.INTERNAL);
     process.stderr.write(`cs-error: ${e.code || "E_INTERNAL"}: ${e.message}\n`);
     if (!text) process.stdout.write(JSON.stringify({ ok: false, error: { code: e.code || "E_INTERNAL", message: e.message } }) + "\n");
