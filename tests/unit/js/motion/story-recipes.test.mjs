@@ -170,7 +170,7 @@ export default {
       }
     },
     {
-      name: "read-along: on the real engine a headline of nine words that fits its cover is read word by word with nothing cut or moved, and a twelve-word one is cut by the slide (so the fit check bites)",
+      name: "read-along: on the real engine a headline of nine words that fits its cover is read word by word with nothing cut or moved, and a twelve-word cover headline never reaches the creator: QA blocks it (C1.hero-words and the overflow gate of the rendered cover)",
       async run(t) {
         const h = await openGeometryPage();
         try {
@@ -197,9 +197,13 @@ export default {
                   if (lit[n] === null && i / 30 > 0.8 && o > 0.99) lit[n] = i / 30;
                 });
               }
-              out.push({ en, n: words.length, cut, min: Math.min(...low), moved: moved.length, lit, problems: CS.motion.validate(el, tl), recipe: tl.recipe });
+              out.push({ en, n: words.length, cut, min: Math.min(...low), moved: moved.length, lit, problems: CS.motion.validate(el, tl), recipe: tl.recipe, spec, headline });
               ctrl.destroy(); deck.dispose();
             }
+            // What protects the creator is the QA of the post, not the motion: the twelve-word headline goes through the same gates an export does.
+            const qa = await window.__q7a.run({ spec: out[2].spec, brand });
+            for (const x of out) { delete x.spec; delete x.headline; }
+            out.push({ qa: qa.findings.filter((f) => f.sev === "BLOCK").map((f) => f.rule) });
             return out;
           }, { base });
           for (const x of r.slice(0, 2)) {
@@ -209,7 +213,10 @@ export default {
             t.gte(x.min, 0.3, id + " the sentence is readable throughout"); t.eq(x.moved, 0, id + " nothing travels");
             t.ok(x.lit.every((v) => v !== null) && x.lit.every((v, i) => i === 0 || v >= x.lit[i - 1] - 1 / 30), id + " every word is lit, in reading order: " + JSON.stringify(x.lit));
           }
-          t.gte(r[2].n, 12, "the control headline has twelve words"); t.ok(r[2].cut > 0, "the control: twelve words in one beat are cut by the slide edge in this look, which is what the fit check must see");
+          t.gte(r[2].n, 12, "the long headline has twelve words");
+          const blocks = new Set(r[3].qa);
+          t.ok(blocks.has("C1.hero-words"), "QA blocks a twelve-word cover headline (C1.hero-words): " + JSON.stringify([...blocks]));
+          t.ok(blocks.has("D2.overflow") || blocks.has("D2.outside-content") || blocks.has("D2.clipped-paint"), "when the words do not fit the slide the rendered gates block it as well (D2.overflow, D2.outside-content or D2.clipped-paint): " + JSON.stringify([...blocks]));
         } finally { await h.close(); }
       }
     },
