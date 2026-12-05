@@ -2322,13 +2322,15 @@ function MotionScreen(ctx) {
     var compose = CS.core && CS.core.compose, motionApi = CS.motion || {};
     var onPresenter = !!(compose && compose.presenterCover && guard("motion.presenter", function () { return compose.presenterCover(spec, brand); }, false));
     var presetId = onPresenter && motionApi.presenter ? guard("motion.preset", function () { return motionApi.presenter.presetIdOf(spec, brand); }, "") : "";
-    var rec = guard("motion.recommend", function () { return CS.motion.recommend(spec, brand); }, null);
+    var engine = guard("motion.recommend", function () { return CS.motion.recommend(spec, brand); }, null);
+    // The motion designer's own proposal (cover.motion.proposal: recipe and reason) is what is marked; without one, the engine's suggestion for the cover.
+    var proposal = m.proposal && m.proposal.recipe && m.proposal.why ? { recipe: m.proposal.recipe, why: { ar: m.proposal.why, en: m.proposal.why } } : null, rec = proposal || engine;
     var recipes = guard("motion.list", function () { return CS.motion.list({ shippedOnly: true, all: true }); }, []).filter(function (r) { return r.id !== "none"; });
     recipes.push({ id: "none", label: { ar: "من غير حركة", en: "No motion" }, feel: "calm" });
     var model = galleryModel({ recipes: recipes, allowed: preset && preset.motion && preset.motion.allowed, onPresenter: onPresenter,
       excluded: onPresenter ? guard("motion.excluded", function () { return CS.core.registry.getPreset(presetId).motion.presenterExcluded || []; }, []) : [],
       inspect: motionApi.inspect ? guard("motion.inspect", function () { return motionApi.inspect(pristine); }, { number: true, presenter: true }) : { number: true, presenter: true }, rec: rec, current: m.recipe || "none" });
-    painted = { rec: rec || {}, seconds: m.seconds || 6, model: model };
+    painted = { rec: engine || {}, seconds: m.seconds || 6, model: model };
     var lead = model.tiles.filter(function (x) { return x.suggested; })[0];
     if (lead) { suggestHost.hidden = false; suggestHost.appendChild(icon("lightbulb")); suggestHost.appendChild(h("span", {}, h("strong", {}, msgOf(lead.label)), " · ", msgOf(lead.why))); }
     var first = true;

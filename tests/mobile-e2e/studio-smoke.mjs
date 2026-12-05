@@ -413,6 +413,20 @@ for (const [label, viewport] of [["phone", { width: 390, height: 844 }], ["deskt
     if (overflow > 1) throw new Error("horizontal page scroll of " + overflow + "px");
   });
 }
+if (realEngine) await scenario("Motion: the designer's proposal is the marked tile with its own reason, and it stays marked after the creator picks another", { width: 1440, height: 900 }, async (page) => {
+  await ready(page, "/studio.html?mock=");
+  await page.evaluate(() => CS.ui.current._ctx.setMotion({ proposal: { recipe: "reorder", why: "الكلام ده خطوات: بيترتب قدامك" } }));
+  await page.evaluate(() => CS.ui.current._ctx.go("motion"));
+  await page.waitForSelector(".ui-mtile-wrap:not(.is-off) .cs-slide", { timeout: 20000 });
+  const marked = () => page.evaluate(() => ({ tile: document.querySelector("[data-state=suggested]")?.dataset.recipe, banner: document.querySelector("[data-cs-suggest]")?.textContent, first: document.querySelector(".ui-mtile-wrap [data-recipe]").dataset.recipe }));
+  let m = await marked();
+  eq([m.tile, m.first], ["reorder", "reorder"], "the proposed recipe is marked and first");
+  if (!m.banner.includes("بيترتب قدامك")) throw new Error("the designer's reason is not shown: " + m.banner);
+  await page.locator('[data-recipe="calm"]').click();
+  await page.waitForFunction(() => CS.ui.current.getSpec().cover.motion.recipe === "calm");
+  m = await marked();
+  eq([m.tile, await page.evaluate(() => CS.ui.current.getSpec().cover.motion.proposal.recipe)], ["reorder", "reorder"], "a pick moves the choice, not the proposal");
+});
 if (realEngine) await scenario("phone Motion: the player stays in view while the gallery is a sheet (a row, pulled up into a grid, put away with Escape)", { width: 390, height: 844 }, async (page) => {
   await ready(page, "/studio.html?mock=");
   await page.evaluate(() => CS.ui.current._ctx.go("motion"));

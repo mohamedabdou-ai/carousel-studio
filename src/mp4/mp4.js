@@ -419,14 +419,13 @@ function readCanvas(entry) {
  * whatever the bitrate says. Repeating the poster before frame 0 and keeping the keyframe that follows lets rate control settle first: the
  * encoder only looks backwards, so a short run of the poster alone predicts how the real file's first frame will come out. `openingFrames: "auto"`
  * tries 0, 12, 30, 20 and 45 repeated frames on the poster, decodes each result, compares its first frame with the poster and takes the first that
- * reaches OPENING_TARGET (the bar is 0.99), else the best one. A plain cover on a software encoder already reaches it with none (0 is tried first and its
- * bytes are the ones it always had); a textured cover or a photograph sits on the bar even there (the English creator post 0.9898 and a Presence cover 0.970 with a software encoder).
+ * reaches OPENING_TARGET (the bar is 0.99), else the best one. A software encoder needs none and keeps its bytes (tried on real covers: the opening did not lift the textured ones past the bar there).
  */
 var OPENING_TRIES = [0, 12, 30, 20, 45], OPENING_TARGET = 0.995, OPENING_FALLBACK = 30;
 
 async function calibrateOpening(opts, support, view, fps, bitrate, signal) {
   var metrics = CS.paint && CS.paint.metrics, tries = [], best = null, i, n, bytes, shot, ssim, poster;
-  if (!metrics) return { preference: support.preference, opening: 0, tries: tries };
+  if (support.preference === "prefer-software" || !metrics) return { preference: support.preference, opening: 0, tries: tries };
   await opts.drawFrame(0);
   poster = view.canvas;
   if (view.y || view.h !== view.canvas.height) {

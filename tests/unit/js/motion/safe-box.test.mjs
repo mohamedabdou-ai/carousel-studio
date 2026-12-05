@@ -1,4 +1,4 @@
-// Every shipped recipe, on real covers of every look, never scales a word out of the cover's safe box and never cuts one: at every sampled frame each visible
+// Every shipped recipe, on real covers of every look (Presence with its person included), never scales a word out of the cover's safe box and never cuts one: at every sampled frame each visible
 // word lies inside the slide less a margin, and inside the camera's clip when the recipe has one. The 2.7x zoom that cut words in a real session is exactly
 // what this watches for.
 //
@@ -8,6 +8,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { openGeometryPage } from "../../../geometry/page.mjs";
+import { presenceCatalog } from "../../../mobile-e2e/presence-fixture.mjs";
 
 export const SAFE_BOX_MARGIN = 12;
 const skill = path.join(process.cwd(), "plugins/carousel-studio/skills/carousel-design");
@@ -70,6 +71,49 @@ export default {
           }, { base, margin: SAFE_BOX_MARGIN });
           t.gte(r.runs, 6 * 2 * 2 * 2 * 13, "the check really ran over every recipe, look, language, size and picture");
           t.eq(r.out, [], "words outside the safe box or cut by the camera");
+          // the Presence look with its person: every recipe the look offers a person cover, `arrive` included
+          const showcase = { ...structuredClone(base), assets: base.assets || [], sources: base.sources || [] };
+          const presence = await h.page.evaluate(async ({ base, presenter, margin }) => {
+            const brand = JSON.parse(document.getElementById("cs-brand").textContent); if (brand.visual) { delete brand.visual.fonts; delete brand.visual.palette; }
+            const preset = CS.core.registry.getPreset("presence"), ids = preset.motion.allowed.filter((id) => preset.motion.presenterExcluded.indexOf(id) < 0 && id !== "none");
+            const out = []; let runs = 0;
+            for (const [en, headline] of [[false, "٣ أفكار ==جديدة==\nبتغير شغلك"], [true, "3 ==ideas== for a\nstronger cover"]]) for (const seconds of [5, 6]) {
+              const spec = JSON.parse(JSON.stringify(base)); spec.style = { presetId: "presence@1.0", metaLabel: "Claude" }; delete spec.frozen;
+              spec.locale = { dialect: en ? "en" : "eg", register: "dialect", digits: "western", appLanguage: en ? "en" : "ar", swipeCue: en ? "arrow-ltr" : "arrow-rtl" };
+              spec.assets = [...(spec.assets || []).filter((a) => a.id !== presenter.id), presenter];
+              spec.cover = { ...(spec.cover || {}), presenter: { assetId: presenter.id, treatment: "cutout" } };
+              spec.slides[0] = { id: "s01", n: 1, type: "cover", headline, sub: en ? "An idea" : "فكرة", variant: "presenter" };
+              const deck = await CS.core.render.deck(spec, brand, { mode: "export", useFrozen: false, slideIds: ["s01"] }), el = deck.slides[0].el;
+              const slide = el.getBoundingClientRect(), k = slide.width / el.offsetWidth, words = Array.from(el.querySelectorAll(".w"));
+              for (const id of ids) {
+                const tl = CS.motion.build(el, { recipe: id, seconds, seed: 7 }); runs++;
+                let x0 = margin, x1 = 1080 - margin, y0 = margin, y1 = 1440 - margin;
+                if (tl.contentClip) { const c = tl.contentClip; x0 = Math.max(x0, c.x); x1 = Math.min(x1, c.x + c.w); y0 = Math.max(y0, c.y); y1 = Math.min(y1, c.y + c.h); }
+                const exempt = new Map();
+                tl.tracks.filter((x) => x.from && (Math.abs(x.from.x || 0) >= 40 || Math.abs(x.from.y || 0) >= 40)).forEach((x) => {
+                  const end = x.t1 + (x.then || []).reduce((s, y) => s + y.dt, 0);
+                  el.querySelectorAll(x.sel).forEach((n) => { if (n.matches(".w, mark.cs-em")) words.forEach((w) => { if (n === w || n.contains(w)) exempt.set(w, Math.max(exempt.get(w) || 0, end)); }); });
+                });
+                const ctrl = CS.motion.hf.install(el, tl, "cs-cover"); await ctrl.ready; const bad = [];
+                for (let i = 0; i < tl.frames; i += 4) {
+                  const time = i / 30; ctrl.seek(time);
+                  for (const w of words) {
+                    if (time < (exempt.get(w) || 0)) continue;
+                    let a = 1; for (let n = w; n && n !== el; n = n.parentElement) a *= parseFloat(getComputedStyle(n).opacity);
+                    if (a < 0.9) continue;
+                    const b = w.getBoundingClientRect(), r = { x: (b.left - slide.left) / k, y: (b.top - slide.top) / k, w: b.width / k, h: b.height / k }, over = Math.max(x0 - r.x, r.x + r.w - x1, y0 - r.y, r.y + r.h - y1);
+                    if (over > 0.5 && bad.length < 2) bad.push([+time.toFixed(2), w.textContent, Math.round(over)]);
+                  }
+                }
+                ctrl.destroy(); if (bad.length) out.push(`presence/${en ? "en" : "ar"}/${id}/${seconds}s ${JSON.stringify(bad)}`);
+              }
+              deck.dispose();
+            }
+            return { out, runs, ids };
+          }, { base: showcase, presenter: presenceCatalog(showcase).assets.find((a) => a.id === "demo-presenter"), margin: SAFE_BOX_MARGIN });
+          t.ok(presence.ids.includes("arrive"), "arrive is in the Presence run: " + presence.ids);
+          t.gte(presence.runs, 4 * presence.ids.length, "the Presence run really ran");
+          t.eq(presence.out, [], "Presence: words outside the safe box or cut by the camera");
         } finally { await h.close(); }
       }
     }

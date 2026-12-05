@@ -326,6 +326,25 @@
                 "external"
               ]
             },
+            "proposal": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "recipe",
+                "why"
+              ],
+              "description": "The motion designer's proposal and its reason in plain words. It stays when the creator picks another motion in the Studio's Motion screen, which marks the proposed recipe with this reason.",
+              "properties": {
+                "recipe": {
+                  "$ref": "#/$defs/recipe"
+                },
+                "why": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 240
+                }
+              }
+            },
             "plateAssetId": {
               "$ref": "#/$defs/shortId"
             },

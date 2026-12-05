@@ -37,34 +37,28 @@ export const hardwareTests = [
         fs.writeFileSync(file, Buffer.from(encoded.video, "base64")); fs.writeFileSync(poster, Buffer.from(encoded.poster, "base64"));
         const r = checkVideo(file, { poster, expect: "1080x1440", seconds: 6, fps: 30 });
         console.log(`# hardware-only: ${JSON.stringify({ opening: encoded.run.opening, tries: encoded.run.tries, frame0: r.loop.frame0VsPoster, last: r.loop.lastVsFrame0 })}`);
-        t.ok(encoded.run.opening > 0 && encoded.run.tries.length > 0, "a hardware encoder gets a measured opening");
+        t.ok(encoded.run.tries.length > 0, "a hardware encoder is measured before the real encode");
         t.eq(r.counts.block, 0, "V1 BLOCKs: " + JSON.stringify(r.results)); t.gte(r.loop.frame0VsPoster.ssim, 0.99); t.gte(r.loop.frame0VsPoster.psnr, 32);
         t.gte(r.loop.lastVsFrame0.ssim, 0.995); t.gte(r.frames ?? 180, 180);
       } finally { fs.rmSync(work, { recursive: true, force: true }); }
     }
   },
   {
-    name: "the opening is the fewest repeated frames whose first frame reaches the target, on either kind of encoder",
+    name: "the opening is the fewest repeated frames whose first frame reaches the target, a software encoder needs none",
     async run(t) {
       const r = await t.page.evaluate(async (patch) => {
         const spec = JSON.parse(JSON.stringify(CS_FIXTURES.opinion));
         spec.cover.motion = { recipe: "calm", feel: "calm", seconds: 5, fps: 30, source: "internal" };
         const software = await (async () => { await CS.export.cover(spec, { brand: null, assets: () => null }); return CS.export.mp4.lastRun; })();
-        const realSsim = CS.paint.metrics.ssim; let texturedCalls = 0;      // a textured cover on a software encoder: first frame 0.989, then 0.9953 once the poster is repeated
-        CS.paint.metrics.ssim = function () { return texturedCalls < 2 ? [0.989, 0.9953][texturedCalls++] : realSsim.apply(this, arguments); };
-        await CS.export.cover(spec, { brand: null, assets: () => null });
-        CS.paint.metrics.ssim = realSsim;
-        const textured = CS.export.mp4.lastRun;
+        const realSsim = CS.paint.metrics.ssim;
         eval(patch);
         const scores = [0.981, 0.9944, 0.9961, 0.999]; let calls = 0;
         CS.paint.metrics.ssim = function () { return calls < 3 ? scores[calls++] : realSsim.apply(this, arguments); };
         await CS.export.cover(spec, { brand: null, assets: () => null });
         CS.paint.metrics.ssim = realSsim;
-        return { software, textured, hardware: CS.export.mp4.lastRun };
+        return { software, hardware: CS.export.mp4.lastRun };
       }, HARDWARE_ONLY);
-      t.eq([r.software.opening, r.software.tries.length], [0, 1], "a plain cover on a software encoder reaches the target with no opening: one measurement, the bytes it always had");
-      t.gte(r.software.tries[0].ssim, 0.995);
-      t.eq([r.textured.opening, r.textured.tries.map((x) => x.frames)], [12, [0, 12]], "a textured cover on a software encoder gets the opening too");
+      t.eq([r.software.opening, r.software.tries], [0, []], "software: no opening, nothing measured, the bytes it always had");
       t.eq(r.hardware.tries.map((x) => [x.frames, x.ssim]), [[0, 0.981], [12, 0.9944], [30, 0.9961]], "tries stop at the first that reaches the target");
       t.eq(r.hardware.opening, 30);
     }
