@@ -6,7 +6,7 @@
 //  * At rest: on frame 0, on the hold and on the last frame every text element lies inside the engine's safeBox (platform-instagram.json: x 34, y 45, 1012 by 1350).
 //  * Frames: every frame of every recipe (30 frames a second of a 5 or 6 s loop). Measured here: about 70 s for the 672 runs over the six looks, about 6 s for the Presence run.
 //
-// What exists today and is not changed by this task is named in KNOWN below with its measured number; the test fails when a recipe goes beyond it, or when a case that is not listed shows any cut.
+// What exists today and is not changed by this task is named in PINS below with its measured number; the test fails when a recipe goes beyond it, or when a case that is not listed shows any cut.
 import fs from "node:fs";
 import path from "node:path";
 import { openGeometryPage } from "../../../geometry/page.mjs";
@@ -14,38 +14,49 @@ import { presenceCatalog } from "../../../mobile-e2e/presence-fixture.mjs";
 import { PROBE_SOURCE } from "./safe-probe.mjs";
 
 export const TOLERANCE = 1;                 // px: rounding of the browser's layout, nothing more
-// "<rule>/<recipe>[/presence]": the largest overshoot in px measured on the covers of this test, for recipes that shipped before this round.
-// An entry is a measurement, not a licence: the motion of a listed recipe is left as it is and the case is in the report (studio-2b3-report.md, "Fix round 1").
-export const KNOWN = {
-  // split: its two halves slide in from beyond the slide edge at full opacity, so between 0.87 s and 1.67 s a word is cut by the edge while it is readable (measured: first and last offending frame;
-  // 427 px at the worst on the 3:4 slide, 307 px on a Presence cover). The slide's own story, shipped in 1.0, not changed here (report, "Fix round 1"). The allowance is for that window only.
-  "slide/split": { px: 428, until: 1.7 }, "crop/split": { px: 428, until: 1.7 }, "slide/split/presence": { px: 308, until: 1.7 }, "crop/split/presence": { px: 308, until: 1.7 }
+// What exists today and is not changed by this task: one recipe, one window, two kinds of element. A pin is a measurement, not a licence.
+//  * split: its two halves (the words of the headline, nothing else) slide in from beyond the slide edge at full opacity: the story of the recipe since 1.0. They are cut by the slide edge
+//    and by the 4:5 crop only inside the window FROM..UNTIL (measured: first and last offending frame, 0.87 s to 1.67 s), by at most `px` on that look (the measured worst, rounded up to the next pixel).
+//    A look that is not listed, a recipe that is not listed, another kind of element, an earlier start, a later end or a bigger number is a failure.
+export const PINS = {
+  split: { rules: ["slide", "crop"], from: 0.8, until: 1.7, who: ["headline-word"], px: { creator: 428, poster: 404, notebook: 270, heritage: 417, interface: 354, swiss: 274, presence: 308 } }
 };
 
 const skill = path.join(process.cwd(), "plugins/carousel-studio/skills/carousel-design");
 const platform = JSON.parse(fs.readFileSync(path.join(skill, "data/platform-instagram.json"), "utf8"));
 const BOXES = { safe: platform.geometry.safeBox, crop: platform.geometry.crop4x5 };       // x 34, y 45, 1012 by 1350 and the 4:5 file's window (x 0, y 45, 1080 by 1350)
-const known = (rule, id, presence) => KNOWN[rule + "/" + id + (presence ? "/presence" : "")] || { px: 0, until: -1 };
 
-async function load(h) {
-  for (const chunk of ["paint", "motion", "hf"]) await h.page.addScriptTag({ content: fs.readFileSync(path.join(skill, "runtime/cs-" + chunk + ".js"), "utf8") });
-  await h.page.addScriptTag({ content: PROBE_SOURCE });
-}
+/** The pin for one rule of one recipe on one look, or nothing is allowed. */
+const pinFor = (pins, rule, id, look) => { const p = pins[id]; return p && p.rules.includes(rule) && look in p.px ? p : null; };
 
-function judge(rows, presence) {
-  // rows: [{ key, id, res }] -> the cases that cut something beyond tolerance (or beyond what KNOWN lists, in size or in time), the rest-state failures, and the table of worst numbers per rule and recipe
+export function judge(rows, pins = PINS) {
+  // rows: [{ key, id, look, res }] -> the cases that cut something beyond tolerance (or beyond the pin: size, start, end, kind of element), the rest-state failures, and the worst numbers per rule, recipe and look
   const bad = [], rest = [], worst = {}, spans = {};
-  for (const { key, id, res } of rows) {
+  for (const { key, id, look, res } of rows) {
     for (const rule of ["slide", "crop", "clip", "slideFig", "cropFig", "clipFig"]) {
-      const w = res.worst[rule] || 0, k = rule + "/" + id + (presence ? "/presence" : ""), kn = known(rule, id, presence), sp = res.span[rule];
+      const w = res.worst[rule] || 0, k = rule + "/" + id + "/" + look, pin = pinFor(pins, rule, id, look), sp = res.span[rule], who = (res.who && res.who[rule]) || [];
       worst[k] = Math.max(worst[k] || 0, w);
       if (sp) spans[k] = [Math.min(spans[k] ? spans[k][0] : sp[0], sp[0]), Math.max(spans[k] ? spans[k][1] : sp[1], sp[1])];
-      if (w > TOLERANCE && (w > kn.px + 0.01 || (sp && sp[1] > kn.until + 0.001))) bad.push(`${key} ${rule} ${Math.round(w * 10) / 10}px from ${sp && sp[0].toFixed(2)} s to ${sp && sp[1].toFixed(2)} s ${JSON.stringify(res.hits)}`);
+      if (w <= TOLERANCE) continue;
+      const why = [];
+      if (!pin) why.push("not pinned");
+      else {
+        if (w > pin.px[look] + 0.01) why.push(`${Math.round(w * 10) / 10} px is over the pin of ${pin.px[look]} px`);
+        if (sp && sp[0] < pin.from - 0.001) why.push(`starts at ${sp[0].toFixed(2)} s, before ${pin.from} s`);
+        if (sp && sp[1] > pin.until + 0.001) why.push(`ends at ${sp[1].toFixed(2)} s, after ${pin.until} s`);
+        const other = who.filter((x) => !pin.who.includes(x)); if (other.length) why.push(`also cuts ${other.join(", ")}`);
+      }
+      if (why.length) bad.push(`${key} ${rule}: ${why.join("; ")} (${Math.round(w * 10) / 10}px from ${sp && sp[0].toFixed(2)} s to ${sp && sp[1].toFixed(2)} s ${JSON.stringify(res.hits)})`);
     }
     if (res.worst.safe > TOLERANCE) rest.push(`${key} safe box ${Math.round(res.worst.safe * 10) / 10}px ${JSON.stringify(res.restHits)}`);
     else if (res.restHits.length) rest.push(`${key} ${JSON.stringify(res.restHits)}`);
   }
   return { bad, rest, worst, spans };
+}
+
+async function load(h) {
+  for (const chunk of ["paint", "motion", "hf"]) await h.page.addScriptTag({ content: fs.readFileSync(path.join(skill, "runtime/cs-" + chunk + ".js"), "utf8") });
+  await h.page.addScriptTag({ content: PROBE_SOURCE });
 }
 
 export default {
@@ -73,14 +84,14 @@ export default {
               for (const id of ids) {
                 const seconds = preset === "creator" ? 5 : 6;
                 const res = await window.__csProbe.run(el, { recipe: id, seconds, every: 1, tol, safe: boxes.safe, crop: boxes.crop, canvas: { w: 1080, h: 1440 } });
-                rows.push({ key: `${preset}/${en ? "en" : "ar"}/${lines}l/${feature ? "pic" : "bare"}/${id}/${seconds}s`, id, res });
+                rows.push({ look: preset, key: `${preset}/${en ? "en" : "ar"}/${lines}l/${feature ? "pic" : "bare"}/${id}/${seconds}s`, id, res });
               }
               deck.dispose();
             }
             return rows;
           }, { base, tol: TOLERANCE, boxes: BOXES });
           const ms = Date.now() - t0;
-          const j = judge(r, false);
+          const j = judge(r);
           if (process.env.CS_PROBE_REPORT) fs.writeFileSync(process.env.CS_PROBE_REPORT, JSON.stringify({ ms, runs: r.length, worst: j.worst, spans: j.spans, bad: j.bad, rest: j.rest, figures: r.filter((x) => x.res.figures).length, zoomClip: r.filter((x) => x.id === "zoom").every((x) => x.res.clip) }, null, 1));
           t.gte(r.length, 6 * 2 * 2 * 2 * 12, "the check really ran over every recipe, look, language, size and picture (" + Math.round(ms / 1000) + " s)");
           t.ok(r.every((x) => x.res.n > 0), "every run saw readable text");
@@ -90,6 +101,26 @@ export default {
           t.ok(r.filter((x) => x.id === "zoom").length > 0 && r.filter((x) => x.id === "zoom").every((x) => x.res.clip), "zoom runs under its camera clip, so the clip rule really judged it");
           t.gte(r.filter((x) => x.res.figures > 0).length, 6 * 2 * 2 * 2 * 7, "the drawn pieces of the story (bubble, symbols, ring, panels) were judged too");
         } finally { await h.close(); }
+      }
+    },
+    {
+      name: "safe box: the pin on split is tight: judge() fails when a case is bigger than its pin, starts earlier, ends later, cuts another kind of element, is on a look that is not pinned, or when a recipe that is not listed cuts anything",
+      async run(t) {
+        const res = (over = {}) => ({ worst: { slide: 300, crop: 300 }, span: { slide: [0.87, 1.4], crop: [0.87, 1.4] }, who: { slide: ["headline-word"], crop: ["headline-word"] }, hits: [], restHits: [], ...over });
+        const run = (id, look, r) => judge([{ key: id + "/" + look, id, look, res: r }]).bad;
+        t.eq(run("split", "creator", res()), [], "the measured case passes");
+        t.eq(run("split", "creator", res({ worst: { slide: 428, crop: 428 } })), [], "exactly the pin passes");
+        t.ok(run("split", "creator", res({ worst: { slide: 429, crop: 300 } })).length === 1, "one pixel over the pin fails (slide)");
+        t.ok(run("split", "poster", res({ worst: { slide: 300, crop: 405 } })).length === 1, "poster's pin is its own 404 px: one pixel over fails (crop)");
+        t.ok(run("split", "creator", res({ span: { slide: [0.5, 1.4], crop: [0.87, 1.4] } })).length === 1, "a cut that starts before 0.8 s fails");
+        t.ok(run("split", "creator", res({ span: { slide: [0.87, 1.4], crop: [0.87, 1.9] } })).length === 1, "a cut that ends after 1.7 s fails");
+        t.ok(run("split", "creator", res({ who: { slide: ["headline-word", "figure:tally"], crop: ["headline-word"] } })).length === 1, "a cut of anything but the two halves fails");
+        t.ok(run("split", "creator", res({ who: { slide: ["other:kicker"], crop: ["headline-word"] } })).length === 1, "the kicker cut by the edge fails");
+        t.ok(run("split", "newlook", res()).length === 2, "a look that is not pinned has no allowance");
+        t.ok(run("reorder", "creator", res({ worst: { slide: 5, crop: 5 } })).length === 2, "a recipe that is not listed and cuts 5 px fails");
+        t.ok(run("split", "creator", res({ worst: { slide: 300, crop: 300, clip: 20 }, span: { slide: [0.87, 1.4], crop: [0.87, 1.4], clip: [0.9, 1.0] } })).length === 1, "the camera clip is not part of the allowance");
+        t.eq(run("zoom", "creator", res({ worst: { slide: 1, crop: 0.5 } })), [], "a rounding pixel is not a cut");
+        t.eq(judge([{ key: "x", id: "reorder", look: "creator", res: res({ worst: { safe: 3 }, restHits: [{ at: "first" }] }) }]).rest.length, 1, "a text element resting outside the safe box fails");
       }
     },
     {
@@ -135,7 +166,7 @@ export default {
               const deck = await CS.core.render.deck(spec, brand, { mode: "export", useFrozen: false, slideIds: ["s01"] }), el = deck.slides[0].el;
               for (const id of ids) {
                 const res = await window.__csProbe.run(el, { recipe: id, seconds, every: 1, tol, safe: boxes.safe, crop: boxes.crop, canvas: { w: 1080, h: 1440 } });
-                out.push({ key: `presence/${en ? "en" : "ar"}/${id}/${seconds}s`, id, res });
+                out.push({ look: "presence", key: `presence/${en ? "en" : "ar"}/${id}/${seconds}s`, id, res });
               }
               deck.dispose();
             }
@@ -143,7 +174,7 @@ export default {
           }, { base: showcase, presenter: presenceCatalog(showcase).assets.find((a) => a.id === "demo-presenter"), tol: TOLERANCE, boxes: BOXES });
           t.ok(rows.ids.includes("arrive"), "arrive is in the Presence run: " + rows.ids);
           t.gte(rows.out.length, 4 * rows.ids.length, "the Presence run really ran");
-          const j = judge(rows.out, true);
+          const j = judge(rows.out);
           if (process.env.CS_PROBE_REPORT) fs.writeFileSync(process.env.CS_PROBE_REPORT.replace(/\.json$/, "-presence.json"), JSON.stringify({ worst: j.worst, spans: j.spans, bad: j.bad, rest: j.rest }, null, 1));
           t.eq(j.bad, [], "Presence: a readable text element is cut by the slide edge, the 4:5 crop or the camera's clip");
           t.eq(j.rest, [], "Presence: a text element rests outside the safe box");

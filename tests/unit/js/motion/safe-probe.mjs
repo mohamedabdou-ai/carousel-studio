@@ -33,7 +33,8 @@ export const PROBE_SOURCE = `(() => {
       const style = new Map(), box = new Map();
       const st = (n) => { let s = style.get(n); if (!s) { const c = getComputedStyle(n); s = { o: parseFloat(c.opacity), clip: c.clipPath }; style.set(n, s); } return s; };
       const bx = (n) => { let b = box.get(n); if (!b) { b = rel(n.getBoundingClientRect()); box.set(n, b); } return b; };
-      const out = { n: 0, worst: {}, hits: [] };
+      const out = { n: 0, worst: {}, hits: [], who: {} };
+      const kind = (it) => it.figure ? 'figure:' + it.name : it.el.closest('.w[data-m-slot]') ? 'headline-word' : 'other:' + ((it.el.closest('[data-m]') || {dataset: {}}).dataset.m || it.el.tagName.toLowerCase());
       for (const it of o.items) {
         let a = 1, region = null;
         for (const n of it.chain) {
@@ -59,6 +60,7 @@ export const PROBE_SOURCE = `(() => {
           if (it.chrome && !b.chrome) continue;                      // the header and footer are not part of the content's camera
           const over = Math.max(b.x0 - x0, x1 - b.x1, b.y0 - y0, y1 - b.y1), key = it.figure ? b.id + "Fig" : b.id;
           if (over > (out.worst[key] || 0)) out.worst[key] = over;
+          if (over > b.tol) (out.who[key] = out.who[key] || {})[kind(it)] = 1;      // which kind of element is cut (the test pins it)
           if (over > b.tol && out.hits.length < 3) out.hits.push({ id: b.id, text: it.figure ? "[" + it.name + "]" : it.text.nodeValue.trim().slice(0, 14), over: Math.round(over * 10) / 10, x: Math.round(x0), y: Math.round(y0), w: Math.round(x1 - x0), h: Math.round(y1 - y0) });
         }
       }
@@ -76,7 +78,7 @@ export const PROBE_SOURCE = `(() => {
       const edge = { id: "slide", x0: 0, y0: 0, x1: W, y1: H, chrome: true, tol }, crop = { id: "crop", x0: o.crop.x, y0: o.crop.y, x1: o.crop.x + o.crop.w, y1: o.crop.y + o.crop.h, chrome: true, tol };
       const bounds = [edge, crop];
       if (tl.contentClip) { const c = tl.contentClip; bounds.push({ id: "clip", x0: c.x, y0: c.y, x1: c.x + c.w, y1: c.y + c.h, chrome: false, tol }); }
-      const res = { frames: tl.frames, sampled: 0, n: 0, figures: items.filter((x) => x.figure).length, worst: { slide: 0, crop: 0, clip: 0, safe: 0, slideFig: 0, cropFig: 0, clipFig: 0 }, span: {}, hits: [], restHits: [], restN: 0, clip: !!tl.contentClip };
+      const res = { frames: tl.frames, sampled: 0, n: 0, figures: items.filter((x) => x.figure).length, worst: { slide: 0, crop: 0, clip: 0, safe: 0, slideFig: 0, cropFig: 0, clipFig: 0 }, span: {}, who: {}, hits: [], restHits: [], restN: 0, clip: !!tl.contentClip };
       for (let i = 0; i < tl.frames; i += o.every) {
         ctrl.seek(i / 30); res.sampled++;
         const r = this.look({ el, items, bounds, floor: 0.9 }); res.n += r.n;
@@ -84,8 +86,10 @@ export const PROBE_SOURCE = `(() => {
           res.worst[id] = Math.max(res.worst[id], r.worst[id]);
           if (r.worst[id] > tol) { const t = i / 30, sp = res.span[id]; res.span[id] = sp ? [Math.min(sp[0], t), Math.max(sp[1], t)] : [t, t]; }   // when it is cut: first and last offending moment
         }
+        for (const id in r.who) res.who[id] = Object.assign(res.who[id] || {}, r.who[id]);
         r.hits.forEach((h) => { if (res.hits.length < 3) res.hits.push(Object.assign({ t: +(i / 30).toFixed(2) }, h)); });
       }
+      for (const id in res.who) res.who[id] = Object.keys(res.who[id]).sort();
       const safe = [{ id: "safe", x0: o.safe.x, y0: o.safe.y, x1: o.safe.x + o.safe.w, y1: o.safe.y + o.safe.h, chrome: true, tol }];
       for (const [name, time] of [["first", 0], ["hold", tl.times.settleBy], ["last", (tl.frames - 1) / 30]]) {
         ctrl.seek(time); const r = this.look({ el, items, bounds: safe, floor: 0.9 }); res.restN += r.n;
