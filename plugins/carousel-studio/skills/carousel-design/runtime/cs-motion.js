@@ -1065,21 +1065,35 @@ function unionRect(rects) {
   return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
 }
 
+/** Whether an element's own text colour reads on the slide's own background (contrast 3:1), e.g. the dark type of a yellow chip does, the white type of a bar on a light page does not. */
+function readsOnSlide(ctx, el) {
+  function rgb(c) { var m = /rgba?\(([^)]+)\)/.exec(c || ""), v = m ? m[1].split(/[ ,\/]+/).map(parseFloat) : []; return v.length >= 3 ? { r: v[0], g: v[1], b: v[2], a: v.length > 3 ? v[3] : 1 } : null; }
+  function lum(c) { function f(x) { x /= 255; return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4); } return 0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b); }
+  var fg = rgb(window.getComputedStyle(el).color), bg = null, node = ctx.root;
+  while (node && node.nodeType === 1) { var c = rgb(window.getComputedStyle(node).backgroundColor); if (c && c.a >= 0.5) { bg = c; break; } node = node.parentElement; }
+  if (!fg || !bg) return true;
+  var a = lum(fg) + 0.05, b = lum(bg) + 0.05;
+  return Math.max(a, b) / Math.min(a, b) >= 3;
+}
+
 defineRecipe({ id: "tally", ships: "1.0", label: { ar: "الرقم أولًا", en: "Number first" }, feel: "story", topics: ["numbers", "stats"], requires: ["headline", "number"] }, function (ctx, P) {
   var n = ctx.number, words = headlineWords(ctx);
   if (!n) { buildSweep(ctx, P); return; }                              // nothing to count: the word cascade, so the recipe never leaves a cover empty
   // The figure takes the stage: it grows to fill the middle of the body (never past its safe box), counts from zero to its own value and slows
   // into it, then travels to its place in the headline while the sentence lights up around it, nearest word first.
-  var safe = bodyBounds(ctx), r = ctx.rect(n.word), big = Math.max(1, Math.min(4, safe.w * 0.7 / Math.max(1, r.w), safe.h * 0.4 / Math.max(1, r.h)));
+  var figMark = n.word.closest ? n.word.closest("mark.cs-em") : null;   // a figure inside the highlight keeps it: the mark is not wiped, or the figure would be clipped away while it counts
+  // The figure's own type reads on the page without its highlight (a yellow chip's dark type does): then the highlight is held back until the figure lands. The type of a bar or a chip that
+  // is light on a light page does not: then the figure carries its highlight with it, so it is never an unreadable figure and never an empty chip left behind.
+  var carrier = figMark && !readsOnSlide(ctx, n.word) ? figMark : n.word;
+  var safe = bodyBounds(ctx), r = ctx.rect(carrier), big = Math.max(1, Math.min(4, safe.w * 0.7 / Math.max(1, r.w), safe.h * 0.4 / Math.max(1, r.h)));
   var stage = big < 1.25 ? { opacity: 0, scale: 1, x: 0, y: 0 } : { opacity: 0, scale: round3(big), x: round3(safe.x + safe.w / 2 - (r.x + r.w / 2)), y: round3(safe.y + safe.h / 2 - (r.y + r.h / 2)) };
   var count = 1.5, landed = 0.75 + count, travel = 0.65, order = outwardFrom(words, n.word), each = Math.min(0.1, 1.2 / Math.max(1, order.length)), home = { opacity: 1, scale: 1, x: 0, y: 0 };
   P.counter("count", '[data-m-count="1"]', { at: 0.75, dur: count, from: 0, to: n.value, decimals: n.decimals, ease: "out-quint" });
   var onStage = { opacity: 1, scale: stage.scale, x: stage.x, y: stage.y };
-  P.add("number", ctx.sel(n.word), { at: 0.75, dur: 0.25, from: stage, to: onStage, ease: "out-cubic", origin: "center", delay: 0, resetTo: { opacity: 0, scale: 1, x: 0, y: 0 },
+  P.add("number", ctx.sel(carrier), { at: 0.75, dur: 0.25, from: stage, to: onStage, ease: "out-cubic", origin: "center", delay: 0, resetTo: { opacity: 0, scale: 1, x: 0, y: 0 },
     then: [{ dt: count - 0.25, to: onStage, ease: "linear" }, { dt: 0.1, to: { opacity: 1, scale: round3(stage.scale * 1.05), x: stage.x, y: stage.y }, ease: "out-quad" }, { dt: travel, to: home, ease: "in-out-cubic" }] });
   // The rest of the sentence waits as a ghost around the figure (a cover with only a number on it would be an empty cover), then lights up from the figure outward.
   // A word the figure covers, on its stage or on its way home, is not drawn at all until the figure is nearly home: nothing is ever drawn under the counting number.
-  var figMark = n.word.closest ? n.word.closest("mark.cs-em") : null;   // a figure inside the highlight keeps it: the mark is not wiped, or the figure would be clipped away while it counts
   var pad = 14, swept = unionRect([{ x: r.x + r.w / 2 - r.w * stage.scale / 2 + stage.x, y: r.y + r.h / 2 - r.h * stage.scale / 2 + stage.y, w: r.w * stage.scale, h: r.h * stage.scale }, r]);
   order.forEach(function (x, k) {
     if (inEmphasis(x.w) && x.w.closest("mark.cs-em") !== figMark) return;
@@ -1088,6 +1102,17 @@ defineRecipe({ id: "tally", ships: "1.0", label: { ar: "الرقم أولًا", 
   });
   var end = landed + 0.1 + travel * 0.85 + order.length * each + 0.4;
   pEmphasisWipe(ctx, P, end - 0.2, 0.55, false, figMark);
+  if (figMark && carrier === n.word) {
+    // The figure's own highlight is not drawn while the figure counts (visibility off on the mark, the figure alone stays visible), and it draws in behind the figure when it lands:
+    // it opens from the figure's own box to the whole highlight, in the recipe's easing. Nothing of it (chip, marker, underline) is ever left at home, empty.
+    var m = ctx.rect(figMark), home0 = landed + 0.1 + travel, pct = function (a, b) { return round3(a / Math.max(1, b) * 100); };
+    var around = [pct(r.y - m.y, m.h), pct(m.x + m.w - r.x - r.w, m.w), pct(m.y + m.h - r.y - r.h, m.h), pct(r.x - m.x, m.w)];
+    n.word.style.visibility = "visible"; n.word.setAttribute("data-m-vis", "1");
+    // the clip only closes round the figure at the moment it is home (before that the clip is wide open, or it would cut away the figure while it travels outside the highlight), then opens
+    P.add("number-highlight-open", ctx.sel(figMark), { at: home0 - 0.04, dur: 0.04, from: { clipInset: [-3000, -3000, -3000, -3000] }, to: { clipInset: around }, rest: { clipInset: [0, 0, 0, 0] }, ease: "linear", delay: 0,
+      then: [{ dt: 0.4, to: { clipInset: [0, 0, 0, 0] }, ease: "in-out-cubic" }] });
+    P.add("number-highlight-show", ctx.sel(figMark), { at: home0, dur: 0.02, from: { dash: 0 }, to: { dash: 1 }, rest: { dash: 1 }, ease: "linear", delay: 0 });
+  }
   pKicker(ctx, P, landed + 0.4); pMedia(ctx, P, end); pSub(ctx, P, end + 0.1); pBullets(ctx, P, end + 0.3);
   pNudge(ctx, P, 4.0); pDrift(ctx, P);
 });
@@ -1180,6 +1205,8 @@ function findNumber(ctx) {
 function makeContext(root, opts, times) {
   var rtl = (root.getAttribute("dir") || window.getComputedStyle(root).direction) !== "ltr", counter = 0, i;
   var stale = root.querySelectorAll("[data-m-id],[data-m-count],[data-m-layer]");
+  var kept = root.querySelectorAll("[data-m-vis]");
+  for (i = 0; i < kept.length; i++) { kept[i].removeAttribute("data-m-vis"); kept[i].style.visibility = ""; }
   for (i = 0; i < stale.length; i++) { stale[i].removeAttribute("data-m-id"); stale[i].removeAttribute("data-m-count"); stale[i].removeAttribute("data-m-layer"); }
   var seed = opts.seed !== undefined ? opts.seed >>> 0 : fnv32((root.textContent || "") + "|" + (opts.recipe || "")) >>> 0;
   var engine = hfEngine();

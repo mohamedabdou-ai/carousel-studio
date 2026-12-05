@@ -32,6 +32,8 @@ function findNumber(ctx) {
 function makeContext(root, opts, times) {
   var rtl = (root.getAttribute("dir") || window.getComputedStyle(root).direction) !== "ltr", counter = 0, i;
   var stale = root.querySelectorAll("[data-m-id],[data-m-count],[data-m-layer]");
+  var kept = root.querySelectorAll("[data-m-vis]");
+  for (i = 0; i < kept.length; i++) { kept[i].removeAttribute("data-m-vis"); kept[i].style.visibility = ""; }
   for (i = 0; i < stale.length; i++) { stale[i].removeAttribute("data-m-id"); stale[i].removeAttribute("data-m-count"); stale[i].removeAttribute("data-m-layer"); }
   var seed = opts.seed !== undefined ? opts.seed >>> 0 : fnv32((root.textContent || "") + "|" + (opts.recipe || "")) >>> 0;
   var engine = hfEngine();
