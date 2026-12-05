@@ -80,7 +80,7 @@ Because one post won't close that gap. Thousands of creators posting in Arabic e
 
 ## The maker
 
-**Mohamed Abdou** (محمد عبده) is the founder of **Pyramedia X** in Dubai and works in digital marketing and AI automation. He explains AI tools in Arabic on Instagram, TikTok and YouTube, and the examples on this page are real posts from his account, made end to end with the plugin.
+**Mohamed Abdou** (محمد عبده) is the founder of **Pyramedia X** in Dubai and works in digital marketing and AI automation. He explains AI tools in Arabic on Instagram, TikTok and YouTube, and the Creator, Poster and Notebook examples on this page are real posts from his account, made end to end with the plugin. The samples of the new looks are demo posts.
 
 He also made [Reel Studio](https://github.com/mohamedabdou-ai/reel-studio), a free, open-source studio for editing Arabic Reels.
 
@@ -186,9 +186,9 @@ A page that opens in your browser, on phone or computer. Edit text in place, swi
 
 ## Real posts
 
-Posts from Mohamed Abdou's account, made end to end with the plugin. Slide 1 is on the right, the way an Arabic carousel reads.
+The first three examples are posts from Mohamed Abdou's account, made end to end with the plugin. Slide 1 is on the right, the way an Arabic carousel reads.
 
-<p align="center"><img src="docs/readme/covers.gif" alt="Three looping video covers, one per style" width="760"></p>
+<p align="center"><img src="docs/readme/covers.gif" alt="Three looping video covers in three looks" width="760"></p>
 
 **Creator**: white cards with thick borders, a hard shadow and yellow for what matters.
 
