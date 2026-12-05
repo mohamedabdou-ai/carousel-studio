@@ -2,7 +2,8 @@
  *
  * This chunk carries every surface that is not the core editor: the Brand Book, Brand Home and the Studio's secondary screens
  * (Preview, Motion, Copy, Export, About). cs-ui.js has a 200 KiB budget, so those surfaces live here and register themselves in
- * CS.ui._.screens; the shell builds them on first use. All helpers come from CS.ui._ (cs-ui.js loads first). */
+ * CS.ui._.screens; the shell builds them on first use. All helpers come from CS.ui._ (cs-ui.js loads first). The Brand Book's stylesheet (about 9 KB) is
+ * not in this chunk, which is at its size ceiling: it is src/bookcss in cs-export.js, loaded before this chunk, and brandbook/css.js reads it. */
 
 CS.ui = CS.ui || {};
 CS.ui._.screens = CS.ui._.screens || {};

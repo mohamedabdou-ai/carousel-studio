@@ -82,6 +82,8 @@ function loadChunks(extra = {}) {
   vm.runInContext(chunkText("cs-approval.js"), sandbox, { filename: "cs-approval.js" });
   vm.runInContext(ui, sandbox, { filename: "cs-ui.js" });
   if (!extra.coreOnly) {
+    // The Brand Book's stylesheet is part of cs-export.js (src/bookcss): the real source is read, not copied, and runs before the book like it does in a page.
+    if (!extra.noBookCss) vm.runInContext("(function () { var CS = window.CS;\n" + fs.readFileSync(path.join(root, "src", "bookcss", "bookcss.js"), "utf8") + "\n})();", sandbox, { filename: "bookcss.js" });
     let book = chunkText("cs-brandbook.js");
     if (extra.bookInternals) book = book.replace(/\}\)\(\);\s*$/, "CS.ui.__book = { ensureStyle, printableHtml };\n})();");
     vm.runInContext(book, sandbox, { filename: "cs-brandbook.js" });
@@ -1581,4 +1583,15 @@ test("the Brand Book style it mounts and the printable copy it returns keep thei
   const html = w.CS.ui.__book.printableHtml(el, { name: "Fixture Brand" }, { display: "", body: "", latin: "", roles: { bg: "#FFFFFF" } }, { slides: [] });
   assert.ok(html === PRINTABLE_PREFIX + mounted[0].textContent + PRINTABLE_SUFFIX, "the printable copy is the head, the stylesheet, the body rule and the book");
   assert.equal(sha256(html), PRINTABLE_SHA);
+});
+
+test("without cs-export.js the book fails with E_DEP_LOAD instead of an unstyled book or an unstyled printable copy", () => {
+  const w = loadChunks({ bookInternals: true, noBookCss: true }), mounted = [];
+  w.document.head.appendChild = (node) => mounted.push(node);
+  const el = { cloneNode: () => ({ querySelectorAll: () => [], outerHTML: "<article></article>" }), querySelectorAll: () => [] };
+  const theme = { display: "", body: "", latin: "", roles: { bg: "#FFFFFF" } };
+  for (const run of [() => w.CS.ui.__book.ensureStyle(), () => w.CS.ui.__book.printableHtml(el, { name: "Fixture Brand" }, theme, { slides: [] })]) {
+    assert.throws(run, (e) => e.code === "E_DEP_LOAD" && /cs-export\.js/.test(e.message));
+  }
+  assert.equal(mounted.length, 0, "no empty style element is left behind");
 });

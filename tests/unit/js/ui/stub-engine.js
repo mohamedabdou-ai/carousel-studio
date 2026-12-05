@@ -1,4 +1,6 @@
 /* Test double of the engine chunks (cs-core, cs-qa, cs-paint, cs-motion, cs-export) for exercising cs-ui.js and cs-brandbook.js.
+ * The Brand Book stylesheet is not faked: it is CS.export._bookCss, from src/bookcss in the real cs-export.js, and the book refuses to mount without it. The page
+ * builder appends the real source after this file (tests/mobile-e2e/build_fixture.py).
  *
  * It implements just enough of CONTRACT 4.3-4.7 to drive the Studio in a browser: real archetype templates and real preset CSS are used,
  * so slides look close to the real engine, but there is no fitting, no real painter and no real encoder. Never shipped. */

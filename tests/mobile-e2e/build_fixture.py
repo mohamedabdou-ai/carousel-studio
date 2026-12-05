@@ -33,6 +33,7 @@ REPO = Path(__file__).resolve().parents[2]
 SKILL = REPO / "plugins" / "carousel-studio" / "skills" / "carousel-design"
 STUB = REPO / "tests" / "unit" / "js" / "ui" / "stub-engine.js"
 CANON = REPO / "src" / "lib" / "canon.js"                           # the real canonical JSON and hashes: the approval chunk reads CS.core.canon
+BOOKCSS = REPO / "src" / "bookcss" / "bookcss.js"                   # the Brand Book stylesheet: it ships in cs-export.js, and cs-brandbook.js reads it at load
 STUBBED = ("qa", "paint", "motion", "hf", "mp4", "export")          # engine chunks replaced by an empty module (core carries the stub itself)
 VISUAL = ("art", "visual", "qa-visual", "visual-ui")                  # the visual language, IS-1 order; blanked with the stub engine
 FAMILIES = {
@@ -83,7 +84,9 @@ def assemble_root(dest: Path, real_engine: bool = False, visual_ui: bool = False
         return root
     # The stub is followed by the real src/lib/canon.js (read, not copied), so the real cs-approval.js chunk runs on real hashes.
     canon = '(function () {\n  "use strict";\n  var CS = window.CS;\n' + CANON.read_text(encoding="utf-8") + "\n})();\n"
-    (runtime / "cs-core.js").write_text("(function () {\n" + STUB.read_text(encoding="utf-8") + "\n})();\n" + canon, encoding="utf-8")
+    # The Brand Book stylesheet is real too (read, not copied): the export chunk is blanked, and the book fails with E_DEP_LOAD without the string it carries.
+    bookcss = '(function () {\n  "use strict";\n  var CS = window.CS;\n' + BOOKCSS.read_text(encoding="utf-8") + "\n})();\n"
+    (runtime / "cs-core.js").write_text("(function () {\n" + STUB.read_text(encoding="utf-8") + "\n})();\n" + canon + bookcss, encoding="utf-8")
     for name in STUBBED + tuple(n for n in VISUAL if not (visual_ui and n == "visual-ui")):
         (runtime / f"cs-{name}.js").write_text("(function () {})();\n", encoding="utf-8")
     return root

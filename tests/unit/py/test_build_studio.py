@@ -25,7 +25,7 @@ import b7_support as support  # noqa: E402
 REPO = Path(__file__).resolve().parents[3]
 PACKAGE_VERSION = json.loads((REPO / "package.json").read_text(encoding="utf-8"))["version"]
 SKILL = REPO / "plugins" / "carousel-studio" / "skills" / "carousel-design"
-SRC_DIRS = [REPO / "src" / "ui", REPO / "src" / "brandbook"]
+SRC_DIRS = [REPO / "src" / "ui", REPO / "src" / "brandbook", REPO / "src" / "bookcss"]   # bookcss: the Brand Book stylesheet, shipped inside cs-export.js
 OWNER_STRINGS = ["محمد عبده", "Mohamed Abdou", "mohamed.abdou90", "mohamedabdou", "pyraai"]
 BASE_CHUNKS = ["core", "approval", "qa", "paint", "motion", "hf", "mp4", "export", "ui", "brandbook"]
 VISUAL_CHUNKS = ["art", "visual", "qa-visual", "visual-ui"]

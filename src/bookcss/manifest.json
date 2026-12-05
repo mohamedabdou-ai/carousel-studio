@@ -1,0 +1,6 @@
+{
+  "module": "bookcss",
+  "chunk": "cs-export.js",
+  "order": 1,
+  "files": ["bookcss.js"]
+}

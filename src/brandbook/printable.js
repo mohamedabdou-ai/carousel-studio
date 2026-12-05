@@ -37,5 +37,5 @@ function printableHtml(el, brand, theme, state) {
   var faces = usedFontFaces([theme.display, theme.body, theme.latin]);
   var dir = U.uiDir(), lang = U.uiLang();
   return "<!doctype html><html lang=\"" + lang + "\" dir=\"" + dir + "\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>" +
-    U.esc(brand.name) + "</title><style>" + faces + "\n" + BB_CSS + "\nbody{margin:0;padding:clamp(12px,3vw,32px);background:" + theme.roles.bg + "}</style></head><body>" + copy.outerHTML + "</body></html>";
+    U.esc(brand.name) + "</title><style>" + faces + "\n" + bookCss() + "\nbody{margin:0;padding:clamp(12px,3vw,32px);background:" + theme.roles.bg + "}</style></head><body>" + copy.outerHTML + "</body></html>";
 }

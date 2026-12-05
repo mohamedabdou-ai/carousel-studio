@@ -156,6 +156,7 @@ carousel-studio/                          public GitHub repo; doubles as the mar
 │  ├─ hf/        manifest.json  …                                                  → cs-hf.js (B3)
 │  ├─ mp4/       manifest.json  …                                                  → cs-mp4.js (B3)
 │  ├─ export/    manifest.json  …                                                  → cs-export.js (B3)
+│  ├─ bookcss/   manifest.json  bookcss.js   the Brand Book stylesheet                → cs-export.js, second module (read by cs-brandbook.js)
 │  ├─ ui/        manifest.json  …                                                  → cs-ui.js (B5)
 │  └─ brandbook/ manifest.json  …                                                  → cs-brandbook.js (B5)
 ├─ tools/        build.mjs  sync_shared.py  check_directory.py  font_coverage.py  release.py  identity.json   (B1)
@@ -165,7 +166,7 @@ carousel-studio/                          public GitHub repo; doubles as the mar
 │  ├─ golden/  parity/  corpus-bad/  corpus-clean/  video/  mobile-e2e/  fixtures/
 └─ evals/        triggers/ behaviour/ copy-quality/ dialect-panels/ hook-compression/ hookbank-mapping/
 ```
-`src/lib` and `src/core` are both built into **`cs-core.js`** (lib files first). All other `src/<module>/` map 1:1 to `runtime/cs-<module>.js`.
+`src/lib` and `src/core` are both built into **`cs-core.js`** (lib files first), and `src/export` and `src/bookcss` into **`cs-export.js`** (export first). All other `src/<module>/` map 1:1 to `runtime/cs-<module>.js`.
 
 ### 1.2 Plugin (`plugins/carousel-studio/`)
 ```
@@ -421,7 +422,7 @@ One global namespace, `window.CS`, with sub-modules **`CS.core`, `CS.qa`, `CS.pa
   })();
   ```
   Files of one chunk share the IIFE scope. `src/lib` (`order` 0) + `src/core` (`order` 1) form `cs-core.js`. Output is not minified (readable, ≤ 240 KiB per chunk; the build fails above that).
-- **Load order** in every page: `cs-core, cs-qa, cs-paint, cs-motion, cs-hf, cs-mp4, cs-export, cs-ui, cs-brandbook, cs-art, cs-visual, cs-qa-visual, cs-visual-ui`. A chunk may only *define* things at load time; it calls other chunks only at call time.
+- **Load order** in every page: `cs-core, cs-qa, cs-paint, cs-motion, cs-hf, cs-mp4, cs-export, cs-ui, cs-brandbook, cs-art, cs-visual, cs-qa-visual, cs-visual-ui`. A chunk may only *define* things at load time; it calls other chunks only at call time. One exception is by design: `cs-brandbook.js` reads the Brand Book stylesheet, `CS.export._bookCss` (a string, private, from `src/bookcss`, carried by `cs-export.js` because `cs-brandbook.js` is at its size ceiling), when it loads, so `cs-export.js` must come before it. A page that lacks `cs-export.js` gets `E_DEP_LOAD` ("The Brand Book styles are not loaded (cs-export.js).") when the Brand Book is mounted or printed, never an unstyled book.
 - **Root utilities** (written by B4 in `src/lib/root.js`, first file of `cs-core.js`):
   ```ts
   CS.version: "cs-1.2.0"

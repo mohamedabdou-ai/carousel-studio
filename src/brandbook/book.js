@@ -338,6 +338,6 @@ function ensureStyle() {
   if (document.getElementById("cs-bb-css")) return;
   var s = document.createElement("style");
   s.id = "cs-bb-css";
-  s.textContent = BB_CSS;
+  s.textContent = bookCss();
   document.head.appendChild(s);
 }
