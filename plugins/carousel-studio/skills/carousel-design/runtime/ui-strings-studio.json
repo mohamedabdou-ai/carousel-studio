@@ -1155,6 +1155,13 @@
    "msa-white": "تصميم هذا السلايد يدوي ولا مكان فيه لصورتك",
    "en": "This hand-designed slide has no place for your photo"
   },
+  "person.why.hand-remove": {
+   "eg": "تصميم السلايد ده مبني حوالين صورتك، فلو شلتها هيفضل مكان فاضي. اطلب من Claude يعيد تصميمه.",
+   "gulf": "تصميم هذا السلايد مبني حول صورتك، فإذا أزلتها يبقى مكان فارغ. اطلب من Claude إعادة تصميمه.",
+   "levant": "تصميم هالسلايد مبني حول صورتك، فإذا شلتها بيضل مكان فاضي. اطلب من Claude يعيد تصميمه.",
+   "msa-white": "تصميم هذا السلايد مبني حول صورتك، فإذا أزلتها يبقى مكان فارغ. اطلب من Claude إعادة تصميمه.",
+   "en": "This slide's design is built around your photo, so removing it leaves an empty space. Ask Claude to redesign it."
+  },
   "person.why.hand-side": {
    "eg": "الجنب ده ثابت في تصميم السلايد",
    "gulf": "الجهة ثابتة في تصميم السلايد",

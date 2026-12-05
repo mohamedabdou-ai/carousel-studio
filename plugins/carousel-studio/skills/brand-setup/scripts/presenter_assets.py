@@ -118,6 +118,11 @@ def materialize(spec, brand, brand_file, archived_assets=()):
     assets = spec.get("assets", [])
     by_id = {asset["id"]: asset for asset in assets}
     chosen, warnings = {}, []
+    # Poses the creator made with an image tool (pose.generated): their files are AI-generated assets, so the Studio and the posting guide say so.
+    made = set()
+    for pose in (library.get("poses") or {}).values():
+        if isinstance(pose, dict) and pose.get("generated") is True:
+            made.update(i.split("_")[0] for i in [pose.get("portraitAssetId"), *(pose.get("cutoutByFadeEdge") or {}).values()] if isinstance(i, str))
     for owner, key in bindings(library):
         identifier = owner[key]
         if not isinstance(identifier, str) or not ID.fullmatch(identifier):
@@ -141,7 +146,7 @@ def materialize(spec, brand, brand_file, archived_assets=()):
             raise ValueError("the presenter library would exceed the limit of 60 post assets")
         asset = {"id": candidate, "kind": "image", "ref": WEBP_PREFIX + base64.b64encode(data).decode("ascii"),
                  "mime": "image/webp", "width": width, "height": height, "bytes": len(data),
-                 "aiGenerated": False, "mirror": "never"}
+                 "aiGenerated": original in made, "mirror": "never"}
         assets.append(asset)
         by_id[candidate] = asset
         spec["assets"] = assets

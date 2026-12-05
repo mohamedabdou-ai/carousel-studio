@@ -77,3 +77,62 @@ class PersonChoiceTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PersonEditTests(unittest.TestCase):
+    """spec_edit.py person: the command writes the whole choice and replays it with the rest of the record."""
+    from test_spec_edit import EditorTests as _Base
+    setUp = _Base.setUp
+    parse = _Base.parse
+
+    def edit(self, *args):
+        import test_spec_edit
+        done = subprocess.run([sys.executable, str(test_spec_edit.EDITOR), "person", *args, "--spec", str(self.spec), "--format", "json"],
+                              capture_output=True, text=True, encoding="utf-8", env=test_spec_edit.ENV, timeout=120)
+        return done
+
+    def visual(self, slide="s02"):
+        spec = json.loads(self.spec.read_text(encoding="utf-8"))
+        return next(s for s in spec["slides"] if s["id"] == slide).get("visual")
+
+    def test_choose_replace_and_clear(self):
+        self.assertIn(self.edit("s02", "--pose", "thinking", "--side", "right").returncode, (0, 1, 2))
+        self.assertEqual(self.visual()["person"], {"pose": "thinking", "side": "right"})
+        self.assertIn(self.edit("s02", "--hide").returncode, (0, 1, 2))
+        self.assertEqual(self.visual()["person"], {"show": False}, "the new choice replaces the old one")
+        self.assertIn(self.edit("s02", "--pose", "talking").returncode, (0, 1, 2))
+        self.assertEqual(self.visual()["person"], {"pose": "talking"})
+        self.assertIn(self.edit("s02", "--auto").returncode, (0, 1, 2))
+        self.assertNotIn("person", self.visual() or {})
+
+    def test_refusals_leave_the_spec_alone(self):
+        before = self.spec.read_bytes()
+        for args in (("s02", "--hide", "--pose", "talking"), ("s02",), ("s02", "--auto"), ("s01", "--hide"), ("s01", "--side", "left")):
+            done = self.edit(*args)
+            self.assertEqual(done.returncode, 64, (args, done.stdout, done.stderr))
+        self.assertEqual(self.spec.read_bytes(), before)
+
+
+class GeneratedPoseAssetTests(unittest.TestCase):
+    def test_a_generated_pose_travels_as_an_ai_asset_and_an_uploaded_one_does_not(self):
+        import base64, hashlib
+        sys.path.insert(0, str(SKILLS / "carousel-design" / "scripts"))
+        try:
+            import presenter_assets
+        finally:
+            sys.path.pop(0)
+        webp = base64.b64decode("UklGRhoAAABXRUJQVlA4TA0AAAAvAAAAEAcQERGIiP4HAA==")
+        other = webp[:-1] + bytes([webp[-1] ^ 1])
+        ids = ["p-" + hashlib.sha256(b).hexdigest()[:24] for b in (webp, other)]
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp) / "brands" / "demo"
+            folder = home / "assets" / "presenter" / "v1"
+            folder.mkdir(parents=True)
+            for ident, data in zip(ids, (webp, other)):
+                (folder / (ident + ".webp")).write_bytes(data)
+            library = {"version": 1, "poses": {"thinking": {"portraitAssetId": ids[0], "generated": True}, "talking": {"portraitAssetId": ids[1]}}}
+            spec = {"style": {"presetId": "presence@1.0"}, "assets": []}
+            brand = {"visual": {"presenter": library}}
+            presenter_assets.materialize(spec, brand, str(home / "brand.json"))
+        flags = {a["id"].split("_")[0]: a["aiGenerated"] for a in spec["assets"]}
+        self.assertEqual(flags, {ids[0]: True, ids[1]: False})

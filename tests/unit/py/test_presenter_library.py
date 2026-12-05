@@ -104,6 +104,25 @@ class PresenterLibraryTests(unittest.TestCase):
         self.assertFalse((self.root / ".locks").exists(), "the lock is removed when it is released")
 
     @unittest.skipUnless(os.environ.get("CS_CHROME"), "skipped: CS_CHROME is not set; set it to the Chrome executable to run the pose image pipeline")
+    def test_a_generated_pose_goes_through_the_same_preparation_and_is_recorded_as_generated(self):
+        photo = self.root / "made.png"
+        photo.write_bytes(png(0))
+        before = self.brand.read_bytes()
+        self.assertEqual(self.cli("pose-add", "--pose", "avatar", "--file", str(photo), "--generated").returncode, 64)
+        self.assertEqual(self.brand.read_bytes(), before)
+        added = self.cli("pose-add", "--pose", "pointing", "--file", str(photo), "--generated", "--face", ".30,.10,.40,.55")
+        self.assertEqual(added.returncode, 0, added.stderr)
+        pose = json.loads(self.brand.read_bytes())["visual"]["presenter"]["poses"]["pointing"]
+        self.assertIs(pose["generated"], True)
+        self.assertEqual(set(pose["cutoutByFadeEdge"]), {"left", "right"}, "prepared exactly like an uploaded photo")
+        self.assertEqual(pose["face"], dict(x=.30, y=.10, w=.40, h=.55), "and held to the same face rectangle")
+        plain = self.cli("pose-add", "--pose", "talking", "--file", str(photo))
+        self.assertEqual(plain.returncode, 0, plain.stderr)
+        self.assertNotIn("generated", json.loads(self.brand.read_bytes())["visual"]["presenter"]["poses"]["talking"])
+        self.assertEqual(self.cli("pose-add", "--pose", "pointing", "--file", str(photo)).returncode, 0)
+        self.assertNotIn("generated", json.loads(self.cli("pose-list").stdout)["poses"]["pointing"], "a photo uploaded over it is a photo")
+
+    @unittest.skipUnless(os.environ.get("CS_CHROME"), "skipped: CS_CHROME is not set; set it to the Chrome executable to run the pose image pipeline")
     def test_single_upload_encodes_two_fades_or_one_frame_and_removes_only_unused_files(self):
         photo = self.root / "upload.png"
         photo.write_bytes(png(0))

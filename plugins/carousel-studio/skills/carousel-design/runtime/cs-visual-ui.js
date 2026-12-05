@@ -426,6 +426,7 @@ CS.vui = CS.vui || {};
     if (m.choice) acts.push(h("button", { type: "button", class: "ui-btn ui-btn--ghost", dataset: { personAction: "reset" }, onclick: function () { change(ctx, s, "reset"); } }, icon("rotate-ccw"), t("person.auto")));
     kids.push(h("div", { class: "ui-actions-grid" }, acts));
     if (m.shown && !m.canRemove.ok && m.canRemove.reason) kids.push(h("p", { class: "ui-hint" }, reason(m.canRemove.reason)));
+    if (m.shown && m.hand && m.canRemove.ok) kids.push(h("p", { class: "ui-hint", dataset: { personHint: "hand-remove" } }, reason("hand-remove")));
     return U.sec(title, t("person.hint"), kids, "ui-person");
   }
 
