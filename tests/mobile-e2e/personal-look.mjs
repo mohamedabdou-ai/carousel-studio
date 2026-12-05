@@ -13,7 +13,6 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { buildStudioPage, launchChromium, openStudio } from "../../plugins/carousel-studio/skills/carousel-design/scripts/cover_video.mjs";
-process.env.CS_ALL_PRESETS = "1";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const LINT = path.join(ROOT, "plugins/carousel-studio/skills/carousel-design/scripts/preset_lint.py");

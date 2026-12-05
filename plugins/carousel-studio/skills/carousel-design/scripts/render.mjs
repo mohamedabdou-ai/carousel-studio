@@ -5,12 +5,12 @@
  *   node render.mjs --spec FILE [--brand FILE] --out DIR [--formats png,jpeg,pdf,zip,qa[,source]] [--variants 3x4,4x5]
  *                   [--video internal|hyperframes|none] [--studio FILE] [--lang ar|en] [--timeout MS]
  *                   [--chromium PATH] [--headed] [--save-plan] [--contact-sheet] [--format json|text]
- *   node render.mjs --preflight --spec FILE [--brand FILE] [--presets creator,poster,notebook] [--format json|text]
+ *   node render.mjs --preflight --spec FILE [--brand FILE] [--presets all|creator,poster] [--format json|text]
  *   node render.mjs --covers FILE --spec FILE [--brand FILE] --out DIR [--presets all|creator,poster] [--format json|text]
  *   node render.mjs --style-sheet --spec FILE [--brand FILE] --out DIR [--format json|text]
  *
  * --preflight is for the design huddle: nothing is exported and no video is made. The cover and slide 2 of the post are rendered in each
- * candidate preset (all three shipped presets by default) and put through the rendered gates, so a cover too small at 130 px, with a
+ * candidate preset (every look this build installs, by default) and put through the rendered gates, so a cover too small at 130 px, with a
  * dead zone, fails a gate or does not allow the topic's motion is found before any design decision is made. One line per preset; a
  * JSON object with the findings when --format json.
  *
@@ -34,6 +34,22 @@ import { pathToFileURL, fileURLToPath } from "node:url";
 import { EXIT, LaneError, buildStudioPage, haveTool, launchChromium, openStudio, presenterInputs, renderCoverVideo, attachCoverClip, attachExportProgress, HYPERFRAMES_VERSION, insideFile } from "./cover_video.mjs";
 import { planSpec, savePlanSpec, readPlanSource, loadPlanner } from "./plan.mjs";
 import { drawContact } from "./render_contact.mjs";
+
+/** The twin of build_studio.py loads_by_default: a look loads when the release it ships in is at or below the plugin's version (tests/unit/py/test_build_studio.py holds the two together). */
+function versionCore(text) { const m = /^(?:cs-)?(\d+(?:\.\d+)*)/.exec(String(text ?? "").trim()); return m ? m[1].split(".").map(Number) : null; }
+function loadsByDefault(ships, version) {
+  const want = versionCore(ships), have = versionCore(version);
+  if (!want || !have) return false;
+  for (let i = 0; i < Math.max(want.length, have.length); i++) { const a = want[i] || 0, b = have[i] || 0; if (a !== b) return a < b; }
+  return true;
+}
+/** How many looks this build installs: every look of the style index that loads by default (all of them under CS_ALL_PRESETS=1, for tests). */
+function installedLookCount(version) {
+  const here = path.dirname(fileURLToPath(import.meta.url));
+  const entries = readJson(path.join(here, "../styles/index.json"), "presets").presets;
+  const have = version ?? readJson(path.join(here, "../../../.claude-plugin/plugin.json"), "plugin").version;
+  return entries.filter((p) => process.env.CS_ALL_PRESETS === "1" || loadsByDefault(p.ships ?? "1.0", have)).length;
+}
 
 const CHUNK = 4 * 1024 * 1024;
 const ALL_FORMATS = ["png", "jpeg", "pdf", "zip", "source", "qa"];
@@ -199,8 +215,8 @@ function videoInfoFrom(check) {
 async function coverLab(page, spec, brand, options = {}) {
   const result = await page.evaluate(async ({ spec, brand, options }) => {
     const { mode = "covers", presets = [], candidates = [] } = options;
-    const reg = CS.core.registry, all = reg.listPresets(), shipped = all.filter(p => p.ships === "1.0");
-    const ids = !presets.length && mode === "covers" ? [spec.style.presetId.split("@")[0]] : !presets.length || presets.includes("all") ? shipped.map(p => p.id) : [...new Set(presets)];
+    const reg = CS.core.registry, all = reg.listPresets();   // the looks the build installed: the registry holds exactly what loads by default
+    const ids = !presets.length && mode === "covers" ? [spec.style.presetId.split("@")[0]] : !presets.length || presets.includes("all") ? all.map(p => p.id) : [...new Set(presets)];
     const previews = mode === "covers" ? candidates : [null], rows = [], pictures = [];
     const columns = Math.min(3, Math.max(1, ids.length)), cw = mode === "covers" ? 510 : 700, ch = 690, gap = 16;
     if (mode !== "preflight" && Math.ceil(previews.length * ids.length / columns) * ch + gap > 60000)
@@ -226,7 +242,7 @@ async function coverLab(page, spec, brand, options = {}) {
       const meta = all.find(p => p.id === id), row = { candidate: ci + 1, preset: id };
       for (const key of ["id", "label"]) if (previews[ci]?.[key] !== undefined) row[key] = previews[ci][key];
       rows.push(row);
-      if (!meta || meta.ships !== "1.0") { row.error = "Unknown or unshipped preset: " + id; continue; }
+      if (!meta) { row.error = "Unknown or unshipped preset: " + id; continue; }
       const s = JSON.parse(JSON.stringify(spec));
       s.style = { ...s.style, presetId: id + "@" + meta.version }; delete s.frozen;
       if (previews[ci]) {
@@ -325,7 +341,7 @@ async function main(argv) {
   let spec = input.value;
   checkCoverControls(spec);
   const presetCount = o.presetList.includes("all")
-    ? readJson(path.join(path.dirname(fileURLToPath(import.meta.url)), "../styles/index.json"), "presets").presets.filter(p => p.ships === "1.0").length
+    ? installedLookCount()
     : Math.max(1, new Set(o.presetList).size);
   const candidates = o.coversFile ? coverCandidates(readJson(o.coversFile, "covers"), presetCount) : null;
   let brand = o.brandFile ? readJson(o.brandFile, "brand") : null;
@@ -455,7 +471,7 @@ async function main(argv) {
   }
 }
 
-export { parseArgs, validate, coverCandidates, checkCoverControls, coverLab, preflight, wanted, exportExitCode, coverVideoOutcome, wantsCoverVideo, slideCountReport };
+export { loadsByDefault, installedLookCount, parseArgs, validate, coverCandidates, checkCoverControls, coverLab, preflight, wanted, exportExitCode, coverVideoOutcome, wantsCoverVideo, slideCountReport };
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   main(process.argv.slice(2)).then((c) => { process.exitCode = c; }, (e) => {

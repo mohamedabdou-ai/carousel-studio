@@ -16,7 +16,6 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildStudioPage, launchChromium, openStudio } from "../../plugins/carousel-studio/skills/carousel-design/scripts/cover_video.mjs";
 import { presenceCatalog } from "../mobile-e2e/presence-fixture.mjs";
-process.env.CS_ALL_PRESETS = "1";   // the test also covers the presets held back for a later release (ships 1.2)
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const MANIFEST = path.join(ROOT, "tests/golden/manifest.json");

@@ -10,8 +10,10 @@ import base64
 import contextlib
 import io
 import json
+import os
 import re
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -127,7 +129,7 @@ def make_root(base: Path, chunk_overrides: dict | None = None, chunks: list | No
     (root / "styles" / "index.json").write_text(json.dumps({"schemaVersion": 1, "default": "swiss", "presets": [
         {"id": "swiss", "version": "1.0", "dir": "swiss", "ships": "1.0", "fonts": ["ibm-plex-sans-arabic"]},
         {"id": "creator", "version": "1.0", "dir": "creator", "ships": "1.0", "fonts": ["alexandria"]},
-        {"id": "editorial", "version": "1.1", "dir": "swiss", "ships": "1.1", "fonts": ["cairo"]}]}), encoding="utf-8")
+        {"id": "editorial", "version": "1.1", "dir": "swiss", "ships": "2.1", "fonts": ["cairo"]}]}), encoding="utf-8")
     (root / "occasions").mkdir()
     (root / "occasions" / "index.json").write_text('{"schemaVersion":1,"packs":[]}', encoding="utf-8")
     data = root / "data"
@@ -693,13 +695,50 @@ class TestBuildErrors(BuilderCase):
 
 
 class TestHelpers(unittest.TestCase):
-    def test_presence_is_available_only_with_the_gated_preset_switch(self):
+    def test_a_look_loads_when_its_release_is_at_or_below_the_plugin_version(self):
+        decide = BUILDER.loads_by_default
+        for ships, version, expected in (("1.0", "1.2.0", True), ("1.2", "1.2.0", True), ("2.0", "1.2.0", False), ("2.0", "2.0.0", True),
+                                         ("2.0", "cs-2.0.0", True), ("2.0", "2.0.0-rc.1", True), ("2.0", "2.1.3", True), ("2.1", "2.0.0", False),
+                                         ("3.0", "2.9.9", False), ("10.0", "9.0.0", False), ("", "2.0.0", False), ("later", "2.0.0", False), (None, "2.0.0", False)):
+            self.assertEqual(decide(ships, version), expected, (ships, version))
+
+    def test_the_default_looks_follow_the_plugin_version(self):
         from unittest.mock import patch
+        index = {p["id"]: p["ships"] for p in json.loads((SKILL / "styles" / "index.json").read_text(encoding="utf-8"))["presets"]}
         with patch.dict("os.environ", {"CS_ALL_PRESETS": ""}):
-            self.assertEqual([p["id"] for p in BUILDER.load_presets(SKILL)[1]], ["creator", "notebook", "poster"])
-        with patch.dict("os.environ", {"CS_ALL_PRESETS": "1"}):
-            enabled = {p["id"]: p["ships"] for p in BUILDER.load_presets(SKILL)[1]}
-            self.assertEqual(enabled.get("presence"), "2.0")
+            on_1_2 = sorted(p["id"] for p in BUILDER.load_presets(SKILL, "1.2.0")[1])
+            self.assertEqual(on_1_2, ["creator", "notebook", "poster"], "a 1.2-style build shows the three looks of 1.x")
+            on_2_0 = sorted(p["id"] for p in BUILDER.load_presets(SKILL)[1])
+            self.assertEqual(on_2_0, ["creator", "heritage", "interface", "notebook", "poster", "presence", "swiss"], "this build (2.0) shows all seven")
+            self.assertEqual(on_2_0, sorted(index), "every look of the style index loads by default in 2.0")
+
+    def test_a_look_held_back_for_a_later_release_loads_only_with_the_switch(self):
+        from unittest.mock import patch
+        index = json.loads((SKILL / "styles" / "index.json").read_text(encoding="utf-8"))
+        held = {**next(p for p in index["presets"] if p["id"] == "swiss"), "ships": "2.1"}
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            shutil.copytree(SKILL / "styles", root / "styles")
+            index["presets"] = [held if p["id"] == "swiss" else p for p in index["presets"]]
+            (root / "styles" / "index.json").write_text(json.dumps(index), encoding="utf-8")
+            with patch.dict("os.environ", {"CS_ALL_PRESETS": ""}):
+                self.assertNotIn("swiss", [p["id"] for p in BUILDER.load_presets(root)[1]])
+            with patch.dict("os.environ", {"CS_ALL_PRESETS": "1"}):
+                self.assertIn("swiss", [p["id"] for p in BUILDER.load_presets(root)[1]])
+
+    def test_the_render_tool_decides_the_same_way(self):
+        """render.mjs keeps a JavaScript twin of loads_by_default (it counts the installed looks before a page exists): same table, same answers."""
+        table = [("1.0", "1.2.0"), ("2.0", "1.2.0"), ("2.0", "2.0.0"), ("2.0", "cs-2.0.0"), ("2.0", "2.0.0-rc.1"), ("2.1", "2.0.0"), ("10.0", "9.0.0"), ("", "2.0.0"), ("later", "2.0.0")]
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("node is not installed")
+        code = ("import(process.argv[1]).then(m => console.log(JSON.stringify(JSON.parse(process.argv[2]).map(([a, b]) => m.loadsByDefault(a, b)))))")
+        done = subprocess.run([node, "-e", code, (SKILL / "scripts" / "render.mjs").as_uri(), json.dumps(table)], capture_output=True, text=True, encoding="utf-8")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(json.loads(done.stdout), [BUILDER.loads_by_default(a, b) for a, b in table])
+        done = subprocess.run([node, "-e", "import(process.argv[1]).then(m => console.log(m.installedLookCount()))", (SKILL / "scripts" / "render.mjs").as_uri()],
+                              capture_output=True, text=True, encoding="utf-8", env={**os.environ, "CS_ALL_PRESETS": ""})
+        self.assertEqual(int(done.stdout.strip()), len(BUILDER.load_presets(SKILL)[1]))
 
     def test_legacy_oversize_decks_open_but_keep_the_slide_count_block(self):
         from _cs import qa

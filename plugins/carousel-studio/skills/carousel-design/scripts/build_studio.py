@@ -41,7 +41,7 @@ except Exception:  # pragma: no cover - exercised only when _cs is absent
         except Exception:
             pass
 
-ENGINE = "cs-1.2.0"
+ENGINE = "cs-2.0.0"
 # IS-1 load order. The four visual chunks follow qa and ui because they register into CS.qa._ and CS.ui._ at load. The nine of 1.0 must exist;
 # the four of 1.1 are embedded when their file exists, so a tree built before them still makes a page that behaves as 1.0 (the absence rule),
 # and the build says so on stderr instead of failing.
@@ -190,12 +190,28 @@ def fill_template(template: str, strings: dict, dialect: str, brand_name: str = 
     return out
 
 
-def load_presets(root: Path):
+def version_core(text) -> tuple | None:
+    """The numbers of a version ("2.0", "2.0.0", "cs-2.0.0", "2.0.0-rc.1" -> (2, 0, 0)), None when there are none."""
+    match = re.match(r"^(?:cs-)?(\d+(?:\.\d+)*)", str(text or "").strip())
+    return tuple(int(part) for part in match.group(1).split(".")) if match else None
+
+
+def loads_by_default(ships, version: str | None = None) -> bool:
+    """THE decision: a look loads when the release it ships in is at or below the plugin's own version. A look whose `ships` is a later
+    release (or unreadable) stays out until CS_ALL_PRESETS=1 (load_presets). `version` defaults to this build's engine version."""
+    want, have = version_core(ships), version_core(version if version is not None else ENGINE)
+    if want is None or have is None:
+        return False
+    size = max(len(want), len(have))
+    return want + (0,) * (size - len(want)) <= have + (0,) * (size - len(have))
+
+
+def load_presets(root: Path, version: str | None = None):
     index = read_json(root / "styles" / "index.json")
     presets, decors, order = [], [], []
-    every = os.environ.get("CS_ALL_PRESETS") == "1"   # tests only: also load the presets held back for a later release
+    every = os.environ.get("CS_ALL_PRESETS") == "1"   # tests only: also load a look held back for a later release
     for entry in index.get("presets", []):
-        if entry.get("ships", "1.0") != "1.0" and not every:
+        if not every and not loads_by_default(entry.get("ships", "1.0"), version):
             continue
         directory = root / "styles" / entry["dir"]
         preset = read_json(directory / "preset.json")

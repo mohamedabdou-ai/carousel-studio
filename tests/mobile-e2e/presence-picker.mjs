@@ -27,7 +27,7 @@ brand.visual = Object.assign({}, brand.visual, { presetId: "presence@1.0" });   
 fs.writeFileSync(path.join(work, "spec.json"), JSON.stringify(spec)); fs.writeFileSync(path.join(work, "brand.json"), JSON.stringify(brand));
 for (const dialect of ["eg", "en"]) {
   const r = spawnSync("python", [path.join(root, "plugins/carousel-studio/skills/carousel-design/scripts/build_studio.py"), "--spec", path.join(work, "spec.json"), "--brand", path.join(work, "brand.json"),
-    "--view", "design", "--standalone", "--no-validate", "--ui-dialect", dialect, "--out", path.join(work, dialect + ".html")], { encoding: "utf8", env: { ...process.env, CS_ALL_PRESETS: "1", PYTHONIOENCODING: "utf-8" } });
+    "--view", "design", "--standalone", "--no-validate", "--ui-dialect", dialect, "--out", path.join(work, dialect + ".html")], { encoding: "utf8", env: { ...process.env, PYTHONIOENCODING: "utf-8" } });
   if (r.status) { console.error(r.stderr || r.stdout); process.exit(1); }
 }
 const mock = fs.readFileSync(path.join(here, "mock-claude.js"), "utf8");

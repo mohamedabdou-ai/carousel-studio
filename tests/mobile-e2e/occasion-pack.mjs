@@ -2,7 +2,7 @@
 //
 //   node tests/mobile-e2e/occasion-pack.mjs [--dialect eg|en] [--presets a,b]
 //
-// For each of the seven looks (the held-back ones load with CS_ALL_PRESETS):
+// For each of the seven looks (all of them load by default in 2.0):
 //   - the pack is registered in the built page and its ornament sheet is in the page (kept by the serialiser, read by the painter);
 //   - a deck of the showcase catalogue with style.occasionId on has data-occasion on every slide and passes the rendered gates (no BLOCK, no FIX);
 //   - with the pack off (no occasionId, or null) the slide markup is identical to the markup without the key, and the painted cover is pixel-identical;
@@ -15,7 +15,6 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildStudioPage, launchChromium, openStudio } from "../../plugins/carousel-studio/skills/carousel-design/scripts/cover_video.mjs";
 import { presenceCatalog } from "./presence-fixture.mjs";
-process.env.CS_ALL_PRESETS = "1";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const args = process.argv.slice(2);

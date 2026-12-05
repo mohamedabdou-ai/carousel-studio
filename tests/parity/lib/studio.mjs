@@ -54,7 +54,7 @@ export function buildStudioFor({ root, runtime, specFile, brandFile, work }) {
   const args = [...py.slice(1), "-X", "utf8", script, "--spec", specFile, "--view", "design", "--standalone", "--out", out];
   if (brandFile) args.push("--brand", brandFile);
   if (skillRoot) args.push("--skill-root", skillRoot);
-  const r = spawnSync(py[0], args, { encoding: "utf8", windowsHide: true, maxBuffer: 256 * 1024 * 1024, env: { ...process.env, PYTHONUTF8: "1", CS_ALL_PRESETS: "1" } });   // also the presets held back for a later release
+  const r = spawnSync(py[0], args, { encoding: "utf8", windowsHide: true, maxBuffer: 256 * 1024 * 1024, env: { ...process.env, PYTHONUTF8: "1" } });
   if (r.status !== 0) throw new Error("build_studio.py failed (exit " + r.status + "): " + String(r.stderr || r.stdout).trim().split("\n").slice(-3).join(" | "));
   return out;
 }

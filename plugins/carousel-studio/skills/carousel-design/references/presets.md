@@ -1,6 +1,6 @@
 # Style presets (v1)
 
-Seven looks ship in 2.0: `creator`, `notebook`, `poster`, `swiss`, `interface`, `heritage` and `presence` (`ships` in `styles/index.json`; the 1.2 builds show the first three, and `CS_ALL_PRESETS=1` loads all seven in tests and local renders). Files: `styles/index.json` (order of the Style tab), `styles/<id>/preset.json` (tokens, `art`, `tones`) and `styles/<id>/decor.css` (the look). Occasion packs are a separate layer a creator turns on over any look: `occasions.md`.
+Seven looks ship in 2.0: `creator`, `notebook`, `poster`, `swiss`, `interface`, `heritage` and `presence` (`ships` in `styles/index.json`: a look loads when the release it ships in is at or below the plugin's version, so a 1.2 build shows the first three; `CS_ALL_PRESETS=1` also loads a look held back for a later release, for tests). Files: `styles/index.json` (order of the Style tab), `styles/<id>/preset.json` (tokens, `art`, `tones`) and `styles/<id>/decor.css` (the look). Occasion packs are a separate layer a creator turns on over any look: `occasions.md`.
 
 A preset is **tokens + `decor.css` + variant flags, never a new layout**. Archetype partials own layout, the preset owns colour, type, decoration and the look of every chrome element. How a preset combines with a brand, an occasion and per-post overrides is in `layer-model.md`; the CSS rules are in the contract (section 6.3) and are enforced by `scripts/preset_lint.py`.
 

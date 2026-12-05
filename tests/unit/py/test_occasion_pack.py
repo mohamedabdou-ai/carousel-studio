@@ -114,7 +114,7 @@ class BuiltPage(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             out = Path(d) / "studio.html"
             spec = REPO / "tools" / "examples" / "showcase.spec.json"
-            r = run([DESIGN / "scripts" / "build_studio.py", "--spec", spec, "--view", "design", "--standalone", "--out", out], env=dict(ENV, CS_ALL_PRESETS="1"))
+            r = run([DESIGN / "scripts" / "build_studio.py", "--spec", spec, "--view", "design", "--standalone", "--out", out], env=ENV)
             self.assertEqual(r.returncode, 0, r.stderr)
             html = out.read_text(encoding="utf-8")
             m = re.search(r'<script type="application/json" id="cs-occasions">(.*?)</script>', html, re.S)

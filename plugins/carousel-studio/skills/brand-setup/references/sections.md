@@ -116,7 +116,7 @@ The `fingerprint` object is exactly the output of `fingerprint.py --format json`
 
 ### 4.4 Visual identity (section 4)
 
-When the active catalog includes `presence` (2.0, currently `CS_ALL_PRESETS=1`), offer the creator photos once, in one message made of `VI-12`, `VI-13` and `VI-14` of the question bank in the creator's dialect. Skip this offer in the standard 1.2 catalog. The creator can skip the whole offer or send what they already have. The two ways to a clean cut-out are a transparent picture they already own or a connected tool that can remove a background (with their permission); without either, the photo appears in a frame. Never require a tool.
+When the active catalog includes `presence` (every 2.0 build does), offer the creator photos once, in one message made of `VI-12`, `VI-13` and `VI-14` of the question bank in the creator's dialect. Skip this offer on a 1.2 catalog, which has no `presence`. The creator can skip the whole offer or send what they already have. The two ways to a clean cut-out are a transparent picture they already own or a connected tool that can remove a background (with their permission); without either, the photo appears in a frame. Never require a tool.
 
 **A personal look (optional).** After the visual answers are saved, offer once, with `VI-17`, a style of the creator's own built from posts they like. Follow `personal-look.md`; «بعدين» ends the offer. Nothing about it is saved to `references[]`.
 

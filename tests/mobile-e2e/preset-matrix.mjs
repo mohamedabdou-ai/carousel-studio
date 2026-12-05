@@ -18,7 +18,6 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildStudioPage, launchChromium, openStudio } from "../../plugins/carousel-studio/skills/carousel-design/scripts/cover_video.mjs";
 import { runPresenceMatrix } from "./presence-matrix.mjs";
-process.env.CS_ALL_PRESETS = "1";   // the test also covers the presets held back for a later release (ships 1.2)
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const args = process.argv.slice(2);

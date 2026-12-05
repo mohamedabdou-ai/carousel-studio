@@ -34,7 +34,7 @@ class PresenterLibraryTests(unittest.TestCase):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)
-        self.env = dict(os.environ, CS_WORKSPACE=str(self.root), CS_ALL_PRESETS="1", PYTHONUTF8="1")
+        self.env = dict(os.environ, CS_WORKSPACE=str(self.root), PYTHONUTF8="1")
         self.brand = self.root / "brands" / "studio-lab" / "brand.json"
         self.assertEqual(self.cli("new", "--name", "Studio Lab", "--dialect", "en").returncode, 0)
 

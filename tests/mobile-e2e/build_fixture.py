@@ -111,8 +111,7 @@ def demo_brand(path: str, tmp: Path) -> str:
 
 def build(root: Path, out: Path, args: list[str]) -> None:
     command = [sys.executable, str(SKILL / "scripts" / "build_studio.py"), "--skill-root", str(root), "--no-validate", "--standalone", "--out", str(out), "--format", "json", *args]
-    # The fixtures also cover the presets held back for a later release (ships 1.2), so the build loads every preset.
-    result = subprocess.run(command, capture_output=True, text=True, encoding="utf-8", env={**os.environ, "CS_ALL_PRESETS": "1"})
+    result = subprocess.run(command, capture_output=True, text=True, encoding="utf-8", env=os.environ.copy())
     if result.returncode != 0:
         raise SystemExit(f"build failed ({result.returncode}): {result.stderr.strip()}")
 
