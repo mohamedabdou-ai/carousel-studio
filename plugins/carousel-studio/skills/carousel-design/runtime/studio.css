@@ -1255,7 +1255,7 @@ textarea.ui-input:not(.ui-text) { resize: vertical; }
 }
 
 /* what the kit holds: one line per file kind, the failed ones say what to do */
-.ui-made { display: grid; gap: var(--ui-s-3); }
+.ui-made { display: grid; gap: var(--ui-s-3); margin-bottom: var(--ui-s-4); }
 .ui-made-verdict { display: flex; align-items: center; gap: var(--ui-s-2); margin: 0; }
 .ui-made-verdict .ui-i { flex: none; }
 .ui-made-verdict--ok { color: var(--ui-ok); }
