@@ -386,7 +386,7 @@ function MotionScreen(ctx) {
     if (proposal && !model.tiles.some(function (x) { return x.suggested; })) model = modelFor(engine);
     painted = { rec: engine || {}, seconds: m.seconds || 6, model: model, proposal: JSON.stringify(m.proposal || null) };
     var lead = model.tiles.filter(function (x) { return x.suggested; })[0];
-    if (lead) { suggestHost.hidden = false; suggestHost.appendChild(icon("lightbulb")); suggestHost.appendChild(h("span", {}, h("strong", {}, t("motion.recommended") + " · " + msgOf(lead.label)), " — ", msgOf(lead.why))); }
+    if (lead) { suggestHost.hidden = false; suggestHost.appendChild(icon("lightbulb")); suggestHost.appendChild(h("span", {}, h("strong", {}, t("motion.recommended") + " · " + msgOf(lead.label)), " — ", h("span", { html: bidi(msgOf(lead.why)) }))); }
     var first = true;
     model.tiles.forEach(function (entry) {
       var tile = tileFor(entry, model);

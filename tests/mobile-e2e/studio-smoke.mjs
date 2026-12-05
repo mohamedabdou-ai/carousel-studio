@@ -529,9 +529,10 @@ if (realEngine) await scenario("Motion: a proposal for a motion this cover canno
   const mark = () => page.evaluate(() => ({ tile: document.querySelector("[data-state=suggested]")?.dataset.recipe || null, line: document.querySelector("[data-cs-suggest]")?.hidden ? "" : document.querySelector("[data-cs-suggest]")?.textContent }));
   const engine = await mark();
   if (!engine.tile) throw new Error("without a proposal the engine's suggestion is marked");
-  await page.evaluate(() => CS.ui.current._ctx.setMotion({ proposal: { recipe: "reorder", why: "سبب جديد وصل والشاشة مفتوحة" } }));
+  await page.evaluate(() => CS.ui.current._ctx.setMotion({ proposal: { recipe: "reorder", why: "سبب جديد وصل والشاشة مفتوحة، جرّب Claude الأول." } }));
   await page.waitForFunction(() => document.querySelector("[data-cs-suggest]")?.textContent.includes("سبب جديد وصل"));
   eq((await mark()).tile, "reorder", "the proposal that arrived is now marked");
+  eq(await page.evaluate(() => { const l = document.querySelector("[data-cs-suggest]"); return [...l.querySelectorAll("bdi[dir=ltr]")].map((n) => n.textContent); }), ["Claude"], "a Latin name inside the reason is its own left-to-right run, so the Arabic line around it keeps its order and its full stop");
   await page.evaluate(() => CS.ui.current._ctx.setMotion({ proposal: { recipe: "arrive", why: "مقترح مش متاح هنا" } }));       // arrive needs a person: this look has none
   await page.waitForFunction(() => !document.querySelector("[data-cs-suggest]")?.textContent.includes("سبب جديد وصل"));
   const after = await mark();
