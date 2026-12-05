@@ -2162,9 +2162,10 @@ function MotionScreen(ctx) {
     if (my !== gen) return;
     clear(badgeHost);
     if (!res) { badgeHost.appendChild(h("p", { class: "ui-hint" }, icon("info"), t("motion.loop.unavailable"))); return; }
-    badgeHost.appendChild(h("div", { class: "ui-verdict-main ui-verdict--" + (res.ok ? "ok" : "bad") },
-      icon(res.ok ? "circle-check" : "circle-alert"),
-      h("strong", {}, res.ok ? t("motion.loop.ok") : t("motion.loop.bad"))));
+    var onFile = ctx.exp && ctx.exp.fileLoop, ok = onFile ? onFile.ok : res.ok;   // after an export the line is about the encoded file, before it only about the screen
+    badgeHost.appendChild(h("div", { class: "ui-verdict-main ui-verdict--" + (ok ? "ok" : "bad") },
+      icon(ok ? "circle-check" : "circle-alert"),
+      h("strong", {}, onFile ? t(ok ? "motion.loop.file.ok" : "motion.loop.file.bad") : t(res.ok ? "motion.loop.ok" : "motion.loop.bad"))));
   }
 
   /* ---- the tiles: each plays its own recipe on a copy of the creator's cover, only while in view, a few at a time ---- */
@@ -2559,7 +2560,7 @@ var serializeSource = CS.ui.serializeSource;
  * Everything is derived from the spec by CS.export; the Studio only gates, reports progress and saves. */
 
 var EXPORT_ERRORS = ["E_ENCODER_UNSUPPORTED", "E_DEP_LOAD", "E_PAINT_TAINTED", "E_PAINT_UNSUPPORTED", "E_FONT_MISSING", "E_FIT_OVERFLOW"];
-var PROGRESS_KEYS = { frames: "mp4", video: "documents", mp4: "mp4", slides: "png", pdf: "documents", qa: "checks", zip: "archive", kit: "kit" };
+var PROGRESS_KEYS = { prepare: "prepare", frames: "mp4", video: "documents", mp4: "mp4", slides: "png", pdf: "documents", qa: "checks", zip: "archive", kit: "kit" };
 
 
 /**
@@ -2582,12 +2583,27 @@ function kitSummary(spec, kit, o) {
   if (!wantsVideo) items.push({ id: "video", ok: true, off: true, text: t("export.made.video.off") });
   else if (!video || skipped.some(function (k) { return k.path === "3x4/01-cover.mp4"; })) items.push({ id: "video", ok: false, text: t("export.made.video.missing"), fix: t("export.made.fix.video"), action: "still" });
   else if (bad.length) items.push({ id: "video", ok: false, text: t("export.made.video.bad", { why: o.finding ? o.finding(bad[0]) : msgOf(bad[0].msg) }), fix: t("export.made.fix.video"), action: "still" });
-  else items.push({ id: "video", ok: true, text: t("export.made.video.ok") });
-  var caption = String((spec.captionPack && spec.captionPack.caption) || "").trim(), alt = spec.captionPack && spec.captionPack.alt;
-  var altOk = Array.isArray(alt) ? alt.some(function (a) { return String(a || "").trim(); }) : !!String(alt || "").trim();
+  else items.push({ id: "video", ok: true, caution: unmeasured(kit), text: t(fileChecked(kit) ? "export.made.video.ok" : "export.made.video.made") });   // a file that could not be read back is drawn as a caution, not as a green line
+  var caption = kitText("caption", spec), alt = kitText("alt", spec).replace(/^\d+:/gm, "").trim();   // the text the kit writes into caption.txt and alt-text.txt (alt-text.txt labels each line)
   items.push({ id: "caption", ok: !!caption, text: caption ? t("export.made.caption", { chars: Array.from(caption).length }) : t("export.made.caption.bad"), fix: caption ? "" : t("export.made.fix.caption") });
-  items.push({ id: "alt", ok: altOk, text: altOk ? t("export.made.alt") : t("export.made.alt.bad"), fix: altOk ? "" : t("export.made.fix.alt") });
+  items.push({ id: "alt", ok: !!alt, text: alt ? t("export.made.alt") : t("export.made.alt.bad"), fix: alt ? "" : t("export.made.fix.alt") });
   return { ok: items.every(function (x) { return x.ok; }), items: items };
+}
+
+/** The text of one of the kit's text files (CS.export.text.caption or .alt), exactly as the kit writes it; empty when it is empty or cannot be made. */
+function kitText(name, spec) {
+  try { return new TextDecoder().decode(CS.export.text[name](spec).bytes).trim(); } catch (e) { return ""; }
+}
+
+/** Was the cover video measured from the encoded file itself (its first frame decoded and compared with the poster)? Only then may the card say it was checked. */
+function fileChecked(kit) {
+  var infos = (kit && kit.video) || [];
+  return infos.length > 0 && infos.every(function (v) { return v.loop && v.loop.source === "file"; });
+}
+
+/** Did the exporter try to measure the encoded file and fail (it fell back to the numbers of the painted canvas)? */
+function unmeasured(kit) {
+  return ((kit && kit.video) || []).some(function (v) { return v.loop && v.loop.source === "canvas"; });
 }
 
 function attachExport(ctx) {
@@ -2645,7 +2661,7 @@ function attachExport(ctx) {
     var design = !!(approvals.design && sp.frozen) && guard("freeze.verify", function () {
       return CS.core.freeze.verify(sp, ctx.tokens || CS.core.resolve.post(sp, ctx.brand)).ok;
     }, false);
-    var blockers = ctx.blockers(), delivery = ctx.deliveryMode(), video = ctx.videoIssue();
+    var blockers = ctx.blockers().filter(function (r) { return opts.video !== false || !(/^V1\./.test(r.rule || "") || /\.mp4$/.test(r.el || "")); }), delivery = ctx.deliveryMode(), video = ctx.videoIssue();
     var pending = ctx.qa.running || ctx.qa.stale || !ctx.qa.all;
     var reason = !script ? "script" : !design ? "design" : blockers.length ? "blocked" : ctx.qa.failed ? "qa-failed" :
       pending || !ctx.exp.capsChecked || delivery === "pending" ? "checking" : delivery === "none" ? "delivery" :
@@ -2655,7 +2671,7 @@ function attachExport(ctx) {
 
   function clearFiles() {
     ctx.qa.fileFindings = [];
-    ctx.exp.prepared = null; ctx.exp.made = null;
+    ctx.exp.prepared = null; ctx.exp.made = null; ctx.exp.fileLoop = null;
     if (ctx.exp.last?.reason === "ready-to-share") ctx.exp.last = null;
   }
 
@@ -2673,7 +2689,7 @@ function attachExport(ctx) {
     if (ctx.exp.running) return null;
     var ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
     ctx.exp.running = true; ctx.exp.ctrl = ctrl; ctx.exp.done = 0; ctx.exp.total = 0; ctx.exp.label = label;
-    ctx.exp.last = null; ctx.exp.prepared = null; ctx.exp.made = null; note();
+    ctx.exp.last = null; ctx.exp.prepared = null; ctx.exp.made = null; ctx.exp.fileLoop = null; note();
     try {
       return await fn(exportCtx(ctrl && ctrl.signal), ctrl && ctrl.signal);
     } catch (e) {
@@ -2740,6 +2756,7 @@ function attachExport(ctx) {
       if (kit.report.status === "block" && !blocks.length) { ctx.exp.last = outcome({ reason: "qa-failed" }); return refused("qa-failed"); }
       ctx.qa.fileFindings = kit.report.results;
       ctx.exp.made = kitSummary(spec, kit, { video: opts.video, finding: ctx.findingText });
+      ctx.exp.fileLoop = fileChecked(kit) ? { ok: !kit.report.results.some(function (r) { return r.rule === "V1.loop" && r.sev === "BLOCK" && !r.overridden; }), at: Date.now() } : null;   // what the Motion screen says about the loop after an export
       ctx.bus.emit("qa", { kind: "files" });
       if (blocks.length) {
         ctx.exp.last = outcome({ reason: "pack", blockers: blocks, skipped: kit.skipped || [] });
@@ -2969,8 +2986,9 @@ function ExportScreen(ctx) {
       h("h2", { class: "ui-h2" }, t("export.made.title")),
       h("p", { class: "ui-made-verdict ui-made-verdict--" + (made.ok ? "ok" : "todo") }, icon(made.ok ? "circle-check" : "circle-alert"), h("strong", {}, t(made.ok ? "export.made.green" : "export.made.red"))));
     card.appendChild(h("ul", { class: "ui-made-list" }, made.items.map(function (it) {
-      return h("li", { class: "ui-made-item" + (it.ok ? " is-ok" : " is-bad"), dataset: { made: it.id } },
-        h("span", { class: "ui-made-mark", "aria-hidden": "true" }, icon(it.ok ? "check" : "x")),
+      var caution = it.ok && it.caution;                  // made, but not proven: the card's own warning state with an alert mark, not the green tick
+      return h("li", { class: "ui-made-item" + (it.ok && !caution ? " is-ok" : " is-bad"), dataset: { made: it.id } },
+        h("span", { class: "ui-made-mark", "aria-hidden": "true" }, icon(caution ? "circle-alert" : it.ok ? "check" : "x")),
         h("div", { class: "ui-made-body" }, h("span", { html: bidi(it.text) }), it.fix ? h("small", {}, it.fix) : null,
           it.action === "still" ? h("button", { type: "button", class: "ui-btn ui-btn--secondary ui-btn--sm", disabled: ctx.exp.running, dataset: { csAction: "export-still" }, onclick: function () { ctx.exportKit({ video: false }); } }, icon("image"), t("export.made.still")) : null));
     })));

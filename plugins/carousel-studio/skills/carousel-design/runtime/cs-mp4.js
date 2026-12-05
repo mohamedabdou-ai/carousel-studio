@@ -67,6 +67,14 @@ function loadMediabunny() {
   return mediabunnyPromise;
 }
 
+/** Does a hardware H.264 encoder take quantizer mode (a fixed QP per frame, no rate control)? Software H.264 does not on this browser. */
+async function quantizerSupported(codec, w, h, fps) {
+  try {
+    var r = await VideoEncoder.isConfigSupported({ codec: codec, width: w, height: h, framerate: fps, bitrateMode: "quantizer", hardwareAcceleration: "prefer-hardware" });
+    return !!(r && r.supported);
+  } catch (e) { return false; }
+}
+
 /** Is there an H.264 encoder for w x h at fps? Tries High, then Main, then Baseline at level 4.0, with a software encoder first and then any. */
 async function mp4Support(w, h, fps) {
   if (typeof VideoEncoder === "undefined" || typeof VideoEncoder.isConfigSupported !== "function") {
@@ -77,7 +85,7 @@ async function mp4Support(w, h, fps) {
     for (i = 0; i < H264_CODECS.length; i++) {
       try {
         result = await VideoEncoder.isConfigSupported({ codec: H264_CODECS[i], width: w, height: h, bitrate: DEFAULT_BITRATE, framerate: fps, hardwareAcceleration: ENCODER_PREFERENCES[k] });
-        if (result && result.supported) return { supported: true, codec: H264_CODECS[i], preference: ENCODER_PREFERENCES[k] };
+        if (result && result.supported) return { supported: true, codec: H264_CODECS[i], preference: ENCODER_PREFERENCES[k], quantizer: await quantizerSupported(H264_CODECS[i], w, h, fps) };
       } catch (e) { /* try the next profile */ }
     }
   }
@@ -392,12 +400,12 @@ YuvView.prototype.convert = function (px, prev) {                       // px, p
 };
 
 /** The converted planes as a VideoFrame that states its colour space. A browser that ignores the colorSpace member still gets the right pixels. */
-YuvView.prototype.frame = function (timestamp, duration) {
+YuvView.prototype.frame = function (timestamp, duration, buf) {
   var init = { format: "I420", codedWidth: this.w, codedHeight: this.h, timestamp: timestamp, duration: duration, colorSpace: COLOUR };
-  try { return new VideoFrame(this.buf, init); }
+  try { return new VideoFrame(buf || this.buf, init); }
   catch (e) {
     delete init.colorSpace;
-    try { return new VideoFrame(this.buf, init); }
+    try { return new VideoFrame(buf || this.buf, init); }
     catch (e2) { throw mp4Error("E_ENCODER_UNSUPPORTED", "This browser cannot build I420 video frames.", { cause: String(e2 && e2.message || e2) }); }
   }
 };
@@ -419,43 +427,179 @@ function readCanvas(entry) {
   return new Uint32Array(data.buffer, data.byteOffset, data.byteLength >> 2);
 }
 
-/**
- * A hardware encoder writes its first keyframe at a coarse quantiser (frame 0 against the poster SSIM 0.987 to 0.989 on a plain cover, bar 0.99),
- * whatever the bitrate says. Repeating the poster before frame 0 and keeping the keyframe that follows lets rate control settle first: the
- * encoder only looks backwards, so a short run of the poster alone predicts how the real file's first frame will come out. `openingFrames: "auto"`
- * tries 0, 12, 30, 20 and 45 repeated frames on the poster, decodes each result, compares its first frame with the poster and takes the first that
- * reaches OPENING_TARGET (the bar is 0.99), else the best one. A software encoder needs none and keeps its bytes (tried on real covers: the opening did not lift the textured ones past the bar there).
- */
-var OPENING_TRIES = [0, 12, 30, 20, 45], OPENING_TARGET = 0.995, OPENING_FALLBACK = 30;
+/* ------------------------------------------------------------------ measuring the encoded first frame the way check_video.mjs does */
 
-async function calibrateOpening(opts, support, view, fps, bitrate, signal) {
-  var metrics = CS.paint && CS.paint.metrics, tries = [], best = null, i, n, bytes, shot, ssim, poster;
-  if (support.preference === "prefer-software" || !metrics) return { preference: support.preference, opening: 0, tries: tries };
+/**
+ * The bars for frame 0 of the file against the poster PNG (data/platform-instagram.json, plugin.motion.posterSsimMin / posterPsnrMinDb; a unit test keeps
+ * these two numbers equal to the data file) and how far this page's own measure may sit above check_video.mjs, which compares in ffmpeg. The formula is
+ * the same (SSIM over the R, G and B planes, 8x8 windows moved in steps of 4, K1 0.01, K2 0.03; PSNR over R, G and B); what differs is ffmpeg's own
+ * YUV <-> RGB conversion. On the real covers measured (plain, English, grain, a photographic look) this page read up to 0.0008 SSIM higher and, in PSNR, between 1 and 4 dB higher (ffmpeg's own conversion puts a ceiling of about 45 dB on a frame that is nearly perfect, the page does not),
+ * so a verdict needs the bar plus the guard: it never says "fine" for a file the check would block.
+ */
+var POSTER_BAR = { ssim: 0.99, psnr: 32 };
+var ESTIMATE_GUARD = { ssim: 0.0012, psnr: 5 };
+var PLAN_TARGET = 0.996, PLAN_TARGET_SOFTWARE = 0.993;               // a plan that reaches this is taken without trying the dearer ones (the software encoder is the default: its plain-cover bytes are kept when it clears the bar with room)
+
+/** The vertical taps swscale uses to reduce chroma 2:1 when it converts RGB to yuv420p (fitted on real conversions); the horizontal step is the mean of two columns. */
+var CHROMA_TAPS = [-0.0150, -0.0398, 0.1163, 0.4402, 0.4337, 0.1305, -0.0541, -0.0113];
+var CHROMA_SUM = CHROMA_TAPS.reduce(function (a, b) { return a + b; }, 0);
+
+/**
+ * The poster after the same RGB -> yuv420p trip check_video.mjs gives it before comparing (so only the codec's own loss is measured), as I420 planes:
+ * luma as the exporter writes it, chroma reduced the way ffmpeg reduces it.
+ */
+function posterPlanes(canvas) {
+  var W = canvas.width, H = canvas.height, cw = W >> 1, ch = H >> 1, data = canvas.getContext("2d", { willReadFrequently: true }).getImageData(0, 0, W, H, { colorSpace: "srgb" }).data;
+  var Y = new Uint8Array(W * H), U = new Uint8Array(cw * ch), V = new Uint8Array(cw * ch);
+  var cu = new Float32Array(W * H), cv = new Float32Array(W * H), i, x, y, k, r, g, b, l, yy, u, v;
+  var ku = 224 / 255 * 0.5 / (1 - KB), kv = 224 / 255 * 0.5 / (1 - KR);
+  for (i = 0; i < W * H; i++) {
+    r = data[i * 4]; g = data[i * 4 + 1]; b = data[i * 4 + 2];
+    Y[i] = (Y_R * r + Y_G * g + Y_B * b + Y_OFFSET) >> 16;
+    l = KR * r + KG * g + KB * b; cu[i] = ku * (b - l); cv[i] = kv * (r - l);
+  }
+  for (y = 0; y < ch; y++) for (x = 0; x < cw; x++) {
+    u = 0; v = 0;
+    for (k = 0; k < 8; k++) {
+      yy = Math.min(H - 1, Math.max(0, 2 * y + k - 3)) * W + 2 * x;
+      u += CHROMA_TAPS[k] * (cu[yy] + cu[yy + 1]); v += CHROMA_TAPS[k] * (cv[yy] + cv[yy + 1]);
+    }
+    u = 128 + u / (2 * CHROMA_SUM); v = 128 + v / (2 * CHROMA_SUM);
+    U[y * cw + x] = u < 0 ? 0 : u > 255 ? 255 : Math.round(u); V[y * cw + x] = v < 0 ? 0 : v > 255 ? 255 : Math.round(v);
+  }
+  return { w: W, h: H, Y: Y, U: U, V: V };
+}
+
+/** I420 planes (BT.709, limited range) back to RGB, every 2x2 block taking its chroma sample as it is: no smoothing, so nothing is added to the codec's loss. */
+function rgbOfPlanes(P) {
+  var W = P.w, H = P.h, cw = W >> 1, out = new Uint8ClampedArray(W * H * 4), x, y, o = 0, c, yv, u, v;
+  for (y = 0; y < H; y++) for (x = 0; x < W; x++, o += 4) {
+    c = (y >> 1) * cw + (x >> 1); yv = (P.Y[y * W + x] - 16) * 255 / 219; u = (P.U[c] - 128) * 255 / 224; v = (P.V[c] - 128) * 255 / 224;
+    out[o] = Math.round(yv + 1.5748 * v); out[o + 1] = Math.round(yv - 0.1873 * u - 0.4681 * v); out[o + 2] = Math.round(yv + 1.8556 * u); out[o + 3] = 255;
+  }
+  return out;
+}
+
+/** { ssim, psnr } of two RGBA arrays of one size, the way ffmpeg's ssim and psnr filters read two RGB frames. */
+function compareRgb(da, db, W, H) {
+  var c, x, y, j, i, o, p, q, sa, sb, saa, sbb, sab, ma, mb, va, vb, cov, sum, n, mse = 0, total = 0;
+  for (o = 0; o < W * H; o++) for (c = 0; c < 3; c++) { p = da[o * 4 + c] - db[o * 4 + c]; mse += p * p; }
+  mse /= W * H * 3;
+  for (c = 0; c < 3; c++) {
+    sum = 0; n = 0;
+    for (y = 0; y + 8 <= H; y += 4) for (x = 0; x + 8 <= W; x += 4) {
+      sa = 0; sb = 0; saa = 0; sbb = 0; sab = 0;
+      for (j = 0; j < 8; j++) { o = ((y + j) * W + x) * 4 + c; for (i = 0; i < 8; i++, o += 4) { p = da[o]; q = db[o]; sa += p; sb += q; saa += p * p; sbb += q * q; sab += p * q; } }
+      ma = sa / 64; mb = sb / 64; va = (saa / 64 - ma * ma) * 64 / 63; vb = (sbb / 64 - mb * mb) * 64 / 63; cov = (sab / 64 - ma * mb) * 64 / 63;
+      sum += ((2 * ma * mb + 6.5025) * (2 * cov + 58.5225)) / ((ma * ma + mb * mb + 6.5025) * (va + vb + 58.5225)); n++;
+    }
+    total += n ? sum / n : 1;
+  }
+  return { ssim: Math.round(total / 3 * 100000) / 100000, psnr: mse === 0 ? 100 : Math.round(10 * Math.log10(65025 / mse) * 100) / 100 };
+}
+
+function comparePlanes(a, b) {
+  if (a.w !== b.w || a.h !== b.h) throw mp4Error("E_USAGE", "compare needs two frames of the same size.");
+  return compareRgb(rgbOfPlanes(a), rgbOfPlanes(b), a.w, a.h);
+}
+
+/** Does a first-frame measurement meet the poster bars, with the guard for the page's own measure? */
+function meetsPosterBar(m) { return !!m && m.ssim - ESTIMATE_GUARD.ssim >= POSTER_BAR.ssim && m.psnr - ESTIMATE_GUARD.psnr >= POSTER_BAR.psnr; }
+
+/**
+ * measureFile(bytes, poster, { frames?, fps? }) -> { frame0VsPoster, lastVsFrame0? } or null when the browser hands back no planes to read: decodes the file's own
+ * frames and measures them, so a verdict is about the file the creator will post. `poster` is the canvas of the poster (the same size as the video).
+ * The last frame is read when `frames` is given.
+ */
+async function measureFile(bytes, poster, o) {
+  o = o || {};
+  var first = await X.mp4.clip.decodePlanes(bytes);
+  if (!first) return null;
+  var out = { frame0VsPoster: comparePlanes(posterPlanes(poster), first) }, last;
+  if (o.frames > 1) {
+    last = await X.mp4.clip.decodePlanes(bytes, (o.frames - 1) / (o.fps || 30));
+    if (last) out.lastVsFrame0 = comparePlanes(last, first);
+  }
+  return out;
+}
+
+/**
+ * measureAgainstJpeg(bytes, jpeg) -> { ssim, psnr } of the file's first frame against the JPEG poster of the kit, or null when either cannot be read. This is
+ * what check_video.mjs does with the 4:5 file (it compares the video with the published JPEG as it decodes, no RGB -> 4:2:0 trip of its own and a lower SSIM floor,
+ * plugin.motion.posterJpegSsimMin), so the verdict about the 4:5 file is taken against that same JPEG, never against the lossless canvas it was made from.
+ */
+async function measureAgainstJpeg(bytes, jpeg) {
+  var first = await X.mp4.clip.decodePlanes(bytes);
+  if (!first) return null;
+  var bitmap = await createImageBitmap(new Blob([jpeg], { type: "image/jpeg" })), c, cx;
+  try {
+    if (bitmap.width !== first.w || bitmap.height !== first.h) return null;
+    c = document.createElement("canvas"); c.width = first.w; c.height = first.h;
+    cx = c.getContext("2d", { alpha: false, willReadFrequently: true }); cx.drawImage(bitmap, 0, 0);
+    return compareRgb(rgbOfPlanes(first), cx.getImageData(0, 0, first.w, first.h, { colorSpace: "srgb" }).data, first.w, first.h);
+  } finally { if (bitmap.close) bitmap.close(); }
+}
+
+/* ------------------------------------------------------------------ choosing how frame 0 is written */
+
+/**
+ * Frame 0 is the poster the feed shows, so it is the frame the bar measures, and the encoder decides how coarsely it draws it. Measured on this machine:
+ * the software encoder writes the first keyframe at QP 28 and, once rate control has seen the poster repeated a few times, at QP 22, which it will not go
+ * under at any bit rate (8, 16 and 40 Mbit/s give the same bytes) nor in quantizer mode; the hardware encoder ignores the bit rate for stills too but accepts
+ * quantizer mode down to QP 10. A plain cover reaches the bar at QP 28, grain and photographs need QP 22 or lower.
+ * So the exporter tries, in this order and on the poster alone (two frames, decoded and measured like the file will be), until one reaches its target (0.993 for software, which is the default and keeps its bytes when it clears the bar with room; 0.996 for the rest, the level the plain covers measured at on hardware):
+ *   software, no opening; software with a repeated opening (rate control settles; the opening is cut from the file again);
+ *   a hardware encoder in quantizer mode, with a low QP on frame 0 and the opening and an ordinary QP on the moving frames;
+ *   a device with no software encoder and no quantizer mode: the opening of 0, 12, 20, 30 and 45 repeated frames, fewest first.
+ * It keeps the first plan that reaches the target, else the best one it measured. A trial costs one two-frame encode, one decode and one comparison (about a second).
+ */
+var OPENING_SOFTWARE = 12, OPENING_STEPS = [0, 12, 20, 30, 45], QUANTIZER_HOLD = [18, 14, 12, 10], QUANTIZER_MOTION = 26;
+
+function plansFor(support) {
+  var plans = [], i;
+  if (support.preference === "prefer-software") { plans.push({ preference: "prefer-software", opening: 0, want: PLAN_TARGET_SOFTWARE }); plans.push({ preference: "prefer-software", opening: OPENING_SOFTWARE, want: PLAN_TARGET_SOFTWARE }); }
+  if (support.quantizer) for (i = 0; i < QUANTIZER_HOLD.length; i++) plans.push({ preference: "prefer-hardware", opening: 0, qp: { hold: QUANTIZER_HOLD[i], motion: QUANTIZER_MOTION } });
+  if (support.preference !== "prefer-software" && !support.quantizer) for (i = 0; i < OPENING_STEPS.length; i++) plans.push({ preference: support.preference, opening: OPENING_STEPS[i] });
+  return plans;
+}
+
+async function choosePlan(opts, support, views, fps, bitrate, signal) {
+  var plans = plansFor(support), tries = [], best = null, i, k, bytes, refs, worst, m, poster, first, report = function (n) { if (opts.onProgress) opts.onProgress({ job: "mp4", done: n, total: plans.length, label: "prepare" }); };
   await opts.drawFrame(0);
-  poster = view.canvas;
-  if (view.y || view.h !== view.canvas.height) {
-    poster = document.createElement("canvas"); poster.width = view.canvas.width; poster.height = view.h;
-    poster.getContext("2d", { alpha: false }).drawImage(view.canvas, 0, view.y, view.canvas.width, view.h, 0, 0, view.canvas.width, view.h);
-  }
-  for (i = 0; i < OPENING_TRIES.length; i++) {
-    n = OPENING_TRIES[i]; ssim = -1;
+  refs = views.map(function (v) {
+    poster = v.canvas;
+    if (v.y || v.h !== v.canvas.height) {
+      poster = document.createElement("canvas"); poster.width = v.canvas.width; poster.height = v.h;
+      poster.getContext("2d", { alpha: false }).drawImage(v.canvas, 0, v.y, v.canvas.width, v.h, 0, 0, v.canvas.width, v.h);
+    }
+    return posterPlanes(poster);
+  });
+  for (i = 0; i < plans.length; i++) {
+    report(i); worst = null;
     try {
-      bytes = (await mp4EncodeMany({ canvases: [{ canvas: view.canvas, y: view.y, height: view.h }], frames: 2, fps: fps, bitrate: bitrate, signal: signal, openingFrames: n, drawFrame: function () {} }))[0];
-      shot = await decodeClipPoster(bytes);
-      ssim = metrics.ssim(shot, poster);
-    } catch (e) { if (e && e.code === "E_ABORTED") throw e; }
-    tries.push({ frames: n, ssim: Math.round(ssim * 10000) / 10000 });
-    if (!best || ssim > best.ssim) best = tries[tries.length - 1];
-    if (ssim >= OPENING_TARGET) break;
+      bytes = await encodeWithPlan({ canvases: opts.canvases, frames: 2, fps: fps, bitrate: bitrate, signal: signal, drawFrame: function () {} }, plans[i], support);
+      for (k = 0; k < bytes.length; k++) {
+        first = await X.mp4.clip.decodePlanes(bytes[k]);
+        if (!first) { worst = null; break; }
+        m = comparePlanes(refs[k], first);
+        if (!worst || m.ssim < worst.ssim) worst = m;
+      }
+    } catch (e) { if (e && e.code === "E_ABORTED") throw e; worst = null; }
+    tries.push({ preference: plans[i].preference, opening: plans[i].opening, qp: plans[i].qp ? plans[i].qp.hold : null, ssim: worst ? worst.ssim : -1, psnr: worst ? worst.psnr : -1 });
+    if (worst && (!best || worst.ssim > best.ssim)) best = { plan: plans[i], ssim: worst.ssim };
+    if (worst && worst.ssim >= (plans[i].want || PLAN_TARGET) && meetsPosterBar(worst)) break;
   }
-  return { preference: support.preference, opening: best && best.ssim >= 0 ? best.frames : OPENING_FALLBACK, tries: tries };
+  report(plans.length);
+  if (!best) return { plan: { preference: support.preference, opening: 0 }, tries: tries };   // nothing could be measured: the plain default encode (what 1.2.0 wrote); the file is then marked as not measured too (export/files.js)
+  return { plan: best.plan, tries: tries };
 }
 
 /**
  * encodeMany({ canvases, frames, fps, drawFrame(i), bitrate?, loopHoldFrame?, openingFrames? (a count, or "auto"), onProgress?, signal? }) -> one MP4 per entry of `canvases`.
  * An entry is a canvas, or { canvas, y, height } for a full-width window of one (so a 4:5 crop of the 3:4 paint costs no second read).
  * `drawFrame(i)` must leave frame i on every canvas (it is awaited before the frames are read), so one paint feeds several crops of the
- * same cover. Canvases must be opaque (the exporter's are).
+ * same cover. Canvases must be opaque (the exporter's are). `openingFrames: "auto"` chooses how frame 0 is written by measuring (see above);
+ * `CS.export.mp4.lastRun` says what was chosen: { preference, opening, qp, tries, trialMs }.
  */
 async function mp4EncodeMany(opts) {
   var entries = opts.canvases, frames = opts.frames, fps = opts.fps || 30, signal = opts.signal, bitrate = opts.bitrate || DEFAULT_BITRATE;
@@ -463,12 +607,21 @@ async function mp4EncodeMany(opts) {
   var views = entries.map(function (e) { var c = e && e.canvas ? e.canvas : e; return { canvas: c, y: e && e.canvas ? e.y || 0 : 0, h: e && e.canvas ? e.height || c.height : c.height }; });
   var support = await mp4Support(views[0].canvas.width, views[0].h, fps);
   if (!support.supported) throw mp4Error("E_ENCODER_UNSUPPORTED", support.reason || "H.264 encoding is not supported here.", { codec: null });
-  var mb = await loadMediabunny();
+  await loadMediabunny();
   if (signal && signal.aborted) throw mp4Error("E_ABORTED", "The export was cancelled.");
-  var opening = 0, run = { preference: support.preference, opening: 0, tries: [] };
-  if (opts.openingFrames === "auto") { run = await calibrateOpening(opts, support, views[0], fps, bitrate, signal); opening = run.opening; }
-  else if (opts.openingFrames > 0) { opening = Math.round(opts.openingFrames); run.opening = opening; }
+  var plan = { preference: support.preference, opening: 0 }, run = { preference: support.preference, opening: 0, qp: null, tries: [] };
+  if (opts.openingFrames === "auto") {
+    var started = performance.now(), chosen = await choosePlan(opts, support, views, fps, bitrate, signal);
+    plan = chosen.plan; run.tries = chosen.tries; run.trialMs = Math.round(performance.now() - started);
+  } else if (opts.openingFrames > 0) plan = { preference: support.preference, opening: Math.round(opts.openingFrames) };
+  run.preference = plan.preference; run.opening = plan.opening; run.qp = plan.qp ? plan.qp.hold : null;
   X.mp4.lastRun = run;
+  return encodeWithPlan(opts, plan, support);
+}
+
+async function encodeWithPlan(opts, plan, support) {
+  var mb = await loadMediabunny(), entries = opts.canvases, frames = opts.frames, fps = opts.fps || 30, signal = opts.signal, bitrate = opts.bitrate || DEFAULT_BITRATE, opening = plan.opening || 0;
+  var views = entries.map(function (e) { var c = e && e.canvas ? e.canvas : e; return { canvas: c, y: e && e.canvas ? e.y || 0 : 0, h: e && e.canvas ? e.height || c.height : c.height }; });
   var reads = [], yuv = views.map(function (v) {
     var at = -1, k;
     for (k = 0; k < reads.length; k++) if (reads[k].canvas === v.canvas) at = k;
@@ -485,24 +638,31 @@ async function mp4EncodeMany(opts) {
   }
   var outputs = yuv.map(function () { return new mb.Output({ format: new mb.Mp4OutputFormat({ fastStart: "in-memory" }), target: new mb.BufferTarget() }); });
   var sources = yuv.map(function () {
-    return new mb.VideoSampleSource({ codec: "avc", fullCodecString: support.codec, bitrate: bitrate, hardwareAcceleration: support.preference, keyFrameInterval: KEYFRAME_SECONDS, onEncodedPacket: hook });
+    return new mb.VideoSampleSource({ codec: "avc", fullCodecString: support.codec, bitrate: plan.qp ? new mb.Quality({ quantizer: plan.qp.motion, bitrate: bitrate }) : bitrate, hardwareAcceleration: plan.preference, keyFrameInterval: KEYFRAME_SECONDS, onEncodedPacket: hook });
   });
   outputs.forEach(function (out, k) { out.addVideoTrack(sources[k], { frameRate: fps }); });
   await Promise.all(outputs.map(function (out) { return out.start(); }));
-  var i, step = Math.max(1, Math.round(frames / 30));
+  var i, held, step = Math.max(1, Math.round(frames / 30));
   try {
     for (i = 0; i < frames; i++) {
       if (signal && signal.aborted) throw mp4Error("E_ABORTED", "The export was cancelled.");
       await opts.drawFrame(i);
-      reads.forEach(function (rd) { rd.cur = readCanvas(rd); });
-      yuv.forEach(function (y) { y.view.convert(y.read.cur, y.read.prev); });
-      reads.forEach(function (rd) { if (rd.prev) rd.prev.set(rd.cur); else rd.prev = new Uint32Array(rd.cur); rd.cur = null; });
+      // In quantizer mode the closing hold is frame 0's own picture fed again from the keyframe at `loopHoldFrame` on: the encoder codes the keyframe at the
+      // same QP as frame 0 and then, with nothing left to refine at the moving frames' QP, skip frames, so the hold costs one keyframe, not one per frame.
+      held = !!plan.qp && opts.loopHoldFrame !== undefined && i >= opts.loopHoldFrame;
+      if (!held) {
+        reads.forEach(function (rd) { rd.cur = readCanvas(rd); });
+        yuv.forEach(function (y) { y.view.convert(y.read.cur, y.read.prev); if (i === 0) y.first = y.view.buf.slice(); });
+        reads.forEach(function (rd) { if (rd.prev) rd.prev.set(rd.cur); else rd.prev = new Uint32Array(rd.cur); rd.cur = null; });
+      }
       // The opening frames are the poster repeated before frame 0 (see mp4PosterHold): same planes, earlier timestamps.
       for (var rep = i === 0 ? 0 : opening; rep <= opening; rep++) {
-        var at = i === 0 ? rep : i + opening, forced = i === opts.loopHoldFrame || (i === 0 && rep === opening);
+        var at = i === 0 ? rep : i + opening, forced = i === opts.loopHoldFrame || (opening > 0 && i === 0 && rep === opening);
+        var options = forced ? { keyFrame: true } : undefined;
+        if (plan.qp) options = Object.assign({ avc: { quantizer: i === 0 || i === opts.loopHoldFrame ? plan.qp.hold : plan.qp.motion } }, options);   // the still, and its closing keyframe, at the low QP
         await Promise.all(sources.map(function (src, k) {
-          var sample = new mb.VideoSample(yuv[k].view.frame(Math.round(at * 1e6 / fps), Math.round(1e6 / fps)), { timestamp: at / fps, duration: 1 / fps });
-          return src.add(sample, forced ? { keyFrame: true } : undefined).then(function () { sample.close(); }, function (e) { sample.close(); throw e; });
+          var sample = new mb.VideoSample(yuv[k].view.frame(Math.round(at * 1e6 / fps), Math.round(1e6 / fps), held ? yuv[k].first : undefined), { timestamp: at / fps, duration: 1 / fps });
+          return src.add(sample, options).then(function () { sample.close(); }, function (e) { sample.close(); throw e; });
         }));
       }
       if (opts.onProgress && (i % step === 0 || i === frames - 1)) opts.onProgress({ job: "mp4", done: i + 1, total: frames, label: "frames" });
@@ -513,10 +673,10 @@ async function mp4EncodeMany(opts) {
     throw e;
   }
   var bytes = outputs.map(function (out) { return new Uint8Array(out.target.buffer); });
-  if (opts.loopHoldFrame !== undefined || opening) {
+  if ((opts.loopHoldFrame !== undefined && !plan.qp) || opening) {
     // Rate control can give identical noisy canvases different quantisation even at a forced keyframe.
     // Remux the closing hold from frame 0's independent packet so every decoded hold frame really matches it.
-    bytes = await Promise.all(bytes.map(function (b) { return mp4PosterHold(mb, b, opts.loopHoldFrame, fps, signal, opening); }));
+    bytes = await Promise.all(bytes.map(function (b) { return mp4PosterHold(mb, b, plan.qp ? undefined : opts.loopHoldFrame, fps, signal, opening); }));
   }
   return bytes;
 }
@@ -554,7 +714,8 @@ async function mp4Encode(opts) {
 
 var X = (CS.export = CS.export || {});
 X.DEPS = DEPS;
-X.mp4 = { support: mp4Support, encode: mp4Encode, encodeMany: mp4EncodeMany, inspect: mp4Inspect, normalise: normaliseAvcRecord, COLOUR: COLOUR };
+X.mp4 = { support: mp4Support, encode: mp4Encode, encodeMany: mp4EncodeMany, inspect: mp4Inspect, normalise: normaliseAvcRecord, COLOUR: COLOUR,
+  measure: measureFile, measureAgainstJpeg: measureAgainstJpeg, comparePlanes: comparePlanes, posterPlanes: posterPlanes, meetsPosterBar: meetsPosterBar, POSTER_BAR: POSTER_BAR, ESTIMATE_GUARD: ESTIMATE_GUARD };
 
   /* ---- file: clip.js ---- */
 /* Local clip covers. No clip bytes enter the spec; the host attaches a File/Blob by its post-relative name. */
@@ -825,9 +986,31 @@ async function decodeClipPoster(bytes, time) {
   } finally { reader.close(); }
 }
 
+/** The decoded frame as I420 planes { w, h, Y, U, V } (visible size, no padding), straight from the decoder; null when the browser gives another pixel format. */
+async function decodeClipPlanes(bytes, time) {
+  var reader = await openClip(new Blob([bytes], { type: "video/mp4" }));
+  try {
+    var sample = await reader.sample(time || 0), frame;
+    try {
+      frame = sample.toVideoFrame();
+      var W = frame.visibleRect ? frame.visibleRect.width : frame.displayWidth, H = frame.visibleRect ? frame.visibleRect.height : frame.displayHeight, cw = W >> 1, ch = H >> 1;
+      if ((frame.format !== "I420" && frame.format !== "NV12") || (W & 1) || (H & 1)) return null;
+      var buf = new Uint8Array(frame.allocationSize()), layout = await frame.copyTo(buf), Y = new Uint8Array(W * H), U = new Uint8Array(cw * ch), V = new Uint8Array(cw * ch), y, x;
+      for (y = 0; y < H; y++) Y.set(buf.subarray(layout[0].offset + y * layout[0].stride, layout[0].offset + y * layout[0].stride + W), y * W);
+      for (y = 0; y < ch; y++) {
+        if (frame.format === "I420") {
+          U.set(buf.subarray(layout[1].offset + y * layout[1].stride, layout[1].offset + y * layout[1].stride + cw), y * cw);
+          V.set(buf.subarray(layout[2].offset + y * layout[2].stride, layout[2].offset + y * layout[2].stride + cw), y * cw);
+        } else for (x = 0; x < cw; x++) { U[y * cw + x] = buf[layout[1].offset + y * layout[1].stride + 2 * x]; V[y * cw + x] = buf[layout[1].offset + y * layout[1].stride + 2 * x + 1]; }
+      }
+      return { w: W, h: H, Y: Y, U: U, V: V };
+    } finally { if (frame) frame.close(); sample.close(); }
+  } finally { reader.close(); }
+}
+
 X.mp4.clip = { validate: validateClip, at: clipAt, fitRect: clipFitRect, ending: clipEnding, localPath: localClipPath,
   attachFile: attachClipFile, hasFile: function (name) { return clipFiles.has(name); }, detachFile: function (name) { clipFiles.delete(name); }, layoutSpec: clipLayoutSpec,
-  prepare: prepareClipCover, decodePoster: decodeClipPoster };
+  prepare: prepareClipCover, decodePoster: decodeClipPoster, decodePlanes: decodeClipPlanes };
 
 /* Video-specific Studio adapters. The core UI calls these only for cover previews and local file choice. */
 var clipPosterCache = new Map();

@@ -261,9 +261,10 @@ function MotionScreen(ctx) {
     if (my !== gen) return;
     clear(badgeHost);
     if (!res) { badgeHost.appendChild(h("p", { class: "ui-hint" }, icon("info"), t("motion.loop.unavailable"))); return; }
-    badgeHost.appendChild(h("div", { class: "ui-verdict-main ui-verdict--" + (res.ok ? "ok" : "bad") },
-      icon(res.ok ? "circle-check" : "circle-alert"),
-      h("strong", {}, res.ok ? t("motion.loop.ok") : t("motion.loop.bad"))));
+    var onFile = ctx.exp && ctx.exp.fileLoop, ok = onFile ? onFile.ok : res.ok;   // after an export the line is about the encoded file, before it only about the screen
+    badgeHost.appendChild(h("div", { class: "ui-verdict-main ui-verdict--" + (ok ? "ok" : "bad") },
+      icon(ok ? "circle-check" : "circle-alert"),
+      h("strong", {}, onFile ? t(ok ? "motion.loop.file.ok" : "motion.loop.file.bad") : t(res.ok ? "motion.loop.ok" : "motion.loop.bad"))));
   }
 
   /* ---- the tiles: each plays its own recipe on a copy of the creator's cover, only while in view, a few at a time ---- */

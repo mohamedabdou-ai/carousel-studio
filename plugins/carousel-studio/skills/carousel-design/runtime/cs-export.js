@@ -478,6 +478,20 @@ function headerFacts(bytes) {
   return m ? { pixFmt: m.pixFmt, range: m.range, level: m.level, colour: m.colour } : {};
 }
 
+/**
+ * The 4:5 video is checked by check_video.mjs against the kit's own JPEG poster (its own floor, no RGB -> 4:2:0 trip), not against the canvas it was cropped from:
+ * once the JPEG exists, the 4:5 file's first frame is measured against it and that reading replaces the canvas one (`loop.poster = "jpeg"`, the gate takes the JPEG floor).
+ */
+async function holdTo4x5Jpeg(infos, files) {
+  var video = files.filter(function (f) { return f.path === "4x5/01-cover.mp4"; })[0], jpeg = files.filter(function (f) { return f.path === "4x5/01-cover.jpg"; })[0];
+  var info = infos.filter(function (v) { return v.file === "4x5/01-cover.mp4" && v.loop && v.loop.source === "file"; })[0];
+  if (!video || !jpeg || !info) return;
+  try {
+    var m = await X.mp4.measureAgainstJpeg(video.bytes, jpeg.bytes);
+    if (m) info.loop = Object.assign({}, info.loop, { frame0VsPoster: m, poster: "jpeg" });
+  } catch (e) { if (e && e.code === "E_ABORTED") throw e; }   // not readable: the reading against the canvas stays
+}
+
 /** cover.hf.html alone (needs no video encoder). Null when the cover has no motion or the template is missing. */
 async function coverComposition(spec, ctx, signal) {
   var motion = motionOf(spec);
@@ -506,19 +520,21 @@ async function renderCover(spec, ctx, o) {
     abortIf(signal);
     var slideEl = prep.slideEl, timeline = prep.timeline, composition = prep.composition;
     var canvas = makeCanvas(CANVAS_W, CANVAS_H);                       // always the full paint; the 4:5 video encodes rows 45 to 1395 of it
-    // A photographic Presence cover needs the same antialiasing on the poster and
-    // throughout the loop. Reuse one supersampled canvas, including during motion.
-    var supersampled = slideEl.getAttribute("data-preset") === "presence" ? makeCanvas(CANVAS_W * 2, CANVAS_H * 2) : null;
-    async function paintFrame(target, settle) {
-      await CS.paint.toCanvas(slideEl, { scale: supersampled ? 2 : 1, canvas: supersampled || target, settle: settle });
-      if (supersampled) {
-        var dc = target.getContext("2d", { alpha: false, willReadFrequently: true });
-        dc.imageSmoothingQuality = "medium"; // same half-size step as CS.paint.downscale
-        dc.drawImage(supersampled, 0, 0, CANVAS_W, CANVAS_H);
-      }
+    // The poster PNG of the kit is painted at 2x and reduced once (CS.paint.rasterMany). Frame 0 of the video, the poster this function
+    // measures against and the closing hold (a copy of frame 0's packet) are painted the same way, so the only difference left between
+    // the encoded first frame and the published PNG is the codec's. A photographic Presence cover needs the same antialiasing throughout
+    // the loop, so it paints every frame this way; the other looks paint the motion frames at 1x (a 2x paint of all 180 frames about
+    // doubles the export time and moves nothing the bars measure).
+    var supersampled = makeCanvas(CANVAS_W * 2, CANVAS_H * 2), everyFrame = slideEl.getAttribute("data-preset") === "presence";
+    async function paintFrame(target, settle, twice) {
+      if (!twice && !everyFrame) { await CS.paint.toCanvas(slideEl, { scale: 1, canvas: target, settle: settle }); return; }
+      await CS.paint.toCanvas(slideEl, { scale: 2, canvas: supersampled, settle: settle });
+      var dc = target.getContext("2d", { alpha: false, willReadFrequently: true });
+      dc.imageSmoothingQuality = "medium"; // same half-size step as CS.paint.downscale
+      dc.drawImage(supersampled, 0, 0, CANVAS_W, CANVAS_H);
     }
-    var poster = supersampled ? makeCanvas(CANVAS_W, CANVAS_H) : await CS.paint.toCanvas(slideEl, { scale: 1 });
-    if (supersampled) await paintFrame(poster, true);
+    var poster = makeCanvas(CANVAS_W, CANVAS_H);
+    await paintFrame(poster, true, true);
     var driver = spec.compat && spec.compat.hfRuntime === "native-waapi" ? "waapi" : "style";
     var ctrl = CS.motion.hf.install(slideEl, timeline, "cs-cover", { driver: driver });
     await ctrl.ready;
@@ -535,7 +551,7 @@ async function renderCover(spec, ctx, o) {
       onProgress: function (p) { reportProgress(o, p); },
       drawFrame: async function (i) {
         ctrl.seek(i / fps);
-        await paintFrame(canvas, i === 0);
+        await paintFrame(canvas, i === 0, i === 0);
         stats[i] = lumaStats(canvas, small);
         if (i === 0) first = cropCanvas(canvas, 0, CANVAS_H);
         if (i === frames - 1) last = cropCanvas(canvas, 0, CANVAS_H);
@@ -550,13 +566,22 @@ async function renderCover(spec, ctx, o) {
       if (flashes > maxFlashes) maxFlashes = flashes;
     }
     var run = X.mp4.lastRun || {};
-    var infoBase = Object.assign({ encoder: { preference: run.preference || null, opening: run.opening || 0 }, blankFrames: blank, flashesPerSecondMax: maxFlashes, constantRate: true, audio: "none" }, motionMetrics(stats, fps, T.holdIn, T.settleBy));
-    var files = [], infos = [];
-    order.forEach(function (v, k) {
-      var path = v + "/01-cover.mp4", crop = v === "4x5", a = crop ? cropCanvas(first, CROP_4X5.y, CROP_4X5.h) : first, z = crop ? cropCanvas(last, CROP_4X5.y, CROP_4X5.h) : last, p = crop ? cropCanvas(poster, CROP_4X5.y, CROP_4X5.h) : poster;
+    var infoBase = Object.assign({ encoder: { preference: run.preference || null, opening: run.opening || 0, qp: run.qp || null, tries: run.tries || [] }, blankFrames: blank, flashesPerSecondMax: maxFlashes, constantRate: true, audio: "none" }, motionMetrics(stats, fps, T.holdIn, T.settleBy));
+    var files = [], infos = [], k, v, crop, measured, loop;
+    for (k = 0; k < order.length; k++) {
+      v = order[k]; crop = v === "4x5";
+      var path = v + "/01-cover.mp4", a = crop ? cropCanvas(first, CROP_4X5.y, CROP_4X5.h) : first, z = crop ? cropCanvas(last, CROP_4X5.y, CROP_4X5.h) : last, p = crop ? cropCanvas(poster, CROP_4X5.y, CROP_4X5.h) : poster;
       files.push(makeFile(path, bytesList[k], { w: CANVAS_W, h: crop ? CROP_4X5.h : CANVAS_H }));
-      infos.push(Object.assign({ file: path, loop: { frame0VsPoster: loopMetrics(a, p), lastVsFrame0: loopMetrics(z, a) } }, infoBase, headerFacts(bytesList[k])));
-    });
+      // The verdict is about the file: its own first and last frames are decoded and measured against the poster (see mp4.measure). The painted
+      // canvases the exporter used to compare never saw the encoder, so they only stand in where the file cannot be decoded.
+      loop = null;
+      try {
+        measured = await X.mp4.measure(bytesList[k], p, { frames: frames, fps: fps });
+        if (measured && measured.lastVsFrame0) loop = { source: "file", frame0VsPoster: measured.frame0VsPoster, lastVsFrame0: measured.lastVsFrame0, guard: X.mp4.ESTIMATE_GUARD };
+      } catch (e) { if (e && e.code === "E_ABORTED") throw e; }
+      if (!loop) loop = { source: "canvas", frame0VsPoster: loopMetrics(a, p), lastVsFrame0: loopMetrics(z, a) };
+      infos.push(Object.assign({ file: path, loop: loop }, infoBase, headerFacts(bytesList[k])));
+    }
     return { files: files, info: infos, composition: composition, timeline: timeline };
   } finally { deck.dispose(); }
 }
@@ -694,6 +719,7 @@ async function buildKit(spec, ctx, opts) {
       bump("slides", "3x4/" + stem + ".png");
     }
   files = files.concat(png, jpg);
+  await holdTo4x5Jpeg(videoInfos, files);
 
   files.push(textApi.caption(spec), textApi.hashtags(spec), textApi.slideCaptions(spec), textApi.alt(spec));
   if (o.pdf && !clipFailed) files.push(await exportPdf(pdfSources, { title: (spec.hook && spec.hook.cover) || (spec.brief && spec.brief.topic) || "" }));
@@ -723,7 +749,7 @@ async function buildKit(spec, ctx, opts) {
   if (o.zip) { zipFile = exportZip(files, { name: spec.id + "-kit.zip", root: "carousel-kit", date: spec.meta && spec.meta.updatedAt ? new Date(spec.meta.updatedAt) : undefined }); }
   bump("zip");
   if (typeof CS.emit === "function") CS.emit("cs:export-done", { files: files.map(function (f) { return { path: f.path, bytes: f.bytes.length }; }) });
-  return { files: files, zip: zipFile, report: report, skipped: skipped };
+  return { files: files, zip: zipFile, report: report, skipped: skipped, video: videoInfos };
   } finally { deck.dispose(); }
 }
 

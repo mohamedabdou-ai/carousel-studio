@@ -13,6 +13,7 @@ import os from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { NO_ENCODER_MARK } from "./harness/policy.mjs";
 import { launchChromium, serveDirectory } from "../../plugins/carousel-studio/skills/carousel-design/scripts/cover_video.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -58,6 +59,7 @@ async function main() {
   const browser = await launchChromium({ chromium: opt("chromium"), headed: args.includes("--headed"), channelFirst: true });
   const files = discover();
   let passed = 0, failed = 0, skipped = 0, n = 0;
+  const noEncoder = [];   // tests skipped because no encoder on this machine reaches a look's bar: listed at the end so the log cannot hide it
   console.log(`TAP version 13\n# ${files.length} test files · runtime ${path.relative(repo, runtimeDir)}`);
   for (const file of files) {
     const mod = (await import(pathToFileURL(file).href)).default;
@@ -84,7 +86,7 @@ async function main() {
         passed++;
         console.log(`ok ${n} - ${label}: ${test.name} (${Date.now() - started} ms)`);
       } catch (e) {
-        if (e && e.skip) { skipped++; console.log(`ok ${n} - ${label}: ${test.name} # SKIP ${e.message}`); }
+        if (e && e.skip) { skipped++; if (e.message.includes(NO_ENCODER_MARK)) noEncoder.push(`${label}: ${test.name} -> ${e.message}`); console.log(`ok ${n} - ${label}: ${test.name} # SKIP ${e.message}`); }
         else { failed++; console.log(`not ok ${n} - ${label}: ${test.name}\n  ---\n  message: ${String(e && e.message).split("\n")[0]}\n  ${t.logs.length ? "page: " + t.logs.slice(0, 3).join(" | ") : ""}\n  ...`); if (!(e instanceof Failure) && e && e.stack) console.log(e.stack.split("\n").slice(1, 4).join("\n")); }
       } finally { await context.close(); }
     }
@@ -92,6 +94,7 @@ async function main() {
   await browser.close(); await server.close();
   fs.rmSync(work, { recursive: true, force: true });
   console.log(`1..${n}\n# pass ${passed}  fail ${failed}  skip ${skipped}`);
+  if (noEncoder.length) console.log(`# SKIPPED, ${NO_ENCODER_MARK} (${noEncoder.length}; CS_REQUIRE_HW_VIDEO=1 turns each of these into a failure):\n` + noEncoder.map((x) => "#   " + x).join("\n"));
   return failed ? 1 : 0;
 }
 

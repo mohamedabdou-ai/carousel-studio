@@ -250,7 +250,8 @@ export default {
         t.ok(r.paths.includes("3x4/01-cover.mp4") && r.paths.includes("4x5/01-cover.mp4") && r.paths.includes("qa-report.md") && r.paths.includes("qa-report.json"), "videos and QA reports in the kit");
         const infos = r.seen.video, a = infos.find((v) => v.file === "3x4/01-cover.mp4"), b = infos.find((v) => v.file === "4x5/01-cover.mp4");
         for (const [v, name] of [[a, "3x4"], [b, "4x5"]]) {
-          t.eq(v.loop.frame0VsPoster, { ssim: 1, psnr: 100 }, name + ": frame 0 is the poster before encoding"); t.eq(v.loop.lastVsFrame0, { ssim: 1, psnr: 100 }, name + ": the last frame is frame 0");
+          t.eq(v.loop.source, "file", name + ": the loop numbers are measured on the encoded file"); t.gte(v.loop.frame0VsPoster.ssim, 0.99, name + ": the file's first frame against the poster"); t.gte(v.loop.frame0VsPoster.psnr, 32);
+          t.eq(v.loop.lastVsFrame0, { ssim: 1, psnr: 100 }, name + ": the last frame is frame 0 (the file repeats frame 0's own packet)");
           t.eq(v.blankFrames, 0, name + ": no blank frame"); t.lte(v.flashesPerSecondMax, 3, name + ": flashes"); t.eq(v.audio, "none");
           t.eq([v.pixFmt, v.range, v.level], ["yuv420p", "tv", 40], name + ": the file's own headers say 8-bit 4:2:0, limited range, level 4.0");
           t.eq(v.colour, { primaries: "bt709", transfer: "bt709", matrix: "bt709" }, name + ": tagged BT.709");
@@ -258,6 +259,26 @@ export default {
         t.eq(r.seen.skipped, []); t.ok(!r.seen.expected.some((p) => /^qa-report/.test(p)), "the QA report files are not 'expected' by the report that creates them");
         t.eq(r.ext.skipped.map((s) => s.path), ["3x4/01-cover.mp4"], "an external motion plate is rendered in Claude Code: the Studio lists the video as skipped"); t.eq(r.ext.mp4, 0);
         t.ok(r.ext.guide, "the posting guide carries the «export the video from a computer» note");
+      }
+    },
+    {
+      name: "kit(): an encoded file that cannot be decoded or measured leaves marked as unmeasured (the canvas numbers, source canvas), and the kit still ships",
+      async run(t) {
+        const sup = await t.page.evaluate(() => CS.export.mp4.support(1080, 1440, 30));
+        if (!sup.supported) t.skip("no H.264 encoder");
+        const r = await t.page.evaluate(async (ctx) => {
+          const ctxx = eval("(" + ctx + ")"), seen = [], qa = CS.qa, measure = CS.export.mp4.measure, out = {};
+          CS.qa = { run: async (input) => { seen.push(input.video); return { status: "pass", counts: { block: 0, fix: 0, note: 0 }, exitCode: 0, results: [], schemaVersion: 1 }; }, report: { toMarkdown: () => "# report" + String.fromCharCode(10) } };
+          try {
+            for (const [name, fake] of [["decode gives nothing", async () => null], ["measure throws", async () => { throw new Error("no planes"); }]]) {
+              CS.export.mp4.measure = fake;
+              const kit = await CS.export.kit(CS_FIXTURES.mistakes, ctxx, { video: true, variants4x5: false, pdf: false });
+              out[name] = { sources: seen[seen.length - 1].map((v) => v.loop.source), mp4: kit.files.filter((f) => /mp4$/.test(f.path)).length, unmeasured: seen[seen.length - 1].every((v) => v.loop.source === "canvas") };
+            }
+          } finally { CS.qa = qa; CS.export.mp4.measure = measure; }
+          return out;
+        }, CTX);
+        for (const name of Object.keys(r)) { t.eq(r[name].sources, ["canvas"], name + ": the loop numbers are marked as the painted canvas's, never as the file's"); t.eq(r[name].mp4, 1, name + ": the video is still in the kit"); }
       }
     },
     {
