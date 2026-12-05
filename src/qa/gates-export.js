@@ -339,14 +339,26 @@ function runV1(ec, files, provided, out) {
     const loop = isObj(info.loop) ? info.loop : null;
     let ssim = info.loopSsim;
     let psnr = info.loopPsnr;
-    if (loop) {
-      const parts = [loop.frame0VsPoster, loop.lastVsFrame0].filter(isObj);
-      if (parts.length) {
-        ssim = Math.min.apply(null, parts.map((p) => p.ssim));
-        psnr = Math.min.apply(null, parts.map((p) => p.psnr));
+    let loopBad = false;
+    if (loop && loop.source === "file") {
+      // measured on the encoded file: frame 0 against the poster PNG has its own lower bars (as in check_video.mjs), plus the guard for this page's measure
+      const g = isObj(loop.guard) ? loop.guard : { ssim: 0, psnr: 0 };
+      const first = isObj(loop.frame0VsPoster) ? loop.frame0VsPoster : null, closing = isObj(loop.lastVsFrame0) ? loop.lastVsFrame0 : null;
+      if (first && (first.ssim - g.ssim < L.posterSsim || first.psnr - g.psnr < L.posterPsnr)) loopBad = true;
+      if (closing && (closing.ssim < L.ssim || closing.psnr < L.psnr)) loopBad = true;
+      const parts = [first, closing].filter(Boolean);
+      if (parts.length) { ssim = Math.min.apply(null, parts.map((p) => p.ssim)); psnr = Math.min.apply(null, parts.map((p) => p.psnr)); }
+    } else {
+      if (loop) {
+        const parts = [loop.frame0VsPoster, loop.lastVsFrame0].filter(isObj);
+        if (parts.length) {
+          ssim = Math.min.apply(null, parts.map((p) => p.ssim));
+          psnr = Math.min.apply(null, parts.map((p) => p.psnr));
+        }
       }
+      loopBad = typeof ssim === "number" && (ssim < L.ssim || (typeof psnr === "number" && psnr < L.psnr));
     }
-    if (typeof ssim === "number" && active(ec, "V1.loop") && (ssim < L.ssim || (typeof psnr === "number" && psnr < L.psnr))) {
+    if (typeof ssim === "number" && active(ec, "V1.loop") && loopBad) {
       fx("V1.loop", { ssim: Math.round(ssim * 1000) / 1000, psnr: typeof psnr === "number" ? Math.round(psnr * 10) / 10 : "—" });
     }
     if (info.blankFrames > 0 && active(ec, "V1.blank")) fx("V1.blank", { count: info.blankFrames });

@@ -8,6 +8,7 @@
 //   runtime  a folder of privately built chunks (node tools/build.mjs --module paint --out DIR). Every cs-*.js in it replaces the same-named
 //            chunk of the root's runtime/ in a throw-away copy of the skill folder; the root itself is never modified. This is how a builder
 //            measures a source change without running `npm run build` on the shared tree.
+//   channelFirst  start the installed Chrome (or Edge) before any bundled Chromium: the encoders a creator's desktop has (hardware H.264, quantizer mode) are the ones measured
 //   spec     a spec object or a path (default: tools/examples/showcase.spec.json of the root);  brand: a path (default: tests/fixtures/brand.eg.creator.json).
 //   A page that does not boot (a source tree whose templates are ahead of its runtime chunks, say) is an error after 90 s (opts.timeout), not a hang.
 //
@@ -69,7 +70,7 @@ export async function openRoot(opts = {}) {
   const cleanup = () => { try { fs.rmSync(work, { recursive: true, force: true }); } catch { /* a locked temp file is not a test failure */ } };
   try {
     const studioFile = buildStudioFor({ root, runtime: opts.runtime || null, specFile, brandFile, work });
-    browser = await launchChromium({ chromium: opts.chromium });
+    browser = await launchChromium({ chromium: opts.chromium, channelFirst: !!opts.channelFirst });
     studio = await openStudio({ browser, studioFile, timeout: opts.timeout || 90000 });
   } catch (e) { if (browser) await browser.close().catch(() => {}); cleanup(); throw e; }
   return { page: studio.page, errors: studio.errors, showcase, root, work, async close() { await studio.close().catch(() => {}); await browser.close().catch(() => {}); cleanup(); } };

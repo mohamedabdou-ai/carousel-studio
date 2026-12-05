@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { checkVideo } from "../../plugins/carousel-studio/skills/carousel-design/scripts/check_video.mjs";
+import { coverSpec, exportAndCheck, ffmpegAvailable } from "./harness/real-engine.mjs";
 const CASES = [["mistakes", "story"], ["counter", "counter"], ["urgent", "drop-clock"], ["spread", "map-dots"], ["myth", "stamp"], ["steps", "reorder"], ["opinion", "highlight-sweep"], ["opinion", "calm"], ["heritage", "story"], ["heritage", "counter"], ["opinion", "curtain"], ["opinion", "zoom"], ["counter", "notify"], ["english", "split"]];
 CASES.push(...["curtain", "zoom", "notify", "split"].map((id) => ["bare", id]));
 CASES.push(["counter", "tally"], ["opinion", "read-along"], ["mistakes", "read-along"]);
@@ -16,6 +17,33 @@ const HARDWARE_ONLY = `(() => {
   VideoEncoder.isConfigSupported = async (c) => c.hardwareAcceleration === "prefer-software" ? { supported: false } : real({ ...c, hardwareAcceleration: "prefer-hardware" });
   VideoEncoder.prototype.configure = function (c) { return configure.call(this, { ...c, hardwareAcceleration: "prefer-hardware" }); };
 })()`;
+// The same device with a hardware encoder that has no quantizer mode: the opening is then the only way to settle rate control before frame 0.
+const HARDWARE_NO_QUANTIZER = `(() => {
+  const real = VideoEncoder.isConfigSupported.bind(VideoEncoder), configure = VideoEncoder.prototype.configure;
+  VideoEncoder.isConfigSupported = async (c) => c.hardwareAcceleration === "prefer-software" || c.bitrateMode === "quantizer" ? { supported: false } : real({ ...c, hardwareAcceleration: "prefer-hardware" });
+  VideoEncoder.prototype.configure = function (c) { return configure.call(this, { ...c, hardwareAcceleration: "prefer-hardware" }); };
+})()`;
+const needTools = (t) => { for (const tool of ["ffprobe", "ffmpeg"]) { const p = spawnSync(tool, ["-version"], { windowsHide: true }); if (p.error || p.status) t.skip(tool + " unavailable"); } };
+/** One plain fixture exported on a patched encoder, then the file measured by check_video.mjs. */
+async function encodeFixture(t, fixture, patch, recipe = "highlight-sweep") {
+  const work = fs.mkdtempSync(path.join(os.tmpdir(), "cs-hw-"));
+  try {
+    const encoded = await t.page.evaluate(async ([patch, fixture, recipe]) => {
+      eval(patch);
+      const spec = JSON.parse(JSON.stringify(CS_FIXTURES[fixture]));
+      spec.cover.motion = { recipe, feel: "calm", seconds: 6, fps: 30, source: "internal" };
+      const progress = []; CS.on("cs:export-progress", (p) => { if (p.label === "prepare") progress.push([p.done, p.total]); });
+      const deck = await CS.core.render.deck(spec, null, { slideIds: ["s01"] }), poster = await CS.paint.raster(deck.slides[0].el, { type: "png" }); deck.dispose();
+      const t0 = performance.now(), file = await CS.export.cover(spec, { brand: null, assets: () => null }), ms = performance.now() - t0;
+      const b64 = (u) => { let s = ""; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode(...u.subarray(i, i + 0x8000)); return btoa(s); };
+      return { video: b64(file.bytes), poster: b64(poster.bytes), run: CS.export.mp4.lastRun, progress, ms: Math.round(ms) };
+    }, [patch, fixture, recipe]);
+    const file = path.join(work, "hw.mp4"), poster = path.join(work, "hw.png");
+    fs.writeFileSync(file, Buffer.from(encoded.video, "base64")); fs.writeFileSync(poster, Buffer.from(encoded.poster, "base64"));
+    return { ...encoded, check: checkVideo(file, { poster, expect: "1080x1440", seconds: 6, fps: 30 }), bytes: fs.statSync(file).size };
+  } finally { fs.rmSync(work, { recursive: true, force: true }); }
+}
+
 export const hardwareTests = [
   {
     name: "hardware-only encoder: the opening is calibrated by measurement and the first frame meets the loop bar",
@@ -39,30 +67,54 @@ export const hardwareTests = [
         console.log(`# hardware-only: ${JSON.stringify({ opening: encoded.run.opening, tries: encoded.run.tries, frame0: r.loop.frame0VsPoster, last: r.loop.lastVsFrame0 })}`);
         t.ok(encoded.run.tries.length > 0, "a hardware encoder is measured before the real encode");
         t.eq(r.counts.block, 0, "V1 BLOCKs: " + JSON.stringify(r.results)); t.gte(r.loop.frame0VsPoster.ssim, 0.99); t.gte(r.loop.frame0VsPoster.psnr, 32);
-        t.gte(r.loop.lastVsFrame0.ssim, 0.995); t.gte(r.frames ?? 180, 180);
+        t.gte(r.loop.lastVsFrame0.ssim, 0.995); t.eq(r.info.frames, 180, "the frame count of the final file, opening frames cut away");
       } finally { fs.rmSync(work, { recursive: true, force: true }); }
     }
   },
   {
-    name: "the opening is the fewest repeated frames whose first frame reaches the target, a software encoder needs none",
+    name: "hardware table: four plain fixtures keep frame 0 at 0.996 and above with a quantizer-mode encoder and with one that has none",
     async run(t) {
-      const r = await t.page.evaluate(async (patch) => {
-        const spec = JSON.parse(JSON.stringify(CS_FIXTURES.opinion));
-        spec.cover.motion = { recipe: "calm", feel: "calm", seconds: 5, fps: 30, source: "internal" };
-        const software = await (async () => { await CS.export.cover(spec, { brand: null, assets: () => null }); return CS.export.mp4.lastRun; })();
-        const realSsim = CS.paint.metrics.ssim;
-        eval(patch);
-        const scores = [0.981, 0.9944, 0.9961, 0.999]; let calls = 0;
-        CS.paint.metrics.ssim = function () { return calls < 3 ? scores[calls++] : realSsim.apply(this, arguments); };
-        await CS.export.cover(spec, { brand: null, assets: () => null });
-        CS.paint.metrics.ssim = realSsim;
-        return { software, hardware: CS.export.mp4.lastRun };
-      }, HARDWARE_ONLY);
-      t.eq([r.software.opening, r.software.tries], [0, []], "software: no opening, nothing measured, the bytes it always had");
-      t.eq(r.hardware.tries.map((x) => [x.frames, x.ssim]), [[0, 0.981], [12, 0.9944], [30, 0.9961]], "tries stop at the first that reaches the target");
-      t.eq(r.hardware.opening, 30);
+      needTools(t);
+      if (!(await t.page.evaluate(async () => (await VideoEncoder.isConfigSupported({ codec: "avc1.640028", width: 1080, height: 1440, bitrate: 8e6, framerate: 30, hardwareAcceleration: "prefer-hardware" })).supported))) t.skip("no hardware H.264 encoder here");
+      const rows = [];
+      for (const [name, patch] of [["hardware", HARDWARE_ONLY], ["hardware, no quantizer", HARDWARE_NO_QUANTIZER]]) for (const fixture of ["opinion", "mistakes", "counter", "english"]) {
+        const r = await encodeFixture(t, fixture, patch);
+        rows.push(`${name} ${fixture} ${r.check.loop.frame0VsPoster.ssim}/${r.check.loop.frame0VsPoster.psnr} dB ${r.bytes} B ${r.ms} ms ${JSON.stringify({ o: r.run.opening, qp: r.run.qp, tries: r.run.tries.length })}`);
+        t.eq(r.check.counts.block, 0, `${name} ${fixture}: ${JSON.stringify(r.check.results)}`);
+        t.gte(r.check.loop.frame0VsPoster.ssim, 0.996, `${name} ${fixture} frame 0 against the poster`); t.gte(r.check.loop.lastVsFrame0.ssim, 0.995); t.eq(r.check.info.frames, 180);
+      }
+      console.log("# " + rows.join("\n# "));
     }
-  }
+  },
+  {
+    name: "the opening is tried fewest frames first, stops at the first that reaches the target, shows progress, and a software encoder is left alone",
+    async run(t) {
+      needTools(t);
+      const software = await encodeFixture(t, "opinion", "");
+      t.eq(software.run.preference, "prefer-software"); t.eq([software.run.opening, software.run.qp], [0, null], "a plain cover on a software encoder needs no opening and no quantizer");
+      t.eq(software.run.tries.map((x) => [x.preference, x.opening]), [["prefer-software", 0]], "one trial, the first one reaches the target");
+      t.eq(software.check.counts.block, 0); t.eq(software.check.info.frames, 180); t.gte(software.check.loop.frame0VsPoster.ssim, 0.996);
+      const hw = await encodeFixture(t, "mistakes", HARDWARE_NO_QUANTIZER);
+      const openings = hw.run.tries.map((x) => x.opening);
+      t.eq(openings, [0, 12, 20, 30, 45].slice(0, openings.length), "ascending, so the one taken is the fewest that reaches the target: " + JSON.stringify(hw.run.tries));
+      t.ok(hw.run.tries.slice(0, -1).every((x) => x.ssim < 0.996), "every trial before the last one fell short of the target");
+      t.eq(hw.run.opening, openings[openings.length - 1], "the last trial is the one taken");
+      t.ok(hw.progress.length >= 2 && hw.progress[hw.progress.length - 1][0] === hw.progress[hw.progress.length - 1][1], "the trials report progress, so the bar is not still while the first frame is prepared: " + JSON.stringify(hw.progress));
+    }
+  },
+  ...[5, 6].map((seconds) => ({
+    name: `arrive on a Presence person cover (${seconds} s) is encoded and passes every V1 rule`,
+    async run(t) {
+      if (!ffmpegAvailable()) t.skip("ffprobe or ffmpeg unavailable");
+      if (!(await t.page.evaluate(() => CS.export.mp4.support(1080, 1440, 30))).supported) t.skip("no H.264 encoder here");
+      const r = await exportAndCheck(coverSpec("presence", { recipe: "arrive", seconds }), { variants4x5: false }), c = r.checks["3x4"];
+      console.log(`# arrive on Presence ${seconds}s: ${JSON.stringify({ counts: c.counts, frames: c.info.frames, stillShare: c.stillShare, thin: c.thinRunSeconds, loop: c.loop, run: { p: r.run.preference, qp: r.run.qp, o: r.run.opening } })}`);
+      t.eq(r.run.tries.length > 0, true, "the first frame was measured before the real encode");
+      t.eq(c.counts.block, 0, "V1 BLOCKs: " + JSON.stringify(c.results)); t.eq(c.counts.fix, 0, "V1 FIXes: " + JSON.stringify(c.results));
+      t.eq(c.info.frames, seconds * 30); t.eq(c.blankFrames, 0); t.lte(c.flashesPerSecondMax, 3);
+      t.gte(c.loop.lastVsFrame0.ssim, 0.995); t.gte(c.loop.lastVsFrame0.psnr, 45);
+    }
+  }))
 ];
 
 export default {

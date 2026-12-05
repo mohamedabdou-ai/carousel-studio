@@ -250,7 +250,8 @@ export default {
         t.ok(r.paths.includes("3x4/01-cover.mp4") && r.paths.includes("4x5/01-cover.mp4") && r.paths.includes("qa-report.md") && r.paths.includes("qa-report.json"), "videos and QA reports in the kit");
         const infos = r.seen.video, a = infos.find((v) => v.file === "3x4/01-cover.mp4"), b = infos.find((v) => v.file === "4x5/01-cover.mp4");
         for (const [v, name] of [[a, "3x4"], [b, "4x5"]]) {
-          t.eq(v.loop.frame0VsPoster, { ssim: 1, psnr: 100 }, name + ": frame 0 is the poster before encoding"); t.eq(v.loop.lastVsFrame0, { ssim: 1, psnr: 100 }, name + ": the last frame is frame 0");
+          t.eq(v.loop.source, "file", name + ": the loop numbers are measured on the encoded file"); t.gte(v.loop.frame0VsPoster.ssim, 0.99, name + ": the file's first frame against the poster"); t.gte(v.loop.frame0VsPoster.psnr, 32);
+          t.eq(v.loop.lastVsFrame0, { ssim: 1, psnr: 100 }, name + ": the last frame is frame 0 (the file repeats frame 0's own packet)");
           t.eq(v.blankFrames, 0, name + ": no blank frame"); t.lte(v.flashesPerSecondMax, 3, name + ": flashes"); t.eq(v.audio, "none");
           t.eq([v.pixFmt, v.range, v.level], ["yuv420p", "tv", 40], name + ": the file's own headers say 8-bit 4:2:0, limited range, level 4.0");
           t.eq(v.colour, { primaries: "bt709", transfer: "bt709", matrix: "bt709" }, name + ": tagged BT.709");

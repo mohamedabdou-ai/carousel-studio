@@ -266,9 +266,31 @@ async function decodeClipPoster(bytes, time) {
   } finally { reader.close(); }
 }
 
+/** The decoded frame as I420 planes { w, h, Y, U, V } (visible size, no padding), straight from the decoder; null when the browser gives another pixel format. */
+async function decodeClipPlanes(bytes, time) {
+  var reader = await openClip(new Blob([bytes], { type: "video/mp4" }));
+  try {
+    var sample = await reader.sample(time || 0), frame;
+    try {
+      frame = sample.toVideoFrame();
+      var W = frame.visibleRect ? frame.visibleRect.width : frame.displayWidth, H = frame.visibleRect ? frame.visibleRect.height : frame.displayHeight, cw = W >> 1, ch = H >> 1;
+      if ((frame.format !== "I420" && frame.format !== "NV12") || (W & 1) || (H & 1)) return null;
+      var buf = new Uint8Array(frame.allocationSize()), layout = await frame.copyTo(buf), Y = new Uint8Array(W * H), U = new Uint8Array(cw * ch), V = new Uint8Array(cw * ch), y, x;
+      for (y = 0; y < H; y++) Y.set(buf.subarray(layout[0].offset + y * layout[0].stride, layout[0].offset + y * layout[0].stride + W), y * W);
+      for (y = 0; y < ch; y++) {
+        if (frame.format === "I420") {
+          U.set(buf.subarray(layout[1].offset + y * layout[1].stride, layout[1].offset + y * layout[1].stride + cw), y * cw);
+          V.set(buf.subarray(layout[2].offset + y * layout[2].stride, layout[2].offset + y * layout[2].stride + cw), y * cw);
+        } else for (x = 0; x < cw; x++) { U[y * cw + x] = buf[layout[1].offset + y * layout[1].stride + 2 * x]; V[y * cw + x] = buf[layout[1].offset + y * layout[1].stride + 2 * x + 1]; }
+      }
+      return { w: W, h: H, Y: Y, U: U, V: V };
+    } finally { if (frame) frame.close(); sample.close(); }
+  } finally { reader.close(); }
+}
+
 X.mp4.clip = { validate: validateClip, at: clipAt, fitRect: clipFitRect, ending: clipEnding, localPath: localClipPath,
   attachFile: attachClipFile, hasFile: function (name) { return clipFiles.has(name); }, detachFile: function (name) { clipFiles.delete(name); }, layoutSpec: clipLayoutSpec,
-  prepare: prepareClipCover, decodePoster: decodeClipPoster };
+  prepare: prepareClipCover, decodePoster: decodeClipPoster, decodePlanes: decodeClipPlanes };
 
 /* Video-specific Studio adapters. The core UI calls these only for cover previews and local file choice. */
 var clipPosterCache = new Map();

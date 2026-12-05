@@ -322,6 +322,13 @@
    "msa-white": "جارٍ تجهيز ملفات الحزمة…",
    "en": "Preparing the kit files…"
   },
+  "export.job.prepare": {
+   "eg": "بنجهّز أول إطار في الفيديو…",
+   "gulf": "نجهّز أول إطار في الفيديو…",
+   "levant": "عم نجهّز أول إطار بالفيديو…",
+   "msa-white": "جارٍ تجهيز أول إطار في الفيديو…",
+   "en": "Getting the video's first frame ready…"
+  },
   "export.made.alt": {
    "eg": "وصف الصور جاهز",
    "gulf": "وصف الصور جاهز",
@@ -434,6 +441,13 @@
    "msa-white": "الفيديو غير سليم: {why}",
    "en": "The video is not sound: {why}"
   },
+  "export.made.video.made": {
+   "eg": "فيديو الغلاف اتعمل، لكن ماتفحصش من الملف نفسه",
+   "gulf": "فيديو الغلاف انعمل، لكن ما انفحص من الملف نفسه",
+   "levant": "فيديو الغلاف انعمل، بس ما انفحص من الملف نفسه",
+   "msa-white": "أُنشئ فيديو الغلاف، لكنه لم يُفحص من الملف نفسه",
+   "en": "The cover video was made, but not checked from the file itself"
+  },
   "export.made.video.missing": {
    "eg": "الغلاف المتحرك ناقص",
    "gulf": "الغلاف المتحرك ناقص",
@@ -449,11 +463,11 @@
    "en": "The cover is a still image, no video"
   },
   "export.made.video.ok": {
-   "eg": "فيديو الغلاف اتفحص: بيتكرر من غير قفزة",
-   "gulf": "فيديو الغلاف انفحص: يتكرر بدون قفزة",
-   "levant": "فيديو الغلاف انفحص: بيتكرر بلا قفزة",
-   "msa-white": "فُحص فيديو الغلاف: يتكرر بسلاسة",
-   "en": "The cover video was checked: it repeats without a jump"
+   "eg": "فيديو الغلاف اتفحص من الملف نفسه: أول إطار زي الغلاف وبيتكرر من غير قفزة",
+   "gulf": "فيديو الغلاف انفحص من الملف نفسه: أول إطار مثل الغلاف ويتكرر بدون قفزة",
+   "levant": "فيديو الغلاف انفحص من الملف نفسه: أول إطار متل الغلاف وبيتكرر بلا قفزة",
+   "msa-white": "فُحص فيديو الغلاف من الملف نفسه: أول إطار مطابق للغلاف ويتكرر بسلاسة",
+   "en": "The cover video was checked from the file itself: its first frame matches the cover and it repeats without a jump"
   },
   "export.override.hint": {
    "eg": "اكتب ليه عايز تحتفظ بالاختيار ده. السبب هيتسجّل في تقرير الفحص.",

@@ -1524,6 +1524,16 @@ test("export summary: a sound kit says what it holds in plain words, and nothing
   assert.equal(itemOf(summaryIn("eg", kitFixture({ spec: { cover: { motion: { recipe: "none" } } }, files: kitFixture().kit.files.filter((f) => !/mp4$/.test(f.path)) })), "video").off, true, "a still cover has no video to check, and says so");
 });
 
+test("export summary: the video line says it was checked only when the encoded file itself was measured", () => {
+  const measured = (source) => { const f = kitFixture(); f.kit.video = [{ file: "3x4/01-cover.mp4", loop: { source, frame0VsPoster: { ssim: 0.995, psnr: 41 }, lastVsFrame0: { ssim: 1, psnr: 100 } } }]; return f; };
+  for (const dialect of ["eg", "gulf", "levant", "msa-white", "en"]) {
+    const file = itemOf(summaryIn(dialect, measured("file")), "video"), canvas = itemOf(summaryIn(dialect, measured("canvas")), "video"), none = itemOf(summaryIn(dialect, kitFixture()), "video");
+    assert.equal(file.ok, true); assert.match(file.text, dialect === "en" ? /checked from the file itself/ : dialect === "msa-white" ? /من الملف نفسه/ : /من الملف نفسه/, dialect + ": a file that was measured says so");
+    for (const x of [canvas, none]) { assert.equal(x.ok, true, dialect + ": made is still fine"); assert.doesNotMatch(x.text, dialect === "en" ? /^The cover video was checked/ : /^(فيديو الغلاف (اتفحص|انفحص)|فُحص فيديو الغلاف)/, dialect + ": a video nobody measured on the file is not called checked: " + x.text); }
+    assert.notEqual(file.text, none.text);
+  }
+});
+
 test("export summary: every failed item says what to do; a video that does not loop or was not made also offers the still cover", () => {
   const loop = { rule: "V1.loop", sev: "BLOCK", text: "الفيديو مش بيرجع للغلاف بدقة" };
   let s = summaryIn("eg", kitFixture({ results: [loop] }));

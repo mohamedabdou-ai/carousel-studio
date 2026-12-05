@@ -205,6 +205,17 @@ test("V1: the 4:5 variant is judged at 1080×1350 and loop results come from the
   assert.deepEqual(good, []);
 });
 
+test("V1: a loop measured on the encoded file holds frame 0 to the poster bars plus the guard and the closing frame to the loop bar", async () => {
+  const spec = specWithMotion(), guard = { ssim: 0.0012, psnr: 5 }, closing = { ssim: 0.9999, psnr: 60 };
+  const run = (frame0VsPoster, lastVsFrame0) => exportRun(spec, [file("3x4/01-cover.mp4", mp4())], { video: { loop: { source: "file", guard, frame0VsPoster, lastVsFrame0 } } });
+  assert.deepEqual(await run({ ssim: 0.9952, psnr: 41 }, closing), [], "a first frame on the poster bar's side of the guard passes: 0.99 is not the loop bar's 0.995");
+  assert.deepEqual(await run({ ssim: 0.9913, psnr: 38 }, closing), [], "0.9913 is above 0.99 plus the guard");
+  assert.ok(ids(await run({ ssim: 0.9905, psnr: 41 }, closing)).includes("V1.loop"), "between the bar and the guard the Studio does not say fine: this page reads a little higher than ffmpeg");
+  assert.ok(ids(await run({ ssim: 0.998, psnr: 36 }, closing)).includes("V1.loop"), "PSNR 36 minus the guard is under 32 dB");
+  assert.ok(ids(await run({ ssim: 0.998, psnr: 41 }, { ssim: 0.99, psnr: 60 })).includes("V1.loop"), "the closing frame is held to the loop bar, which has no guard");
+  assert.deepEqual(ids(await exportRun(spec, [file("3x4/01-cover.mp4", mp4())], { video: { loop: { frame0VsPoster: { ssim: 0.9952, psnr: 41 }, lastVsFrame0: closing } } })), ["V1.loop"], "a loop measured on painted canvases keeps the loop bar for frame 0");
+});
+
 test("V1: no video, or motion switched off, is only a NOTE", async () => {
   const spec = specWithMotion();
   let res = await exportRun(spec, [file("3x4/01-cover.png", png(1080, 1440))]);

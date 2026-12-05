@@ -2463,10 +2463,12 @@
           "sev": "BLOCK",
           "params": {
             "ssim": {"$platform": "plugin.motion.loopSsimMin"},
-            "psnr": {"$platform": "plugin.motion.loopPsnrMinDb"}
+            "psnr": {"$platform": "plugin.motion.loopPsnrMinDb"},
+            "posterSsim": {"$platform": "plugin.motion.posterSsimMin"},
+            "posterPsnr": {"$platform": "plugin.motion.posterPsnrMinDb"}
           },
           "autofix": null,
-          "when": "Export: the SSIM of the last frame against frame 0 (or, in the Studio, of the painted frame 0 against the poster) is below params.ssim, or the PSNR below params.psnr dB. Frame 0 of an encoded MP4 against the lossless poster PNG is held to the lower plugin.motion.posterSsimMin / posterPsnrMinDb instead (0.99 / 32 dB): 4:2:0 H.264 cannot reproduce a PNG at the loop bar. Clip covers derive the kit still from the decoded MP4 first frame; compare it directly, without another RGB/YUV round trip, reconstructing video chroma to match the browser poster. The last-versus-first thresholds stay unchanged.",
+          "when": "Export: the SSIM of the last frame against frame 0 (or, in the Studio, of the painted frame 0 against the poster) is below params.ssim, or the PSNR below params.psnr dB. Frame 0 of an encoded MP4 against the lossless poster PNG is held to the lower plugin.motion.posterSsimMin / posterPsnrMinDb instead (0.99 / 32 dB): 4:2:0 H.264 cannot reproduce a PNG at the loop bar. The Studio measures the encoded file itself (loop.source = file: its first frame decoded and compared with the poster, its last frame with its first, by the formula of check_video.mjs) and holds frame 0 to these poster bars plus loop.guard, the most this page's own measure has read above ffmpeg's. Clip covers derive the kit still from the decoded MP4 first frame; compare it directly, without another RGB/YUV round trip, reconstructing video chroma to match the browser poster. The last-versus-first thresholds stay unchanged.",
           "msg": {"ar": "الفيديو لا يعود إلى الغلاف بدقة (SSIM {ssim} وPSNR {psnr}).", "en": "The loop does not land on the poster (SSIM {ssim}, PSNR {psnr})."},
           "fix": {"ar": "أعد التصدير من Chrome على كمبيوتر (الموبايل أحيانًا يشفّر أول إطار بجودة أقل)، أو انشر الغلاف كصورة ثابتة.", "en": "Export again from Chrome on a computer (a phone's hardware encoder can draw the first frame coarsely), or publish the cover as the still image."},
           "vars": ["ssim", "psnr"]
