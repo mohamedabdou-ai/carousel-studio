@@ -46,7 +46,7 @@ test("--report --format json carries the IS-1 ceiling table, the interim cs-ui e
   try {
     const doc = report(fx);
     assert.equal(doc.engine, ENGINE);
-    assert.equal(doc.chunks.length, 13);
+    assert.equal(doc.chunks.length, 14);
     for (const row of doc.chunks) {
       assert.equal(row.ceiling, CEILINGS[row.chunk], row.chunk);
       assert.equal(row.headroom, row.ceiling - row.bytes);
@@ -218,6 +218,6 @@ test("the real tree lists the four Round 3 chunks next to the nine of 1.0", () =
   const res = spawnSync(process.execPath, [join(REAL_ROOT, "tools", "build.mjs"), "--list"], { encoding: "utf8" });
   assert.equal(res.status, 0, res.stderr);
   const names = res.stdout.split("\n").filter(Boolean).map((l) => l.split(/\s+/)[0]);
-  assert.ok(names.length >= 13, names.join(" "));
+  assert.ok(names.length >= 14, names.join(" "));
   for (const n of ["cs-visual.js", "cs-art.js", "cs-visual-ui.js", "cs-qa-visual.js", "cs-core.js", "cs-qa.js", "cs-ui.js", "cs-approval.js", "cs-paint.js", "cs-motion.js", "cs-hf.js", "cs-mp4.js", "cs-export.js", "cs-brandbook.js"]) assert.ok(names.includes(n), n);
 });
