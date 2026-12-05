@@ -138,10 +138,25 @@ function ExportScreen(ctx) {
     progress.fill.style.width = pct === null ? "" : pct + "%";
   }
 
+  /** What the kit holds and whether it is fit to post: one line per thing, a failed one says what to do (the cover video also offers the still cover). */
+  function madeCard(made) {
+    var card = h("div", { class: "ui-card ui-made", role: "status", dataset: { csMade: made.ok ? "ok" : "todo" } },
+      h("h2", { class: "ui-h2" }, t("export.made.title")),
+      h("p", { class: "ui-made-verdict ui-made-verdict--" + (made.ok ? "ok" : "todo") }, icon(made.ok ? "circle-check" : "circle-alert"), h("strong", {}, t(made.ok ? "export.made.green" : "export.made.red"))));
+    card.appendChild(h("ul", { class: "ui-made-list" }, made.items.map(function (it) {
+      return h("li", { class: "ui-made-item" + (it.ok ? " is-ok" : " is-bad"), dataset: { made: it.id } },
+        h("span", { class: "ui-made-mark", "aria-hidden": "true" }, icon(it.ok ? "check" : "x")),
+        h("div", { class: "ui-made-body" }, h("span", { html: bidi(it.text) }), it.fix ? h("small", {}, it.fix) : null,
+          it.action === "still" ? h("button", { type: "button", class: "ui-btn ui-btn--secondary ui-btn--sm", disabled: ctx.exp.running, dataset: { csAction: "export-still" }, onclick: function () { ctx.exportKit({ video: false }); } }, icon("image"), t("export.made.still")) : null));
+    })));
+    return card;
+  }
+
   function paintResult() {
     clear(resultHost);
     var last = ctx.exp.last;
     if (!last) return;
+    if (ctx.exp.made && (last.saved.length || last.reason === "pack" || last.reason === "ready-to-share")) resultHost.appendChild(madeCard(ctx.exp.made));
     var card = h("div", { class: "ui-card", role: "status", dataset: { csExportResult: last.reason || last.mode || "done" } }, h("h2", { class: "ui-h2" }, t("export.result")));
     if (last.reason) {
       var key = last.reason.indexOf("E_") === 0 ? "export.err." + last.reason : "export.result." + last.reason;

@@ -539,7 +539,7 @@ test("every plural entry has the form a count can need, in every dialect", () =>
 test("private UI builds are deterministic and remain under their ceilings", () => {
   const again = path.join(built, "again");
   build(again);
-  for (const [file, ceiling] of [["cs-ui.js", 232 * 1024], ["cs-brandbook.js", 190 * 1024]]) {
+  for (const [file, ceiling] of [["cs-ui.js", 232 * 1024], ["cs-brandbook.js", 206000]]) {
     const bytes = fs.readFileSync(path.join(built, file));
     assert.ok(bytes.length <= ceiling, `${file}: ${bytes.length} > ${ceiling}`);
     assert.deepEqual(bytes, fs.readFileSync(path.join(again, file)));
@@ -1436,4 +1436,122 @@ test("the facts panel leads with what is open, keeps settled items in one closed
   writes.length = 0;
   attest.listeners.click.call(null);
   assert.equal(writes.length, 1, "the first panel still saw it open");
+});
+
+/* ------------------------------------------------------------------ the cover-motion gallery */
+const GALLERY_RECIPES = ["calm", "counter", "highlight-sweep", "stamp", "reorder", "story", "map-dots", "drop-clock", "curtain", "zoom", "notify", "split", "tally", "read-along", "arrive"]
+  .map((id) => ({ id, label: { ar: id, en: id }, feel: "calm", requires: id === "counter" || id === "tally" ? ["headline", "number"] : id === "arrive" ? ["headline", "presenter"] : ["headline"] }))
+  .concat([{ id: "none", label: { ar: "من غير حركة", en: "No motion" }, feel: "calm" }]);
+const galleryOf = (o) => plain(P.galleryModel({ recipes: GALLERY_RECIPES, allowed: null, excluded: [], onPresenter: false, inspect: { number: true, presenter: true }, rec: null, current: "calm", ...o }));
+const reasonsOf = (m) => Object.fromEntries(m.tiles.filter((x) => x.reason).map((x) => [x.id, x.reason]));
+
+test("gallery model: every recipe is a tile; the suggestion comes first with its reason, the cover's choice is marked, 'no motion' closes the usable ones", () => {
+  const why = { ar: "الموضوع قرار", en: "A decision" };
+  const m = galleryOf({ rec: { recipe: "stamp", why }, current: "highlight-sweep" });
+  assert.deepEqual(m.tiles.map((x) => x.id).sort(), GALLERY_RECIPES.map((x) => x.id).sort(), "no recipe is missing and none is doubled");
+  assert.equal(m.tiles[0].id, "stamp");
+  assert.deepEqual([m.tiles[0].suggested, m.tiles[0].why], [true, why]);
+  assert.equal(m.tiles.filter((x) => x.suggested).length, 1);
+  assert.deepEqual(m.tiles.filter((x) => x.chosen).map((x) => x.id), ["highlight-sweep"]);
+  assert.equal(m.tiles[m.tiles.length - 1].id, "none", "with every recipe usable, 'no motion' is last");
+  assert.equal(m.available, GALLERY_RECIPES.length);
+  assert.equal(galleryOf({}).tiles[0].id, "highlight-sweep", "without a suggestion the default word cascade leads");
+});
+
+test("gallery model: what the cover cannot use comes last and says why (look, face, number, person), the look's reason first", () => {
+  const m = galleryOf({ allowed: ["calm", "highlight-sweep", "counter", "zoom", "story", "arrive", "tally"], onPresenter: true, excluded: ["zoom", "story"], inspect: { number: false, presenter: true }, rec: { recipe: "highlight-sweep", why: { ar: "x", en: "x" } } });
+  assert.deepEqual(reasonsOf(m), { stamp: "look", reorder: "look", "map-dots": "look", "drop-clock": "look", curtain: "look", notify: "look", split: "look", "read-along": "look", zoom: "face", story: "face", counter: "number", tally: "number" });
+  const firstOff = m.tiles.findIndex((x) => x.reason);
+  assert.ok(m.tiles.slice(firstOff).every((x) => x.reason) && m.tiles.slice(0, firstOff).every((x) => !x.reason), "unavailable tiles are one block at the end");
+  assert.equal(m.available, m.tiles.length - Object.keys(reasonsOf(m)).length);
+  assert.deepEqual(m.tiles.slice(0, firstOff).map((x) => x.id), ["highlight-sweep", "arrive", "calm", "none"], "available: the suggestion, then the order of the gallery, 'no motion' last");
+  assert.equal(galleryOf({ inspect: { number: true, presenter: false } }).tiles.find((x) => x.id === "arrive").reason, "person", "a cover with no person cannot arrive");
+  assert.equal(galleryOf({ allowed: ["calm"], inspect: { number: false, presenter: true } }).tiles.find((x) => x.id === "tally").reason, "look", "the look's reason wins over a missing number");
+  assert.equal(galleryOf({ onPresenter: true, excluded: ["zoom"], rec: { recipe: "zoom", why: { ar: "x", en: "x" } } }).tiles.find((x) => x.id === "zoom").suggested, false, "a recipe the cover cannot use is never the suggestion");
+  assert.equal(galleryOf({ allowed: ["calm"] }).tiles.find((x) => x.id === "none").reason, null, "'no motion' is always possible");
+});
+
+test("tile scheduler: at most `max` loops at once, a finished tile goes to the back, a tile that leaves the screen frees its slot", () => {
+  const s = P.tileScheduler(3);
+  ["a", "b", "c", "d", "e"].forEach((id) => s.show(id));
+  assert.deepEqual([plain(s.playing()), plain(s.waiting())], [["a", "b", "c"], ["d", "e"]]);
+  s.show("a"); assert.deepEqual(plain(s.playing()), ["a", "b", "c"], "showing a tile twice changes nothing");
+  s.finish("a"); assert.deepEqual([plain(s.playing()), plain(s.waiting())], [["b", "c", "d"], ["e", "a"]], "a finished loop gives way to the next tile");
+  s.finish("zz"); assert.deepEqual(plain(s.playing()), ["b", "c", "d"], "a tile that is not playing cannot finish");
+  s.hide("c"); assert.deepEqual([plain(s.playing()), plain(s.waiting())], [["b", "d", "e"], ["a"]], "leaving the screen frees a slot at once");
+  s.hide("a"); s.hide("e"); assert.deepEqual([plain(s.playing()), plain(s.waiting())], [["b", "d"], []]);
+  s.finish("b"); assert.deepEqual(plain(s.playing()), ["d", "b"], "with room to spare a tile simply loops again");
+  for (let i = 0; i < 40; i++) { s.show("t" + i); if (i % 3 === 0) s.finish(s.playing()[0]); assert.ok(s.playing().length <= 3, "never more than max at once"); }
+  s.reset(); assert.deepEqual([plain(s.playing()), plain(s.waiting())], [[], []]);
+  assert.deepEqual(plain(P.TILE_LOOPS), { phone: 3, desktop: 6 }, "the measured numbers of simultaneous loops");
+});
+
+test("gallery strings: every recipe has its one-line fit, every reason its text, in all five dialect fields", () => {
+  const src = fs.readFileSync(path.join(root, "src/motion/recipes.js"), "utf8");
+  const ids = [...src.matchAll(/defineRecipe\(\{ id: "([a-z-]+)"/g)].map((m) => m[1]).filter((id) => !["morph", "cash-wipe", "scale"].includes(id));
+  assert.ok(ids.includes("tally") && ids.includes("read-along") && ids.includes("arrive"));
+  const keys = [...ids.map((id) => "motion.fit." + id), ...["look", "face", "number", "person", "short", "fit"].map((r) => "motion.reason." + r), "motion.off.title", "motion.tile.play", "motion.recommended", "motion.applied"];
+  for (const key of keys) {
+    const entry = strings.strings[key];
+    assert.ok(entry, key + " exists");
+    for (const dialect of ["eg", "gulf", "levant", "msa-white", "en"]) assert.ok(typeof entry[dialect] === "string" && entry[dialect].trim(), key + " has " + dialect);
+    assert.ok(!/[A-Za-z]/.test(entry.eg.replace(/\{name\}/g, "")), key + " has no English leaking into the Arabic");
+  }
+});
+
+/* ------------------------------------------------------------------ the Export screen says what was made */
+function kitFixture(over = {}) {
+  const spec = { format: "carousel", slides: [{ id: "s01" }, { id: "s02" }, { id: "s03" }], cover: { motion: { recipe: "highlight-sweep", seconds: 6 } },
+    captionPack: { caption: "كابشن قصير للنشر", alt: ["وصف الغلاف", "وصف الثانية", "وصف الثالثة"] }, ...(over.spec || {}) };
+  const png = ["01-cover", "02-item", "03-item"].map((n) => ({ path: `3x4/${n}.png`, w: 1080, h: 1440 })), crop = ["01-cover", "02-item", "03-item"].map((n) => ({ path: `4x5/${n}.jpg`, w: 1080, h: 1350 }));
+  const files = over.files || [...png, ...crop, { path: "3x4/01-cover.mp4" }, { path: "caption.txt" }];
+  return { spec, kit: { files, skipped: over.skipped || [], report: { results: over.results || [] } } };
+}
+const summaryIn = (dialect, { spec, kit }, o) => {
+  const w = loadChunks();
+  w.CS.ui._pure.loadUiStrings(); w.CS.ui.setUiDialect(dialect);
+  return plain(w.CS.ui._.kitSummary(spec, kit, { finding: (r) => r.text, ...o }));
+};
+const itemOf = (s, id) => s.items.find((x) => x.id === id);
+
+test("export summary: a sound kit says what it holds in plain words, and nothing is invented", () => {
+  const s = summaryIn("eg", kitFixture());
+  assert.equal(s.ok, true);
+  assert.deepEqual(s.items.map((x) => x.id), ["slides", "video", "caption", "alt"]);
+  assert.ok(s.items.every((x) => x.ok && !x.fix && !x.action));
+  assert.match(itemOf(s, "slides").text, /3/); assert.match(itemOf(s, "slides").text, /1080×1440/); assert.match(itemOf(s, "slides").text, /1080×1350/);
+  assert.match(itemOf(s, "caption").text, /16/, "the caption's length is stated");
+  assert.equal(itemOf(summaryIn("eg", kitFixture({ spec: { cover: { motion: { recipe: "none" } } }, files: kitFixture().kit.files.filter((f) => !/mp4$/.test(f.path)) })), "video").off, true, "a still cover has no video to check, and says so");
+});
+
+test("export summary: every failed item says what to do; a video that does not loop or was not made also offers the still cover", () => {
+  const loop = { rule: "V1.loop", sev: "BLOCK", text: "الفيديو مش بيرجع للغلاف بدقة" };
+  let s = summaryIn("eg", kitFixture({ results: [loop] }));
+  assert.equal(s.ok, false);
+  assert.deepEqual([itemOf(s, "video").ok, itemOf(s, "video").action], [false, "still"]);
+  assert.match(itemOf(s, "video").text, /مش بيرجع للغلاف بدقة/); assert.ok(itemOf(s, "video").fix.length > 10);
+  s = summaryIn("eg", kitFixture({ results: [{ ...loop, overridden: true }] }));
+  assert.equal(itemOf(s, "video").ok, true, "an overridden finding is not a failure");
+  s = summaryIn("eg", kitFixture({ results: [{ rule: "V1.still-hold", sev: "NOTE", text: "x" }] }));
+  assert.equal(itemOf(s, "video").ok, true, "a note is not a failure");
+  s = summaryIn("en", kitFixture({ files: kitFixture().kit.files.filter((f) => !/mp4$/.test(f.path)), skipped: [{ path: "3x4/01-cover.mp4", reason: "no H.264 encoder" }] }));
+  assert.deepEqual([itemOf(s, "video").ok, itemOf(s, "video").action, itemOf(s, "video").text], [false, "still", "The animated cover is missing"]);
+  assert.match(itemOf(s, "video").fix, /still cover/);
+  s = summaryIn("eg", kitFixture({ spec: { captionPack: { caption: "  ", alt: [""] } }, files: kitFixture().kit.files.slice(0, 2) }));
+  assert.deepEqual(["slides", "caption", "alt"].map((id) => itemOf(s, id).ok), [false, false, false]);
+  assert.match(itemOf(s, "slides").text, /المفروض 3 والموجود 2/);
+  for (const id of ["slides", "caption", "alt"]) assert.ok(itemOf(s, id).fix, id + " says what to do");
+  assert.equal(itemOf(s, "caption").action, undefined);
+});
+
+test("export summary: all five dialect fields read as finished text (no placeholder left, no English in the Arabic)", () => {
+  for (const dialect of ["eg", "gulf", "levant", "msa-white", "en"]) {
+    for (const fixture of [kitFixture(), kitFixture({ results: [{ rule: "V1.loop", sev: "BLOCK", text: "x" }], spec: { captionPack: {} }, files: kitFixture().kit.files.slice(0, 4) })]) {
+      const s = summaryIn(dialect, fixture);
+      for (const it of s.items) for (const text of [it.text, it.fix].filter(Boolean)) {
+        assert.ok(!/\{[a-z]+\}/.test(text), dialect + " " + it.id + " has a placeholder: " + text);
+        if (dialect !== "en") assert.ok(!/[A-Za-z]{3,}/.test(text.replace(/<[^>]+>/g, "").replace(/\d+×\d+/g, "").replace(/\bPNG\b|4:5/g, "")), dialect + " " + it.id + " has English in it: " + text);
+      }
+    }
+  }
 });

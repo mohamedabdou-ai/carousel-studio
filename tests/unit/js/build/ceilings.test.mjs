@@ -17,7 +17,7 @@ const UI_TARGET = 232 * KIB;
 const CEILINGS = {
   "cs-core.js": 240000, "cs-approval.js": 24000, "cs-qa.js": 212000, "cs-ui.js": INTERIM["cs-ui.js"] ?? UI_TARGET,
   "cs-visual.js": 190 * KIB, "cs-art.js": 190 * KIB, "cs-visual-ui.js": 190 * KIB, "cs-qa-visual.js": 190 * KIB,
-  "cs-brandbook.js": 190 * KIB, "cs-export.js": 190 * KIB, "cs-hf.js": 190 * KIB, "cs-motion.js": 190 * KIB, "cs-mp4.js": 190 * KIB, "cs-paint.js": 190 * KIB
+  "cs-brandbook.js": 206000, "cs-export.js": 190 * KIB, "cs-hf.js": 190 * KIB, "cs-motion.js": 190 * KIB, "cs-mp4.js": 190 * KIB, "cs-paint.js": 190 * KIB
 };
 const moduleOf = (chunk) => chunk.slice(3, -3);
 const report = (fx, ...extra) => JSON.parse(fx.run("--report", "--format", "json", "--out", join(fx.root, "out"), ...extra).stdout);

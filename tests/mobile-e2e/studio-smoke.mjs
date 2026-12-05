@@ -21,6 +21,7 @@ catch {
   catch { console.log("SKIP: playwright is not installed (npm i -D playwright-core; a Chromium from an earlier Playwright install is reused)"); process.exit(0); }
 }
 const realEngine = process.argv.includes("--real-engine");
+const only = process.argv.includes("--only") ? process.argv[process.argv.indexOf("--only") + 1] : "";   // run the scenarios whose name holds this text
 
 const out = fs.mkdtempSync(path.join(os.tmpdir(), "cs-e2e-"));
 const built = spawnSync(process.platform === "win32" ? "python" : "python3", [path.join(here, "build_fixture.py"), "--out", out, ...(realEngine ? ["--real-engine"] : [])], { encoding: "utf8" });
@@ -43,6 +44,7 @@ let failed = 0;
 const errors = [];
 
 async function scenario(name, viewport, fn) {
+  if (only && !name.includes(only)) return;
   const context = await browser.newContext({ viewport, hasTouch: viewport.width < 600, isMobile: viewport.width < 600, locale: "ar" });
   if (realEngine) await context.addInitScript({ path: path.join(here, "mock-claude.js") });   // the stub engine carries this block itself
   const page = await context.newPage();
@@ -199,6 +201,8 @@ await scenario("checks, override and kit export", { width: 1280, height: 860 }, 
   const saved = await page.evaluate(() => window.__mockLog.filter((x) => x.cap === "downloads.save").map((x) => x.filename));
   eq(saved, ["post-20261022-0001-kit.zip"], "saved files");
   eq(await page.evaluate(() => CS.ui.current.getSpec().checkpoint), "exported", "checkpoint");
+  const made = await page.evaluate(() => { const c = document.querySelector("[data-cs-made]"); return c ? { items: [...c.querySelectorAll("[data-made]")].map((n) => n.dataset.made), text: c.textContent.length } : null; });
+  eq(made && made.items, ["slides", "video", "caption", "alt"], "the Export screen says what the kit holds, item by item");
 });
 
 await scenario("an AI image blocks the kit until the person confirms it has no letters; a replaced image must be confirmed again", { width: 1280, height: 860 }, async (page) => {
@@ -364,6 +368,85 @@ await scenario("phone Design: a look is chosen while the whole slide stays in vi
   if (overflow > 1) throw new Error("horizontal page scroll of " + overflow + "px");
 });
 
+/* the cover-motion gallery (real engine: the tiles run the real recipes on the creator's own cover) */
+for (const [label, viewport] of [["phone", { width: 390, height: 844 }], ["desktop", { width: 1440, height: 900 }]]) {
+  if (realEngine) await scenario(`${label}: the Motion gallery plays the creator's own cover in every usable motion, one tap picks and undo restores, the rest say why`, viewport, async (page) => {
+    await ready(page, "/studio.html?mock=");
+    await page.evaluate(() => CS.ui.current._ctx.go("motion"));
+    await page.waitForSelector(".ui-mtile-wrap:not(.is-off) .cs-slide", { timeout: 20000 });
+    const first = await page.evaluate(() => {
+      const spec = CS.ui.current.getSpec(), headline = spec.slides[0].headline.replace(/==/g, "");
+      const tiles = [...document.querySelectorAll(".ui-mtile-wrap:not(.is-off)")], off = [...document.querySelectorAll(".ui-mtile-wrap.is-off")];
+      return { usable: tiles.map((w) => w.querySelector("[data-recipe]").dataset.recipe), off: off.map((w) => [w.querySelector("[data-recipe]").dataset.recipe, w.querySelector(".ui-mtile-reason").textContent.trim(), w.querySelector("button").disabled]),
+        own: tiles.every((w) => w.querySelector(".cs-slide")?.textContent.replace(/\s+/g, "").includes(headline.replace(/\s+/g, "").slice(0, 8))), fits: tiles.every((w) => w.querySelector(".ui-mtile-fit")?.textContent.trim().length > 8),
+        suggested: tiles.filter((w) => w.querySelector("[data-state=suggested]")).length, suggestedFirst: tiles[0].querySelector("[data-state]").dataset.state, whyText: tiles[0].querySelector(".ui-mtile-why small")?.textContent.length > 10, chosen: tiles.filter((w) => w.querySelector("[aria-pressed=true]")).length };
+    });
+    if (!first.own) throw new Error("a tile does not show the creator's own cover");
+    if (!first.fits) throw new Error("a tile lacks its one line saying when it fits");
+    eq([first.suggested, first.suggestedFirst, first.whyText, first.chosen], [1, "suggested", true, 1], "the suggestion is first, marked, with its reason; one tile is chosen");
+    if (!first.usable.includes("highlight-sweep") || first.usable[first.usable.length - 1] !== "none") throw new Error("usable tiles: " + first.usable);
+    // what this look or cover cannot use comes last, quiet, with its reason, and cannot be picked (a person motion on a look without a person)
+    if (!first.off.length || !first.off.every((x) => x[1].length > 5 && x[2] === true)) throw new Error("unavailable tiles: " + JSON.stringify(first.off));
+    if (!first.off.some((x) => x[0] === "arrive")) throw new Error("arrive should be unavailable on a look without a person: " + JSON.stringify(first.off));
+    // every tile is a real loop of its own recipe: after a moment the visible ones have moved off their resting frame
+    await page.waitForTimeout(1500);
+    const moving = await page.evaluate(async () => {
+      const wraps = [...document.querySelectorAll(".ui-mtile-wrap:not(.is-off)")].filter((w) => { const r = w.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth; });
+      const read = () => wraps.map((w) => [...w.querySelectorAll(".w")].slice(0, 8).map((n) => getComputedStyle(n).opacity + n.style.transform).join("|"));
+      const a = read(); await new Promise((r) => setTimeout(r, 700)); const b = read();
+      return { visible: wraps.length, changed: a.filter((x, i) => x !== b[i]).length };
+    });
+    if (moving.changed < 1) throw new Error("no visible tile is playing: " + JSON.stringify(moving));
+    // a pick changes the large player and the choice, and undo brings the old one back
+    const before = (await spec(page)).cover.motion.recipe;
+    const target = first.usable.find((id) => id !== before && id !== "none");
+    await page.locator(`[data-recipe="${target}"]`).first().scrollIntoViewIfNeeded();
+    await page.locator(`[data-recipe="${target}"]`).first().click();
+    await page.waitForFunction((id) => CS.ui.current.getSpec().cover.motion.recipe === id, target);
+    eq(await page.locator(`[data-recipe="${target}"][aria-pressed="true"]`).count(), 1, "the picked tile is marked");
+    await page.waitForSelector(".ui-motion-controls .ui-transport");
+    eq(await page.evaluate(() => CS.ui.current.getSpec().cover.motion.recipe + "|" + CS.ui.current.getSpec().cover.motion.source), target + "|internal", "the choice went through the commit path");
+    await page.locator(".ui-toast-act").click();
+    await page.waitForFunction((id) => CS.ui.current.getSpec().cover.motion.recipe === id, before);
+    eq(await page.locator(`[data-recipe="${before}"][aria-pressed="true"]`).count(), 1, "undo brings back the old choice and its mark");
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    if (overflow > 1) throw new Error("horizontal page scroll of " + overflow + "px");
+  });
+}
+if (realEngine) await scenario("phone Motion: the player stays in view while the gallery is a sheet (a row, pulled up into a grid, put away with Escape)", { width: 390, height: 844 }, async (page) => {
+  await ready(page, "/studio.html?mock=");
+  await page.evaluate(() => CS.ui.current._ctx.go("motion"));
+  await page.waitForSelector(".ui-mtile-wrap:not(.is-off) .cs-slide", { timeout: 20000 });
+  await page.waitForFunction(() => document.querySelector(".ui-motion-frame")?.getBoundingClientRect().width > 150 && document.querySelector(".ui-motion-right").getBoundingClientRect().height > 100);
+  const geometry = () => page.evaluate(() => { const f = document.querySelector(".ui-motion-frame").getBoundingClientRect(), p = document.querySelector(".ui-motion-right").getBoundingClientRect(), t = document.querySelector(".ui-mtile").getBoundingClientRect(); return { frameTop: f.top, frameBottom: f.bottom, frameW: f.width, sheetTop: p.top, sheetBottom: p.bottom, h: innerHeight, tileH: t.height, loops: document.querySelectorAll(".ui-mtile-wrap:not(.is-off) .cs-slide").length }; });
+  const a = await geometry();
+  if (!(a.frameTop >= 0 && a.frameBottom <= a.sheetTop + 1 && a.frameW > 180)) throw new Error("the player is not fully above the sheet: " + JSON.stringify(a));
+  eq(await page.locator(".ui-motion-right").getAttribute("data-sheet"), "collapsed");
+  await page.locator('[data-cs-sheet="toggle"]').click();
+  eq(await page.locator(".ui-motion-right").getAttribute("data-sheet"), "expanded");
+  await page.waitForTimeout(500);
+  const b = await geometry();
+  if (!(b.frameBottom <= b.sheetTop + 1 && b.frameTop >= 0)) throw new Error("the player lost its place when the sheet opened: " + JSON.stringify(b));
+  const columns = await page.evaluate(() => getComputedStyle(document.querySelector(".ui-motion-right .ui-mtiles")).gridTemplateColumns.split(" ").length);
+  eq(columns, 2, "the pulled-up sheet is a grid of two columns");
+  await page.keyboard.press("Escape");
+  eq(await page.locator(".ui-motion-right").getAttribute("data-sheet"), "collapsed", "Escape puts the sheet away");
+  const small = await page.evaluate(() => [...document.querySelectorAll(".ui-mtile, .ui-sheet-toggle, .ui-motion-controls .ui-btn")].map((n) => [n.className.slice(0, 30), n.getBoundingClientRect()]).filter(([, r]) => r.width > 0 && (r.width < 44 || r.height < 44)).map(([c, r]) => c + " " + Math.round(r.width) + "x" + Math.round(r.height)));
+  if (small.length) throw new Error("a visible target is under 44 px: " + small.join(", "));
+});
+if (realEngine) await scenario("Motion with reduced motion: every tile shows the poster with a play control, nothing plays by itself", { width: 1440, height: 900 }, async (page, context) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await ready(page, "/studio.html?mock=");
+  await page.evaluate(() => CS.ui.current._ctx.go("motion"));
+  await page.waitForSelector(".ui-mtile-play", { timeout: 20000 });
+  const r = await page.evaluate(async () => {
+    const plays = [...document.querySelectorAll(".ui-mtile-play")], tiles = [...document.querySelectorAll(".ui-mtile-wrap:not(.is-off)")].filter((w) => w.querySelector("[data-recipe]").dataset.recipe !== "none");
+    const read = () => tiles.map((w) => [...w.querySelectorAll(".w")].slice(0, 8).map((n) => getComputedStyle(n).opacity + n.style.transform).join("|"));
+    const a = read(); await new Promise((res) => setTimeout(res, 1200)); const b = read();
+    return { plays: plays.length, tiles: tiles.length, named: plays.every((n) => n.getAttribute("aria-label").length > 3), still: a.every((x, i) => x === b[i]) };
+  });
+  eq([r.plays, r.named, r.still], [r.tiles, true, true], "a play control on every motion tile, named, and nothing moves on its own");
+});
 await scenario("phone top bar: one row, every control reachable and named", { width: 390, height: 844 }, async (page) => {
   await ready(page, "/studio.html?mock=");
   for (const screen of ["script", "design", "check"]) {

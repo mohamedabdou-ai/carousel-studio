@@ -8,6 +8,35 @@ var serializeSource = CS.ui.serializeSource;
 var EXPORT_ERRORS = ["E_ENCODER_UNSUPPORTED", "E_DEP_LOAD", "E_PAINT_TAINTED", "E_PAINT_UNSUPPORTED", "E_FONT_MISSING", "E_FIT_OVERFLOW"];
 var PROGRESS_KEYS = { frames: "mp4", video: "documents", mp4: "mp4", slides: "png", pdf: "documents", qa: "checks", zip: "archive", kit: "kit" };
 
+
+/**
+ * What the kit holds, in plain words and judged only by what the export itself measured (no check of its own): the slides, the cover video, the caption and the alt text.
+ * Wording and order follow the pre-publish card (data/publish-card.json: slides-count, video-missing, video-bad, caption-missing, alt-missing). A failed item
+ * carries what to do; a cover video that does not loop also carries the one-tap way out, the still cover.
+ * -> { ok, items: [{ id, ok, text, fix, action }] }
+ */
+function kitSummary(spec, kit, o) {
+  o = o || {};
+  var files = (kit && kit.files) || [], skipped = (kit && kit.skipped) || [], results = (kit && kit.report && kit.report.results) || [], items = [];
+  var motion = spec.cover && spec.cover.motion, wantsVideo = o.video !== false && !!(motion && (motion.clip || motion.recipe !== "none") && spec.format !== "single" && spec.compat?.mp4 !== "off");
+  var pngs = files.filter(function (f) { return /^3x4\/.+\.png$/.test(f.path); }), crops = files.filter(function (f) { return /^4x5\/.+\.jpe?g$/.test(f.path); });
+  var want = (spec.slides || []).length, size = function (f) { return f && f.w ? "<bdi dir=\"ltr\">" + f.w + "×" + f.h + "</bdi>" : ""; };
+  var slidesOk = pngs.length === want && want > 0;
+  items.push({ id: "slides", ok: slidesOk, text: slidesOk ? t("export.made.slides", { n: want, size: size(pngs[0]) }) + (crops.length ? t("export.made.slides.crop", { size: size(crops[0]) }) : "") :
+    t("export.made.slides.bad", { want: want, have: pngs.length }), fix: slidesOk ? "" : t("export.made.fix.redo") });
+  var video = files.filter(function (f) { return f.path === "3x4/01-cover.mp4"; })[0];
+  var bad = results.filter(function (r) { return /^V1\./.test(r.rule || "") && r.sev === "BLOCK" && !r.overridden; });
+  if (!wantsVideo) items.push({ id: "video", ok: true, off: true, text: t("export.made.video.off") });
+  else if (!video || skipped.some(function (k) { return k.path === "3x4/01-cover.mp4"; })) items.push({ id: "video", ok: false, text: t("export.made.video.missing"), fix: t("export.made.fix.video"), action: "still" });
+  else if (bad.length) items.push({ id: "video", ok: false, text: t("export.made.video.bad", { why: o.finding ? o.finding(bad[0]) : msgOf(bad[0].msg) }), fix: t("export.made.fix.video"), action: "still" });
+  else items.push({ id: "video", ok: true, text: t("export.made.video.ok") });
+  var caption = String((spec.captionPack && spec.captionPack.caption) || "").trim(), alt = spec.captionPack && spec.captionPack.alt;
+  var altOk = Array.isArray(alt) ? alt.some(function (a) { return String(a || "").trim(); }) : !!String(alt || "").trim();
+  items.push({ id: "caption", ok: !!caption, text: caption ? t("export.made.caption", { chars: Array.from(caption).length }) : t("export.made.caption.bad"), fix: caption ? "" : t("export.made.fix.caption") });
+  items.push({ id: "alt", ok: altOk, text: altOk ? t("export.made.alt") : t("export.made.alt.bad"), fix: altOk ? "" : t("export.made.fix.alt") });
+  return { ok: items.every(function (x) { return x.ok; }), items: items };
+}
+
 function attachExport(ctx) {
   var motion = ctx.spec.cover && ctx.spec.cover.motion;
   var wantsVideo = !!(motion && (motion.clip || motion.recipe !== "none") && ctx.spec.format !== "single" && ctx.spec.compat?.mp4 !== "off");
@@ -73,7 +102,7 @@ function attachExport(ctx) {
 
   function clearFiles() {
     ctx.qa.fileFindings = [];
-    ctx.exp.prepared = null;
+    ctx.exp.prepared = null; ctx.exp.made = null;
     if (ctx.exp.last?.reason === "ready-to-share") ctx.exp.last = null;
   }
 
@@ -91,7 +120,7 @@ function attachExport(ctx) {
     if (ctx.exp.running) return null;
     var ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
     ctx.exp.running = true; ctx.exp.ctrl = ctrl; ctx.exp.done = 0; ctx.exp.total = 0; ctx.exp.label = label;
-    ctx.exp.last = null; ctx.exp.prepared = null; note();
+    ctx.exp.last = null; ctx.exp.prepared = null; ctx.exp.made = null; note();
     try {
       return await fn(exportCtx(ctrl && ctrl.signal), ctrl && ctrl.signal);
     } catch (e) {
@@ -157,6 +186,7 @@ function attachExport(ctx) {
       var blocks = kit.report.results.filter(function (r) { return r.sev === "BLOCK" && !r.overridden; });
       if (kit.report.status === "block" && !blocks.length) { ctx.exp.last = outcome({ reason: "qa-failed" }); return refused("qa-failed"); }
       ctx.qa.fileFindings = kit.report.results;
+      ctx.exp.made = kitSummary(spec, kit, { video: opts.video, finding: ctx.findingText });
       ctx.bus.emit("qa", { kind: "files" });
       if (blocks.length) {
         ctx.exp.last = outcome({ reason: "pack", blockers: blocks, skipped: kit.skipped || [] });
@@ -236,4 +266,5 @@ function attachExport(ctx) {
 }
 
 U.attachExport = attachExport;
+U.kitSummary = kitSummary;
 })();

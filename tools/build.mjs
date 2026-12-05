@@ -48,7 +48,9 @@ const CHUNK_CEILINGS = {
   "cs-visual.js": 190 * KIB,
   "cs-art.js": 190 * KIB,
   "cs-visual-ui.js": 190 * KIB,
-  "cs-qa-visual.js": 190 * KIB
+  "cs-qa-visual.js": 190 * KIB,
+  // 2.0 cover-motion gallery: every motion on the creator's own cover at once (tiles that play only in view, a few at a time), the phone sheet, the suggestion and the reasons. +11,440 B over the default 194,560, with the Export screen's kit summary.
+  "cs-brandbook.js": 206000
 };
 // The hard planning caps of the four new chunks (IS-1). The report flags a chunk above its cap; the build does not fail on it.
 const PLANNING_CAPS = { "cs-visual.js": 120 * KIB, "cs-art.js": 150 * KIB, "cs-visual-ui.js": 60 * KIB, "cs-qa-visual.js": 60 * KIB };

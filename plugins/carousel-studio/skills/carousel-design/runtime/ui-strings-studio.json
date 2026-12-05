@@ -322,6 +322,139 @@
    "msa-white": "جارٍ تجهيز ملفات الحزمة…",
    "en": "Preparing the kit files…"
   },
+  "export.made.alt": {
+   "eg": "وصف الصور جاهز",
+   "gulf": "وصف الصور جاهز",
+   "levant": "وصف الصور جاهز",
+   "msa-white": "وصف الصور جاهز",
+   "en": "Alt text ready"
+  },
+  "export.made.alt.bad": {
+   "eg": "وصف الصور لسه ما اتكتبش من الشكل النهائي",
+   "gulf": "وصف الصور ما انكتب من الشكل النهائي",
+   "levant": "وصف الصور ما انكتب من الشكل النهائي",
+   "msa-white": "لم يُكتب وصف الصور من الشكل النهائي",
+   "en": "The alt text has not been written from the final slides"
+  },
+  "export.made.caption": {
+   "eg": "الكابشن جاهز ({chars} حرف)",
+   "gulf": "الكابشن جاهز ({chars} حرف)",
+   "levant": "الكابشن جاهز ({chars} حرف)",
+   "msa-white": "الوصف المكتوب جاهز ({chars} حرفًا)",
+   "en": "Caption ready ({chars} characters)"
+  },
+  "export.made.caption.bad": {
+   "eg": "ملف الكابشن ناقص أو فاضي",
+   "gulf": "ملف الكابشن ناقص أو فاضي",
+   "levant": "ملف الكابشن ناقص أو فاضي",
+   "msa-white": "ملف الوصف المكتوب ناقص أو فارغ",
+   "en": "The caption file is missing or empty"
+  },
+  "export.made.fix.alt": {
+   "eg": "اكتب وصف الصور من شاشة الكابشن وصدّر تاني.",
+   "gulf": "اكتب وصف الصور من شاشة الكابشن وصدّر مرة ثانية.",
+   "levant": "اكتب وصف الصور من شاشة الكابشن وصدّر مرة تانية.",
+   "msa-white": "اكتب وصف الصور من شاشة الكابشن ثم أعد التصدير.",
+   "en": "Write the alt text on the Caption screen and export again."
+  },
+  "export.made.fix.caption": {
+   "eg": "اكتب الكابشن من شاشة الكابشن وصدّر تاني.",
+   "gulf": "اكتب الكابشن من شاشة الكابشن وصدّر مرة ثانية.",
+   "levant": "اكتب الكابشن من شاشة الكابشن وصدّر مرة تانية.",
+   "msa-white": "اكتب الوصف من شاشة الكابشن ثم أعد التصدير.",
+   "en": "Write the caption on the Caption screen and export again."
+  },
+  "export.made.fix.redo": {
+   "eg": "صدّر الحزمة تاني.",
+   "gulf": "صدّر الحزمة مرة ثانية.",
+   "levant": "صدّر الحزمة مرة تانية.",
+   "msa-white": "أعد تصدير الحزمة.",
+   "en": "Export the kit again."
+  },
+  "export.made.fix.video": {
+   "eg": "صدّر من متصفح على الكمبيوتر، أو انشر صورة الغلاف الثابتة.",
+   "gulf": "صدّر من متصفح على الكمبيوتر، أو انشر صورة الغلاف الثابتة.",
+   "levant": "صدّر من متصفح على الكمبيوتر، أو انشر صورة الغلاف الثابتة.",
+   "msa-white": "صدّر من متصفح على الحاسوب، أو انشر صورة الغلاف الثابتة.",
+   "en": "Export from a browser on a computer, or post the still cover."
+  },
+  "export.made.green": {
+   "eg": "الحزمة سليمة وجاهزة للنشر.",
+   "gulf": "الحزمة سليمة وجاهزة للنشر.",
+   "levant": "الحزمة سليمة وجاهزة للنشر.",
+   "msa-white": "الحزمة سليمة وجاهزة للنشر.",
+   "en": "The kit is sound and ready to post."
+  },
+  "export.made.red": {
+   "eg": "الحزمة ناقصة حاجة قبل النشر. شوف النقط اللي تحت.",
+   "gulf": "الحزمة ناقصها شي قبل النشر. شوف النقاط اللي تحت.",
+   "levant": "الحزمة ناقصها شي قبل النشر. شوف النقاط اللي تحت.",
+   "msa-white": "الحزمة تحتاج إلى شيء قبل النشر. راجع النقاط أدناه.",
+   "en": "The kit needs something before posting. See the items below."
+  },
+  "export.made.slides": {
+   "eg": "الشرايح: {n} بمقاس {size}",
+   "gulf": "الشرايح: {n} بمقاس {size}",
+   "levant": "الشرايح: {n} بمقاس {size}",
+   "msa-white": "الشرائح: {n} بمقاس {size}",
+   "en": "Slides: {n} at {size}"
+  },
+  "export.made.slides.bad": {
+   "eg": "عدد الملفات مش مظبوط (المفروض {want} والموجود {have})",
+   "gulf": "عدد الملفات مو مضبوط (المفروض {want} والموجود {have})",
+   "levant": "عدد الملفات مش مظبوط (المفروض {want} والموجود {have})",
+   "msa-white": "عدد الملفات غير صحيح (المطلوب {want} والموجود {have})",
+   "en": "The number of files is wrong (expected {want}, found {have})"
+  },
+  "export.made.slides.crop": {
+   "eg": " ونسخة {size} للقص 4:5",
+   "gulf": " ونسخة {size} للقص 4:5",
+   "levant": " ونسخة {size} للقص 4:5",
+   "msa-white": " ونسخة {size} للقص 4:5",
+   "en": " and a {size} 4:5 crop"
+  },
+  "export.made.still": {
+   "eg": "صدّر الغلاف الثابت بدل الفيديو",
+   "gulf": "صدّر الغلاف الثابت بدل الفيديو",
+   "levant": "صدّر الغلاف الثابت بدل الفيديو",
+   "msa-white": "صدّر الغلاف الثابت بدل الفيديو",
+   "en": "Export the still cover instead"
+  },
+  "export.made.title": {
+   "eg": "اللي اتعمل في الحزمة",
+   "gulf": "اللي انعمل في الحزمة",
+   "levant": "اللي انعمل بالحزمة",
+   "msa-white": "ما تحتويه الحزمة",
+   "en": "What the kit holds"
+  },
+  "export.made.video.bad": {
+   "eg": "الفيديو مش سليم: {why}",
+   "gulf": "الفيديو مو سليم: {why}",
+   "levant": "الفيديو مش سليم: {why}",
+   "msa-white": "الفيديو غير سليم: {why}",
+   "en": "The video is not sound: {why}"
+  },
+  "export.made.video.missing": {
+   "eg": "الغلاف المتحرك ناقص",
+   "gulf": "الغلاف المتحرك ناقص",
+   "levant": "الغلاف المتحرك ناقص",
+   "msa-white": "الغلاف المتحرك ناقص",
+   "en": "The animated cover is missing"
+  },
+  "export.made.video.off": {
+   "eg": "الغلاف صورة ثابتة من غير فيديو",
+   "gulf": "الغلاف صورة ثابتة بدون فيديو",
+   "levant": "الغلاف صورة ثابتة بلا فيديو",
+   "msa-white": "الغلاف صورة ثابتة بلا فيديو",
+   "en": "The cover is a still image, no video"
+  },
+  "export.made.video.ok": {
+   "eg": "فيديو الغلاف اتفحص: بيتكرر من غير قفزة",
+   "gulf": "فيديو الغلاف انفحص: يتكرر بدون قفزة",
+   "levant": "فيديو الغلاف انفحص: بيتكرر بلا قفزة",
+   "msa-white": "فُحص فيديو الغلاف: يتكرر بسلاسة",
+   "en": "The cover video was checked: it repeats without a jump"
+  },
   "export.override.hint": {
    "eg": "اكتب ليه عايز تحتفظ بالاختيار ده. السبب هيتسجّل في تقرير الفحص.",
    "gulf": "اكتب ليش تبي تحتفظ بهالاختيار. السبب ينحفظ في تقرير الفحص.",
@@ -938,6 +1071,125 @@
    "msa-white": "تعرض المعاينة صورة بداية الغلاف. يمكنك تصدير الفيديو من شاشة التصدير.",
    "en": "This preview shows the opening image of your clip. Export the video from the Export screen."
   },
+  "motion.fit.arrive": {
+   "eg": "لغلاف عليه شخص: يدخل الأول وبعدين الكلام",
+   "gulf": "لغلاف عليه شخص: يدخل أول وبعدين الكلام",
+   "levant": "لغلاف عليه شخص: بيفوت الأول وبعدين الحكي",
+   "msa-white": "لغلاف فيه شخص: يدخل أولًا ثم يأتي الكلام",
+   "en": "For a cover with a person: they arrive, then the words"
+  },
+  "motion.fit.calm": {
+   "eg": "لو عايز حركة هادية جدًا",
+   "gulf": "لو تبي حركة هادية جدًا",
+   "levant": "لو بدك حركة هادية كتير",
+   "msa-white": "إن أردت حركة هادئة جدًا",
+   "en": "For the quietest motion"
+  },
+  "motion.fit.counter": {
+   "eg": "لأرقام كبيرة وقوائم مبنية على رقم",
+   "gulf": "لأرقام كبيرة وقوائم مبنية على رقم",
+   "levant": "لأرقام كبيرة وقوائم مبنية على رقم",
+   "msa-white": "لأرقام كبيرة وقوائم قائمة على رقم",
+   "en": "For big numbers and lists built on a number"
+  },
+  "motion.fit.curtain": {
+   "eg": "لإطلاق أو خبر جديد: ستارة بتتفتح",
+   "gulf": "لإطلاق أو خبر جديد: ستارة تنفتح",
+   "levant": "لإطلاق أو خبر جديد: ستارة بتنفتح",
+   "msa-white": "لإطلاق أو خبر جديد: ستارة تنفتح",
+   "en": "For a launch or something new: a curtain opens"
+  },
+  "motion.fit.drop-clock": {
+   "eg": "للاستعجال: ساعة بتجري وموعد قرّب",
+   "gulf": "للاستعجال: ساعة تجري وموعد قرّب",
+   "levant": "للاستعجال: ساعة بتجري وموعد قرّب",
+   "msa-white": "للاستعجال: ساعة تجري وموعد يقترب",
+   "en": "For urgency: a racing clock and a deadline"
+  },
+  "motion.fit.highlight-sweep": {
+   "eg": "الأنسب لأي رأي أو فكرة مفيهاش قصة تانية",
+   "gulf": "الأنسب لأي رأي أو فكرة ما لها قصة ثانية",
+   "levant": "الأنسب لأي رأي أو فكرة ما إلها قصة تانية",
+   "msa-white": "الأنسب لأي رأي أو فكرة لا قصة أخرى لها",
+   "en": "Fits an opinion or idea with no other story"
+  },
+  "motion.fit.map-dots": {
+   "eg": "للانتشار: دول ومدن وفروع",
+   "gulf": "للانتشار: دول ومدن وفروع",
+   "levant": "للانتشار: دول ومدن وفروع",
+   "msa-white": "للانتشار: دول ومدن وفروع",
+   "en": "For reach: countries, cities, branches"
+  },
+  "motion.fit.none": {
+   "eg": "الغلاف ثابت، صورة بس",
+   "gulf": "الغلاف ثابت، صورة بس",
+   "levant": "الغلاف ثابت، صورة بس",
+   "msa-white": "الغلاف ثابت، صورة فقط",
+   "en": "The cover stays still, a picture only"
+  },
+  "motion.fit.notify": {
+   "eg": "لخبر منتج أو سؤال للقارئ: رسالة بتوصل",
+   "gulf": "لخبر منتج أو سؤال للقارئ: رسالة توصل",
+   "levant": "لخبر منتج أو سؤال للقارئ: رسالة بتوصل",
+   "msa-white": "لخبر عن منتج أو سؤال للقارئ: رسالة تصل",
+   "en": "For product news or a question to the reader: a message arrives"
+  },
+  "motion.fit.read-along": {
+   "eg": "لجملة طويلة عايز القارئ يقراها بالترتيب",
+   "gulf": "لجملة طويلة تبي القارئ يقراها بالترتيب",
+   "levant": "لجملة طويلة بدك القارئ يقراها بالترتيب",
+   "msa-white": "لجملة طويلة تريد أن يقرأها القارئ بالترتيب",
+   "en": "For a long sentence the reader should take in order"
+  },
+  "motion.fit.reorder": {
+   "eg": "لخطوات أو إطار عمل: الكلام بيتّرتب قدامك",
+   "gulf": "لخطوات أو إطار عمل: الكلام يترتب قدامك",
+   "levant": "لخطوات أو إطار عمل: الكلام بيترتب قدامك",
+   "msa-white": "لخطوات أو إطار عمل: تترتب الكلمات أمامك",
+   "en": "For steps or a framework: the words fall into order"
+  },
+  "motion.fit.split": {
+   "eg": "لتغيير أو مقارنة: قبل وبعد",
+   "gulf": "لتغيير أو مقارنة: قبل وبعد",
+   "levant": "لتغيير أو مقارنة: قبل وبعد",
+   "msa-white": "لتغيير أو مقارنة: قبل وبعد",
+   "en": "For a change or a comparison: before and after"
+  },
+  "motion.fit.stamp": {
+   "eg": "لقرار أو حكم أو «خرافة وحقيقة»",
+   "gulf": "لقرار أو حكم أو «خرافة وحقيقة»",
+   "levant": "لقرار أو حكم أو «خرافة وحقيقة»",
+   "msa-white": "لقرار أو حكم أو «خرافة وحقيقة»",
+   "en": "For a decision, a verdict or myth versus fact"
+  },
+  "motion.fit.story": {
+   "eg": "لقصة أو خبر: رمز صغير بيحكي الموضوع",
+   "gulf": "لقصة أو خبر: رمز صغير يحكي الموضوع",
+   "levant": "لقصة أو خبر: رمز صغير بيحكي الموضوع",
+   "msa-white": "لقصة أو خبر: رمز صغير يحكي الموضوع",
+   "en": "For a story or news: a small symbol tells the topic"
+  },
+  "motion.fit.tally": {
+   "eg": "لما الرقم هو الخبر: بيتعدّ لحد ما يوصل لقيمته",
+   "gulf": "لما الرقم هو الخبر: يتعدّ لين يوصل لقيمته",
+   "levant": "لما الرقم هو الخبر: بينعدّ لحد ما يوصل لقيمته",
+   "msa-white": "حين يكون الرقم هو الخبر: يُعدّ حتى يصل إلى قيمته",
+   "en": "When the number is the news: it counts up to its value"
+  },
+  "motion.fit.zoom": {
+   "eg": "لكلمة واحدة هي الخلاصة: الكاميرا بتقرّب منها",
+   "gulf": "لكلمة وحدة هي الخلاصة: الكاميرا تقرّب منها",
+   "levant": "لكلمة وحدة هي الخلاصة: الكاميرا بتقرّب منها",
+   "msa-white": "لكلمة واحدة هي الخلاصة: تقترب الكاميرا منها",
+   "en": "For one word that is the point: the camera moves in"
+  },
+  "motion.off.title": {
+   "eg": "مش مناسبة لغلافك",
+   "gulf": "غير مناسبة لغلافك",
+   "levant": "مش مناسبة لغلافك",
+   "msa-white": "غير مناسبة لغلافك",
+   "en": "Not for this cover"
+  },
   "motion.pause-cover": {
    "eg": "وقّف حركة الغلاف",
    "gulf": "وقّف حركة الغلاف",
@@ -951,6 +1203,55 @@
    "levant": "شغّل حركة الغلاف",
    "msa-white": "شغّل حركة الغلاف",
    "en": "Play cover motion"
+  },
+  "motion.reason.face": {
+   "eg": "هتغطي وش الشخص",
+   "gulf": "بتغطي وجه الشخص",
+   "levant": "رح تغطي وجه الشخص",
+   "msa-white": "ستغطي وجه الشخص",
+   "en": "It would cover the person's face"
+  },
+  "motion.reason.fit": {
+   "eg": "ما اتّسعتش على الغلاف ده",
+   "gulf": "ما اتّسعت على هذا الغلاف",
+   "levant": "ما اتّسعت على هالغلاف",
+   "msa-white": "لم تتسع لهذا الغلاف",
+   "en": "It does not fit this cover"
+  },
+  "motion.reason.look": {
+   "eg": "الستايل ده مش بيدعمها",
+   "gulf": "هذا الستايل ما يدعمها",
+   "levant": "هالستايل ما بيدعمها",
+   "msa-white": "هذا الستايل لا يدعمها",
+   "en": "This look does not support it"
+  },
+  "motion.reason.number": {
+   "eg": "الغلاف مفيهوش رقم",
+   "gulf": "الغلاف ما فيه رقم",
+   "levant": "ما في رقم بالغلاف",
+   "msa-white": "لا رقم في الغلاف",
+   "en": "The cover has no number"
+  },
+  "motion.reason.person": {
+   "eg": "الغلاف مفيهوش شخص",
+   "gulf": "الغلاف ما فيه شخص",
+   "levant": "ما في شخص بالغلاف",
+   "msa-white": "لا شخص في الغلاف",
+   "en": "The cover has no person"
+  },
+  "motion.reason.short": {
+   "eg": "الجملة قصيرة على الحركة دي",
+   "gulf": "الجملة قصيرة على هذي الحركة",
+   "levant": "الجملة قصيرة على هالحركة",
+   "msa-white": "الجملة أقصر من أن تُقرأ بهذه الحركة",
+   "en": "The sentence is too short for it"
+  },
+  "motion.tile.play": {
+   "eg": "شغّل «{name}»",
+   "gulf": "شغّل «{name}»",
+   "levant": "شغّل «{name}»",
+   "msa-white": "شغّل «{name}»",
+   "en": "Play “{name}”"
   },
   "nav.approve-script": {
    "eg": "اعتمد النص",
