@@ -80,9 +80,9 @@ test("the owner's name never appears in the shipped QA files (X1 stores its need
   });
 });
 
-test("the built chunk stays under its 212,000 B ceiling (tools/build.mjs)", () => {
+test("the built chunk stays under its 212,000 B ceiling", () => {
   const size = fs.statSync(process.env.CS_QA_CHUNK || path.join(DESIGN, "runtime/cs-qa.js")).size;
-  assert.ok(size <= 212000);  // the build ceiling; it was 200,000 until the rendered gates of 1.2.0 and 2.0 outgrew it
+  assert.ok(size <= 212000);  // 176,000 until 1.2.0 added the rendered gates; 200,000 until 2.0 added the claims and presenter gates (tools/build.mjs holds the reason)
   // The old 4 KiB delta budget over the 170,547 B baseline ended with 1.2.0: the ceiling above is the single limit.
   assert.ok(fs.statSync(path.join(DESIGN, "data/qa-rules.json")).size < 256 * 1024);
 });

@@ -100,3 +100,8 @@ export function insideFile(root, name) {
   if (!file || !isInside(root, file)) throw new LaneError("E_SCHEMA", `${JSON.stringify(String(name).slice(0, 80))} is not a file inside ${root}`, EXIT.DATA);
   return file;
 }
+
+// A library for the other scripts; asked for help it says so.
+if (process.argv[1] && pathToFileURL(path.resolve(process.argv[1])).href === import.meta.url && process.argv.slice(2).some((a) => a === "--help" || a === "-h")) {
+  process.stdout.write("usage: chromium.mjs is a module (import { launchChromium } from it), not a command; pose_image.mjs and the render scripts use it.\n");
+}

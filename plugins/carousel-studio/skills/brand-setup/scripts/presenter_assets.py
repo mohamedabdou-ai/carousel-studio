@@ -148,7 +148,19 @@ def materialize(spec, brand, brand_file, archived_assets=()):
     return warnings
 
 
+USAGE = ("usage: presenter_assets.py < request.json\n"
+         "Reads one JSON object {spec, brand, brandFile?, archivedAssets?} on stdin and prints {assets, presenter, warnings}: the brand's presenter\n"
+         "WebPs become ordinary post assets. render.mjs calls it; it takes no options.")
+
+
 if __name__ == "__main__":
+    if len(sys.argv) > 1:
+        wanted = sys.argv[1] in ("-h", "--help")
+        if wanted:
+            sys.stdout.write(USAGE + "\n")
+        else:
+            sys.stderr.write("cs-error: E_USAGE: unknown option " + sys.argv[1] + "\n" + USAGE + "\n")
+        sys.exit(0 if wanted else 64)
     # render.mjs can reuse an existing Studio with a different post, so resolve its actual inputs.
     try:
         for stream in (sys.stdin, sys.stdout, sys.stderr):

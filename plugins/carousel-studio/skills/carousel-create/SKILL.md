@@ -70,7 +70,6 @@ Use the router above. Guided stops at pitch, script with hook/style lock, then r
 ## Details
 `references/rounds.md` owns order and dispatch; `references/flow.md` owns spec fields, the check loop and dependent captions. A single post («بوست واحد») is `format: single` with one `poster`. Respect each creator override and reason.
 
-
 ## Scripts (run from this skill's folder; Python 3.11, no network)
 | Script | Use |
 |---|---|

@@ -4,6 +4,10 @@ All notable changes to Carousel Studio (كاروسيل ستوديو) are recorde
 
 ## [Unreleased] - 2.0.0
 
+### Cover videos
+
+- Cover videos exported by 2.0 differ in bytes from 1.2 and loop cleanly: the browser is asked for a software H.264 encoder first (a hardware one blurs the first frame and the closing still), and the closing frames repeat the poster frame exactly, so the last frame equals the first.
+
 ### Trust, part 1
 
 - Every post can carry a claims record (`spec.claims`): each number, date, price or «free», availability line, attributed line and comparison, with where it stands (from the official source, from a third party, the creator's own word, not checked). A helper proposes candidates in the plugin's dialects and English; `spec_edit.py claim list|add|source|attest|dismiss|present` records the decisions. A figure the team added with no source stays a BLOCK, another unchecked claim the team added is a FIX, a consequence word on the cover that nothing supports is a FIX naming the words, and the creator's own figures never block: one plain answer records them as his word. A source caveat is stored and shown to him. Older posts keep the old source rule.

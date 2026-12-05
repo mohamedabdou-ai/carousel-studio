@@ -43,6 +43,21 @@ test("comment keyword is topical, delivered by auto-reply and checked against ot
   assert.ok(run().includes("C4.keyword-promise"));
 });
 
+test("the comment keyword is a topic word even when the topic writes it with the definite article", () => {
+  const { CS } = load();
+  const spec = cleanSpec();
+  const word = "هوك";
+  spec.brief = { topic: "تعديلات في ال" + word };
+  spec.slides.at(-1).title = "عايز ورقة ال" + word + "؟";
+  spec.slides.at(-1).cta = { kind: "keyword-dm", text: "ابعتلي كلمة " + word + " في الخاص" };
+  spec.captionPack = { asset: { keyword: word, description: "ورقة ال" + word, delivery: "instant" } };
+  const brand = { ext: { commentAutoReply: true } };
+  const rules = () => CS.qa.runText({ spec, brand }, { gates: ["C4"] }).map(f => f.rule);
+  assert.ok(!rules().includes("C4.keyword-promise"));
+  spec.brief.topic = "تعديلات في الأول";
+  assert.ok(rules().includes("C4.keyword-promise"), "a topic without the word still fails");
+});
+
 test("the publishing kit includes both alternate covers in its caption notes and ZIP", () => {
   const { CS, ctx } = load(undefined, { location: { search: "" }, URLSearchParams });
   const chunk = path.join(root, "plugins/carousel-studio/skills/carousel-design/runtime/cs-export.js");
@@ -66,7 +81,7 @@ test("two Studio swaps retain the measured fields, template ID and source of all
   let spec = { hook: { ...first, alternates: [second, third] }, slides: [{ id: "s01", ...first.fitted }] };
   const editor = { commit(fn) { spec = fn(spec); return true; } };
   const CS = { ui: { mountStudio() { return { _ctx: editor }; } } };
-  vm.runInNewContext(fs.readFileSync(path.join(root, "tools/hook-engine/studio.js"), "utf8"), { CS });
+  vm.runInNewContext(fs.readFileSync(path.join(root, "src/brandbook/hooks.js"), "utf8"), { CS });
   CS.ui.mountStudio();
   for (const expected of [second, first]) {
     editor.commit(previous => ({ ...previous, hook: { id: expected.id } }), { path: "/hook" });

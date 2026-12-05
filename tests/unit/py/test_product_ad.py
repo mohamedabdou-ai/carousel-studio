@@ -109,6 +109,14 @@ class ProductAdHandoffTests(unittest.TestCase):
             self.assertFalse(picture["aiGenerated"])
             self.assertEqual(picture["ref"], picture_ref)
             self.assertNotIn(picture["id"], saved.get("ext", {}).get("assetChecks", {}))
+            # Trust part 1: a figure the team added is a claim until somebody decides it. The price comes from the maker's page (source it with its quote);
+            # the section heading «Price» is the word, not a claim (set aside with a reason).
+            listing = self.run_cli("spec_edit.py", *edit, "claim", "list")
+            for item in listing["claims"]:
+                if "45" in item["text"]:
+                    self.run_cli("spec_edit.py", *edit, "claim", "source", item["id"], "--type", "official", "--url", official, "--title", "Wren lamp", "--quote", "USD 45")
+                else:
+                    self.run_cli("spec_edit.py", *edit, "claim", "dismiss", item["id"], "--reason", "name")
             gates = self.run_cli("lint_copy.py", "--spec", spec, "--brand", BRAND, "--gates", "C4,SRC1")
             self.assertEqual(gates["summary"]["exitCode"], 0, gates)
 

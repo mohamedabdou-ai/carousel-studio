@@ -127,7 +127,10 @@ class TestShapeAndBytes(Base):
         self.assertEqual(clash, [], "build_studio.py refuses a key that ui-strings.json defines")
         merged = BUILDER.load_ui_strings(SKILL, False)["strings"]
         self.assertTrue(set(self.strings) <= set(merged))
-        self.assertEqual(len(merged), len(self.base) + len(self.strings))
+        # the Studio upgrade (ad0d48b) adds a third dictionary that the builder merges too: every key still has one owner
+        studio = json.loads((SKILL / "runtime" / "ui-strings-studio.json").read_text(encoding="utf-8"))["strings"]
+        self.assertEqual(sorted(set(studio) & (set(self.base) | set(self.strings))), [], "the Studio dictionary defines no key of the others")
+        self.assertEqual(len(merged), len(self.base) + len(self.strings) + len(studio))
         self.assertEqual(merged["vis.tab.plan"], self.strings["vis.tab.plan"])
 
     def test_keys_are_dotted_under_vis(self):

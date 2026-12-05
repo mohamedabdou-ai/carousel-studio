@@ -174,6 +174,12 @@ class Ctx:
         return list(lst.get("entries") or [])
 
 
+def ext_of(doc) -> dict:
+    """A spec's or brand's `ext` when it is an object; anything else (a stray string, list or number) counts as no extension."""
+    ext = doc.get("ext") if isinstance(doc, dict) else None
+    return ext if isinstance(ext, dict) else {}
+
+
 def make_finding(ctx: Ctx, check_id: str, slide=None, el=None, vars=None, sev=None, rule=None, msg=None, fix=None) -> dict:
     e = ctx.idx["checks"].get(check_id)
     if not e:
@@ -181,8 +187,7 @@ def make_finding(ctx: Ctx, check_id: str, slide=None, el=None, vars=None, sev=No
     v = dict(vars or {})
     if v.get("text") is not None:
         v["text"] = snippet(v["text"], 40)
-    ext = ctx.spec.get("ext")
-    if sev is None and is_obj(ext) and ext.get("source") == "creator-script":
+    if sev is None and ext_of(ctx.spec).get("source") == "creator-script":
         sev = e["def"].get("creatorScriptSev")
     f = {"gate": e["gate"]["id"], "rule": rule or check_id, "sev": sev if sev in SEV_RANK else e["def"]["sev"]}
     if slide:
@@ -433,16 +438,21 @@ def keyword_words(value):
     return " ".join(re.findall(r"[^\W_]+", strip(value or "").casefold().replace("ـ", "")))
 
 
+def keyword_stem(word):
+    """The word without its definite article: the keyword «هوك» is a topic word of a topic that says «الهوك»."""
+    return word[2:] if word.startswith("ال") and len(word) > 4 else word
+
+
 def keyword_checks(ctx, out, slide):
     asset = (ctx.spec.get("captionPack") or {}).get("asset") or {}
     keyword, promise = (keyword_words(asset.get(k)) for k in ("keyword", "description"))
     slide_copy = " " + keyword_words(" ".join([slide.get("title", ""), slide.get("body", ""), slide["cta"].get("text", "")])) + " "
     topic = " ".join([(ctx.spec.get("brief") or {}).get("topic", "")] +
                      [t for s in ctx.slides if not s.get("cta") for t in slide_strings(s, False, True)])
-    settings = (ctx.brand or {}).get("ext") or {}
+    settings = ext_of(ctx.brand)
     if ctx.active("C4.keyword-promise", slide) and not (
             settings.get("commentAutoReply") is True and keyword and " " not in keyword and
-            keyword in keyword_words(topic).split() and " " + keyword + " " in slide_copy and
+            keyword_stem(keyword) in [keyword_stem(t) for t in keyword_words(topic).split()] and " " + keyword + " " in slide_copy and
             promise and promise != keyword and " " + promise + " " in slide_copy):
         emit(ctx, out, "C4.keyword-promise", slide=slide["id"], el=slide["id"] + ".cta")
     details = settings.get("hookHistory") or {}
