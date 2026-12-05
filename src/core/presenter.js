@@ -24,7 +24,7 @@
     talking: ["talking", "presenting", "pointing", "arms-crossed", "thinking"]
   };
 
-  function candidates(slide, closing, spec, freeId) {
+  function candidates(slide, closing, spec, freeId, force) {
     if (slide.free?.html && !freeId) return [];
     if (["step", "grid", "timeline"].includes(slide.type) || slide.variant === "table" || slide.demo?.lines?.length) return [];
     if (slide.type !== "cover" && (slide.media?.assetId || (slide.visual?.anchor?.kind && slide.visual.anchor.kind !== "none"))) return [];
@@ -41,7 +41,7 @@
     if (slide.type === "stat" || slide.number || slide.type === "quote") return NEAREST["arms-crossed"];
     if (opinion && !listed) return NEAREST["arms-crossed"];
     if (["item", "checklist", "summary"].includes(slide.type) || listed) return NEAREST.pointing;
-    return [];
+    return force ? NEAREST.talking : [];   // the creator asked for a person where the rules give none
   }
 
   // Whether the copy fits beside the person, decided on the text alone (so selection never depends on what was rendered).
@@ -56,33 +56,38 @@
   function capable(id) { try { return !!core.registry.getPreset(id).capabilities?.presenterCover; } catch (e) { return false; } }
 
   function select(cx, lookup) {
-    var lib = cx.brand?.visual?.presenter, edge = cx.dir === "rtl" ? "right" : "left";
+    var lib = cx.brand?.visual?.presenter, rtl = cx.dir === "rtl", edge;
     var explicitCover = cx.spec.cover?.presenter;
     function image(key, id, treatment, face) {
       var a = id && lookup(cx, id);
       return a && (a.mime ? /^image\//.test(a.mime) : /^(image|svg)$/.test(a.kind)) ? { key, assetId: id, treatment, face, url: a.url } : null;
     }
-    function fromLibrary(key) {
+    function fromLibrary(key) {   // `edge`: the side of the cut-out that fades into the copy
       var pose = lib?.poses?.[key];
       return pose && (image(key, pose.cutoutByFadeEdge?.[edge], "cutout", pose.face) || image(key, pose.portraitAssetId, "framed", pose.face));
     }
     function choose(slide, index, previous) {
-      var cover = slide.type === "cover", last = index === cx.total - 1;
+      var cover = slide.type === "cover", last = index === cx.total - 1, want = slide.visual?.person || {}, asked = want.pose, force = want.show || asked;
       if (cover && (cx.spec.cover?.motion?.clip || core.resolve.variantFor(cx.tokens, slide).variant !== "presenter")) return null;
       if (cover && explicitCover?.assetId) return image(explicitCover.assetId, explicitCover.assetId, explicitCover.treatment === "cutout" ? "cutout" : "framed");
-      if (!lib || lib.version !== 1) return null;
+      if (!lib || lib.version !== 1 || want.show === false) return null;
       var authored = cover ? null : freePicture(slide);
-      if (!cover && (lib.frequency === "cover-only" || (lib.frequency === "cover-closing" && !last))) return null;
+      if (!cover && !force && (lib.frequency === "cover-only" || (lib.frequency === "cover-closing" && !last))) return null;
       if (authored && authored !== "presenter") return image(authored, authored, null);
-      var keys = candidates(slide, last, cx.spec, authored), fits = key => {
+      // The creator's side only moves a slide laid out by the engine; the cover and a hand-designed slide keep their own edge.
+      var flip = !cover && !authored && want.side === (rtl ? "right" : "left");
+      edge = rtl !== flip ? "right" : "left";
+      var keys = candidates(slide, last, cx.spec, authored, force), fits = key => {
         var pose = fromLibrary(key);
         return pose && (!previous || previous.key !== key && previous.assetId !== pose.assetId && !(previous.url && previous.url === pose.url)) ? pose : null;
       };
-      var exact = keys.length && fits(keys[0]);
-      if (exact) return exact;
-      // fallback: a cut-out first
-      var rest = keys.slice(1).map(fits).filter(Boolean);
-      return rest.find(p => p.treatment === "cutout") || rest[0] || null;
+      if (asked && keys.length) keys = NEAREST[asked];   // an asked-for pose may repeat the previous one
+      var exact = keys.length && (asked ? fromLibrary(keys[0]) : fits(keys[0])), got = exact;
+      if (!got) {   // fallback: a cut-out first
+        var rest = keys.slice(1).map(fits).filter(Boolean);
+        got = rest.find(p => p.treatment === "cutout") || rest[0] || (asked && keys.slice(1).map(fromLibrary).find(Boolean)) || null;
+      }
+      return got && flip ? Object.assign({}, got, { flip: true }) : got;
     }
     if (!lib && cx.type !== "cover") return null;
     var previous = null;

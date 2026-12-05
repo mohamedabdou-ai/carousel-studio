@@ -256,6 +256,7 @@
       seen[s.id] = true;
       if (s.n !== i + 1) res.structure.push({ path: "/slides/" + i + "/n", message: "n must equal the position (" + (i + 1) + ")" });
     });
+    ((CS.visual && CS.visual.person && CS.visual.person.check(spec)) || []).forEach(function (e) { res.structure.push(e); });
     if (spec && Array.isArray(spec.slides) && spec.slides.length > HARD_MAX) res.structure.push({ path: "/slides", message: "more than " + HARD_MAX + " slides" });
     res.ok = !res.errors.length && !res.structure.length;
     return res;

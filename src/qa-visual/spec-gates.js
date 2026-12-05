@@ -14,7 +14,7 @@ const a=anc(s),out=[],put=(n,obj,key)=>{if(n) out.push({n,obj,key:s.id+"."+key})
 add("VA1.anchor-present",(c,o,p,e)=>{
 let run=0;c.slides.forEach(s=>{
 if(!inner(s)||pause(s)||s.media?.assetId||anc(s).kind&&anc(s).kind!=="none"){run=0;return;}
-run++;e(s,{run},!s.visual?p.unplannedSev:run>=p.runMin&&p.block.enabled?"BLOCK":"FIX");});});
+run++;e(s,{run},!(s.visual&&!(s.visual.person&&Object.keys(s.visual).length===1))?p.unplannedSev:run>=p.runMin&&p.block.enabled?"BLOCK":"FIX");});});
 add("VA3.valid",(c,o,p,e)=>{
 const caps=V().caps?.(),pack=block("cs-icon-pack"),objects=block("cs-icon-objects");c.slides.forEach((s,i)=>{
 if(!s.visual) return;const v=vis(s),a=anc(s),bad=(el,detail)=>e(s,{el:s.id+"."+el,detail},null,s.id+"."+el);if(caps){

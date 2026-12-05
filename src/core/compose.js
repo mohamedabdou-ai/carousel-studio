@@ -677,6 +677,7 @@
         core.presenter.mark(portrait, cx.presenter);
         if (cx.presenter.treatment === "framed") portrait.classList.add("cs-presence-portrait");
         root.dataset.presenterLayout = "side";
+        if (cx.presenter.flip) root.dataset.presenterFlip = "1";
       } else portrait = null;
     }
     var shown = portrait || main.querySelector(".cs-presence-pose[data-presenter-pose]");

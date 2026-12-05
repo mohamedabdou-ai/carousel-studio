@@ -994,6 +994,17 @@ function gateD6(rc) {
   const out = rc.out;
   const families = new Set();
   let lastPerson, lastIndex;
+  // The creator's pose, or the pose the layout rules wanted, is not in the brand's library: the nearest one is shown. Said in a note.
+  const shown = new Set(rc.S.map((S) => S.id));
+  let gaps = [];
+  try { gaps = (rc.brand && CS.visual?.person?.gaps(rc.spec, rc.brand)) || []; } catch (e) { gaps = []; }
+  gaps.forEach((g) => {
+    const rule = g.explicit ? "D6.presenter-choice" : "D6.presenter-missing";
+    if (shown.has(g.slide) && active(rc, rule, rc.slides[rc.pos[g.slide]])) {
+      const want = POSE_LABELS[g.want] || {}, now = POSE_LABELS[g.shown] || {};
+      emit(rc, out, rule, { slide: g.slide, el: g.slide + ".presenter", vars: { want_ar: want.ar || g.want, want_en: want.en || g.want, shown_ar: now.ar || g.shown, shown_en: now.en || g.shown } });
+    }
+  });
   rc.S.forEach((S) => {
     if (active(rc, "D6.presenter-repeat", S.slide)) {
       const person = visiblePresenter(S), pose = person?.pose, index = rc.pos[S.id];
