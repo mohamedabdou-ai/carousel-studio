@@ -30,11 +30,57 @@ Counters write formatted text in the brand's digits and reserve their final widt
 | `zoom` | story | a short marked phrase, a verdict or reframe | the whole content camera frames the marked words (else number, else first word), pushes 4% for 0.8 s and pulls back for 1 s as context returns. A fixed content viewport protects header/footer throughout reset and motion |
 | `notify` | story | product news with a Latin product name, or a direct question to the reader | a contrast-safe bubble pops from its reading-start tail, three dots type for about 0.6 s, then whole words arrive 0.11 s apart; the bubble dissolves and leaves the poster's own words in place |
 | `split` | story | change, rename, comparison: بقى، بقت، بدل، مقابل، ضد، vs, →, now | words on either side of the first change marker travel from opposite sides together, meet with one 3% impact, and erase a drawn divider. Without a marker use line 1 against the rest, or two halves of one line |
+| `tally` | story | the cover's own number is the news: a headline that opens on a figure, a stat | the figure grows to fill the middle of the body, counts from zero to the exact value the poster states (slowing into it, never above it, in the cover's own digits) and lands with one 5% tick; it travels to its place while the rest of the sentence, a ghost until then, lights up from the figure outward. No number on the cover: the word cascade |
+| `read-along` | calm | a long sentence read in order (nine words or more): explanations, confessions, quotes | the whole sentence stays on screen, dimmed to 32% (opacity only), and each word is lit in reading order at about 0.25 s a word; nothing moves or turns; the marked phrase is underlined last. Under five words it is not offered |
+| `arrive` | story | a Presence cover with the person | the person rises 36 px into place and fades in (opacity and travel inside its own box, no overlay), then the words follow in reading order; a word that would pass in front of the face fades where it stands; the marked words arrive last with their highlight. Offered on Presence only, and only with a person on the cover |
 | `none` | – | fallback when the browser has no H.264 encoder | static cover, PNG only |
 
 Sparse covers (headline only, including a neutral swipe cue) stretch their own story rather than add idle drift: curtain opens through 4.0 s with a broader cubic wipe, zoom uses a 1.2 s push and 1.7 s pull, and notify gives its outlined bubble a longer arrival/exit and larger typing dots. Words and chrome stay in their poster positions. Where the words are already visible, the emphasis wipe retraces an underline overlay instead of clipping their ink away. Curtain moves Notebook's real lines as units, preserving its connected inline word layout.
 
 Coming in 1.1 (do not offer): `morph`, `cash-wipe`, `scale`. A spec that names an unshipped recipe falls back to `calm` with a NOTE.
+
+### The three recipes of 2.0: storyboards (6-second loop; a 5-second cover keeps the same shape, compressed)
+Every recipe starts and ends on the finished poster, and each is a small story about the cover's own content.
+
+**`tally`: the number is the hook.** Why it earns its place: `counter` lands the other words first and counts last, so the figure is an afterthought. When the figure *is* the claim («٣ طرق»، «88%»), the story is the figure itself, then what it counts.
+```
+0.0s   the finished cover (the figure is in its place in the headline)
+0.4s   the poster breaks apart; the sentence fades to a ghost (20%), the figure goes
+0.75s  the figure fades in large in the middle of the body and starts counting from 0
+1.5s   the count is slowing: it never shows a value above the stated one
+2.25s  it lands exactly on the stated value, one 5% tick
+2.9s   it travels to its place in the headline; the ghost words light up from the figure outward
+4.0s   the marked phrase is drawn, sub, picture; the swipe cue nudges
+5.9s   the finished cover, the same frame as the first
+```
+Checks (tests/unit/js/motion/story-recipes.test.mjs): from zero, monotone, never above the stated value, ends on the poster's own text in its own digits (Arabic-Indic or western), the enlarged figure stays inside the safe box (24 px from every edge), the words start after the landing.
+
+**`read-along`: the sentence stays, a light reads it.** Why: every other recipe makes words appear from nothing; a long hook (nine words or more) then spends two seconds half-built. The reader gets the whole sentence at once, and the light sets the pace of reading.
+```
+0.0s   the finished cover
+0.4s   the sentence dims to 32%; nothing leaves the screen
+0.9s   the first word lights up; one word every 0.25 s in reading order (RTL or LTR)
+~3.5s  the last word is lit; the marked phrase is underlined, the sub arrives
+4.0s   the swipe cue nudges
+5.9s   the finished cover
+```
+**`arrive`: the person, then the words (Presence).** Why: on a photographed cover the person is the hook; words arriving first would sit on an empty background, and the other story recipes move overlays across the face (`presenterExcluded`). Nothing here is drawn over the person.
+```
+0.0s   the finished cover
+0.4s   the person fades out and drops 36 px, the words fade
+0.75s  the person rises into place (0.9 s)
+1.55s  the words follow in reading order, 0.12 s apart; a word near the face fades in place instead of rising
+2.6s   the marked words arrive with their highlight, then the sub and the picture
+4.0s   the swipe cue nudges
+5.9s   the finished cover
+```
+Checks: no overlay in the timeline, the person is the first track and moves only by opacity and y, no visible word is ever inside the protected face box (default `[0.25, 0.1, 0.5, 0.45]` or the pose's own), frame 0, the hold and the last frame equal the poster.
+
+### The gallery (the Studio's Motion screen)
+The creator sees **his own cover playing every recipe it can use** at once, as the real motion (never a stand-in): one tile per recipe with its name and one line saying when it fits. The designer's proposal comes first, marked with its reason. One tap picks (the large player shows it; undo is in the toast and the top bar). A recipe the cover cannot use comes last, quiet, with its reason: the look does not support it (`motion.allowed`), the person's face would be covered (`presenterExcluded`), the cover has no number (`counter`, `tally`), no person (`arrive`) or too short a sentence (`read-along`). Tiles play only while on screen, at most 3 loops at once on a phone and 6 on a computer (a finished loop hands its turn on); with reduced motion each tile shows the poster with a play control. This is why the motion designer proposes **one** recipe and no trial exports are run.
+
+### The safe-box check (every recipe)
+`tests/unit/js/motion/safe-box.test.mjs` samples every recipe on real covers of every look (Arabic and English, one and three lines, with and without a picture, 5 and 6 seconds) and fails if a word that is at least 90% visible lies outside the slide less 12 px, or outside the camera's clip when the recipe has one. A word that travels in from beyond the slide (split, reorder) is exempt only until its track lands; a camera that moves the whole content layer never is. It found the real defect: `zoom` enlarged the content up to 2.9 times while the words were still on screen and cut them at its viewport. The camera now starts 0.1 s into the break-apart and the context words return only in the last third of the pull-back, when the camera is within 2% of home.
 
 ## 3. Choosing (`CS.motion.recommend`, in this order)
 Motion is on and the engine picks a story from the cover's own words; the first match wins. `recommend` reads the hook, the angle, the cover text and the caption's first line, so write `cover.motion` with the same order (a Python sandbox has no `recommend`):
@@ -51,7 +97,7 @@ Motion is on and the engine picks a story from the cover's own words; the first 
 11. a marked phrase (`==…==`) of one or two words → `zoom`
 12. **anything else → `highlight-sweep`** (the words drop in one by one and the key phrase is highlighted). `calm` is chosen only when the user asks for it, or as a preset-allowed variety fallback.
 
-The script-to-spec picker uses the same order. In a `post-*` folder it reads the newest earlier sibling's `spec.json`; if that post used the same recipe, it takes the next matching allowed rule, else the first different allowed recipe. It prints `motion: <new> (the last post used <old>)`. Missing/unreadable siblings are ignored. Preset defaults stay unchanged.
+`tally`, `read-along` and `arrive` are not in this order: the motion designer chooses them by meaning (see its role), and the creator can pick any recipe the cover allows in the gallery. The script-to-spec picker uses the same order. In a `post-*` folder it reads the newest earlier sibling's `spec.json`; if that post used the same recipe, it takes the next matching allowed rule, else the first different allowed recipe. It prints `motion: <new> (the last post used <old>)`. Missing/unreadable siblings are ignored. Preset defaults stay unchanged.
 
 The user can switch recipe, feel (`calm` or `story`) and external plate in the Motion tab. In the spec: `cover.motion = { "recipe": "counter", "feel": "calm", "seconds": 6, "fps": 30, "source": "internal" }`. Engine-loop seconds are 5–6; a local clip cover is 6–15 seconds (section 5a). Fps is 30. The preset lists the recipes it allows (`motion.allowed`).
 
@@ -99,7 +145,7 @@ The CLI prints composing progress at each 10% step, including the completed and 
 The browser decodes with its own codecs and the existing pinned MP4 library, and encodes with the usual H.264 path. No ffmpeg or Python imaging is needed for clip composition. An unsupported codec error names the codec and asks for an H.264 MP4, 8-bit SDR. Reattach the local file when reopening a standalone Studio; it is not stored in the HTML or JSON. The Design screen says a video is attached and shows its decoded poster.
 
 ## 6. How it is rendered
-The cover is generated as one HTML file in HyperFrames composition format (`cover.hf.html`) from slide 1's own DOM and CSS plus the timeline. Studio: the page seeks it frame by frame at 30 fps, paints each frame, converts it to BT.709 limited-range I420 itself, encodes H.264 (level 4.0) in the browser and writes the MP4 with `faststart` and BT.709 limited range stated in the SPS and the container, the same facts the HyperFrames lane writes. `cover.hf.html` is only built on request (the source files). Claude Code defaults to the internal encoder. HyperFrames runs only with `--video hyperframes`; no download prompt. `check_video.mjs` verifies it (`lanes.md`). If a browser has no H.264 encoder the kit keeps the static cover and says «صدّر الفيديو من الكمبيوتر».
+The cover is generated as one HTML file in HyperFrames composition format (`cover.hf.html`) from slide 1's own DOM and CSS plus the timeline. Studio: the page seeks it frame by frame at 30 fps, paints each frame, converts it to BT.709 limited-range I420 itself, encodes H.264 (level 4.0) in the browser and writes the MP4 with `faststart` and BT.709 limited range stated in the SPS and the container, the same facts the HyperFrames lane writes. `cover.hf.html` is only built on request (the source files). Claude Code defaults to the internal encoder. HyperFrames runs only with `--video hyperframes`; no download prompt. `check_video.mjs` verifies it (`lanes.md`). If a browser has no H.264 encoder the kit keeps the static cover and says «صدّر الفيديو من الكمبيوتر». A device whose only encoder is a hardware one (a phone) draws its first keyframe coarsely whatever the bitrate says (frame 0 against the poster SSIM 0.987 to 0.989, bar 0.99); the exporter then measures the first frame on the poster alone and repeats the poster 12 to 45 times before frame 0 until it reaches SSIM 0.995, and cuts those frames from the file again (`openingFrames: "auto"`).
 
 ## 7. When the user asks for something else
 | Request | Answer |

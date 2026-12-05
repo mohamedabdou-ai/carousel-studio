@@ -432,7 +432,7 @@
           "items": {
             "$ref": "#/$defs/recipe"
           },
-          "maxItems": 13
+          "maxItems": 16
         },
         "presenterExcluded": {
           "type": "array",
@@ -440,7 +440,7 @@
           "items": {
             "$ref": "#/$defs/recipe"
           },
-          "maxItems": 13
+          "maxItems": 16
         }
       },
       "required": [
@@ -901,6 +901,9 @@
         "zoom",
         "notify",
         "scale",
+        "tally",
+        "read-along",
+        "arrive",
         "none"
       ]
     },

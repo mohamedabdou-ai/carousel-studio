@@ -31,9 +31,9 @@ export default {
               const b = numberWord.getBoundingClientRect(); rects.push({ x: (b.left - slide.left) / k, y: (b.top - slide.top) / k, w: b.width / k, h: b.height / k, o: parseFloat(getComputedStyle(numberWord).opacity) });
             }
             ctrl.seek(counter.t0 - 0.01);
-            const hiddenBefore = words.filter((w) => w !== numberWord).map((w) => parseFloat(getComputedStyle(w).opacity)).filter((o) => o > 0.05).length;
+            const hiddenBefore = words.filter((w) => w !== numberWord && !w.closest("mark")).map((w) => parseFloat(getComputedStyle(w).opacity)).filter((o) => o > 0.25).length;
             ctrl.seek(counter.t1);
-            const hiddenAtLanding = words.filter((w) => w !== numberWord).map((w) => parseFloat(getComputedStyle(w).opacity)).filter((o) => o > 0.05).length;
+            const hiddenAtLanding = words.filter((w) => w !== numberWord && !w.closest("mark")).map((w) => parseFloat(getComputedStyle(w).opacity)).filter((o) => o > 0.25).length;
             ctrl.seek(0); const atRest = holder.textContent; ctrl.seek(tl.duration); const atEnd = holder.textContent;
             const first = tl.tracks.filter((x) => /^word-/.test(x.id)).map((x) => x.t0);
             out.push({ digits, headline, problems: CS.motion.validate(el, tl), counter: { from: counter.from, to: counter.to, t0: counter.t0, t1: counter.t1 }, values: shown.map(([s, text]) => [s, text, num(text)]),
@@ -53,9 +53,10 @@ export default {
           t.ok(during.every((v, i) => i === 0 || v >= during[i - 1] - 1e-9), id + " counts up without stepping back");
           t.eq(x.atEnd, x.atRest, id + " lands exactly on the poster's own text, in the poster's own digits");
           t.ok(x.values.filter((v) => v[0] >= x.counter.t1).every((v) => v[1] === x.atRest), id + " from the landing on, the text is the stated one");
-          if (x.digits === "arabic-indic") t.ok(x.values.every((v) => !/[0-9]/.test(v[1])), id + " never shows a western digit in an Arabic-Indic cover");
-          t.eq(x.hiddenBefore, 0, id + " the figure is the only piece of the headline on screen when it starts");
-          t.eq(x.hiddenAtLanding, 0, id + " the sentence has not started when the figure lands");
+          if (!/[0-9]/.test(x.atRest)) t.ok(x.values.every((v) => !/[0-9]/.test(v[1])), id + " never shows a western digit when the cover states Arabic-Indic ones");
+          else t.ok(x.values.every((v) => !/[٠-٩]/.test(v[1])), id + " never shows an Arabic-Indic digit when the cover states western ones");
+          t.eq(x.hiddenBefore, 0, id + " the figure is the only piece of the headline at full strength when it starts (the rest is a ghost)");
+          t.eq(x.hiddenAtLanding, 0, id + " the sentence is still a ghost when the figure lands");
           t.gte(x.firstWord, x.counter.t1 - 0.001, id + " the words arrive after the figure has landed");
           // the figure, enlarged on the stage, stays inside the slide and clear of its edges
           const shownRects = x.rects.filter((b) => b.o > 0.5);
@@ -71,9 +72,9 @@ export default {
         const r = await t.page.evaluate(async () => {
           const deck = await CS.core.render.deck(CS_FIXTURES.opinion, null, { slideIds: ["s01"] }), el = deck.slides[0].el;
           const tl = CS.motion.build(el, { recipe: "tally", seed: 7 }), plain = CS.motion.build(el, { recipe: "highlight-sweep", seed: 7 }); deck.dispose();
-          return { same: JSON.stringify(tl.tracks) === JSON.stringify(plain.tracks), counters: tl.counters.length };
+          return { same: JSON.stringify(tl.tracks) === JSON.stringify(plain.tracks), counters: tl.counters.length, recipe: tl.recipe };
         });
-        t.ok(r.same && r.counters === 0, "no number: the cascade");
+        t.ok(r.same && r.counters === 0 && r.recipe === "tally", "no number: the cascade");
       }
     },
     {
@@ -95,7 +96,7 @@ export default {
                 if (lit[n] === null && i / 30 > 0.8 && o > 0.99) lit[n] = i / 30;
               });
             }
-            out.push({ fx, headline, n: words.length, problems: CS.motion.validate(el, tl), litAt: lit, min: Math.min(...minOpacity), moved: moved.length, recipe: tl.recipe, overlays: (tl.overlays || []).length });
+            out.push({ fx, headline, n: words.length, problems: CS.motion.validate(el, tl), litAt: lit, min: Math.min(...minOpacity), moved: moved.length, recipe: tl.recipe, overlays: (tl.overlays || []).filter((o) => !/^em-trace-/.test(o.id)).length });
             ctrl.destroy(); deck.dispose();
           }
           return out;
@@ -104,7 +105,7 @@ export default {
           const id = x.fx + " · " + x.n + " words";
           t.eq(x.recipe, "read-along"); t.eq(x.problems, [], id + " validate()");
           t.gte(x.min, 0.3, id + " no word ever disappears: the sentence is readable throughout the rebuild");
-          t.eq(x.moved, 0, id + " no word travels, turns or scales"); t.eq(x.overlays, 0, id + " nothing is drawn over the words");
+          t.eq(x.moved, 0, id + " no word travels, turns or scales"); t.eq(x.overlays, 0, id + " nothing but the highlight's underline trace is drawn");
           t.ok(x.litAt.every((v) => v !== null), id + " every word ends up lit");
           t.ok(x.litAt.every((v, i) => i === 0 || v >= x.litAt[i - 1] - 1 / 30), id + " words are lit in reading order: " + JSON.stringify(x.litAt));
         }
@@ -137,15 +138,15 @@ export default {
               const fl = Math.max(ib.x + off(pos[0], ib.w - fw) + fx[0] * fw, ib.x), ft = Math.max(ib.y + off(pos[1], ib.h - fh) + fx[1] * fh, ib.y);
               const face = { x: fl, y: ft, w: Math.min(ib.x + off(pos[0], ib.w - fw) + (fx[0] + fx[2]) * fw, ib.x + ib.w) - fl, h: Math.min(ib.y + off(pos[1], ib.h - fh) + (fx[1] + fx[3]) * fh, ib.y + ib.h) - ft };
               const tl = CS.motion.build(el, { recipe: "arrive", seconds, seed: 7 }), ctrl = CS.motion.hf.install(el, tl, "cs-cover"); await ctrl.ready;
-              const words = Array.from(el.querySelectorAll(".w")), crossed = [];
+              const words = Array.from(el.querySelectorAll(".w")), crossed = [], overlap = (b) => b.x < face.x + face.w && b.x + b.w > face.x && b.y < face.y + face.h && b.y + b.h > face.y;
+              const atRest = new Set(words.filter((w) => overlap(rel(w))));          // a word the poster itself puts there is the poster's affair, not the motion's
               for (let i = 0; i < tl.frames; i++) {
                 ctrl.seek(i / 30);
                 if (i % 2) continue;
                 words.forEach((w) => {
                   let a = 1; for (let n = w; n && n !== el; n = n.parentElement) a *= parseFloat(getComputedStyle(n).opacity);
                   if (a < 0.05) return;
-                  const b = rel(w);
-                  if (b.x < face.x + face.w && b.x + b.w > face.x && b.y < face.y + face.h && b.y + b.h > face.y && crossed.length < 3) crossed.push([+(i / 30).toFixed(2), w.textContent]);
+                  if (!atRest.has(w) && overlap(rel(w)) && crossed.length < 3) crossed.push([+(i / 30).toFixed(2), w.textContent]);
                 });
               }
               ctrl.seek(0); const first = await CS.paint.toCanvas(el, { scale: 1 });

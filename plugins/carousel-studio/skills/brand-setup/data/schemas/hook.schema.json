@@ -564,6 +564,9 @@
         "zoom",
         "notify",
         "scale",
+        "tally",
+        "read-along",
+        "arrive",
         "none"
       ]
     }

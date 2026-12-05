@@ -217,7 +217,9 @@
       "curtain",
       "zoom",
       "notify",
-      "split"
+      "split",
+      "tally",
+      "read-along"
     ]
   },
   "floors": {

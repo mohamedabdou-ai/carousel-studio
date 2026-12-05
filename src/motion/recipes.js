@@ -442,12 +442,14 @@ defineRecipe({ id: "zoom", ships: "1.0", label: { ar: "زووم على الكل�
   function shot(s) { return { scale: s, x: safe.x + safe.w / 2 - ox - (r.x + r.w / 2 - ox) * s, y: safe.y + safe.h / 2 - oy - (r.y + r.h / 2 - oy) * s }; }
   var bare = bareCover(ctx), push = bare ? 1.2 : 0.8, pull = bare ? 1.7 : 1.0, end = 0.75 + push + pull;
   P.contentClip = safe;              // a fixed viewport outside the transformed layer, also during the break-apart
-  P.add("zoom-camera", '[data-m-layer="content"]', { at: 0.75, dur: push, from: shot(scale), to: shot(scale * 1.04), origin: "center", delay: 0,
+  // The camera starts its push 0.1 s into the break-apart, when the words are already fading: it never magnifies a cover whose words are still on screen.
+  P.add("zoom-camera", '[data-m-layer="content"]', { at: 0.75, dur: push, from: shot(scale), to: shot(scale * 1.04), origin: "center", delay: 0.1,
     ease: "linear", then: [{ dt: pull, to: { scale: 1, x: 0, y: 0 }, ease: "in-out-cubic" }] });
   words.forEach(function (w, i) {
     if (target.indexOf(w) >= 0) return;
+    // The context returns in the last third of the pull, when the camera is within 2% of home: a word is never magnified past the camera's clip while it is on screen.
     P.add("zoom-context-" + i, ctx.sel(w), { at: 0.75, dur: push, from: { opacity: 0 }, to: { opacity: 0 }, delay: 0,
-      then: [{ dt: pull, to: { opacity: 1 }, ease: "in-out-cubic" }] });
+      then: [{ dt: pull * 0.65, to: { opacity: 0 }, ease: "linear" }, { dt: pull * 0.35, to: { opacity: 1 }, ease: "out-cubic" }] });
   });
   pEmphasisWipe(ctx, P, end, 0.5, true); pSub(ctx, P, end + 0.15); pMedia(ctx, P, end + 0.25); pKicker(ctx, P, end + 0.3); pBullets(ctx, P, end + 0.45); pNudge(ctx, P, 4.0);
 });
@@ -606,7 +608,7 @@ defineRecipe({ id: "tally", ships: "1.0", label: { ar: "الرقم أولًا", 
   var n = ctx.number, words = headlineWords(ctx);
   if (!n) { buildSweep(ctx, P); return; }                              // nothing to count: the word cascade, so the recipe never leaves a cover empty
   // The figure takes the stage: it grows to fill the middle of the body (never past its safe box), counts from zero to its own value and slows
-  // into it, then travels to its place in the headline while the sentence forms around it, nearest word first.
+  // into it, then travels to its place in the headline while the sentence lights up around it, nearest word first.
   var safe = bodyBounds(ctx), r = ctx.rect(n.word), big = Math.max(1, Math.min(4, safe.w * 0.7 / Math.max(1, r.w), safe.h * 0.4 / Math.max(1, r.h)));
   var stage = big < 1.25 ? { opacity: 0, scale: 1, x: 0, y: 0 } : { opacity: 0, scale: round3(big), x: round3(safe.x + safe.w / 2 - (r.x + r.w / 2)), y: round3(safe.y + safe.h / 2 - (r.y + r.h / 2)) };
   var count = 1.5, landed = 0.75 + count, travel = 0.65, order = outwardFrom(words, n.word), each = Math.min(0.1, 1.2 / Math.max(1, order.length)), home = { opacity: 1, scale: 1, x: 0, y: 0 };
@@ -614,7 +616,8 @@ defineRecipe({ id: "tally", ships: "1.0", label: { ar: "الرقم أولًا", 
   var onStage = { opacity: 1, scale: stage.scale, x: stage.x, y: stage.y };
   P.add("number", ctx.sel(n.word), { at: 0.75, dur: 0.25, from: stage, to: onStage, ease: "out-cubic", origin: "center", delay: 0, resetTo: { opacity: 0, scale: 1, x: 0, y: 0 },
     then: [{ dt: count - 0.25, to: onStage, ease: "linear" }, { dt: 0.1, to: { opacity: 1, scale: round3(stage.scale * 1.05), x: stage.x, y: stage.y }, ease: "out-quad" }, { dt: travel, to: home, ease: "in-out-cubic" }] });
-  order.forEach(function (x, k) { P.add("word-" + x.i, ctx.sel(x.w), { at: landed + 0.1 + travel * 0.85 + k * each, dur: 0.5, from: { opacity: 0, y: 40 }, ease: "out-cubic", origin: "center" }); });
+  // The rest of the sentence waits as a ghost behind the figure (a cover with only a number on it would be an empty cover), then lights up from the figure outward.
+  order.forEach(function (x, k) { if (!inEmphasis(x.w)) P.add("word-" + x.i, ctx.sel(x.w), { at: landed + 0.1 + travel * 0.85 + k * each, dur: 0.5, from: { opacity: 0.2 }, ease: "out-cubic", delay: 0 }); });
   var end = landed + 0.1 + travel * 0.85 + order.length * each + 0.4;
   pEmphasisWipe(ctx, P, end - 0.2, 0.55);
   pKicker(ctx, P, landed + 0.4); pMedia(ctx, P, end); pSub(ctx, P, end + 0.1); pBullets(ctx, P, end + 0.3);
@@ -622,12 +625,12 @@ defineRecipe({ id: "tally", ships: "1.0", label: { ar: "الرقم أولًا", 
 });
 
 /* ------------------------------------------------------------------ read-along: the sentence stays, and a light reads it */
-defineRecipe({ id: "read-along", ships: "1.0", label: { ar: "قراءة متتابعة", en: "Read-along" }, feel: "calm", topics: ["long", "explain"], requires: ["headline"] }, function (ctx, P) {
-  var words = headlineWords(ctx), each = Math.min(0.16, 2.4 / Math.max(1, words.length - 1));
-  // The whole sentence is on screen from the first frame of the rebuild, dimmed; each word is lit in reading order (opacity only, nothing travels).
+defineRecipe({ id: "read-along", ships: "1.0", label: { ar: "قراءة متتابعة", en: "Read-along" }, feel: "calm", topics: ["long", "explain"], requires: ["headline", "long"] }, function (ctx, P) {
+  var words = headlineWords(ctx), each = Math.min(0.3, 2.8 / Math.max(1, words.length - 1));
+  // The whole sentence is on screen from the first frame of the rebuild, dimmed; each word is lit in reading order at a reading pace (opacity only, nothing travels).
   pKicker(ctx, P, 0.75);
-  words.forEach(function (w, i) { P.add("read-" + i, ctx.sel(w), { at: 0.9 + i * each, dur: 0.38, from: { opacity: 0.32 }, ease: "out-quad", delay: 0 }); });
-  var done = 0.9 + (words.length - 1) * each + 0.38;
+  words.forEach(function (w, i) { P.add("read-" + i, ctx.sel(w), { at: 0.9 + i * each, dur: 0.45, from: { opacity: 0.32 }, ease: "out-quad", delay: 0 }); });
+  var done = 0.9 + (words.length - 1) * each + 0.45;
   pEmphasisWipe(ctx, P, done - 0.1, 0.6, true);
   pMedia(ctx, P, done); pSub(ctx, P, done + 0.15); pBullets(ctx, P, done + 0.4);
   pNudge(ctx, P, 4.0); pDrift(ctx, P);

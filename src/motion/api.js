@@ -3,6 +3,7 @@
  *
  *   recipes / list() / register()   what can be chosen
  *   recommend(spec)                 topic -> recipe (+ metaphor and a bilingual reason)
+ *   inspect(slideEl)                {number, presenter, words}: what the cover offers a recipe
  *   build(slideEl, opts)            slide -> Timeline (data)
  *   mount(slideEl, timeline)        live player
  *   tween                           ease / lerp / counter (the engine's own helpers)
@@ -45,10 +46,16 @@ function listRecipes(opts) {
   var spec = opts?.spec || current?.getSpec?.(), brand = opts?.brand || (spec === current?.getSpec?.() ? current?._ctx?.brand : null);
   var allowed = CS.core?.compose?.presenterCover?.(spec, brand) ? presenterRecipes(presetIdOf(spec, brand)) : null;
   for (id in RECIPE_REGISTRY) {
-    if (allowed && !allowed.includes(id)) continue;
+    if (allowed && !opts?.all && !allowed.includes(id)) continue;
     if (!opts?.shippedOnly || isShipped(RECIPE_REGISTRY[id])) out.push(metaOf(RECIPE_REGISTRY[id]));
   }
   return out;
+}
+
+/** What a cover offers a recipe: a number to count and a person to introduce. Read from a copy; the slide is left alone. */
+function inspectCover(slideEl) {
+  var copy = slideEl.cloneNode(true), ctx = makeContext(copy, { recipe: "calm" }, DEFAULT_TIMES);
+  return { number: !!ctx.number, presenter: !!copy.querySelector('[data-slot="presenter"]'), words: ctx.words(ctx.heroSlot).length };
 }
 
 var publicRecipes = {};
@@ -61,6 +68,7 @@ CS.motion.alias = ALIASES;
 CS.motion.recipes = publicRecipes;
 CS.motion.register = registerRecipe;
 CS.motion.list = listRecipes;
+CS.motion.inspect = inspectCover;
 CS.motion.presenter = { recipes: presenterRecipes, excluded: presenterExcluded, check: checkPresenterMotion, presetIdOf: presetIdOf };
 CS.motion.recommend = recommendMotion;
 CS.motion.detectTopics = detectTopics;

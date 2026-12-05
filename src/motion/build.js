@@ -176,7 +176,9 @@ function buildTimeline(slideEl, opts) {
   }
   if (ctx.metaphor && !CS.motion.metaphors[ctx.metaphor]) throw motionError("E_USAGE", "Unknown cover symbol. Use one of: " + Object.keys(CS.motion.metaphors).join(", "));
   if (recipe.id !== "none") recipe.build(ctx, P);
-  if (["stamp", "highlight-sweep", "story", "counter", "map-dots", "drop-clock", "calm", "reorder"].indexOf(recipe.id) >= 0) keepHeroVisible(ctx, P);
+  // tally and arrive fall back to the word cascade when the cover has no number or no person, and then keep the headline readable like it
+  var fallsBack = (recipe.id === "tally" && !ctx.number) || (recipe.id === "arrive" && !ctx.has('[data-slot="presenter"]'));
+  if (fallsBack || ["stamp", "highlight-sweep", "story", "counter", "map-dots", "drop-clock", "calm", "reorder"].indexOf(recipe.id) >= 0) keepHeroVisible(ctx, P);
   tl = {
     v: 1, recipe: recipe.id, feel: opts.feel === "calm" || opts.feel === "story" ? opts.feel : recipe.feel, seed: ctx.seed,
     duration: seconds, fps: FPS, frames: Math.round(seconds * FPS), times: times, tracks: P.tracks, counters: P.counters

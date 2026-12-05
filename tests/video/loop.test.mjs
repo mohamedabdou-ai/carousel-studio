@@ -7,6 +7,7 @@ import { spawnSync } from "node:child_process";
 import { checkVideo } from "../../plugins/carousel-studio/skills/carousel-design/scripts/check_video.mjs";
 const CASES = [["mistakes", "story"], ["counter", "counter"], ["urgent", "drop-clock"], ["spread", "map-dots"], ["myth", "stamp"], ["steps", "reorder"], ["opinion", "highlight-sweep"], ["opinion", "calm"], ["heritage", "story"], ["heritage", "counter"], ["opinion", "curtain"], ["opinion", "zoom"], ["counter", "notify"], ["english", "split"]];
 CASES.push(...["curtain", "zoom", "notify", "split"].map((id) => ["bare", id]));
+CASES.push(["counter", "tally"], ["opinion", "read-along"], ["mistakes", "read-along"]);
 
 // Item 4 of the cover-motion work: a device whose only H.264 encoder is a hardware one (a phone). Its first keyframe came out coarse (frame 0 against
 // the poster SSIM 0.987 to 0.989, bar 0.99). The exporter now repeats the poster before frame 0 as long as a measurement says it must.
@@ -107,31 +108,31 @@ export default {
       t.eq(r.frames, 180); t.eq(r.frame0, [1, 100], "frame 0 equals the poster"); t.eq(r.last, [1, 100], "the last frame equals the poster: a seamless loop");
       t.eq(r.hold, [1, 100], "the frame at settleBy already equals the poster, so repeating frame 0 from there shows no jump");
       t.eq(r.blank, [], "blank frames between 0.4 s and 5.6 s"); t.lte(r.maxFlash, 3, "flashes per second");
-      if (["curtain", "zoom", "notify", "split"].includes(recipe)) { t.lte(r.stillShare, 0.6, "at least 40% moves, including bare covers with a neutral cue"); t.lte(r.thinRunSeconds, 0.6); }
+      if (["curtain", "zoom", "notify", "split", "tally"].includes(recipe)) { t.lte(r.stillShare, 0.6, "at least 40% moves, including bare covers with a neutral cue"); t.lte(r.thinRunSeconds, 0.6); }
     }
-  })), ...["curtain", "zoom", "notify", "split"].map((recipe) => ({
-    name: `${recipe}: decoded H.264 passes V1 including motion share and thin-frame duration`,
+  })), ...["curtain", "zoom", "notify", "split", "tally", "read-along"].flatMap((recipe) => [5, 6].map((seconds) => ({
+    name: `${recipe} (${seconds} s): decoded H.264 passes V1 including motion share and thin-frame duration`,
     async run(t) {
       for (const tool of ["ffprobe", "ffmpeg"]) { const p = spawnSync(tool, ["-version"], { windowsHide: true }); if (p.error || p.status) t.skip(tool + " unavailable: encoded V1 unverified"); }
       if (!(await t.page.evaluate(() => CS.export.mp4.support(1080, 1440, 30))).supported) t.skip("no H.264 encoder: encoded V1 unverified");
       const work = fs.mkdtempSync(path.join(os.tmpdir(), "cs-motion-encode-"));
       try {
-        const encoded = await t.page.evaluate(async (recipe) => {
-          const spec = JSON.parse(JSON.stringify(CS_FIXTURES[recipe === "notify" ? "counter" : "opinion"]));
-          spec.cover.motion = { recipe, feel: "story", seconds: 6, fps: 30, source: "internal" };
+        const encoded = await t.page.evaluate(async ([recipe, seconds]) => {
+          const spec = JSON.parse(JSON.stringify(CS_FIXTURES[recipe === "notify" || recipe === "tally" ? "counter" : "opinion"]));
+          spec.cover.motion = { recipe, feel: "story", seconds, fps: 30, source: "internal" };
           const deck = await CS.core.render.deck(spec, null, { slideIds: ["s01"] }), poster = await CS.paint.raster(deck.slides[0].el, { type: "png" }); deck.dispose();
           const file = await CS.export.cover(spec, { brand: null, assets: () => null });
           const b64 = (u) => { let s = ""; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode(...u.subarray(i, i + 0x8000)); return btoa(s); };
           return { video: b64(file.bytes), poster: b64(poster.bytes) };
-        }, recipe);
+        }, [recipe, seconds]);
         const file = path.join(work, recipe + ".mp4"), poster = path.join(work, recipe + ".png");
         fs.writeFileSync(file, Buffer.from(encoded.video, "base64")); fs.writeFileSync(poster, Buffer.from(encoded.poster, "base64"));
-        const r = checkVideo(file, { poster, expect: "1080x1440", seconds: 6, fps: 30 });
-        console.log(`# encoded ${recipe}: ${JSON.stringify({ counts: r.counts, stillShare: r.stillShare, thinRunSeconds: r.thinRunSeconds, loop: r.loop })}`);
+        const r = checkVideo(file, { poster, expect: "1080x1440", seconds, fps: 30 });
+        console.log(`# encoded ${recipe} ${seconds}s: ${JSON.stringify({ counts: r.counts, stillShare: r.stillShare, thinRunSeconds: r.thinRunSeconds, loop: r.loop })}`);
         t.eq(r.counts.block, 0, recipe + " V1 BLOCKs: " + JSON.stringify(r.results)); t.eq(r.counts.fix, 0, recipe + " V1 FIXes");
         t.eq(r.blankFrames, 0); t.lte(r.flashesPerSecondMax, 3); t.lte(r.stillShare, 0.6, "at least 40% of the encoded loop moves"); t.lte(r.thinRunSeconds, 0.6, "no near-empty stretch");
         t.gte(r.loop.lastVsFrame0.ssim, 0.995); t.gte(r.loop.lastVsFrame0.psnr, 45); t.gte(r.loop.frame0VsPoster.ssim, 0.99); t.gte(r.loop.frame0VsPoster.psnr, 32);
       } finally { fs.rmSync(work, { recursive: true, force: true }); }
     }
-  }))]
+  })))]
 };

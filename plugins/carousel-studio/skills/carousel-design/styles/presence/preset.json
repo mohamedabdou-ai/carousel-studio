@@ -47,7 +47,7 @@
   "capabilities": {"presenterCover": true},
   "motion": {
     "default": "highlight-sweep",
-    "allowed": ["highlight-sweep", "calm", "counter", "stamp", "reorder", "curtain", "notify", "split", "story", "map-dots", "drop-clock", "zoom"],
+    "allowed": ["highlight-sweep", "calm", "counter", "stamp", "reorder", "curtain", "notify", "split", "story", "map-dots", "drop-clock", "zoom", "tally", "read-along", "arrive"],
     "presenterExcluded": ["story", "map-dots", "drop-clock", "zoom"]
   },
   "floors": {"hero": 96, "body": 42, "meta": 30, "contrastBody": 4.5, "contrastLarge": 3},
