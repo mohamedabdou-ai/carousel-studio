@@ -2,6 +2,11 @@
 everything on it is compared with its source again. Every refusal is a plain sentence for the creator with its next step."""
 from __future__ import annotations
 
+from datetime import datetime
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+from . import CSError
+from .text import format_number
 from .publish import (approval_problems, blocking_claims, count_chars, explain, handoff_differs, handoff_problem, kit_state, load_handoff, recheck_kit, route_line, say,
                       _mb, _num, _digits)
 
@@ -99,8 +104,23 @@ def render_card(handoff: dict, dialect: str, spec=None) -> dict:
     schedule = handoff.get("schedule") or {"mode": "now"}
     when = L("whenNow") if schedule["mode"] == "now" else L("whenAt", at=schedule["at"], tz=schedule["timezone"])
     stamp = handoff["kit"]["exportedAt"]
-    exported = "%s %s UTC" % (stamp[:10], stamp[11:16])
-    lines.append(L("whenLine", when=when, exported=_num(exported, spec_like)))
+    try:
+        exported_at = datetime.fromisoformat(stamp)
+        if exported_at.tzinfo is None:
+            raise ValueError("missing offset")
+        export_zone = None  # with no schedule, use the device's local zone at the export instant
+        if schedule["mode"] == "scheduled":
+            try:
+                export_zone = ZoneInfo(schedule["timezone"])
+            except ZoneInfoNotFoundError:
+                # Some standalone Python installs have no regional time-zone database.
+                export_zone = datetime.fromisoformat(schedule["at"]).tzinfo
+                if export_zone is None:
+                    raise ValueError("scheduled time is missing its offset")
+        exported = exported_at.astimezone(export_zone).isoformat(sep=" ", timespec="minutes")
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise CSError("E_SCHEMA", "the handoff's kit.exportedAt needs a date, time and UTC offset; rebuild the handoff") from exc
+    lines.append(L("whenLine", when=when, exported=format_number(exported, _digits(spec))))
     aside = handoff.get("claimsSetAside") or []
     tail = []
     if aside:

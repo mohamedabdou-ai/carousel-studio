@@ -22,9 +22,9 @@ ss = support.load_tool("sync_shared.py")
 
 CS_MODULES = ("__init__", "paths", "schema", "canon", "text", "color", "rules", "lint", "report")
 
-# IS-4: what the visual language adds to carousel-create. Every one of these sources may be absent until its owner ships it.
+# Visual-language sources in this release. Development syncs can report these as pending.
 ICON_FILES = ("pack.json", "index.json", "concepts.json", "objects.json", "stem.json", "emoji-map.json")
-VISUAL_FILES = [f"data/icons/{n}" for n in ICON_FILES] + ["data/art-direction.json", "data/art/scenes.json", "scripts/icon_search.py", "scripts/art_direct.py"]
+VISUAL_FILES = [f"data/icons/{n}" for n in ICON_FILES] + ["data/art-direction.json", "scripts/icon_search.py"]
 
 
 class SyncFixture:
@@ -222,6 +222,18 @@ class SyncSharedTest(unittest.TestCase):
         self.assertEqual(self.fx.run("--check", "--strict")[0], ss.EXIT_OK, "with every source shipped, strict is no different")
         self.assertEqual(self.fx.run("--check")[0], ss.EXIT_OK)
 
+    def test_release_excludes_the_two_unshipped_art_sources_even_in_strict_mode(self) -> None:
+        unshipped = ("data/art/scenes.json", "scripts/art_direct.py")
+        for rel in unshipped:
+            (self.fx.design / rel).unlink(missing_ok=True)
+        self.fx.run()
+        self.assertEqual(self.fx.run("--check", "--strict")[0], ss.EXIT_OK)
+        for rel in unshipped:
+            self.fx.write(self.fx.design / rel, "for a later release\n")
+        self.assertEqual(self.fx.run("--strict")[0], ss.EXIT_OK)
+        for rel in unshipped:
+            self.assertFalse(self.dest("carousel-create", rel).exists(), rel)
+
     def hide_visual_sources(self) -> list:
         gone = []
         for rel in VISUAL_FILES:
@@ -256,7 +268,7 @@ class SyncSharedTest(unittest.TestCase):
             code, out = self.fx.run(*args)
             self.assertEqual(code, ss.EXIT_NO_INPUT, args)
             self.assertEqual(out.count("source missing"), len(gone) + 1, args)       # one line per file and the summary
-            self.assertIn("scripts/art_direct.py", out)
+            self.assertIn("scripts/icon_search.py", out)
             self.assertNotIn("pending", out)
         code, out = self.fx.run("--check", "--strict", "--format", "json")
         report = json.loads(out)

@@ -10,10 +10,8 @@ every consumer. This tool writes those copies (CONTRACT section 2.4) and, with
 It also mirrors four legal files from the repository root into the plugin folder
 (LEGAL_MIRRORS), because the plugin ships on its own and must carry its own copies.
 
-Sources that their owners have not shipped yet are marked optional in the manifest (the icon
-library, the art direction and scene data, the icon-search and art-direction scripts of the visual
-language): while such a source is absent it is reported as "pending" and skipped. --strict turns a
-pending source into an error, which is the form for a release and for the final integration.
+Optional manifest sources may be pending during development. Release CI uses --strict so every
+listed source must exist. The manifest lists only the files shipped in this release.
 
 Usage:
     python tools/sync_shared.py [--check] [--verbose] [--prune] [--strict] [--format text|json]
@@ -88,9 +86,8 @@ _ALL_CS = Entry("scripts/_cs", ("*",), "scripts/_cs", managed=True)
 _FREE_DESIGN = Entry("data", ("free-design.json",), "data")
 _DIALECTS = Entry("data/dialects", ("*.json",), "data/dialects", managed=True)
 
-# Round 3, IS-4: the icon library (written by tools/build-icons.mjs and the stemmer), the art direction and scene data, and the two scripts
-# that read them. carousel-create runs the planner twin and the icon search in the sandbox, so it carries them. marks.json is not here: the
-# marks are drawn by the Studio only. New _cs modules (icons, space, art_plan, qa_visual) need no line: _ALL_CS already copies them.
+# carousel-create uses the icon library, the art-direction data and the icon search.
+# The Studio draws marks itself. _ALL_CS copies the Python planner and quality checks.
 _ICON_DATA = ("pack.json", "index.json", "concepts.json", "objects.json", "stem.json", "emoji-map.json")
 
 # CONTRACT 2.4. Paths are relative to carousel-design/ (source) and to the consumer skill (destination).
@@ -104,8 +101,10 @@ MANIFEST: dict[str, tuple[Entry, ...]] = {
         Entry("scripts", ("validate.py",), "scripts"),
         Entry("data/icons", _ICON_DATA, "data/icons", managed=True, optional=True),
         Entry("data", ("art-direction.json",), "data", optional=True),
-        Entry("data/art", ("scenes.json",), "data/art", managed=True, optional=True),
-        Entry("scripts", ("icon_search.py", "art_direct.py"), "scripts", optional=True),
+        # data/art/scenes.json is not shipped in 2.0. Keep the art mirror checked for stray files.
+        Entry("data/art", (), "data/art", managed=True),
+        # scripts/art_direct.py is not shipped in 2.0.
+        Entry("scripts", ("icon_search.py",), "scripts", optional=True),
         _ALL_CS,
     ),
     "content-angles": (

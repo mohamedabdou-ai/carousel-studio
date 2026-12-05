@@ -442,6 +442,18 @@ class CliTests(unittest.TestCase):
         self.assertFalse(second["summary"]["ok"])
         self.assertIn("Too few", " ".join(second["summary"]["problems"]))
 
+    def test_count_message_names_the_candidates_that_lack_provenance_or_repeat_a_cover(self):
+        rows = json.loads((FIXTURES / "hook-candidates.eg.json").read_text(encoding="utf-8"))["candidates"][:8]
+        rows[6].pop("freeReason")
+        rows[6]["id"] = "missing-source"
+        rows[7].update(id="repeated-cover", cover=rows[0]["cover"])
+        done = run_cli("--batch", str(self.write("candidates.json", rows)), "--dialect", "eg", "--lane", "fast")
+        self.assertEqual(done.returncode, 2, done.stderr)
+        problems = " ".join(json.loads(done.stdout)["summary"]["problems"])
+        self.assertIn("6 of 8", problems)
+        self.assertIn("missing-source", problems)
+        self.assertIn("repeated-cover", problems)
+
     def test_batch_without_survivors_exits_two(self) -> None:
         batch = self.write("bad.json", [{"id": "x", "text": "الحقيقة الصادمة عن الكاروسيل", "family": "P5"}])
         res = run_cli("--batch", str(batch), "--dialect", "eg")

@@ -642,6 +642,76 @@ class EditorTests(unittest.TestCase):
             lane.main(["--spec", str(self.spec), "--fill", str(self.fill), "--format", "json"])
         self.assertIn("qa", json.loads("".join(stream.parts)))
 
+    def test_cta_keeps_the_writers_caption_on_edit_and_rebuild(self):
+        self.edit("cta", "--kind", "save", "--title", "احفظ القايمة دي", "--text", "وارجعلها قبل كل بوست جديد.")
+        self.assertEqual(self.read()["captionPack"]["cta"], "احفظ القائمة.")
+        self.parse()
+        self.assertEqual(self.read()["captionPack"]["cta"], "احفظ القائمة.")
+
+    def test_cta_joins_the_split_call_until_a_writer_supplies_a_caption(self):
+        self.parse("--script", str(self.script), "--out", str(self.post), "--no-split", "--discard-edits")
+        self.edit("cta", "--kind", "save", "--title", "احفظ القايمة دي", "--text", "وارجعلها قبل كل بوست جديد.")
+        self.assertEqual(self.read()["captionPack"]["cta"], "احفظ القايمة دي وارجعلها قبل كل بوست جديد.")
+        self.parse()
+        self.assertEqual(self.read()["captionPack"]["cta"], "احفظ القايمة دي وارجعلها قبل كل بوست جديد.")
+        self.parse("--spec", str(self.spec), "--fill", str(self.fill))
+        self.assertEqual(self.read()["captionPack"]["cta"], "احفظ القائمة.")
+
+    def test_a_second_cta_updates_generated_copy_and_keeps_an_explicit_caption_edit(self):
+        self.parse("--script", str(self.script), "--out", str(self.post), "--no-split", "--discard-edits")
+        self.edit("cta", "--kind", "save", "--title", "احفظ القايمة دي", "--text", "وارجعلها قبل كل بوست جديد.")
+        self.edit("cta", "--kind", "save", "--title", "احفظ الجدول", "--text", "وارجع له بكرة.")
+        call = "احفظ الجدول وارجع له بكرة."
+        self.assertEqual(self.read()["captionPack"]["cta"], call)
+        self.parse()
+        self.assertEqual(self.read()["captionPack"]["cta"], call)
+        self.edit("caption", "--field", "cta", call)
+        self.edit("cta", "--kind", "question", "--title", "إيه رأيك", "--text", "في الشكل الجديد؟")
+        self.parse()
+        self.assertEqual(self.read()["captionPack"]["cta"], call)
+
+    def test_legacy_cta_edit_replays_the_matching_complete_call_from_its_fill(self):
+        title, tail = "احفظ القايمة دي", "وارجعلها قبل كل بوست جديد."
+        full = "احفظ القايمة دي وارجعلها قبل كل بوست جديد."
+        spec = self.read()
+        record = json.loads(self.record.read_text(encoding="utf-8"))
+        closing = {"type": "cta", "title": title, "cta": {"kind": "save", "text": tail}}
+        spec["slides"][-1].update(closing)
+        spec["captionPack"]["cta"] = tail
+        record["fill"]["caption"]["cta"] = full
+        record["fillState"]["captionPack"]["cta"] = tail
+        record["edits"].append({"kind": "fields", "slides": {spec["slides"][-1]["id"]: closing},
+                                "post": {"captionPack": {"cta": tail}}})
+        self.spec.write_text(json.dumps(spec, ensure_ascii=False), encoding="utf-8", newline="\n")
+        self.record.write_text(json.dumps(record, ensure_ascii=False), encoding="utf-8", newline="\n")
+        self.parse()
+        self.assertEqual(self.read()["captionPack"]["cta"], full)
+        self.parse("--spec", str(self.spec), "--fill", str(self.fill))
+        self.assertEqual(self.read()["captionPack"]["cta"], "احفظ القائمة.")
+        # An explicit apply can deliberately set both fields even when the original full call is in the fill.
+        fill = json.loads(self.fill.read_text(encoding="utf-8"))
+        fill["caption"]["cta"] = full
+        self.fill.write_text(json.dumps(fill, ensure_ascii=False), encoding="utf-8", newline="\n")
+        self.parse("--spec", str(self.spec), "--fill", str(self.fill))
+        patch = self.root / "patch.json"
+        patch.write_text(json.dumps({"slides": {spec["slides"][-1]["id"]: closing}, "post": {"captionPack": {"cta": tail}}},
+                                    ensure_ascii=False), encoding="utf-8", newline="\n")
+        self.edit("apply", "--file", str(patch))
+        self.parse()
+        self.assertEqual(self.read()["captionPack"]["cta"], tail)
+
+    def test_discard_edits_names_the_backup_and_gives_the_recovery_in_arabic(self):
+        backup = self.record.with_suffix(".json.bak")
+        backup.write_bytes(b"previous edits")
+        before = self.spec.read_bytes(), self.record.read_bytes()
+        result = subprocess.run([sys.executable, str(SCRIPT), "--script", str(self.script), "--out", str(self.post),
+                                 "--no-split", "--discard-edits"], capture_output=True, text=True, encoding="utf-8", env=ENV)
+        self.assertEqual(result.returncode, 75, result.stderr)
+        self.assertIn(backup.name, result.stderr)
+        self.assertIn("انقل", result.stderr)
+        self.assertEqual((self.spec.read_bytes(), self.record.read_bytes()), before)
+        self.assertEqual(backup.read_bytes(), b"previous edits")
+
     def test_all_cta_kinds_keyword_delivery_and_caption_asset(self):
         for kind in ("save", "send", "follow", "question"):
             self.edit("cta", "--kind", kind, "--title", "خطوتك القادمة", "--text", "اختر الخطوة المناسبة.")

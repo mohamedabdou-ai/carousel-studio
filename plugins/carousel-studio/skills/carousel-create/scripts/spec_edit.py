@@ -476,7 +476,8 @@ def edit_for(args, spec, brand_ext=None):
         if not args.text or not title:
             usage("cta needs --text and a --title when the last slide has no title")
         edit = fields(slide, {"type": "cta", "title": text(title), "cta": {"kind": args.kind, "text": text(args.text)}})
-        edit["post"] = {"captionPack": {"cta": text(args.text)}}
+        edit["captionCtaIfEmpty"] = text(lane.one_line(title + "\n" + args.text))
+        edit["post"] = {}
         if args.creator_words:
             edit["post"]["ext"] = {"ctaChoice": {"by": "creator", "kind": args.kind, "words": " ".join(args.creator_words.split())[:300]}}
         elif (brand_ext or {}).get("ctaKind") == args.kind:
@@ -486,7 +487,7 @@ def edit_for(args, spec, brand_ext=None):
             asset.update({k: getattr(args, k) for k in ("keyword", "delivery", "description") if getattr(args, k) is not None})
             if not asset.get("keyword") or not asset.get("delivery"):
                 usage("keyword-dm needs --keyword and --delivery (instant or manual)")
-            edit["post"]["captionPack"]["asset"] = asset
+            edit["post"]["captionPack"] = {"asset": asset}
         return edit
     if args.command == "items":
         slide = lane.find_slide(spec, args.slide)
@@ -584,7 +585,7 @@ def edit_for(args, spec, brand_ext=None):
             if isinstance(obj, dict) and isinstance(obj.get("overrides"), dict):
                 for key, value in obj["overrides"].items():
                     scalar_override(key + "=" + json.dumps(value, ensure_ascii=False))
-        return {"kind": "fields", **data}
+        return {"kind": "fields", "via": "apply", **data}
     usage("unknown command")
 
 
@@ -675,7 +676,7 @@ def main(argv=None):
                 return check_current_hook(args, spec)
             notes = []
             if args.command == "reset-record":
-                lane.discard_record(spec_path)
+                lane.discard_record(spec_path, spec.get("locale"))
                 paths.write_json(lane.record_path(spec_path), lane.new_record(spec))
                 notes.append("saved edits backed up as spec.edits.json.bak; the spec is unchanged")
                 rep = lane.check_spec(copy.deepcopy(spec), brand, legacy=True)

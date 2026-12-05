@@ -290,7 +290,8 @@ class LintAndSave(unittest.TestCase):
         self.assertEqual(run(BRAND_IO, "set", "--dir", str(self.ws), "--slug", "trial", "--path", "ext", "--json", json.dumps(personal))[0], 64)
         self.assertEqual(run(BRAND_IO, "set", "--dir", str(self.ws), "--slug", "trial", "--path", "ext.savedLook", "--json", json.dumps(personal["savedLook"]))[0], 64)
         brand = self.brand()
-        brand["ext"] = personal
+        brand["ext"] = copy.deepcopy(personal)
+        brand["ext"]["savedLook"]["overrides"]["type.display.family"] = "missing-font"
         f = self.dir / "import.json"
         f.write_text(json.dumps(brand), encoding="utf-8")
         code, out, err = run(BRAND_IO, "import", "--dir", str(self.dir / "ws2"), "--file", str(f))
@@ -300,6 +301,55 @@ class LintAndSave(unittest.TestCase):
         section.write_text(json.dumps({"visual": {"palette": {"accent": "#334455"}}, "ext": personal}), encoding="utf-8")
         run(BRAND_IO, "save-section", "--dir", str(self.ws), "--slug", "trial", "--section", "visual", "--file", str(section))
         self.assertNotIn("savedLook", self.brand().get("ext", {}))
+
+    def test_new_import_lints_the_compact_look_without_the_original_references(self):
+        look = {"name": "Amber", "presetId": "heritage", "overrides": {"roles.accent": "#F7C873"},
+                "palette": {"accent": "#123456"}, "note": "older palette"}
+        brand = self.brand()
+        brand["ext"] = {"savedLook": look}
+        src = self.dir / "exported.json"
+        src.write_text(json.dumps(brand), encoding="utf-8")
+        target = self.dir / "restored"
+        code, out, err = run(BRAND_IO, "new", "--dir", str(target), "--slug", "other", "--name", "Other Studio", "--dialect", "en")
+        self.assertEqual(code, 0, err)
+        neighbor = target / "brands/other/brand.json"
+        untouched = neighbor.read_bytes()
+        code, out, err = run(BRAND_IO, "import", "--dir", str(target), "--file", str(src))
+        self.assertEqual(code, 0, err)
+        restored = json.loads((target / "brands/trial/brand.json").read_text(encoding="utf-8"))
+        self.assertEqual(restored["ext"]["savedLook"], look)
+        self.assertEqual(neighbor.read_bytes(), untouched)
+
+    def test_personal_look_import_refusals_explain_the_folder_recovery(self):
+        brand = self.brand()
+        brand["locale"]["uiDialect"] = "en"
+        src = self.dir / "exported.json"
+        valid = {"name": "Amber", "presetId": "heritage", "overrides": {"roles.accent": "#F7C873"}}
+        target = self.dir / "restored"
+        for overrides, locks in [({"type.display.family": "missing-font"}, []),
+                                 ({"roles.accent": "#F7C873"}, ["roles.accent"]),
+                                 ({"roles.ink": "#133B31"}, []),
+                                 ({"roles.accent": "#F7C873", "type.display.wght": 800}, [])]:
+            with self.subTest(overrides=overrides, locks=locks):
+                brand["ext"] = {"savedLook": {**valid, "overrides": overrides}}
+                brand.setdefault("visual", {})["locks"] = locks
+                src.write_text(json.dumps(brand), encoding="utf-8")
+                code, out, err = run(BRAND_IO, "import", "--dir", str(target), "--file", str(src))
+                self.assertNotEqual(code, 0, out)
+                self.assertIn("copy", err.lower())
+                self.assertIn("brands/trial", err.replace(chr(92), "/"))
+                self.assertNotIn("empty workspace", err.lower())
+                self.assertFalse((target / "brands/trial/brand.json").exists())
+        brand["ext"] = {"savedLook": valid}
+        src.write_text(json.dumps(brand), encoding="utf-8")
+        before = self.brand_file.read_bytes()
+        for options in [(), ("--overwrite",)]:
+            with self.subTest(options=options):
+                code, out, err = run(BRAND_IO, "import", "--dir", str(self.ws), "--file", str(src), *options)
+                self.assertNotEqual(code, 0, out)
+                self.assertIn("copy", err.lower())
+                self.assertIn("brands/trial", err.replace(chr(92), "/"))
+                self.assertEqual(self.brand_file.read_bytes(), before)
 
     def test_the_overrides_lint_against_the_base_with_the_brand_palette(self):
         self.assertEqual(run(BRAND_IO, "set", "--dir", str(self.ws), "--slug", "trial", "--path", "visual.palette", "--json", '{"bg":"#102030","ink":"#F0F0F0","inkMuted":"#CCCCCC","accent":"#334455"}')[0], 0)
@@ -445,6 +495,27 @@ class Sentences(unittest.TestCase):
 
 
 class SheetStrings(unittest.TestCase):
+    def test_formatted_source_lists_follow_the_label_in_every_dialect(self):
+        js = """
+            import fs from 'node:fs';
+            import { pathToFileURL } from 'node:url';
+            const { sheetHtml } = await import(pathToFileURL(process.argv[2]));
+            const [brief, strings, preset] = JSON.parse(fs.readFileSync(0, 'utf8'));
+            for (const lang of ['eg', 'gulf', 'levant', 'msa-white', 'en']) {
+                const html = sheetHtml({brief, strings, lang, preset, fonts: {}, baseName: 'Heritage',
+                    rows: {base: [], look: []}, contrast: [{ratio: 6, floor: 4.5}], gates: {cells: 40}});
+                console.log(JSON.stringify([...html.matchAll(/<div class="si">(.*?)<[/]div>/g)].map(m => m[1])));
+            }
+        """
+        data = [brief(), json.loads((DESIGN.parent / "data/look-sheet-strings.json").read_text(encoding="utf-8")),
+                json.loads((DESIGN.parent / "styles/heritage/preset.json").read_text(encoding="utf-8"))]
+        cmd = ["node", "--input-type=module", "-e", js, "sheet-test", str(DESIGN / "look_sheet.mjs")]
+        result = subprocess.run(cmd, input=json.dumps(data), capture_output=True, text=True, encoding="utf-8", env=ENV)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        labels = ["اتشاف عند", "انشاف عند", "انشاف عند", "ظهر عند", "Seen with"]
+        expected = [[label + ': <bdi dir="ltr">A, B</bdi>'] * 7 for label in labels]
+        self.assertEqual([json.loads(row) for row in result.stdout.splitlines()], expected)
+
     def test_every_sentence_the_sheet_uses_exists_in_every_dialect(self):
         import re
         strings = json.loads((SKILLS / "carousel-design" / "data" / "look-sheet-strings.json").read_text(encoding="utf-8"))

@@ -726,6 +726,8 @@ def check_huddle(body, rep):
         rep.error("T81", "huddle", "the two roles name different focal elements (%r and %r): one element, in the same words, or the director rules once" % (focal[0], focal[1]))
     if recipe is None:
         rep.error("T82", "huddle", "the motion designer's line needs «الوصفة: <recipe> (<tag>)»")
+    elif recipe == "none":
+        rep.error("T82", "huddle", "none selects a still cover in cover.motion.recipe. For the motion designer's proposal choose a shipped motion such as highlight-sweep.")
     elif recipe not in RECIPES:
         rep.error("T82", "huddle", "the recipe %r is not a shipped recipe (%s)" % (recipe, ", ".join(RECIPES)))
     elif recipe == "calm":
@@ -804,9 +806,9 @@ def check_log_entries(entries, stage, rep, where):
                 qa = re.search(r"(?:\bQA|الجودة)\s*[:：]\s*(ok|PASS|FIX|BLOCK|سليم|تعديل|موقوف)\b", value)
                 director = re.search(r"(?:المدير(?: الإبداعي)?|director)\s*[:：]\s*(SHIP|REVISE|KILL|جاهز|تعديل|مرفوض)\b", value)
                 if not qa or not director:
-                    rep.error("T99", where, "the design line names both QA/الجودة and the director's verdict, in English or Arabic")
+                    rep.error("T99", where, "record both verdicts on the design line, for example «QA: PASS، director: SHIP» or «الجودة: سليم، المدير: جاهز»")
                 elif qa.group(1) in ("BLOCK", "موقوف") or director.group(1) not in (("SHIP", "جاهز", "REVISE", "تعديل") if AT_CEILING[0] else ("SHIP", "جاهز")):
-                    rep.error("T99", where, "delivery needs the QA veto cleared and the director's SHIP")
+                    rep.error("T99", where, "resolve the reviews before delivery; then record the verdicts, for example «QA: PASS، director: SHIP»")
 
 
 def check_log(body, stage, rep):

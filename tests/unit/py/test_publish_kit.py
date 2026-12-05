@@ -5,7 +5,9 @@ No test publishes anything or touches a network: the kit is built from stdlib-ma
 one test that runs the real gate on a planted broken file."""
 from __future__ import annotations
 
+import contextlib
 import copy
+import io
 import json
 import re
 import shutil
@@ -16,7 +18,10 @@ import tempfile
 import unicodedata
 import unittest
 import zlib
+from datetime import datetime, timezone
 from pathlib import Path
+from unittest.mock import patch
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 try:
     import b7_support as support
@@ -349,6 +354,29 @@ class AltText(unittest.TestCase):
         self.assertTrue(brief["slides"][0]["image"].endswith("01-cover.png"))
         self.assertTrue(brief["slides"][1]["image"].endswith("02.png"))
 
+    def test_brief_keeps_the_authored_whole_post_alt(self):
+        post = Post(self)
+        post.seal()
+        self.assertIsNone(publish.alt_brief(post.dir, post.spec, post.brand)["wholePostDraft"])
+        whole = "وصف يجمع خطوات إعداد العرض."
+        post.spec["captionPack"]["wholePostAlt"] = whole
+        self.assertEqual(publish.alt_brief(post.dir, post.spec, post.brand)["wholePostDraft"], whole)
+
+    def test_brief_has_a_draft_slot_for_every_exported_slide(self):
+        post = Post(self)
+        post.seal()
+        post.spec["captionPack"]["alt"] = ["وصف الغلاف"]
+        brief = publish.alt_brief(post.dir, post.spec, post.brand)
+        self.assertEqual([row["draftAlt"] for row in brief["slides"]], ["وصف الغلاف"] + [None] * 7)
+
+    def test_brief_points_to_rules_inside_the_skill_running_the_export(self):
+        post = Post(self)
+        post.seal()
+        brief = publish.alt_brief(post.dir, post.spec, post.brand)
+        target = (DESIGN.parent / brief["rules"]).resolve()
+        self.assertTrue(target.is_relative_to(DESIGN.parent))
+        self.assertTrue(target.is_file(), target)
+
 
 class Handoff(unittest.TestCase):
     def test_it_validates_against_its_schema_and_lists_files_in_posting_order(self):
@@ -439,6 +467,38 @@ class Card(unittest.TestCase):
         self.assertNotIn("بصمة", text)
         self.assertIn("الحزمة اتصدّرت", text)
         self.assertNotIn("مفيش", text, "rows with nothing to show are left out")
+
+    def test_export_time_on_the_card_uses_the_local_clock_and_the_posts_digits(self):
+        post = self.ready()
+        handoff = publish.load_handoff(post.dir)
+        # Both stamps name the same instant on different calendar dates.
+        expected = datetime(2026, 12, 4, 23, 30, tzinfo=timezone.utc).astimezone().isoformat(sep=" ", timespec="minutes")
+        for stamp in ("2026-12-04T23:30:00Z", "2026-12-05T13:30:00+14:00"):
+            handoff["kit"]["exportedAt"] = stamp
+            for digits in ("western", "arabic-indic"):
+                with self.subTest(stamp=stamp, digits=digits):
+                    post.spec["locale"]["digits"] = digits
+                    text = publish_card.render_card(handoff, "eg", post.spec)["text"]
+                    local = expected if digits == "western" else expected.translate(str.maketrans("0123456789", "٠١٢٣٤٥٦٧٨٩"))
+                    self.assertIn(local, text)
+                    self.assertNotIn("UTC", text)
+
+    def test_export_time_uses_the_scheduled_zone_at_the_export_instant(self):
+        post = self.ready()
+        handoff = publish.load_handoff(post.dir)
+        handoff["kit"]["exportedAt"] = "2026-07-01T01:30:00Z"
+        # A December schedule has New York's standard offset. The earlier export is in daylight time.
+        try:
+            ZoneInfo("America/New_York")
+            ny_time = "2026-06-30 21:30-04:00"
+        except ZoneInfoNotFoundError:
+            ny_time = "2026-06-30 20:30-05:00"  # no regional data installed: use the recorded offset
+        for zone, at, expected in (("America/New_York", "2026-12-06T18:00:00-05:00", ny_time),
+                                   ("Local/Unlisted", "2026-12-06T18:00:00+05:30", "2026-07-01 07:00+05:30")):
+            with self.subTest(zone=zone):
+                handoff["schedule"] = {"mode": "scheduled", "timezone": zone, "at": at}
+                text = publish_card.render_card(handoff, "en", post.spec)["text"]
+                self.assertIn(expected, text)
 
     def test_a_missing_or_stale_approval_refuses(self):
         post = self.ready()
@@ -762,6 +822,69 @@ class Cli(unittest.TestCase):
         brand.write_text(json.dumps(post.brand, ensure_ascii=False), encoding="utf-8")
         return brand
 
+    def test_bad_draft_alt_returns_a_data_error_naming_the_field(self):
+        post = Post(self)
+        post.seal()
+        for alt in ("one long string", {"1": "text"}, [3]):
+            with self.subTest(alt=alt):
+                post.spec["captionPack"]["alt"] = alt
+                done = self.run_cli("alt-brief", "--post", post.dir, "--brand", self.files(post), ok=(65,))
+                self.assertIn("captionPack.alt", done.stderr)
+                self.assertNotIn("Traceback", done.stderr)
+
+    def test_a_malformed_post_for_the_alt_brief_gets_a_readable_error(self):
+        post = Post(self)
+        post.seal()
+        brand = self.files(post)
+        for value, field in (([], "spec"), ({**post.spec, "locale": "eg"}, "locale"),
+                             ({**post.spec, "slides": [3]}, "slide 1")):
+            with self.subTest(field=field):
+                (post.dir / "spec.json").write_text(json.dumps(value), encoding="utf-8")
+                done = self.run_cli("alt-brief", "--post", post.dir, "--brand", brand, ok=(65,))
+                self.assertIn(field, done.stderr)
+                self.assertNotIn("Traceback", done.stderr)
+
+    def test_final_alt_shows_the_input_shape_and_never_saves_non_text(self):
+        post = Post(self)
+        post.seal()
+        brand = self.files(post)
+        alt_file = post.dir / "alt-input.json"
+        for value in (["one", "two"], {"slides": ["one"], "whole": "post"},
+                      {"slides": ["text"] * 7 + [3], "whole": "post"}, {"slides": ["text"] * 8, "whole": {"post": "text"}}):
+            with self.subTest(value=value):
+                alt_file.write_text(json.dumps(value), encoding="utf-8")
+                done = self.run_cli("alt", "--file", alt_file, "--post", post.dir, "--brand", brand, ok=(65,))
+                match = re.search(r'\{"slides":\s*\[.*?\],\s*"whole":\s*".*?"\}', done.stderr)
+                self.assertIsNotNone(match, done.stderr)
+                example = json.loads(match.group())
+                self.assertIsInstance(example["slides"][0], str)
+                self.assertFalse((post.dir / "alt-final.json").exists())
+                self.assertNotIn("Traceback", done.stderr)
+
+    def test_invalid_export_timeout_is_refused_before_touching_the_staging_folder(self):
+        import publish_kit
+        post = Post(self)
+        brand = self.files(post)
+        staging = post.dir / ".kit-staging"
+        staging.mkdir()
+        marker = staging / "in-progress"
+        marker.touch()
+        for timeout in ("tomorrow", "1.5", "0", "-1", "2147484"):
+            with self.subTest(timeout=timeout):
+                err = io.StringIO()
+                args = ["export", "--post", str(post.dir), "--brand", str(brand), "--timeout", timeout]
+                with contextlib.redirect_stderr(err), patch.object(publish_kit.subprocess, "run", side_effect=AssertionError("renderer started")):
+                    self.assertEqual(publish_kit.main(args), 64)
+                self.assertIn("--timeout", err.getvalue())
+                self.assertIn("seconds", err.getvalue())
+                self.assertTrue(marker.is_file())
+
+    def test_invalid_explicit_timeout_is_reported_for_status_too(self):
+        post = Post(self)
+        done = self.run_cli("status", "--post", post.dir, "--brand", self.files(post), "--timeout", "tomorrow", ok=(64,))
+        self.assertIn("E_USAGE", done.stderr)
+        self.assertIn("--timeout", done.stderr)
+
     def test_the_whole_road_from_a_sealed_kit_to_the_card_and_the_record(self):
         post = Post(self)
         post.brand["ext"] = {"hookHistory": {post.spec["id"]: {"text": "x"}}}
@@ -1008,9 +1131,10 @@ class FixRound1(unittest.TestCase):
         publish_kit.shutil.which = lambda name: "node"
         try:
             publish_kit.subprocess.run = stub(False)
-            code = publish_kit.main(["export", "--post", str(post.dir), "--brand", str(brand), "--video", "none", "--formats", "png,jpeg,qa", "--dialect", "eg"])
+            code = publish_kit.main(["export", "--post", str(post.dir), "--brand", str(brand), "--video", "none", "--formats", "png,jpeg,qa", "--dialect", "eg", "--timeout", "7"])
             self.assertIn(code, (0, 1))
             self.assertTrue(any("render.mjs" in str(c) for c in calls))
+            self.assertEqual(calls[-1][calls[-1].index("--timeout") + 1], "7000")
             self.assertEqual(publish.load_manifest(post.dir)["status"], "current")
             publish_kit.subprocess.run = stub(True)
             code = publish_kit.main(["export", "--post", str(post.dir), "--brand", str(brand), "--video", "none", "--formats", "png,jpeg,qa"])

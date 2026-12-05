@@ -890,22 +890,27 @@ def score_batch(ctx, args):
     problems, seen = [], set()
     spread = Counter()
     ids = set()
-    duplicate = False
-    for row in results:
+    duplicate_covers = []
+    candidate_issues = []
+    for pos, row in enumerate(results, 1):
+        who = row["id"] or "row %d" % pos
         key = hook_history.cover_key(row["coverText"]).casefold()
         if not isinstance(row["id"], str) or not row["id"] or row["id"] in ids:
-            problems.append("Every draft needs a unique candidate id.")
+            problems.append("%s needs a unique candidate id." % who)
         ids.add(row["id"])
+        if row["failed"]:
+            reasons = [row["provenanceError"] if k == "provenance" else k for k in row["failed"]]
+            candidate_issues.append("%s (%s)" % (who, ", ".join(reasons)))
         if row.get("provenanceError"):
             continue
         if key in seen:
-            duplicate = True
+            duplicate_covers.append(who)
             continue
         seen.add(key)
         if row["family"]:
             spread[row["family"]] += 1
-    if duplicate and not ready:
-        problems.append("Duplicate cover wording: give every draft a distinct cover.")
+    if duplicate_covers and not ready:
+        problems.append("Duplicate cover wording: give %s a distinct cover." % ", ".join(duplicate_covers))
     enough = ready or len(seen) >= limits["minCandidates"]
     diverse = ready or len(spread) >= limits["minFamilies"]
     if not enough:
@@ -939,8 +944,12 @@ def score_batch(ctx, args):
                 if r["family"] not in used and len(top) < (1 if ready else 3):
                     used.add(r["family"])
                     top.append(key)
+            else:
+                candidate_issues.append("%s (no eligible fit at 130 px)" % key)
     if not ready and len(top) < 3:
         problems.append("Need three eligible covers from different families" + (" that fit at 130 px." if args.lab else "."))
+    if problems and candidate_issues:
+        problems.append("Check these candidates: %s" % "; ".join(candidate_issues))
     return {"results": results, "summary": {
         "ok": not problems, "lane": args.lane, "total": len(results), "survivors": len(ranking),
         "discarded": [r["id"] for r in results if r["discarded"]], "families": sorted(spread),

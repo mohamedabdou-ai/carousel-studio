@@ -60,6 +60,16 @@ class PastedFormatsTests(unittest.TestCase):
         self.assertEqual(spec["slides"][1]["bullets"], ["ضع الأوراق في ملف.", "احفظ المرجع باسم @المكتب."])
         self.assertEqual(spec["slides"][2]["body"], "«رتّب سطح المكتب، واترك مساحة للكتابة.»")
 
+    def test_numbered_cover_label_keeps_the_actual_headline_and_the_inner_copy(self):
+        for heading in ("1. الغلاف: قبل ما تنشر", "١. الغلاف： قبل ما تنشر", "**Slide 1 — Cover: قبل ما تنشر**",
+                        "سلايد ١ — 1. الغلاف: قبل ما تنشر"):
+            with self.subTest(heading=heading):
+                spec, _ = self.parse(heading + "\nمن غير مصمم\n---\n2. الغلاف الجيد: ليه بيفرق؟\n"
+                                     "الغلاف: جزء من شكل المنشور.\n---\n3. احفظ المنشور.", no_split=True)
+                cover, inner = spec["slides"][:2]
+                self.assertEqual((cover["headline"], cover["sub"]), ("قبل ما تنشر", "من غير مصمم"))
+                self.assertEqual((inner["title"], inner["body"]), ("الغلاف الجيد: ليه بيفرق؟", "الغلاف: جزء من شكل المنشور."))
+
     def test_generated_metadata_uses_the_current_package_version(self):
         spec, _ = self.parse("1. الغلاف\nفكرة واضحة\n2. احفظ الفكرة", no_split=True)
         package = json.loads((REPO / "package.json").read_text(encoding="utf-8"))
@@ -672,6 +682,31 @@ class ScriptToSpecTests(unittest.TestCase):
 class NoiseCaseTests(unittest.TestCase):
     """Item 8: the cases from the sessions' evidence that the script import used to get wrong. Invented text only."""
     parse = PastedFormatsTests.parse
+
+    def test_import_removes_a_grammar_label_from_the_covers_own_text(self):
+        cases = [
+            ("سلايد ١\n**1. الغلاف: قبل ما تنشر**", "قبل ما تنشر"),
+            ("سلايد ١\n1. الغلاف: قبل ما تنشر", "قبل ما تنشر"),
+            ("سلايد ١\n1. الغلاف:\nقبل ما تنشر", "قبل ما تنشر"),
+            ("# الغلاف: قبل ما تنشر", "قبل ما تنشر"),
+            ("# تصميم الغلاف: قبل ما تنشر", "تصميم الغلاف: قبل ما تنشر"),
+        ]
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            script = root / "script.md"
+            for i, (heading, headline) in enumerate(cases, 1):
+                with self.subTest(heading=heading):
+                    script.write_text(heading + "\nمن غير مصمم\n---\n2. الغلاف: إزاي تختاره؟\nتجربة صغيرة."
+                                      "\n---\n3. احفظ المنشور.", encoding="utf-8", newline="\n")
+                    post = root / ("post-20261205-%04d" % i)
+                    result = run("--script", str(script), "--out", str(post), "--no-split")
+                    self.assertIn(result.returncode, (0, 1, 2), result.stderr)
+                    self.assertFalse(result.stderr)
+                    spec = json.loads((post / "spec.json").read_text(encoding="utf-8"))
+                    self.assertEqual(len(spec["slides"]), 3)
+                    cover, inner = spec["slides"][:2]
+                    self.assertEqual((cover["headline"], cover["sub"]), (headline, "من غير مصمم"))
+                    self.assertEqual(inner["title"], "الغلاف: إزاي تختاره؟")
 
     def test_the_two_cover_lines_become_headline_and_sub_not_one_headline(self):
         spec, _ = self.parse("١ | الغلاف\nالرف فاضي… بس فين الأدوات؟\nرتّبنا ثلاث مرات ومعانا المقارنة.\n٢ | البداية\nرتّب الأدوات في مكان واحد.\n٣ | الخلاصة\nاحفظ المنشور", no_split=True)

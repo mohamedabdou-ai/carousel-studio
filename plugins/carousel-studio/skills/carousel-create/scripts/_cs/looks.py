@@ -293,6 +293,24 @@ def check_record(record, *, brief, look, brand, preset, dialect):
     return problems
 
 
+def look_settings(data, *, bindings=None, fonts=None):
+    """Normalize and check the fields shared by an approved brief and a portable saved look."""
+    problems = []
+    name = _text(data.get("name"), "name", problems, limit=NAME_MAX)
+    if name and name.lower() in BASES + ("presence",):
+        problems.append(Problem("name-shipped", "name"))
+    base = data.get("presetId")
+    if base == "presence":
+        problems.append(Problem("base-presence", "presetId", nearest=PRESENCE_NEAREST))
+    elif base not in BASES:
+        problems.append(Problem("base-unknown", "presetId", value=str(base)[:40]))
+    clean, over = check_overrides(data.get("overrides"), bindings, fonts)
+    problems += over
+    if isinstance(data.get("overrides"), dict) and not clean:
+        problems.append(Problem("overrides-empty", "overrides"))
+    return {"name": name, "presetId": base, "overrides": clean}, problems
+
+
 def validate_brief(brief, *, bindings=None, fonts=None):
     """(look, problems). `look` is `{name, presetId, overrides}` ready to be saved, or None. The first problems to read are the two declines:
     `refs-few` (under three references) and `refs-one-source` (all from one creator): the feature stops there and says why."""
@@ -318,18 +336,9 @@ def validate_brief(brief, *, bindings=None, fonts=None):
             problems.append(Problem("refs-few", "references", have=len(refs), need=MIN_REFERENCES))
         elif len(sources) < MIN_SOURCES:
             problems.append(Problem("refs-one-source", "references", have=len(sources), need=MIN_SOURCES))
-    name = _text(brief.get("name"), "name", problems, limit=NAME_MAX)
-    if name and name.lower() in BASES + ("presence",):
-        problems.append(Problem("name-shipped", "name"))
-    base = brief.get("presetId")
-    if base == "presence":
-        problems.append(Problem("base-presence", "presetId", nearest=PRESENCE_NEAREST))
-    elif base not in BASES:
-        problems.append(Problem("base-unknown", "presetId", value=str(base)[:40]))
-    clean, over = check_overrides(brief.get("overrides"), bindings, fonts)
-    problems += over
-    if isinstance(brief.get("overrides"), dict) and not clean:
-        problems.append(Problem("overrides-empty", "overrides"))
+    look, settings_problems = look_settings(brief, bindings=bindings, fonts=fonts)
+    problems += settings_problems
+    clean = look["overrides"]
     traits = brief.get("traits")
     claimed: dict[str, str] = {}
     seen_ids: list[str] = []
@@ -420,7 +429,7 @@ def validate_brief(brief, *, bindings=None, fonts=None):
                     problems.append(Problem("device-taken", p, value=clean[p]))
     if any(p["code"] not in ("value-not-canonical",) for p in problems):
         return None, problems
-    return {"name": name, "presetId": base, "overrides": clean}, problems
+    return look, problems
 
 
 def declines(problems) -> list[dict]:

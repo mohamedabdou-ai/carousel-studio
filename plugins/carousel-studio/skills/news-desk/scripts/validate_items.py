@@ -120,6 +120,8 @@ def _evidence_key(source, path, today):
         raise ValueError(f"{path}/date must be today or one of the three preceding calendar days")
     # A fragment names a location within this page. The quoted passage identifies the evidence.
     excerpt = " ".join(unicodedata.normalize("NFC", source["excerpt"]).split())
+    if _headline_key(excerpt) in _headline_key(source["title"]):
+        raise ValueError(f"{path}/excerpt: استخدم اقتباسًا من متن المصدر يتجاوز عنوانه.")
     return _page_key(source["url"], f"{path}/url"), excerpt
 
 

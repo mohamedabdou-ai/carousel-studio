@@ -8,6 +8,7 @@ work, ships what passes and says in one line what was left out. The record is `<
 Usage:
     python team_budget.py --post POST_DIR --lane ready|fast|guided|redesign dispatch ROLE [--resume]
     python team_budget.py --post POST_DIR --lane L round NAME
+    python team_budget.py --post POST_DIR --lane NEW change-lane --creator-words "the creator's exact decision"
     python team_budget.py --post POST_DIR --lane L status
     python team_budget.py --post POST_DIR --lane L report [--dialect eg] [--left TEXT --why TEXT]
 
@@ -84,7 +85,8 @@ def read_record(post: Path, lane: str) -> dict:
         record = json.loads(path.read_text(encoding="utf-8-sig"))
     except (OSError, ValueError) as exc:
         raise CSError("E_INPUT", "cannot read %s: %s" % (path, exc)) from exc
-    if not isinstance(record, dict) or not isinstance(record.get("dispatches"), list) or not isinstance(record.get("rounds"), list):
+    if (not isinstance(record, dict) or not isinstance(record.get("lane"), str)
+            or not isinstance(record.get("dispatches"), list) or not isinstance(record.get("rounds"), list)):
         raise CSError("E_INPUT", "%s is not a team budget record" % path)
     return record
 
@@ -152,8 +154,32 @@ def over_ceiling(budget: dict, lane: str, record: dict) -> list[str]:
     return problems
 
 
+def change_lane(budget, record, destination, words):
+    """Record the creator's explicit decision at the current totals. An ordinary board note cannot change a ceiling."""
+    current = record["lane"]
+    if not words.strip():
+        raise CSError("E_USAGE", "change-lane needs the creator's own words choosing the new lane")
+    decisions = record.get("laneChanges", [])
+    if not isinstance(decisions, list) or not all(isinstance(d, dict) and isinstance(d.get("creatorWords"), str) for d in decisions):
+        raise CSError("E_INPUT", "the budget record has an unreadable lane decision")
+    if any(d["creatorWords"].strip() == words.strip() and d.get("to") != destination for d in decisions):
+        return "those words chose a different lane; record the creator's decision for this destination"
+    if current == destination:
+        return None
+    for lane in (current, destination):
+        problems = over_ceiling(budget, lane, record)
+        if problems:
+            return "the recorded work exceeds the %s lane: %s" % (lane, ", ".join(problems))
+    used, rounds = counts(record)
+    record.setdefault("laneChanges", []).append({"from": current, "to": destination, "at": stamp(), "creatorWords": words,
+                                                "dispatches": used, "rounds": rounds})
+    record["lane"] = destination
+    return None
+
+
 def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(prog="team_budget.py", description=__doc__.split("\n\n")[0])
+    ap = argparse.ArgumentParser(prog="team_budget.py", description=__doc__.split("\n\n")[0],
+                                 epilog='Record the creator\'s lane change with: team_budget.py --post DIR --lane NEW change-lane --creator-words "their exact words".')
     ap.add_argument("--post", required=True, help="the post folder (the one with spec.json)")
     ap.add_argument("--lane", required=True, help="ready, fast, guided or redesign")
     ap.add_argument("--format", choices=("text", "json"), default="text")
@@ -166,6 +192,8 @@ def main(argv=None) -> int:
     sub.add_parser("status", help="print what has been used")
     i = sub.add_parser("init", help="start the post's budget record (a post made by 2.0 is expected to have one)")
     i.add_argument("--no-agents", action="store_true", help="the Agent tool is not available: the roles are played as role passes")
+    change = sub.add_parser("change-lane", help="record the creator's explicit change to --lane; all previous work counts")
+    change.add_argument("--creator-words", required=True, help="the creator's words choosing this destination, quoted exactly")
     b = sub.add_parser("brief", help="print the block every dispatch brief starts with (the creator's words, the budget line)")
     b.add_argument("--dialect", default="eg", choices=("eg", "gulf", "levant", "msa-white", "en"))
     rep = sub.add_parser("report", help="the one line for the creator-facing report")
@@ -187,35 +215,45 @@ def main(argv=None) -> int:
             sys.stderr.write("cs-error: E_USAGE: %r is not one of the team's roles: %s\n" % (args.role, ", ".join(ROLES)))
             return 64
         shown = ""
-        if args.command in ("dispatch", "round", "init"):
+        if args.command in ("dispatch", "round", "init", "change-lane"):
             with paths.post_lock(spec, wait=3.0):
+                if args.command == "change-lane" and not record_path(post).exists():
+                    return refuse("record the post's first lane with init before changing it", stop=False)
                 record = read_record(post, args.lane)
-                record["lane"] = args.lane
-                if args.command == "init":
+                previous_lane = record["lane"]
+                if args.command == "change-lane":
+                    why = change_lane(budget, record, args.lane, args.creator_words)
+                    if why:
+                        return refuse(why, stop=False)
+                elif record["lane"] != args.lane:
+                    return refuse("this post uses --lane %s. To record a new decision, use --lane NEW change-lane --creator-words \"...\"" % record["lane"], stop=False)
+                elif args.command == "init":
                     record["agents"] = not args.no_agents
                 elif args.command == "dispatch":
                     why = check_dispatch(budget, args.lane, record, args.role, args.resume)
                     if why:
-                        return refuse(args, why)
+                        return refuse(why)
                     carried = len(post_notes(post))
                     record["dispatches"].append({"role": args.role, "round": current_round(record), "resume": bool(args.resume), "at": stamp(), "carried": carried})
                     shown = block(post, budget, args.lane, record)
                 else:
                     if len(record["rounds"]) >= ceilings(budget, args.lane)["rounds"]:
-                        return refuse(args, "the %s lane is at its ceiling of %d rounds" % (args.lane, ceilings(budget, args.lane)["rounds"]))
+                        return refuse("the %s lane is at its ceiling of %d rounds" % (args.lane, ceilings(budget, args.lane)["rounds"]))
                     record["rounds"].append({"name": args.name, "at": stamp()})
-                paths.write_json(record_path(post), record)
+                if args.command != "change-lane" or previous_lane != record["lane"]:
+                    paths.write_json(record_path(post), record)
         else:
             record = read_record(post, args.lane)
+        lane = record["lane"]
         if args.command == "brief":
-            print(block(post, budget, args.lane, record, args.dialect))
+            print(block(post, budget, lane, record, args.dialect))
             return 0
-        cap = ceilings(budget, args.lane)
+        cap = ceilings(budget, lane)
         used, rounds = counts(record)
-        out = {"lane": args.lane, "dispatches": used, "dispatchCeiling": cap["dispatches"], "rounds": rounds, "roundCeiling": cap["rounds"],
+        out = {"lane": lane, "dispatches": used, "dispatchCeiling": cap["dispatches"], "rounds": rounds, "roundCeiling": cap["rounds"],
                "atCeiling": used >= cap["dispatches"] or rounds >= cap["rounds"]}
         if args.command == "report":
-            lines = [used_line(budget, args.lane, record, args.dialect)]
+            lines = [used_line(budget, lane, record, args.dialect)]
             if args.left and args.why:
                 stopped = budget["lines"]["stopped"]
                 lines.append(stopped.get(args.dialect, stopped["eg"]).format(left=args.left, why=args.why))
@@ -237,8 +275,11 @@ def main(argv=None) -> int:
         return 73
 
 
-def refuse(args, why: str) -> int:
-    sys.stdout.write("REFUSED: %s. Stop adding work: ship what passes and tell the creator, in one line, what was left out and why (`report --left … --why …`).\n" % why)
+def refuse(why: str, *, stop=True) -> int:
+    message = "REFUSED: %s." % why
+    if stop:
+        message += " Stop adding work: ship what passes and tell the creator, in one line, what was left out and why (`report --left … --why …`)."
+    print(message)
     return EXIT_REFUSED
 
 
