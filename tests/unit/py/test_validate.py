@@ -86,6 +86,13 @@ class ValidateTests(unittest.TestCase):
         self.assertIn("not offered", message)
         self.assertIn("top", message)
 
+    def test_the_motion_proposal_names_a_shipped_recipe(self) -> None:
+        spec = self.spec()
+        for recipe, accepted in (("tally", True), ("read-along", True), ("arrive", True), ("zoom", True), ("morph", False), ("none", False), ("scale", False), ("", False), ("not-a-recipe", False)):
+            spec["cover"]["motion"]["proposal"] = {"recipe": recipe, "why": "جملة واحدة بتقول ليه."}
+            res = run("spec", "-", stdin=json.dumps(spec, ensure_ascii=False))
+            self.assertEqual(res.returncode == 0, accepted, (recipe, res.stdout, res.stderr))
+
     # ---- schemas -------------------------------------------------------------------------------------------------------
 
     def test_every_brand_fixture_is_valid(self) -> None:

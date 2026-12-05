@@ -440,7 +440,7 @@
           "items": {
             "$ref": "#/$defs/recipe"
           },
-          "maxItems": 16
+          "maxItems": 13
         }
       },
       "required": [

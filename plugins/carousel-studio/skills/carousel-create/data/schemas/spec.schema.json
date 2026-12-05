@@ -333,10 +333,27 @@
                 "recipe",
                 "why"
               ],
-              "description": "The motion designer's proposal and its reason in plain words. It stays when the creator picks another motion in the Studio's Motion screen, which marks the proposed recipe with this reason.",
+              "description": "The motion designer's proposal and its reason in plain words. It stays when the creator picks another motion; the Motion screen marks it.",
               "properties": {
                 "recipe": {
-                  "$ref": "#/$defs/recipe"
+                  "type": "string",
+                  "enum": [
+                    "calm",
+                    "counter",
+                    "highlight-sweep",
+                    "stamp",
+                    "reorder",
+                    "story",
+                    "split",
+                    "map-dots",
+                    "drop-clock",
+                    "curtain",
+                    "zoom",
+                    "notify",
+                    "tally",
+                    "read-along",
+                    "arrive"
+                  ]
                 },
                 "why": {
                   "type": "string",

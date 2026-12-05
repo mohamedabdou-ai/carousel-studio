@@ -224,6 +224,13 @@ verdict.schema = schemaDocs.map(([kind, file, doc]) => {
   return { kind, file, ok: CS.core.schema.validate(kind, doc), broken: CS.core.schema.validate(kind, broken) };
 });
 
+/* cover.motion.proposal.recipe: a shipped motion, in both engines */
+verdict.proposals = ["tally", "read-along", "arrive", "zoom", "calm", "morph", "cash-wipe", "scale", "none", "nope", ""].map((recipe) => {
+  const doc = JSON.parse(JSON.stringify(fixtures("spec.eg.8slides.json")));
+  doc.cover.motion.proposal = { recipe, why: "جملة واحدة بتقول ليه." };
+  return [recipe, CS.core.schema.validate("spec", doc)];
+});
+
 /* lint */
 const lintOpts = (dialect) => ({ bundle, dialect, digits: "western" });
 verdict.lint = {};

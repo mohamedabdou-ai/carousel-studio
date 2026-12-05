@@ -270,6 +270,12 @@ def compute():
         broken.pop("brand", None)
         verdict["schema"].append({"kind": kind, "file": file, "ok": schema_result(kind, doc), "broken": schema_result(kind, broken)})
 
+    verdict["proposals"] = []
+    for recipe in ("tally", "read-along", "arrive", "zoom", "calm", "morph", "cash-wipe", "scale", "none", "nope", ""):
+        doc = copy.deepcopy(fixtures("spec.eg.8slides.json"))
+        doc["cover"]["motion"]["proposal"] = {"recipe": recipe, "why": "جملة واحدة بتقول ليه."}
+        verdict["proposals"].append([recipe, schema_result("spec", doc)])
+
     verdict["lint"] = {}
     for dialect in ("eg", "gulf", "levant", "msa-white", "en"):
         verdict["lint"][dialect] = [[[it["rule"], it["sev"], it["confidence"], it["start"], it["end"], it["original"], it["fix"], it["autofix"],
