@@ -1,7 +1,7 @@
 ---
 name: carousel-create
 user-invocable: false
-description: "Carousel Studio / كاروسيل ستوديو writes Instagram carousels and single posts in Egyptian, Gulf, Levantine, simplified MSA or English: angle, hooks, script, caption and alt text, then the Studio. Takes an idea, notes, link, PDF, transcript or finished script («ده السكريبت»). Use /carousel, اعملي كاروسيل عن، عايز بوست، سوّ لي كاروسيل، أبي بوست، ابغى بوست، بدّي كاروسيل، أنشئ كاروسيل, make an Instagram carousel; also changes to existing posts. Not for Reels, Canva, calendars, angle lists alone, brand setup or proofreading alone; a news roundup (news-desk), the same post in Arabic (arabize-post) and a product ad (product-ad) have their own skills."
+description: "Carousel Studio / كاروسيل ستوديو writes Instagram carousels and single posts in Egyptian, Gulf, Levantine, simplified MSA or English: angle, hooks, script, caption and alt text, then the Studio. Takes an idea, notes, link, PDF, transcript or finished script («ده السكريبت»). Use /carousel, اعملي كاروسيل عن، عايز بوست، سوّ لي كاروسيل، أبي بوست، ابغى بوست، بدّي كاروسيل، أنشئ كاروسيل, make an Instagram carousel; also changes to existing posts. Not for Reels, Canva, calendars, angle lists alone, brand setup or proofreading alone; news roundups, arabizing a post and product ads have their own skills."
 ---
 
 # Carousel Create — كاروسيل ستوديو

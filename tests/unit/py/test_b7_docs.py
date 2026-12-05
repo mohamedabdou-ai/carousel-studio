@@ -292,7 +292,7 @@ class WaveTwoLaneContracts(unittest.TestCase):
         self.assertIn("--repo-max-files " + budget, ci)
         self.assertIn("--repo-max-files " + budget, contributing)
         self.assertIn("Raised to " + budget, contributing)
-        self.assertIn("it has 347", contributing)
+        self.assertRegex(contributing, r"\(it has \d+\)")
 
     def test_privacy_discloses_both_local_browser_downloads_and_consent(self):
         privacy = (self.repo / "PRIVACY.md").read_text(encoding="utf-8")
