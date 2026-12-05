@@ -356,7 +356,7 @@ Scope `rendered`.
 
 | Rule | Sev | Ovr | Auto-fix | Engine | Condition |
 |---|---|---|---|---|---|
-| `D7.no-brand` | NOTE |  |  | js | Rendered: no resolved token comes from the brand layer and no brand reached the check (a post that has a brand is never reported as having none). |
+| `D7.no-brand` | NOTE |  |  | js | Rendered: no resolved token comes from the brand layer. A brand that sets no palette and no fonts binds no token, so it raises this note too (true, and repeated on every export: accept it once with spec_edit.py accept-note). |
 | `D7.default-fonts` | NOTE |  |  | js | Rendered: the display or body family is one of params.families and the brand did not choose it. Params: `families` = [cairo, rubik, tajawal]. |
 | `D7.default-layout` | NOTE |  |  | js | Rendered: more than params.share of the slides use the preset's default variant with no overrides. Params: `share` = 0.6. |
 

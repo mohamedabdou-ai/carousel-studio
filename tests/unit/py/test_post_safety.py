@@ -39,14 +39,17 @@ class PostLockTests(unittest.TestCase):
         shutil.copyfile(REPO / "tests/fixtures/spec.en.8slides.json", self.spec)
         self.lock = self.post / "spec.json.lock"
         self.before = self.spec.read_bytes()
+        # The live writer is a sleeping process: its id is in the lock, so the lock is not stale while it runs.
+        self.holder = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(120)"])
+        self.addCleanup(lambda: (self.holder.kill(), self.holder.wait()))
 
     def busy(self):
-        self.lock.write_text("4242", encoding="utf-8")
+        self.lock.write_text(str(self.holder.pid), encoding="utf-8")
 
     def assert_refused(self, result, who):
         self.assertEqual(result.returncode, 75, "%s: %s%s" % (who, result.stdout, result.stderr))
         self.assertEqual(self.spec.read_bytes(), self.before, who + " wrote through a busy lock")
-        self.assertEqual(self.lock.read_text(encoding="utf-8"), "4242", who + " touched a lock that is not its own")
+        self.assertEqual(self.lock.read_text(encoding="utf-8"), str(self.holder.pid), who + " touched a lock that is not its own")
 
     def test_the_python_writers_refuse_a_busy_post(self):
         self.busy()
@@ -232,8 +235,15 @@ class CiNamesTests(unittest.TestCase):
                 continue
             self.assertTrue((REPO / (module.replace(".", "/") + ".py")).is_file(), module)
 
+    def test_no_step_is_non_blocking_and_every_unit_test_folder_is_run(self):
+        self.assertNotIn("continue-on-error", self.ci)
+        engine = self.package["scripts"]["test:engine"]
+        for folder in sorted(p.name for p in (REPO / "tests" / "unit" / "js").iterdir() if p.is_dir()):
+            wired = ("tests/unit/js/%s/" % folder) in (self.ci + " " + " ".join(self.package["scripts"].values()))
+            self.assertTrue(wired, "tests/unit/js/%s is run by no CI step or npm script" % folder)
+
     def test_the_visual_language_suites_are_wired_by_their_real_names(self):
-        for name in ("test:icons", "test:visual", "test:marks", "test:art", "test:rendered"):
+        for name in ("test:icons", "test:visual", "test:marks", "test:art", "test:rendered", "test:engine"):
             self.assertIn("npm run " + name, self.ci, name)
         for dead in ("test:vui", "test:qav", "test:auto", "test:calibration"):
             self.assertNotIn(dead, self.ci)
@@ -242,3 +252,250 @@ class CiNamesTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class StaleLockTests(unittest.TestCase):
+    """A killed process must not leave a post busy for good: its lock is taken over, and a live writer's lock never is."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.post = Path(self.tmp.name) / "post-20261203-0001"
+        self.post.mkdir()
+        self.spec = self.post / "spec.json"
+        shutil.copyfile(REPO / "tests/fixtures/spec.en.8slides.json", self.spec)
+        self.lock = self.post / "spec.json.lock"
+        gone = subprocess.Popen([sys.executable, "-c", "pass"])
+        gone.wait()
+        self.dead_pid = gone.pid
+
+    def edit(self, *args):
+        return run(sys.executable, CREATE / "spec_edit.py", "--spec", self.spec, *args)
+
+    def test_a_lock_whose_process_is_gone_is_taken_over_by_python_and_node(self):
+        self.lock.write_text(str(self.dead_pid), encoding="utf-8")
+        res = self.edit("show")
+        self.assertIn(res.returncode, (0, 1, 2), res.stdout + res.stderr)
+        self.assertFalse(self.lock.exists())
+        self.lock.write_text(str(self.dead_pid), encoding="utf-8")
+        res = run(NODE, DESIGN / "plan.mjs", "--spec", self.spec, "--save-plan", "--format", "json")
+        self.assertIn(res.returncode, (0, 1, 2), res.stdout + res.stderr)
+        self.assertFalse(self.lock.exists())
+
+    def test_a_lock_older_than_half_an_hour_is_taken_over_even_with_a_live_id(self):
+        self.lock.write_text(str(os.getpid()), encoding="utf-8")
+        old = self.lock.stat().st_mtime - 3 * 3600
+        os.utime(self.lock, (old, old))
+        res = self.edit("show")
+        self.assertIn(res.returncode, (0, 1, 2), res.stdout + res.stderr)
+        self.assertFalse(self.lock.exists())
+
+    def test_a_live_writers_lock_is_refused_with_a_message_in_both_languages(self):
+        self.lock.write_text(str(os.getpid()), encoding="utf-8")
+        res = self.edit("show")
+        self.assertEqual(res.returncode, 75)
+        self.assertIn("another writer holds", res.stderr)
+        self.assertRegex(res.stderr, "[\u0600-\u06FF]")
+        self.assertTrue(self.lock.exists())
+
+
+class MoreLockRefusalTests(unittest.TestCase):
+    """script_to_spec.py, publish_kit.py, render.mjs --save-plan and plates.mjs refuse a busy post and leave it as it was."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.post = Path(self.tmp.name) / "post-20261203-0002"
+        self.post.mkdir()
+        self.spec = self.post / "spec.json"
+        shutil.copyfile(REPO / "tests/fixtures/spec.en.8slides.json", self.spec)
+        self.before = self.spec.read_bytes()
+        self.holder = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(120)"])
+        self.addCleanup(lambda: (self.holder.kill(), self.holder.wait()))
+        self.lock = self.post / "spec.json.lock"
+        self.lock.write_text(str(self.holder.pid), encoding="utf-8")
+
+    def refused(self, res, who):
+        self.assertNotEqual(res.returncode, 0, who)
+        self.assertIn("another writer holds", res.stdout + res.stderr, who)
+        self.assertEqual(self.spec.read_bytes(), self.before, who)
+        self.assertEqual(self.lock.read_text(encoding="utf-8"), str(self.holder.pid), who)
+
+    def test_script_to_spec(self):
+        script = self.post / "script.md"
+        script.write_text("1 | Cover" + chr(10) + "A clear idea" + chr(10) + "2 | Second" + chr(10) + "Text." + chr(10) + "3 | End" + chr(10) + "Save this.", encoding="utf-8")
+        self.refused(run(sys.executable, CREATE / "script_to_spec.py", "--script", script, "--brand", REPO / "tests/fixtures/brand.en.minimal.json", "--out", self.post), "script_to_spec.py")
+
+    def test_publish_kit(self):
+        alt = self.post / "alt.json"
+        alt.write_text(json.dumps({"slides": ["a"] * 8, "whole": "x"}), encoding="utf-8")
+        self.refused(run(sys.executable, DESIGN / "publish_kit.py", "alt", "--post", self.post, "--file", alt), "publish_kit.py")
+
+    def test_render_save_plan(self):
+        res = run(NODE, DESIGN / "render.mjs", "--spec", self.spec, "--out", self.post / "out", "--formats", "qa", "--video", "none", "--save-plan", "--format", "json")
+        self.refused(res, "render.mjs --save-plan")
+
+    def test_plates_writes_the_spec_through_the_planners_locked_save(self):
+        source = (DESIGN / "plates.mjs").read_text(encoding="utf-8")
+        self.assertIn("savePlanSpec(specFile, spec, input.raw)", source)
+        plan = (DESIGN / "plan.mjs").read_text(encoding="utf-8")
+        self.assertRegex(plan, r"export function savePlanSpec\([^)]*\) \{\s*return withPostLock")
+
+
+class PathsOfEveryScriptTests(unittest.TestCase):
+    """A path that climbs out with .., an absolute path elsewhere or a link that points out is refused (exit 64) by each script that takes one;
+    a file the creator names on purpose to read (an import source, a patch) stays allowed."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+        self.post = self.root / "post-20261203-0003"
+        self.post.mkdir()
+        self.elsewhere = self.root / "elsewhere"
+        self.elsewhere.mkdir()
+        shutil.copyfile(REPO / "tests/fixtures/spec.en.8slides.json", self.post / "spec.json")
+        self.brand_file = self.root / "brands" / "demo-brand" / "brand.json"
+        self.brand_file.parent.mkdir(parents=True)
+        shutil.copyfile(REPO / "tests/fixtures/brand.en.minimal.json", self.brand_file)
+
+    def link(self, name, target):
+        path = self.post / name
+        try:
+            os.symlink(target, path)
+        except (OSError, NotImplementedError):
+            self.skipTest("this machine does not let tests create symbolic links")
+        return path
+
+    def test_script_to_spec_out(self):
+        script = self.post / "script.md"
+        script.write_text("1 | Cover" + chr(10) + "Idea" + chr(10) + "2 | Two" + chr(10) + "Text." + chr(10) + "3 | End" + chr(10) + "Save this.", encoding="utf-8")
+        brand = self.brand_file
+        for out in (self.elsewhere / "post", self.post / ".." / "elsewhere" / "post"):
+            res = run(sys.executable, CREATE / "script_to_spec.py", "--script", script, "--brand", brand, "--out", out)
+            self.assertEqual(res.returncode, 64, (out, res.stdout, res.stderr))
+        self.assertFalse((self.elsewhere / "post").exists())
+
+    def test_extract_spec_out(self):
+        spec = json.loads((self.post / "spec.json").read_text(encoding="utf-8"))
+        patch = self.post / "patch.json"
+        patch.write_text(json.dumps({"carouselStudioPatch": 1, "specId": spec["id"], "baseRev": spec["rev"], "patch": [{"op": "add", "path": "/ext", "value": {"n": 1}}]}), encoding="utf-8")
+        for out in (self.elsewhere / "spec.json", self.post / ".." / "elsewhere" / "spec.json"):
+            res = run(sys.executable, DESIGN / "extract_spec.py", "--apply-patch", patch, "--spec", self.post / "spec.json", "-o", out)
+            self.assertEqual(res.returncode, 64, (out, res.stdout, res.stderr))
+        self.assertFalse((self.elsewhere / "spec.json").exists())
+
+    def test_import_hooks_out(self):
+        bank = self.post / "bank.md"
+        bank.write_text("## Desk bank" + chr(10) + "| id | text |" + chr(10) + "|---|---|" + chr(10) + "| H901 | Is your [tray] full? |" + chr(10), encoding="utf-8")
+        for out in (self.elsewhere / "lib.json", self.post / ".." / "elsewhere" / "lib.json"):
+            res = run(sys.executable, BRAND / "import_hooks.py", "--in", bank, "--brand", self.brand_file, "--out", out)
+            self.assertEqual(res.returncode, 64, (out, res.stdout, res.stderr))
+        self.assertFalse((self.elsewhere / "lib.json").exists())
+
+    def test_plan_out(self):
+        for out in (self.elsewhere / "plan.json", self.brand_file.parent / ".." / ".." / "elsewhere" / "plan.json"):
+            res = run(sys.executable, SKILLS / "content-plan" / "scripts" / "plan.py", "new", "--brand", self.brand_file, "--month", "2026-12", "--out", out)
+            self.assertEqual(res.returncode, 64, (out, res.stdout, res.stderr))
+        self.assertFalse((self.elsewhere / "plan.json").exists())
+
+    def test_brand_io_slug_cannot_climb_out_of_the_workspace(self):
+        for slug in ("../evil", "a/b", "..", "x" * 80):
+            res = run(sys.executable, BRAND / "brand_io.py", "new", "--dir", self.root / "ws", "--slug", slug, "--name", "x", "--dialect", "eg")
+            self.assertNotEqual(res.returncode, 0, slug)
+        self.assertFalse((self.root / "evil").exists())
+        self.assertFalse((self.root / "ws" / "evil").exists())
+
+    def test_a_spec_that_is_a_link_to_a_file_elsewhere_is_refused_by_the_writers(self):
+        (self.elsewhere / "spec.json").write_bytes((self.post / "spec.json").read_bytes())
+        (self.post / "spec.json").unlink()
+        link = self.link("spec.json", self.elsewhere / "spec.json")
+        before = (self.elsewhere / "spec.json").read_bytes()
+        for argv in ((sys.executable, CREATE / "spec_edit.py", "--spec", link, "style", "poster"),
+                     (sys.executable, CREATE / "spec_edit.py", "--spec", link, "note", "words"),
+                     (sys.executable, CREATE / "team_budget.py", "--post", self.post, "--lane", "ready", "round", "design"),
+                     (sys.executable, DESIGN / "publish_kit.py", "status", "--post", self.post)):
+            res = run(*argv)
+            self.assertEqual(res.returncode, 64 if "publish_kit" not in str(argv[1]) else res.returncode, (argv, res.stdout, res.stderr))
+            self.assertNotEqual(res.returncode, 0, argv)
+            self.assertEqual((self.elsewhere / "spec.json").read_bytes(), before, argv)
+
+    def test_the_budget_record_that_is_a_link_elsewhere_is_refused(self):
+        (self.elsewhere / "record.json").write_text("{}", encoding="utf-8")
+        self.link("team-budget.json", self.elsewhere / "record.json")
+        res = run(sys.executable, CREATE / "team_budget.py", "--post", self.post, "--lane", "ready", "round", "design")
+        self.assertEqual(res.returncode, 64, res.stdout + res.stderr)
+        self.assertEqual((self.elsewhere / "record.json").read_text(encoding="utf-8"), "{}")
+
+
+class OutputEncodingBehaviourTests(unittest.TestCase):
+    """Item 12 as behaviour: each script that prints Arabic runs under a legacy console encoding with every override removed."""
+    CLEAN = {k: v for k, v in os.environ.items() if k not in ("PYTHONUTF8", "PYTHONIOENCODING", "PYTHONLEGACYWINDOWSSTDIO", "PYTHONUNBUFFERED")}
+
+    def test_every_script_prints_arabic_without_help_from_the_environment(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            post = Path(tmp) / "post-20261203-0004"
+            post.mkdir()
+            shutil.copyfile(REPO / "tests/fixtures/spec.en.8slides.json", post / "spec.json")
+            ws = Path(tmp) / "ws"
+            brand = BRAND / "brand_io.py"
+            cases = [
+                (BRAND / "brand_io.py", "new", "--dir", ws, "--slug", "demo-brand", "--name", "معمل المحتوى", "--dialect", "eg"),
+                (BRAND / "brand_io.py", "questions", "--dir", ws, "--slug", "demo-brand"),
+                (CREATE / "team_budget.py", "--post", post, "--lane", "ready", "report", "--dialect", "eg"),
+                (CREATE / "spec_edit.py", "--spec", post / "spec.json", "note", "كلامي بالعربي"),
+                (CREATE / "spec_edit.py", "--spec", post / "spec.json", "notes"),
+                (CREATE / "board_check.py", "--stage", "ready", "--spec", post / "spec.json"),
+                (CREATE / "board_check.py", "--stage", "ready", "--spec", post / "spec.json", "--format", "json"),
+                (CREATE / "lint_copy.py", "--spec", post / "spec.json", "--format", "json"),
+                (CREATE / "validate.py", "spec", post / "spec.json", "--checkpoint", "script", "--format", "json"),
+                (DESIGN / "publish_kit.py", "route-question", "--dialect", "eg"),
+            ]
+            for case in cases:
+                p = subprocess.run([sys.executable, *[str(a) for a in case]], capture_output=True, env=self.CLEAN, timeout=90)
+                text = (p.stdout + p.stderr).decode("utf-8", errors="strict")     # strict: the bytes are UTF-8, not a legacy page
+                self.assertNotIn("UnicodeEncodeError", text, case[0])
+                self.assertNotIn("charmap", text, case[0])
+            self.assertTrue(brand.exists())
+
+
+class BudgetIsBindingTests(unittest.TestCase):
+    """Item 1: a post made by the 2.0 team carries a stamp, and from checkpoint design its budget record cannot be missing."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.post = Path(self.tmp.name) / "post-20261203-0005"
+        self.post.mkdir()
+        spec = json.loads((REPO / "tests/fixtures/spec.en.8slides.json").read_text(encoding="utf-8"))
+        spec["ext"] = dict(spec.get("ext") or {}, lighterTeam={"v": 1})
+        (self.post / "spec.json").write_text(json.dumps(spec, ensure_ascii=False), encoding="utf-8")
+
+    def validate(self, checkpoint):
+        res = run(sys.executable, CREATE / "validate.py", "spec", self.post / "spec.json", "--checkpoint", checkpoint, "--format", "json")
+        report = json.loads(res.stdout)
+        return [s for s in report["structure"] if s["path"] == "/ext/lighterTeam"]
+
+    def test_a_stamped_post_without_a_record_is_refused_at_design_and_export(self):
+        self.assertEqual(self.validate("script"), [], "before design nothing is required")
+        for checkpoint in ("design", "ready", "exported"):
+            self.assertEqual(len(self.validate(checkpoint)), 1, checkpoint)
+
+    def test_a_record_with_a_lane_satisfies_design_and_rounds_are_needed_to_export(self):
+        run(sys.executable, CREATE / "team_budget.py", "--post", self.post, "--lane", "ready", "init")
+        self.assertEqual(self.validate("design"), [])
+        self.assertEqual(len(self.validate("exported")), 1, "no round was recorded")
+        run(sys.executable, CREATE / "team_budget.py", "--post", self.post, "--lane", "ready", "round", "design")
+        self.assertEqual(self.validate("exported"), [])
+
+    def test_a_post_without_the_stamp_is_left_alone(self):
+        spec = json.loads((self.post / "spec.json").read_text(encoding="utf-8"))
+        spec["ext"].pop("lighterTeam")
+        (self.post / "spec.json").write_text(json.dumps(spec, ensure_ascii=False), encoding="utf-8")
+        for checkpoint in ("design", "exported"):
+            self.assertEqual(self.validate(checkpoint), [], checkpoint)
+
+    def test_brand_setup_asks_the_opening_questions_through_the_same_command(self):
+        skill = (SKILLS / "brand-setup" / "SKILL.md").read_text(encoding="utf-8")
+        self.assertIn("brand_io.py questions", skill)
+        self.assertIn("brand_io.py answer", skill)

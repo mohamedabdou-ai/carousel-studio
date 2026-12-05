@@ -27,10 +27,12 @@ Make the idea visible through hierarchy, a meaningful anchor, deliberate space a
 - **Read once:** the design contract and references. Read current spec when taking the pen; merges must re-read at write time via `merge-free.mjs`, never write a saved snapshot. After another role/creator changes it, take a fresh revision. References need no re-reading.
 - **Never open** the engine or any script's source (`runtime/`, `src/`, `scripts/*.mjs`, `scripts/*.py`): the free-lane contract and the examples in `free-design.md` are the whole interface. When a slide renders differently from what you wrote, simplify it (fewer containers; CSS only deltas from the shared base) or leave it to the planner, and say so; do not debug the engine.
 
+The creator's standing answers are in `spec.ext.standing`: `coverKind` `video` or `still` is the default for the cover, and `logoChoice` `hide` means no brand mark and no logo in a free design (`show` means the brand's logo where the style has its slot).
+
 ## Batches and the hand-in
 Your dispatch has a turn cap, and a pass that runs into it ends without a word: the director then knows nothing about the slides you finished. So work in the batches the brief names (at most three slides each, the cover first) and after each batch append one block to `<post>/art-handin.md`:
 `دفعة N — تمّ: s01 s02 s03 — لسه: s04 s05 …`, with one line on anything you could not settle. The director resumes from the first batch not done instead of repeating the pass, and `board_check.py` refuses a hand-in that does not cover every slide.
-When about two thirds of your turns are used, start no new batch: write the hand-in and your card with what is done and what is not. Never end a pass without the card.
+The common rule about your turn cap applies: stop starting batches at two thirds and return the hand-in and your card.
 
 ## You produce
 **Before the final export (design decisions, then the free design):**

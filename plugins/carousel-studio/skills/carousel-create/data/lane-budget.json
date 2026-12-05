@@ -7,27 +7,30 @@
   },
   "lanes": {
     "ready": {
-      "dispatches": 8,
-      "rounds": 3,
-      "plan": "art 1, motion 1, visual artist 1, QA 1, reviewer 1, plus one fix loop (art, QA, reviewer)"
+      "dispatches": 5,
+      "rounds": 2,
+      "plan": "art 1, QA 1, reviewer 1 (3), then one fix loop of art and QA (2); no motion agent and no visual artist unless the creator asked for a moving cover or generated pictures"
     },
     "fast": {
-      "dispatches": 10,
-      "rounds": 4,
-      "plan": "strategist 1, editor 1, art 1, motion 1, visual artist 1, QA 1, reviewer 1, plus one fix loop (art, QA, reviewer)"
+      "dispatches": 8,
+      "rounds": 3,
+      "plan": "strategist 1 (only when claims need checking), editor 1, art 1, QA 1, reviewer 1 (5), then one fix loop of art, QA and reviewer (3)"
     },
     "guided": {
-      "dispatches": 22,
-      "rounds": 7,
-      "plan": "the longest path with no cover leading: pitch 4, duel 2 and the hybrid vote 1, room 4 and the swipe re-read 1, design 3, review 4 (19), plus one fix loop of a specialist, QA and a re-check (3)"
+      "dispatches": 16,
+      "rounds": 5,
+      "plan": "pitch with the hook duel in one round: strategist, copywriter, panel, reviewer (4); room: copywriter, editor, panel, reviewer (4); design: art, motion (2); review: QA, reviewer (2); one fix loop of art, QA, reviewer (3); one resume for the hybrid vote"
     },
     "redesign": {
-      "dispatches": 6,
+      "dispatches": 5,
       "rounds": 2,
-      "plan": "art 1, QA 1, reviewer 1, plus one fix loop of art, QA and a re-check (3)"
+      "plan": "art 1, QA 1, reviewer 1 (3), then one fix loop of art and QA (2)"
     }
   },
-  "reserve": ["cs-qa-producer", "cs-creative-director"],
+  "reserve": [
+    "cs-qa-producer",
+    "cs-creative-director"
+  ],
   "perRound": {
     "cs-audience-panel": 1,
     "cs-creative-director": 1
@@ -38,18 +41,18 @@
   },
   "lines": {
     "used": {
-      "eg": "الفريق استخدم {d} من {D} استدعاء و{r} من {R} جولات.",
-      "gulf": "الفريق استخدم {d} من {D} استدعاء و{r} من {R} جولات.",
-      "levant": "الفريق استخدم {d} من {D} استدعاء و{r} من {R} جولات.",
-      "msa-white": "استخدم الفريق {d} من {D} استدعاءً و{r} من {R} جولات.",
-      "en": "The team used {d} of {D} dispatches and {r} of {R} rounds."
+      "eg": "الفريق شغّل {d} وكيل من {D} في {r} جولة من {R}.",
+      "gulf": "الفريق شغّل {d} وكيل من {D} في {r} جولة من {R}.",
+      "levant": "الفريق شغّل {d} وكيل من {D} في {r} جولة من {R}.",
+      "msa-white": "شغّل الفريق {d} وكيلًا من {D} في {r} جولة من {R}.",
+      "en": "The team ran {d} of {D} agents in {r} of {R} rounds."
     },
     "stopped": {
       "eg": "وقفت عند حد الفريق: {left}، وكمّلت بالمتاح عشان {why}.",
       "gulf": "وقفت عند حد الفريق: {left}، وكمّلت بالمتاح لأن {why}.",
       "levant": "وقفت عند حد الفريق: {left}، وكمّلت بالمتاح لأنو {why}.",
       "msa-white": "توقف الفريق عند حدّه: {left}، وأكملنا بالمتاح لأن {why}.",
-      "en": "The team stopped at its ceiling: {left}. I shipped what passes because {why}."
+      "en": "The team stopped at its limit: {left}. I shipped what passes because {why}."
     }
   }
 }

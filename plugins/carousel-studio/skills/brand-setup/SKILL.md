@@ -31,6 +31,7 @@ as `python <skill>/scripts/<name>.py`, and never touch the network.
 | 4 Visual | logo, colours, fonts, **references** (own work, inspiration, competitors), preset pick. The 2.0 catalog also offers creator photos for حضور. | `references/sections.md` §4.4, `references/reference-analysis.md`, `references/identity-starter.md` |
 | 5 Strategy | 3-5 pillars (you propose), role models, posts per week, time zone and best hours, intent mix | sections |
 | 6 Tools | detect connected image or video tools by capability, consent mode; never required | sections |
+| 7 Standing answers | one message with what `brand_io.py questions --slug S` lists (look, cover kind, logo, kind of call to action, first comment, publishing route); save each with `brand_io.py answer`, the route with `publish_kit.py route --set`; nothing already answered is asked again | `references/sections.md` |
 | Close | Brand Book, user approves, capsule, thank-you line, first carousel offer | `references/brand-book.md` |
 
 «عندي حاجة جاهزة» at any point: take pasted text or screenshots, analyse them, pre-fill the answers

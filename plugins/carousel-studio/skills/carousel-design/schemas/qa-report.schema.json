@@ -106,14 +106,22 @@
     },
     "known": {
       "type": "array",
-      "description": "NOTE findings the team accepted (spec.ext.knownNotes): counted once per rule here and left out of results, so a known note is one line in the report and not a row on every run.",
+      "description": "NOTE findings the team accepted (spec.ext.knownNotes): one line each rule, left out of results.",
       "items": {
         "type": "object",
         "properties": {
-          "rule": { "$ref": "#/$defs/ruleId" },
-          "count": { "type": "integer", "minimum": 1 }
+          "rule": {
+            "$ref": "#/$defs/ruleId"
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 1
+          }
         },
-        "required": ["rule", "count"],
+        "required": [
+          "rule",
+          "count"
+        ],
         "additionalProperties": false
       },
       "maxItems": 100

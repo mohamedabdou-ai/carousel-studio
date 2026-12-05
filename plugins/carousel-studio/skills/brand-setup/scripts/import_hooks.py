@@ -34,14 +34,13 @@ import hashlib
 import json
 import re
 from statistics import median
-import contextlib
 import sys
 import unicodedata
 from collections import Counter, OrderedDict
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _cs import paths, schema  # noqa: E402
+from _cs import CSError, paths, schema  # noqa: E402
 
 paths.ensure_utf8_stdio()
 
@@ -653,6 +652,13 @@ def run(args):
 def write_outputs(args, result):
     """Arabic entries go to --out, English entries to <name>.en.json (or to --out when they are the only ones)."""
     written = []
+    if args.out:
+        # The library is written beside the brand it belongs to (or beside the first bank when there is no brand): no ../ and no other folder.
+        anchor = Path(args.brand).resolve().parent if args.brand else Path(args.inputs[0]).resolve().parent
+        try:
+            paths.confine(args.out, anchor, "--out")
+        except CSError as exc:
+            raise Fail("E_USAGE", str(exc), 64)
     if args.brand and result["libraries"]:
         brand_file = Path(args.brand)
         slug = result["pack"]["slug"]
@@ -661,12 +667,8 @@ def write_outputs(args, result):
             raise Fail("E_USAGE", "--out must be separate from the brand and its linked pack", 64)
         # A brand of the workspace is written under its one lock (brand_io.brand_lock), read again inside it, so a session that saves the
         # brand at the same moment cannot lose this change or have its own lost. A copy outside <workspace>/brands/<slug>/ has no lock.
-        lock = contextlib.nullcontext()
-        if brand_file.resolve().parent.parent.name == "brands":
-            import brand_io
-            lock = brand_io.brand_lock(brand_file.resolve())
         try:
-            with lock:
+            with paths.brand_lock(brand_file):
                 brand = paths.read_json(brand_file)
                 hooks = brand.setdefault("hooks", {})
                 hooks["packs"] = list(dict.fromkeys([*(hooks.get("packs") or []), slug]))
@@ -679,10 +681,8 @@ def write_outputs(args, result):
                     paths.write_json(brand_file, brand)
                 except OSError as exc:
                     raise Fail("E_ABORTED", "cannot install local hook pack: %s" % exc, 73)
-        except Exception as exc:
-            if type(exc).__name__ == "Fail" and not isinstance(exc, Fail):  # brand_io's own conflict error
-                raise Fail(exc.code, str(exc), exc.exit_code)
-            raise
+        except CSError as exc:
+            raise Fail("E_CONFLICT", str(exc), 75)
         written.append(str(pack_file))
     if not args.out:
         return written

@@ -626,7 +626,8 @@ def gate_c7(ctx: Ctx, out: list) -> None:
     variety_sev = "NOTE" if is_obj(ext) and ext.get("source") == "creator-script" else None
     # A closing the creator asked for, or the one the brand fixes (ext.ctaKind), is their choice: repeating it is not a variety defect.
     choice = ext.get("ctaChoice") if is_obj(ext) else None
-    asked = is_obj(choice) and choice.get("by") in ("creator", "brand") and choice.get("kind") == kind
+    asked = is_obj(choice) and choice.get("kind") == kind and (choice.get("by") == "brand" or (
+        choice.get("by") == "creator" and isinstance(choice.get("words"), str) and choice["words"].strip() != ""))
     if kind and not asked and ctx.active("C7.cta-repeat"):
         recent = hist[-ctx.param("C7.cta-repeat")["window"]:]
         if any(e.get("cta") == kind for e in recent):

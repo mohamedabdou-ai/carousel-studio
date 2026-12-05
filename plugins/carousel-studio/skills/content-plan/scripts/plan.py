@@ -702,6 +702,11 @@ def cmd_new(a) -> int:
     plan, warnings, occasions = build_plan(brand, year, month, opts)
     must_validate(plan)
     target = out_path(brand_file, plan["brandSlug"], plan["period"], a.out)
+    if a.out:
+        try:  # a plan is written beside the brand it belongs to, never through a ../ or into another folder
+            paths.confine(target, Path(brand_file).resolve().parent, "--out")
+        except Exception as exc:
+            raise Fail("E_USAGE", str(exc), 64) from exc
     try:
         paths.write_json(target, plan, indent=2)
     except OSError as exc:

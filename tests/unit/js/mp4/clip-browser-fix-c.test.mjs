@@ -30,9 +30,10 @@ test("C12: real translucent text ink over footage fails the calm-zone floor", as
   } finally { await h.close(); }
 });
 
-test("C11: a noisy synthetic clip returns to its decoded first frame at the existing loop floor", async () => {
+test("C11: a noisy synthetic clip returns to its decoded first frame at the existing loop floor", async (t) => {
   const bundle = process.env.CS_TEST_MEDIABUNNY;
-  assert.ok(bundle && fs.existsSync(bundle), "Set CS_TEST_MEDIABUNNY to an existing offline mediabunny bundle");
+  // The decoder bundle is not part of the repository: without it the test is skipped, and the skip is shown in the run's output.
+  if (!(bundle && fs.existsSync(bundle))) return t.skip("set CS_TEST_MEDIABUNNY to an offline mediabunny bundle to run this test");
   const browser = await chromium.launch({ executablePath: process.env.CS_CHROME, headless: true }), root = fs.mkdtempSync(path.join(os.tmpdir(), "cs-package-c-noise-"));
   fs.writeFileSync(path.join(root, "index.html"), "<!doctype html><title>Offline noisy clip</title>");
   const server = await serveDirectory(root);

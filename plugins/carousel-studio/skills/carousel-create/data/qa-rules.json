@@ -1624,7 +1624,7 @@
           "id": "D7.no-brand",
           "sev": "NOTE",
           "autofix": null,
-          "when": "Rendered: no resolved token comes from the brand layer and no brand reached the check (a post that has a brand is never reported as having none).",
+          "when": "Rendered: no resolved token comes from the brand layer. A brand that sets no palette and no fonts binds no token, so it raises this note too (true, and repeated on every export: accept it once with spec_edit.py accept-note).",
           "msg": {"ar": "البوست بلا هوية بصرية خاصة؛ ألوانه وخطوطه من الإعداد الافتراضي.", "en": "The post uses no brand identity; its colours and fonts are defaults."},
           "fix": {"ar": "اربط ألوان وخطوط البراند.", "en": "Bind the brand's colours and fonts."}
         },

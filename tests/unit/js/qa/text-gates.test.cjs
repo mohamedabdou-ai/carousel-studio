@@ -66,13 +66,15 @@ test("C7: a closing the creator asked for, or the brand fixes, is not repeated a
   const kind = spec.slides.filter((s) => s.cta).pop().cta.kind;
   const repeats = (s) => run(s, { history: [{ cta: kind, family: "P1" }] }).filter((r) => r.rule === "C7.cta-repeat");
   assert.equal(repeats(spec).length, 1, "an unmarked repeat is still reported");
-  spec.ext = { ctaChoice: { by: "creator", kind } };
+  spec.ext = { ctaChoice: { by: "creator", kind, words: "خلّي الختام زي ما كتبته" } };
   assert.equal(repeats(spec).length, 0, "the creator asked for this closing");
   spec.ext = { ctaChoice: { by: "brand", kind } };
   assert.equal(repeats(spec).length, 0, "the brand fixes this kind (ext.ctaKind)");
   spec.ext = { ctaChoice: { by: "creator", kind: kind === "save" ? "send" : "save" } };
   assert.equal(repeats(spec).length, 1, "a mark for another kind does not excuse this one");
   spec.ext = { ctaChoice: { by: "team", kind } };
+  assert.equal(repeats(spec).length, 1, "only the creator or the brand can ask");
+  spec.ext = { ctaChoice: { by: "creator", kind } };
   assert.equal(repeats(spec).length, 1, "only the creator or the brand can ask");
 });
 

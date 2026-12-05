@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -28,6 +29,43 @@ paths.ensure_utf8_stdio()
 BUDGET = Path(__file__).resolve().parents[1] / "data" / "lane-budget.json"
 RECORD = "team-budget.json"
 EXIT_REFUSED = 3
+ROLES = ("cs-creative-director", "cs-strategist", "cs-copywriter", "cs-arabic-editor", "cs-art-director", "cs-motion-designer",
+         "cs-visual-artist", "cs-audience-panel", "cs-qa-producer")   # the nine agents of team/charter.md; a typo must not skip a per-round rule
+
+CREATOR_ID = "{#creator}"
+CREATOR_HEADING = "## كلام المبدع " + CREATOR_ID
+
+
+def read_notes(board_text):
+    """The entries of the board's creator section: [{"at", "text"}], the words exactly as saved, oldest first."""
+    notes, inside, current = [], False, None
+    for line in board_text.replace("\r\n", "\n").split("\n"):
+        if line.startswith("## "):
+            inside, current = CREATOR_ID in line, None
+            continue
+        if not inside:
+            continue
+        entry = re.match(r"^- \[([^\]]+)\] (.*)$", line)
+        if entry:
+            current = {"at": entry.group(1), "text": entry.group(2)}
+            notes.append(current)
+        elif current is not None and line.startswith("  "):
+            current["text"] += "\n" + line[2:]
+    return notes
+
+
+def post_notes(post: Path) -> list:
+    board = post / "board.md"
+    return read_notes(board.read_text(encoding="utf-8-sig")) if board.exists() else []
+
+
+def block(post: Path, budget: dict, lane: str, record: dict, dialect: str = "eg") -> str:
+    """What every dispatch brief starts with: the creator's words so far, newest first and word for word, and the lane's budget line."""
+    notes = post_notes(post)
+    lines = ["كلام المبدع لحد دلوقتي (حرفيًا، الأحدث أول):"]
+    lines += ["%d. %s" % (i, n["text"]) for i, n in enumerate(reversed(notes), 1)] if notes else ["مفيش"]
+    lines.append(used_line(budget, lane, record, dialect))
+    return "\n".join(lines)
 
 
 def load_budget() -> dict:
@@ -126,6 +164,10 @@ def main(argv=None) -> int:
     r = sub.add_parser("round", help="open the next round, or refuse at the ceiling")
     r.add_argument("name")
     sub.add_parser("status", help="print what has been used")
+    i = sub.add_parser("init", help="start the post's budget record (a post made by 2.0 is expected to have one)")
+    i.add_argument("--no-agents", action="store_true", help="the Agent tool is not available: the roles are played as role passes")
+    b = sub.add_parser("brief", help="print the block every dispatch brief starts with (the creator's words, the budget line)")
+    b.add_argument("--dialect", default="eg", choices=("eg", "gulf", "levant", "msa-white", "en"))
     rep = sub.add_parser("report", help="the one line for the creator-facing report")
     rep.add_argument("--dialect", default="eg", choices=("eg", "gulf", "levant", "msa-white", "en"))
     rep.add_argument("--left", help="what was left out because a ceiling was reached")
@@ -139,15 +181,25 @@ def main(argv=None) -> int:
         budget = load_budget()
         ceilings(budget, args.lane)
         spec = post / "spec.json"
-        if args.command in ("dispatch", "round"):
+        paths.refuse_foreign_link(record_path(post), "the budget record")
+        paths.refuse_foreign_link(spec, "the spec")
+        if args.command == "dispatch" and args.role not in ROLES:
+            sys.stderr.write("cs-error: E_USAGE: %r is not one of the team's roles: %s\n" % (args.role, ", ".join(ROLES)))
+            return 64
+        shown = ""
+        if args.command in ("dispatch", "round", "init"):
             with paths.post_lock(spec, wait=3.0):
                 record = read_record(post, args.lane)
                 record["lane"] = args.lane
-                if args.command == "dispatch":
+                if args.command == "init":
+                    record["agents"] = not args.no_agents
+                elif args.command == "dispatch":
                     why = check_dispatch(budget, args.lane, record, args.role, args.resume)
                     if why:
                         return refuse(args, why)
-                    record["dispatches"].append({"role": args.role, "round": current_round(record), "resume": bool(args.resume), "at": stamp()})
+                    carried = len(post_notes(post))
+                    record["dispatches"].append({"role": args.role, "round": current_round(record), "resume": bool(args.resume), "at": stamp(), "carried": carried})
+                    shown = block(post, budget, args.lane, record)
                 else:
                     if len(record["rounds"]) >= ceilings(budget, args.lane)["rounds"]:
                         return refuse(args, "the %s lane is at its ceiling of %d rounds" % (args.lane, ceilings(budget, args.lane)["rounds"]))
@@ -155,6 +207,9 @@ def main(argv=None) -> int:
                 paths.write_json(record_path(post), record)
         else:
             record = read_record(post, args.lane)
+        if args.command == "brief":
+            print(block(post, budget, args.lane, record, args.dialect))
+            return 0
         cap = ceilings(budget, args.lane)
         used, rounds = counts(record)
         out = {"lane": args.lane, "dispatches": used, "dispatchCeiling": cap["dispatches"], "rounds": rounds, "roundCeiling": cap["rounds"],
@@ -171,6 +226,8 @@ def main(argv=None) -> int:
             print("\n".join(out["lines"]))
         else:
             print("dispatches %d of %d · rounds %d of %d%s" % (used, cap["dispatches"], rounds, cap["rounds"], " · at a ceiling" if out["atCeiling"] else ""))
+            if shown:
+                print("--- paste this at the top of the brief ---" + chr(10) + shown)
         return 0
     except CSError as exc:
         sys.stderr.write("cs-error: %s: %s\n" % (exc.code, exc))

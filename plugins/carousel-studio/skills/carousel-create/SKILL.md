@@ -26,7 +26,7 @@ For ready-script, save/parse `<post>/script.md` verbatim; `references/ready-scri
 
 **Ask once.** `brand_io.py questions --slug S` lists the opening choices (look, dialect, digits, cover kind, logo, kind of call to action, first comment, publishing route) the brand has no answer for. Ask only those, in one message; never what the brand or the creator's message already says. Save each answer with `brand_io.py answer`; one sentence from the creator changes it.
 
-**Budget and the creator's words.** Run `scripts/team_budget.py … dispatch <role>` before every Agent call and `… round <name>` before every pass. Exit 3 means stop adding work: ship what passes, tell the creator in one line what was left out and why, and end the report with `… report` (ceilings: `references/rounds.md` §0a). Anything the creator says while agents work goes in with `spec_edit.py note` and opens every later brief word for word (§0b).
+**Budget and the creator's words.** Run `scripts/team_budget.py … dispatch <role>` before every Agent call and `… round <name>` before every pass. Exit 3 means stop adding work: ship what passes, tell the creator in one line what was left out and why, and end the report with `… report` (ceilings: `references/rounds.md` §0a). Anything the creator says while agents work goes in with `spec_edit.py note`; the block `dispatch` prints (his words, the budget line) opens every brief (§0b).
 
 ## Rules that never bend
 1. **One dialect per post.** User's words or `--dialect`, else the brand's, else ask once. Write in it (`references/dialects/<code>.md`: eg, gulf, levant, msa-white, en); talk to the user in the brand's `uiDialect`, every message, a report about another tool's warning included. Gulf and Levantine are beta: write them light and say so once.

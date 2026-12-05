@@ -700,3 +700,53 @@ class NoiseCaseTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class RebuildAndStandingAnswersTests(unittest.TestCase):
+    """Item 5 and 4: a rebuild keeps the shape of the post; the brand's saved answers reach the post."""
+    SCRIPT = "١ | الغلاف" + chr(10) + "الرف فاضي… بس فين الأدوات؟" + chr(10) + "رتّبنا ثلاث مرات ومعانا المقارنة." + chr(10) + "٢ | البداية" + chr(10) + "رتّب الأدوات في مكان واحد." + chr(10) + "٣ | الخلاصة" + chr(10) + "احفظ المنشور"
+
+    def run_step1(self, root, brand=None):
+        (root / "script.md").write_text(self.SCRIPT, encoding="utf-8")
+        brand_file = root / "brand.json"
+        brand_file.write_text(json.dumps(brand or {"slug": "demo-brand", "locale": {"digits": "western", "dialect": "eg"}}), encoding="utf-8")
+        res = subprocess.run([sys.executable, str(SCRIPT), "--script", str(root / "script.md"), "--brand", str(brand_file), "--out", str(root), "--no-split"],
+                             capture_output=True, text=True, encoding="utf-8", env=ENV)
+        self.assertIn(res.returncode, (0, 1, 2), res.stdout + res.stderr)
+        return json.loads((root / "spec.json").read_text(encoding="utf-8"))
+
+    def test_a_first_import_splits_the_cover_and_a_rebuild_keeps_the_shape_the_post_has(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            first = self.run_step1(root)
+            self.assertEqual(first["slides"][0]["headline"], "الرف فاضي… بس فين الأدوات؟")
+            again = self.run_step1(root)
+            self.assertEqual(again["slides"][0]["headline"], first["slides"][0]["headline"])
+            self.assertEqual(again["slides"][0].get("sub"), first["slides"][0].get("sub"))
+            self.assertEqual(first["ext"]["lighterTeam"], {"v": 1})
+            self.assertTrue((root / "team-budget.json").exists(), "the post starts with its budget record")
+
+    def test_an_old_post_with_the_two_lines_in_the_headline_is_not_changed_by_a_rebuild(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            spec = self.run_step1(root)
+            old = copy.deepcopy(spec)
+            old["slides"][0]["headline"] = "الرف فاضي… بس فين الأدوات؟" + chr(10) + "رتّبنا ثلاث مرات ومعانا المقارنة."
+            old["slides"][0].pop("sub", None)
+            old["ext"].pop("lighterTeam", None)                       # an old post: no stamp, no budget record
+            (root / "spec.json").write_text(json.dumps(old, ensure_ascii=False), encoding="utf-8")
+            (root / "team-budget.json").unlink()
+            rebuilt = self.run_step1(root)
+            self.assertEqual(rebuilt["slides"][0]["headline"], old["slides"][0]["headline"])
+            self.assertNotIn("sub", rebuilt["slides"][0])
+            self.assertNotIn("lighterTeam", rebuilt.get("ext", {}))
+            self.assertFalse((root / "team-budget.json").exists(), "an old post gets no budget record")
+
+    def test_the_brands_saved_answers_reach_the_post_and_a_still_cover_is_calm(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            brand = {"slug": "demo-brand", "locale": {"digits": "western", "dialect": "eg"}, "ext": {"coverKind": "still", "logoChoice": "hide", "firstComment": "skip", "ctaKind": "save"}}
+            spec = self.run_step1(Path(tmp), brand)
+            self.assertEqual(spec["ext"]["standing"], {"coverKind": "still", "logoChoice": "hide", "ctaKind": "save", "firstComment": "skip"})
+            self.assertEqual(spec["cover"]["motion"]["recipe"], "calm")
+            plain = self.run_step1(Path(tmp) / "x" if (Path(tmp) / "x").mkdir() is None else Path(tmp))
+            self.assertNotIn("standing", plain.get("ext", {}))

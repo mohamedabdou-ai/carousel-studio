@@ -8,6 +8,7 @@ from __future__ import annotations
 import contextlib
 import io
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -854,9 +855,8 @@ class TestLaneBudget(unittest.TestCase):
             self.assertTrue(cap["plan"], lane)
         caps = [budget["lanes"][k]["dispatches"] for k in ("redesign", "ready", "fast", "guided")]
         self.assertEqual(caps, sorted(caps), "the lighter the lane, the lower the ceiling")
-        self.assertLessEqual(budget["lanes"]["ready"]["dispatches"], 8)
-        self.assertLessEqual(budget["lanes"]["fast"]["dispatches"], 10)
-        self.assertLessEqual(budget["lanes"]["guided"]["dispatches"], 22, "bounded, though larger than the other lanes")
+        self.assertEqual({k: (v["dispatches"], v["rounds"]) for k, v in budget["lanes"].items()},
+                         {"ready": (5, 2), "fast": (8, 3), "guided": (16, 5), "redesign": (5, 2)})
 
     def test_a_dispatch_is_recorded_until_the_ceiling_then_refused(self):
         cap = TB.load_budget()["lanes"]["redesign"]["dispatches"]
@@ -906,14 +906,41 @@ class TestLaneBudget(unittest.TestCase):
         self.run_cli("fast", "dispatch", "cs-art-director")
         code, text = self.run_cli("fast", "report", "--dialect", "eg")
         self.assertEqual(code, 0)
-        self.assertIn("1 من 10", text)
-        self.assertIn("1 من 4", text)
-        self.assertIn("1 of 10", self.run_cli("fast", "report", "--dialect", "en")[1])
+        self.assertIn("1 وكيل من 8", text)
+        self.assertNotIn("استدعاء", text)
+        self.assertIn("1 جولة من 3", text)
+        self.assertIn("1 of 8", self.run_cli("fast", "report", "--dialect", "en")[1])
         code, text = self.run_cli("fast", "report", "--left", "second QA pass", "--why", "the one open note is small")
         self.assertIn("second QA pass", text)
 
+    def test_the_dispatch_prints_the_block_with_the_creators_words_and_stores_what_it_carried(self):
+        (self.post / "board.md").write_text("# لوحة" + chr(10) + "## كلام المبدع {#creator}" + chr(10) + "- [2026-01-05T10:00:00Z] أول ملاحظة" + chr(10) +
+                                            "- [2026-01-05T10:05:00Z] تاني ملاحظة" + chr(10) + "  على سطرين" + chr(10), encoding="utf-8")
+        self.run_cli("ready", "round", "design")
+        code, text = self.run_cli("ready", "dispatch", "cs-art-director")
+        self.assertEqual(code, 0)
+        self.assertIn("1. تاني ملاحظة", text)
+        self.assertLess(text.index("تاني ملاحظة"), text.index("أول ملاحظة"), "newest first")
+        self.assertIn("وكيل", text)
+        record = TB.read_record(self.post, "ready")
+        self.assertEqual(record["dispatches"][0]["carried"], 2)
+        self.assertEqual(self.run_cli("ready", "brief")[0], 0)
+        spec = self.post / "spec.json"
+        spec.write_text(json.dumps({"slides": [{"id": "s01"}, {"id": "s02"}], "ext": {"teamLog": [{"k": "director", "t": "x"}, {"k": "design", "t": "QA: ok؛ المدير الإبداعي: SHIP"}]}}), encoding="utf-8")
+        self.assertNotIn("T12", codes(BC.check_board("", "ready", str(spec), TODAY)))
+        record["dispatches"][0]["carried"] = 0       # a dispatch recorded without the block
+        (self.post / "team-budget.json").write_text(json.dumps(record), encoding="utf-8")
+        self.assertIn("T12", codes(BC.check_board("", "ready", str(spec), TODAY)))
+
+    def test_a_role_name_that_is_not_one_of_the_nine_is_refused(self):
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            code, _ = self.run_cli("guided", "dispatch", "cs-audience-pannel")
+        self.assertEqual(code, 64)
+        self.assertIn("cs-audience-panel", err.getvalue())
+
     def test_the_post_lock_is_taken_and_a_busy_post_is_a_conflict(self):
-        (self.post / "spec.json.lock").write_text("123", encoding="utf-8")
+        (self.post / "spec.json.lock").write_text(str(os.getpid()), encoding="utf-8")  # a live writer: this process
         err = io.StringIO()
         with contextlib.redirect_stderr(err):
             code, _ = self.run_cli("ready", "round", "design")
@@ -975,14 +1002,35 @@ class TestShipNeedsEverySlideOpened(unittest.TestCase):
             check = lambda: BC.check_board("", "fast", str(spec), TODAY)
             missing = [i["where"] for i in check().items if i["code"] == "T10"]
             self.assertEqual(sorted(missing), ["qa-card.md", "review-final.md"], "no flag needed: the files are expected")
+            names = ["01-cover.png"] + ["%02d.png" % i for i in range(2, 9)]
+            renders = post / "kit" / "3x4"
+            renders.mkdir(parents=True)
+            for n in names:
+                (renders / n).write_bytes(("render " + n).encode())
             half = "فتحت: 01-cover.png، 02.png، 03.png\n"
             (post / "qa-card.md").write_text("QA: ok\n" + half, encoding="utf-8")
             (post / "review-final.md").write_text("المرحلة: final\nالحكم: SHIP\n" + half, encoding="utf-8")
             self.assertEqual(len([i for i in check().items if i["code"] == "T10"]), 2)
-            full = "فتحت: 01-cover.png، " + "، ".join("%02d.png" % i for i in range(2, 9)) + "\n"
+            full = "فتحت: " + "، ".join(names) + "\n"
             (post / "qa-card.md").write_text("QA: ok\n" + full, encoding="utf-8")
             (post / "review-final.md").write_text("المرحلة: final\nالحكم: SHIP\n" + full, encoding="utf-8")
-            self.assertNotIn("T10", codes(check()))
+            report = check()
+            self.assertNotIn("T10", codes(report))
+            self.assertIn("T11", codes(report), "a list not sealed against the renders is a FIX")
+            # A name that is not a render of this revision is refused.
+            (post / "qa-card.md").write_text("QA: ok\n" + full.replace("03.png", "99.png"), encoding="utf-8")
+            self.assertIn("T10", codes(check()))
+            (post / "qa-card.md").write_text("QA: ok\n" + full, encoding="utf-8")
+            # Sealing records each render's hash; a render that changes afterwards makes the list stale.
+            for name in ("qa-card.md", "review-final.md"):
+                self.assertEqual(BC.main(["--seal", str(post / name)]), 0)
+            report = check()
+            self.assertNotIn("T10", codes(report))
+            self.assertNotIn("T11", codes(report))
+            (renders / "05.png").write_bytes(b"re-rendered")
+            report = check()
+            self.assertIn("T10", codes(report))
+            self.assertIn("05.png", " ".join(i["message"] for i in report.items if i["code"] == "T10"))
             (post / "team-budget.json").unlink()
             (post / "qa-card.md").unlink()
             self.assertNotIn("T10", codes(check()), "a post made before the budget record is left alone")
@@ -996,18 +1044,15 @@ class TestShipNeedsEverySlideOpened(unittest.TestCase):
 class TestEveryLaneCanFinishItsLongestPath(unittest.TestCase):
     """Each lane's ordinary path, role by role, fits its ceilings; a lane that could not finish would be a rule nobody can follow."""
     WALKS = {
-        "ready": [("design", ["cs-art-director", "cs-motion-designer", "cs-visual-artist"]), ("review", ["cs-qa-producer", "cs-creative-director"]),
-                  ("fix", ["cs-art-director", "cs-qa-producer", "cs-creative-director"])],
-        "fast": [("hooks", ["cs-strategist", "cs-arabic-editor"]), ("design", ["cs-art-director", "cs-motion-designer", "cs-visual-artist"]),
-                 ("review", ["cs-qa-producer", "cs-creative-director"]), ("fix", ["cs-art-director", "cs-qa-producer", "cs-creative-director"])],
-        "redesign": [("design", ["cs-art-director", "cs-qa-producer", "cs-creative-director"]),
-                     ("fix", ["cs-art-director", "cs-qa-producer", "cs-creative-director"])],
-        # No cover leads after the pitch: the duel is its own round with a hybrid vote, the swipe test is re-read, and one fix loop follows.
-        "guided": [("brief", []), ("pitch", ["cs-strategist", "cs-copywriter", "cs-audience-panel", "cs-creative-director"]),
-                   ("duel", ["cs-copywriter", "cs-audience-panel", "+cs-audience-panel"]),
-                   ("room", ["cs-copywriter", "cs-arabic-editor", "cs-audience-panel", "+cs-audience-panel", "cs-creative-director"]),
-                   ("design", ["cs-art-director", "cs-motion-designer", "cs-visual-artist"]),
-                   ("review", ["cs-motion-designer", "cs-audience-panel", "cs-qa-producer", "cs-creative-director"]),
+        "ready": [("design", ["cs-art-director", "cs-qa-producer", "cs-creative-director"]), ("fix", ["cs-art-director", "cs-qa-producer"])],
+        "fast": [("hooks", ["cs-strategist", "cs-arabic-editor"]), ("design", ["cs-art-director", "cs-qa-producer", "cs-creative-director"]),
+                 ("fix", ["cs-art-director", "cs-qa-producer", "cs-creative-director"])],
+        "redesign": [("design", ["cs-art-director", "cs-qa-producer", "cs-creative-director"]), ("fix", ["cs-art-director", "cs-qa-producer"])],
+        # The pitch and the hook duel are one round with one panel call; the hybrid vote is a resume of it.
+        "guided": [("pitch", ["cs-strategist", "cs-copywriter", "cs-audience-panel", "+cs-audience-panel", "cs-creative-director"]),
+                   ("room", ["cs-copywriter", "cs-arabic-editor", "cs-audience-panel", "cs-creative-director"]),
+                   ("design", ["cs-art-director", "cs-motion-designer"]),
+                   ("review", ["cs-qa-producer", "cs-creative-director"]),
                    ("fix", ["cs-art-director", "cs-qa-producer", "cs-creative-director"])],
     }
 
@@ -1074,7 +1119,7 @@ class TestArtWorksInBatches(unittest.TestCase):
 
     def test_the_role_and_the_run_sheet_say_how_to_batch_and_where_the_hand_in_goes(self):
         art = (TEAM / "roles" / "cs-art-director.md").read_text(encoding="utf-8")
-        for token in ("art-handin.md", "دفعة N — تمّ:", "at most three slides", "Never end a pass without the card"):
+        for token in ("art-handin.md", "دفعة N — تمّ:", "at most three slides", "turn cap"):
             self.assertIn(token, art)
         rounds = (REPO / "plugins/carousel-studio/skills/carousel-create/references/rounds.md").read_text(encoding="utf-8")
         for token in ("art-handin.md", "batches of at most three", "that dispatch counts"):

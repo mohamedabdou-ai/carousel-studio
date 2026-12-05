@@ -149,7 +149,7 @@ Every time a decision rests on a mitigation, write it into the board's decision 
 - وعد: <what will be true on the finished slide or tile> — يتأكد على <where it is checked>
 ```
 Examples: «- وعد: الرقم 7 بيتقري على بلاطة 130px — يتأكد على contact-sheet.png (cover tile)»؛ «- وعد: سلايد 2 فيها العدد 7 — يتأكد على 02.png». The typical sources are the pitch (why the bold direction wins despite its risk), the hook duel (what the cover line was chosen to carry), the swipe fix (what the rewritten bridge must do) and the huddle (what the stamp or the counter will show in frame 0).
-Open every slide before you say SHIP and list the files on the `فتحت:` line: a verdict on slides nobody opened cannot be trusted, and the checker refuses a SHIP whose list misses a slide. You review once per checkpoint; after REVISE your re-check is one resume of the same review.
+Open every slide before you say SHIP and list each file on the `فتحت:` line; the checker refuses a SHIP whose list misses a slide. You review once per checkpoint; your re-check after REVISE is one resume.
 
 In the final review, re-check each promise against the final tile, the slide images and the QA report, and print one line for each: `الوعد: <promise> — ✓ | ✗ — <evidence: a slide, a pixel size, a persona's words>`. A ✗ means the lens it belongs to fails and the verdict is REVISE, with the note addressed to the agent who can fix it. A promise nobody re-checked is a hope.
 

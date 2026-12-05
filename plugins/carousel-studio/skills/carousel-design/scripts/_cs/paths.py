@@ -125,11 +125,56 @@ def write_json(path, obj, *, indent: int = 2, sort_keys: bool = False) -> None:
     write_text(path, json.dumps(obj, ensure_ascii=False, indent=indent, sort_keys=sort_keys) + "\n")
 
 
+STALE_LOCK_SECONDS = 1800  # a lock older than half an hour is taken over even if its process id cannot be judged
+
+
+def pid_alive(pid: int) -> bool:
+    """True when a process with this id is running (a lock's owner). Never signals the process."""
+    if pid <= 0:
+        return False
+    if os.name == "nt":
+        import ctypes
+        kernel = ctypes.windll.kernel32
+        handle = kernel.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+        if not handle:
+            return ctypes.get_last_error() == 5 or kernel.GetLastError() == 5  # access denied: it exists
+        try:
+            code = ctypes.c_ulong()
+            return bool(kernel.GetExitCodeProcess(handle, ctypes.byref(code))) and code.value == 259  # STILL_ACTIVE
+        finally:
+            kernel.CloseHandle(handle)
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
+
+
+def lock_is_stale(lock: Path) -> bool:
+    """A lock is stale when the process that wrote its id is gone, or when it is older than STALE_LOCK_SECONDS."""
+    try:
+        age = time.time() - lock.stat().st_mtime
+        text = lock.read_text(encoding="utf-8").strip()
+    except OSError:
+        return False
+    if age > STALE_LOCK_SECONDS:
+        return True
+    return text.isdigit() and not pid_alive(int(text))
+
+
+BUSY_MESSAGE = ("another writer holds %s; wait for it to finish and run the command again. If that session was closed, the lock goes by itself "
+                "(its process is gone, or it is older than half an hour) | الملف ده بيتعدّل دلوقتي من جلسة تانية: استنى لحظات وجرّب تاني. "
+                "لو الجلسة اتقفلت، القفل بيتشال لوحده لما العملية تخلص أو بعد نص ساعة")
+
+
 @contextmanager
 def post_lock(spec_path, wait: float = 0.0):
     """The one lock of a post: every tool that writes the post's files holds it (spec_edit.py, script_to_spec.py, extract_spec.py,
-    team_budget.py, merge-free.mjs, plan.mjs, plates.mjs). It is the exclusive creation of ``<spec>.lock`` beside the spec, a file
-    the Node writers can take too; a busy lock is a conflict and is never stolen, an abandoned one is inspected before it is removed.
+    team_budget.py, publish_kit.py, merge-free.mjs, plan.mjs, plates.mjs). It is the exclusive creation of ``<spec>.lock`` beside the
+    spec, a file the Node writers create too, holding the writer's process id. A busy lock is a conflict (75) and is never stolen from a
+    live writer; a lock whose process is gone, or that is older than half an hour, is stale and is taken over.
     ``wait`` is how many seconds to retry a busy lock before giving up (a short wait for a writer that is about to finish)."""
     spec_path = Path(spec_path).resolve()
     spec_path.parent.mkdir(parents=True, exist_ok=True)
@@ -140,8 +185,14 @@ def post_lock(spec_path, wait: float = 0.0):
             fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
             break
         except FileExistsError as exc:
+            if lock_is_stale(lock):
+                try:
+                    lock.unlink()
+                except OSError:
+                    pass
+                continue
             if time.monotonic() >= deadline:
-                raise CSError("E_CONFLICT", "another writer holds %s; retry after it finishes (inspect an abandoned lock before removing it)" % lock) from exc
+                raise CSError("E_CONFLICT", BUSY_MESSAGE % lock) from exc
             time.sleep(0.2)
     try:
         with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as handle:
@@ -152,6 +203,79 @@ def post_lock(spec_path, wait: float = 0.0):
             lock.unlink()
         except OSError:
             pass
+
+
+def _try_os_lock(handle):
+    if os.name == "nt":
+        import msvcrt
+        handle.seek(0)
+        msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+    else:
+        import fcntl
+        fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+
+BRAND_BUSY = ("this brand is being saved by another session; try again in a moment | "
+              "البراند ده بيتحفظ دلوقتي من جلسة تانية، جرّب تاني بعد لحظات")
+
+
+@contextmanager
+def brand_lock(profile):
+    """Serialize brand writers across atomic profile replacements (an OS-level lock, released if the process dies).
+
+    One lock file per brand in <workspace>/.locks/, never inside the brand folder; it is removed when the lock is released.
+    A brand file outside ``<workspace>/brands/<slug>/brand.json`` has no lock (a scratch copy)."""
+    profile = Path(profile).resolve()
+    if profile.parent.parent.name != "brands":
+        yield
+        return
+    folder = profile.parent.parent.parent / ".locks"
+    folder.mkdir(parents=True, exist_ok=True)
+    file = folder / (profile.parent.name + ".lock")
+    handle = None
+    for _ in range(3):  # a holder that releases deletes the file: lock the file that is still there
+        candidate = file.open("a+b")
+        try:
+            _try_os_lock(candidate)
+        except OSError:
+            candidate.close()
+            raise CSError("E_CONFLICT", BRAND_BUSY)
+        try:
+            same = os.path.samestat(os.fstat(candidate.fileno()), os.stat(file))
+        except OSError:
+            same = False
+        if same:
+            handle = candidate
+            break
+        candidate.close()
+    if handle is None:
+        raise CSError("E_CONFLICT", BRAND_BUSY)
+    try:
+        yield
+    finally:
+        handle.close()  # releases the lock
+        try:
+            file.unlink()
+            folder.rmdir()
+        except OSError:
+            pass
+
+
+def confine(target, anchor, what: str = "path") -> Path:
+    """The resolved ``target``, which must sit inside the folder ``anchor`` (the post's folder, the brand's folder): a ``..`` that climbs out,
+    an absolute path elsewhere and a link that points out are refused (E_USAGE, exit 64). Reading a file the creator names on purpose
+    (an import source) does not go through here."""
+    if not inside(anchor, target):
+        raise CSError("E_USAGE", "%s %s is outside %s; give a path inside that folder | المسار ده برّه الفولدر المسموح: %s" % (what, target, anchor, anchor))
+    return Path(target).resolve()
+
+
+def refuse_foreign_link(path, what: str = "file") -> Path:
+    """The path itself, unless it is a link whose target sits outside the folder it is listed in."""
+    path = Path(path)
+    if path.is_symlink() and not inside(path.parent, path):
+        raise CSError("E_USAGE", "%s %s is a link to a file outside its folder; use the real file | %s ده لينك لملف برّه فولدره" % (what, path, what))
+    return path
 
 
 def inside(base, target) -> bool:

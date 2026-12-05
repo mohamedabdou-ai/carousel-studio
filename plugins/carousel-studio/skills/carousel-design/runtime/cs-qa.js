@@ -1358,7 +1358,7 @@ function gateC7(ctx, out) {
   const varietySev = ctx.spec.ext && ctx.spec.ext.source === "creator-script" ? "NOTE" : undefined;
   // A closing the creator asked for, or the one the brand fixes (ext.ctaKind), is their choice: repeating it is not a variety defect.
   const choice = ctx.spec.ext && ctx.spec.ext.ctaChoice;
-  const asked = isObj(choice) && (choice.by === "creator" || choice.by === "brand") && choice.kind === kind;
+  const asked = isObj(choice) && (choice.by === "brand" || (choice.by === "creator" && typeof choice.words === "string" && choice.words.trim() !== "")) && choice.kind === kind;
 
   if (kind && !asked && active(ctx, "C7.cta-repeat")) {
     const recent = hist.slice(-param(ctx, "C7.cta-repeat").window);
@@ -3170,8 +3170,7 @@ function gateD7(rc) {
   if (!t) return;
   const prov = t.provenance;
   if (isObj(prov) && active(rc, "D7.no-brand")) {
-    // A brand that reached the check is a brand: a style that keeps its own palette is not "no brand".
-    const fromBrand = isObj(rc.brand) || Object.keys(prov).some((k) => prov[k] === "brand");
+    const fromBrand = Object.keys(prov).some((k) => prov[k] === "brand");
     if (!fromBrand) emit(rc, out, "D7.no-brand", {});
   }
   if (isObj(prov) && active(rc, "D7.default-fonts") && t.type) {

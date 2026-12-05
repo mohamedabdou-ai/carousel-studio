@@ -55,7 +55,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _cs import canon, hook_history, paths, schema  # noqa: E402
+from _cs import CSError, canon, hook_history, paths, schema  # noqa: E402
 import presenter_assets as presenter  # noqa: E402
 
 paths.ensure_utf8_stdio()
@@ -154,53 +154,18 @@ def save_brand(args, brand):
     return p
 
 
-def _try_lock(handle):
-    if os.name == "nt":
-        import msvcrt
-        handle.seek(0)
-        msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
-    else:
-        import fcntl
-        fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
-
-
 @contextmanager
 def brand_lock(profile):
-    """Serialize brand writers across atomic profile replacements.
-
-    One lock file per brand in <workspace>/.locks/, never inside the brand folder; it is removed when the lock is released."""
-    folder = profile.parent.parent.parent / ".locks"
-    folder.mkdir(parents=True, exist_ok=True)
-    file = folder / (profile.parent.name + ".lock")
-    handle = None
-    for _ in range(3):  # a holder that releases deletes the file: lock the file that is still there
-        candidate = file.open("a+b")
-        try:
-            _try_lock(candidate)
-        except OSError:
-            candidate.close()
-            fail("E_CONFLICT", "this brand is being saved by another session; try again in a moment | "
-                 "البراند ده بيتحفظ دلوقتي من جلسة تانية، جرّب تاني بعد لحظات", EXIT_CONFLICT)
-        try:
-            same = os.path.samestat(os.fstat(candidate.fileno()), os.stat(file))
-        except OSError:
-            same = False
-        if same:
-            handle = candidate
-            break
-        candidate.close()
-    if handle is None:
-        fail("E_CONFLICT", "this brand is being saved by another session; try again in a moment | "
-             "البراند ده بيتحفظ دلوقتي من جلسة تانية، جرّب تاني بعد لحظات", EXIT_CONFLICT)
+    """Serialize brand writers: the shared OS-level lock of ``_cs/paths.py``, its conflict turned into this script's own error."""
+    cm = paths.brand_lock(profile)
+    try:
+        cm.__enter__()
+    except CSError as exc:
+        fail("E_CONFLICT", str(exc), EXIT_CONFLICT)
     try:
         yield
     finally:
-        handle.close()  # releases the lock
-        try:
-            file.unlink()
-            folder.rmdir()
-        except OSError:
-            pass
+        cm.__exit__(None, None, None)
 
 
 def locale_defaults():

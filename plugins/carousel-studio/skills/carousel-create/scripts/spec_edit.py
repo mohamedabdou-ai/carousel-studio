@@ -15,6 +15,7 @@ import re
 import sys
 
 import hook_features as hooks
+from team_budget import CREATOR_HEADING, CREATOR_ID, read_notes
 import script_to_spec as lane
 from _cs import CSError, paths, schema, text as cstext
 from _cs import approval, claims as csclaims
@@ -128,7 +129,7 @@ def parser():
     for flag in ("text", "title", "slide", "keyword", "description", "reason"):
         cta.add_argument("--" + flag)
     cta.add_argument("--delivery", choices=("instant", "manual"))
-    cta.add_argument("--asked-by", choices=("creator", "brand"), help="the creator asked for this closing, or the brand fixes its kind (ext.ctaKind): the variety checks do not repeat it")
+    cta.add_argument("--creator-words", help="the creator asked for this closing: what he typed in this conversation, exactly; the variety checks then do not repeat it")
     override = command("override", "set one supported scalar token override")
     override.add_argument("target", help="post or a slide id")
     override.add_argument("assignment", help="key=value; use --help for the command shape")
@@ -366,7 +367,7 @@ def claim_result(args, spec):
     return {"claims": spec.get("claims", [])}
 
 
-def edit_for(args, spec):
+def edit_for(args, spec, brand_ext=None):
     digits = spec["locale"]["digits"]
     def text(value):
         return cstext.convert_digits(value, digits)
@@ -439,8 +440,10 @@ def edit_for(args, spec):
             usage("cta needs --text and a --title when the last slide has no title")
         edit = fields(slide, {"type": "cta", "title": text(title), "cta": {"kind": args.kind, "text": text(args.text)}})
         edit["post"] = {"captionPack": {"cta": text(args.text)}}
-        if args.asked_by:
-            edit["post"]["ext"] = {"ctaChoice": {"by": args.asked_by, "kind": args.kind}}
+        if args.creator_words:
+            edit["post"]["ext"] = {"ctaChoice": {"by": "creator", "kind": args.kind, "words": " ".join(args.creator_words.split())[:300]}}
+        elif (brand_ext or {}).get("ctaKind") == args.kind:
+            edit["post"]["ext"] = {"ctaChoice": {"by": "brand", "kind": args.kind}}   # the brand's standing kind: nobody sets a flag by hand
         if args.kind == "keyword-dm":
             asset = copy.deepcopy((spec.get("captionPack") or {}).get("asset") or {})
             asset.update({k: getattr(args, k) for k in ("keyword", "delivery", "description") if getattr(args, k) is not None})
@@ -546,30 +549,8 @@ def edit_for(args, spec):
     usage("unknown command")
 
 
-CREATOR_ID = "{#creator}"
-CREATOR_HEADING = "## كلام المبدع " + CREATOR_ID
-
-
 def board_path(spec_path):
     return spec_path.parent / "board.md"
-
-
-def read_notes(board_text):
-    """The entries of the board's creator section: [{"at", "text"}], the words exactly as saved."""
-    notes, inside, current = [], False, None
-    for line in board_text.replace("\r\n", "\n").split("\n"):
-        if line.startswith("## "):
-            inside, current = CREATOR_ID in line, None
-            continue
-        if not inside:
-            continue
-        entry = re.match(r"^- \[([^\]]+)\] (.*)$", line)
-        if entry:
-            current = {"at": entry.group(1), "text": entry.group(2)}
-            notes.append(current)
-        elif current is not None and line.startswith("  "):
-            current["text"] += "\n" + line[2:]
-    return notes
 
 
 def add_note(board_text, words, at, title):
@@ -634,8 +615,10 @@ def main(argv=None):
         cli.error("unrecognized arguments: " + " ".join(extra))
     if not args.spec:
         cli.error("the following arguments are required: --spec FILE (before or after the command)")
-    spec_path = Path(args.spec).resolve()
+    raw_spec = Path(args.spec)
+    spec_path = raw_spec.resolve()
     try:
+        paths.refuse_foreign_link(raw_spec, "the spec")
         if args.command in ("note", "notes"):
             return board_notes(args, spec_path)
         brand = lane.read_json(Path(args.brand)) if args.brand else None
@@ -709,7 +692,7 @@ def main(argv=None):
                 else:
                     lane.reconcile_fill(spec, record, managed)
                     lane.capture_design(spec, spec, record, managed=managed)
-                edit = edit_for(args, spec)
+                edit = edit_for(args, spec, (brand or {}).get("ext"))
                 if edit.get("kind") == "keep-cta" or (args.command == "cta" and args.kind):
                     record["edits"] = [e for e in record["edits"] if e.get("kind") != "keep-cta"]
                 record["edits"].append(edit)

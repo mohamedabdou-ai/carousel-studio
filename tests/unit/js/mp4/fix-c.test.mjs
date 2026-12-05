@@ -83,7 +83,7 @@ test("C7: single-post picker explains why the clip choice is unavailable", () =>
 
 test("C6: clip Motion tab shows its own duration and no engine recipe or 5/6 controls", () => {
   const h = harness(), segments = [], ctx = { spec: { cover: { motion: motion() } }, preset: () => ({}), slides: () => [], bus: { on() {} } };
-  Object.assign(h.context, { window: {}, h(tag, props, ...children) { const n = Object.assign(element(tag), props); n.children.push(...children.flat().filter(Boolean)); return n; },
+  Object.assign(h.context, { window: {}, U: {}, clearTimeout, setTimeout, releaseFrames() {}, h(tag, props, ...children) { const n = Object.assign(element(tag), props); n.children.push(...children.flat().filter(Boolean)); return n; },
     clear(n) { n.replaceChildren(); }, t: (key, args) => key === "motion.seconds.n" ? `${args.n} seconds` : key,
     icon: () => null, bidi: x => x, msgOf: x => x.en, pill: () => null,
     guard(name, fn, fallback) { try { return fn(); } catch { return fallback; } },

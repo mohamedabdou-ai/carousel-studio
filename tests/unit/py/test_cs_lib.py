@@ -434,7 +434,8 @@ class TextGateTests(unittest.TestCase):
             found = cs.qa.run_text_gates(spec, history=[{"cta": "save"}], gates=["C7"])
             return [r for r in found if r["rule"] == "C7.cta-repeat"]
         self.assertEqual(len(repeats({})), 1, "an unmarked repeat is still reported")
-        self.assertEqual(repeats({"ctaChoice": {"by": "creator", "kind": "save"}}), [])
+        self.assertEqual(repeats({"ctaChoice": {"by": "creator", "kind": "save", "words": "خلّي الختام زي ما كتبته"}}), [])
+        self.assertEqual(len(repeats({"ctaChoice": {"by": "creator", "kind": "save"}})), 1, "the creator's own words are what makes it his")
         self.assertEqual(repeats({"ctaChoice": {"by": "brand", "kind": "save"}}), [])
         self.assertEqual(len(repeats({"ctaChoice": {"by": "creator", "kind": "send"}})), 1, "a mark for another kind excuses nothing")
         self.assertEqual(len(repeats({"ctaChoice": {"by": "team", "kind": "save"}})), 1, "only the creator or the brand can ask")

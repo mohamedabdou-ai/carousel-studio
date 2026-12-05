@@ -724,7 +724,7 @@ class TeamEditTests(unittest.TestCase):
         self.assertIn("creator", board_check.SECTIONS)
 
     def test_a_busy_post_refuses_a_note(self):
-        (self.post / "spec.json.lock").write_text("1", encoding="utf-8")
+        (self.post / "spec.json.lock").write_text(str(os.getpid()), encoding="utf-8")
         self.edit("note", "كلام", status=75)
 
     def test_item_rows_bullets_the_log_and_the_studio_link_have_commands(self):
@@ -753,10 +753,10 @@ class TeamEditTests(unittest.TestCase):
         self.assertEqual(next(s for s in self.read()["slides"] if s["id"] == "s03")["bullets"], ["نقطة أولى", "نقطة ثانية"])
 
     def test_a_cta_the_creator_asked_for_is_marked_so_the_variety_checks_leave_it_alone(self):
-        self.edit("cta", "--kind", "question", "--title", "سؤال", "--text", "إيه رأيك؟", "--asked-by", "creator")
-        self.assertEqual(self.read()["ext"]["ctaChoice"], {"by": "creator", "kind": "question"})
+        self.edit("cta", "--kind", "question", "--title", "سؤال", "--text", "إيه رأيك؟", "--creator-words", "خلّي الختام سؤال")
+        self.assertEqual(self.read()["ext"]["ctaChoice"], {"by": "creator", "kind": "question", "words": "خلّي الختام سؤال"})
         self.edit("cta", "--kind", "save", "--title", "احفظ", "--text", "احفظ القائمة.")
-        self.assertEqual(self.read()["ext"]["ctaChoice"], {"by": "creator", "kind": "question"}, "an unmarked edit does not erase the mark; the gate compares the kind")
+        self.assertEqual(self.read()["ext"]["ctaChoice"]["kind"], "question", "an unmarked edit does not erase the mark; the gate compares the kind")
 
     def test_the_hook_cover_that_becomes_a_title_carries_no_emphasis_marks(self):
         editor = support.load_module(EDITOR, "spec_edit_titles")

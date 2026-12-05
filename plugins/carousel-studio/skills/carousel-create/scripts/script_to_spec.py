@@ -359,7 +359,7 @@ def one_line(s: str) -> str:
 
 # ---------------------------------------------------------------- building
 
-def build_slides(sections: list[dict], split2: bool, notes: list, split_more: bool = True, english: bool = False) -> list[dict]:
+def build_slides(sections: list[dict], split2: bool, notes: list, split_more: bool = True, english: bool = False, split_cover: bool = True) -> list[dict]:
     slides = []
     limit = max_slides()
     cover = sections[0]
@@ -372,7 +372,7 @@ def build_slides(sections: list[dict], split2: bool, notes: list, split_more: bo
         # sub. Left in the headline they overflowed the hero and showed twice (cover and title). A creator who wrote a paragraph for the sub
         # (a blank line) already said which line is what, and a break inside one bold or marked span is their own break in the headline.
         first, _, below = headline.strip().partition("\n")
-        if below.strip() and not paras and first.count("**") % 2 == 0 and first.count("==") % 2 == 0:
+        if split_cover and below.strip() and not paras and first.count("**") % 2 == 0 and first.count("==") % 2 == 0:
             headline, sub = first, one_line(below)
         else:
             sub = one_line(paras.pop(0)) if paras else None
@@ -703,7 +703,7 @@ def make_spec(args, raw: str, brand: dict) -> tuple[dict, list]:
     if len(sections) < 2:
         fail("E_SCRIPT", "found %d section(s); number the slides (①, 1., Slide 1) or split them with a line of ---" % len(sections))
     post_dialect = args.dialect or (brand.get("locale") or {}).get("dialect") or "eg"
-    slides = build_slides(sections, not (args.no_split2 or args.no_split), notes, not args.no_split, post_dialect == "en")
+    slides = build_slides(sections, not (args.no_split2 or args.no_split), notes, not args.no_split, post_dialect == "en", getattr(args, "first_import", True))
     if removed:
         notes.append("emoji removed from the slides (no emoji on slides; keep them for the caption)")
     warn_below = int(cs_rules.platform("plugin.slides.warnBelow", 4))
@@ -751,6 +751,11 @@ def make_spec(args, raw: str, brand: dict) -> tuple[dict, list]:
     spec["locale"].setdefault("appLanguage", "en" if en else "ar")
     spec["locale"].setdefault("swipeCue", "arrow-ltr" if spec["locale"]["appLanguage"] == "en" else "arrow-rtl")
     spec["cover"] = {"motion": pick_motion(spec, load_preset(preset_id), Path(args.out), notes)}
+    standing = {k: (brand.get("ext") or {}).get(k) for k in ("coverKind", "logoChoice", "ctaKind", "firstComment") if (brand.get("ext") or {}).get(k) not in (None, "", "ask")}
+    if standing:
+        spec.setdefault("ext", {})["standing"] = standing   # the creator's saved answers, readable by every role that holds the spec
+        if standing.get("coverKind") == "still":
+            spec["cover"]["motion"] = {"recipe": "calm", "feel": "story", "seconds": 6, "fps": 30, "source": "internal"}   # a standing «still» is the creator asking for calm
     for slide in slides:
         for ref in slide.pop("_sources", []):
             sid = add_source(spec, {"kind": "url", "ref": ref["ref"], "location": ref["label"]})
@@ -1670,6 +1675,9 @@ def main(argv=None) -> int:
         p.error("use --script FILE --out DIR (step 1) or --spec FILE --fill FILE (step 2)")
     spec_path = (Path(a.out) / "spec.json" if a.script else Path(a.spec)).resolve()
     try:
+        if a.script:
+            paths.confine(a.out, Path(a.script).resolve().parent, "--out")  # the post folder is the script's folder (or inside it)
+        paths.refuse_foreign_link(Path(a.out) / "spec.json" if a.script else Path(a.spec), "the spec")
         brand = read_json(Path(a.brand)) if a.brand else {}
         if not isinstance(brand, dict):
             raise CSError("E_INPUT", "the brand must be a JSON object")
@@ -1692,7 +1700,24 @@ def main(argv=None) -> int:
                     raise CSError("E_INPUT", "the script must be UTF-8") from exc
                 if not a.team_mode and previous and (previous.get("mode") == "guided" or (previous.get("ext") or {}).get("source") == "team-script"):
                     a.team_mode = previous["mode"]
+                # The cover is split into headline and sub only the first time a script is imported: a rebuild keeps the shape the post has,
+                # because a changed cover would clear the script approval of a post that was fine.
+                a.first_import = previous is None and not record_path(spec_path).exists()
                 spec, notes = make_spec(a, raw, brand)
+                if previous is not None and previous.get("slides") and spec.get("slides"):
+                    # The same words keep the shape the post already has (a rebuild never re-splits an old cover, nor joins a split one).
+                    old, new = previous["slides"][0], spec["slides"][0]
+                    flat = lambda c: one_line((c.get("headline") or "") + " " + (c.get("sub") or ""))
+                    if flat(old) == flat(new) and old.get("type") == new.get("type"):
+                        for key in ("headline", "sub"):
+                            if old.get(key) is None:
+                                new.pop(key, None)
+                            else:
+                                new[key] = old[key]
+                if previous is None:
+                    spec.setdefault("ext", {})["lighterTeam"] = {"v": 1}   # a post made by the 2.0 team is expected to carry a budget record
+                elif (previous.get("ext") or {}).get("lighterTeam"):
+                    spec.setdefault("ext", {})["lighterTeam"] = copy.deepcopy(previous["ext"]["lighterTeam"])
             else:
                 if previous is None:
                     raise CSError("E_MISSING", "input file missing: %s" % spec_path)
@@ -1752,6 +1777,10 @@ def main(argv=None) -> int:
             saved_keep_marks(spec, rep, record)
             save_post(spec_path, spec, record, before, discard=a.discard_edits,
                       legacy=bool(previous and len(previous["slides"]) > max_slides()))
+            budget_file = spec_path.with_name("team-budget.json")
+            if (spec.get("ext") or {}).get("lighterTeam") and not budget_file.exists():
+                # The post's budget record starts with the post (lane from the way it was made); team_budget.py fills it in.
+                paths.write_json(budget_file, {"schemaVersion": 1, "lane": a.team_mode or "ready", "agents": True, "dispatches": [], "rounds": []})
     except CSError as exc:
         return error_status(exc)
     except OSError as exc:

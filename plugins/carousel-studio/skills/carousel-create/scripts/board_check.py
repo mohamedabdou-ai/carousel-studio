@@ -675,7 +675,7 @@ def check_review(body, swipe, stage, rep, open_ids=(), promises=0, slide_count=0
         if verdict == "SHIP" and any(mark == "✗" for _, mark, _ in ledger):
             rep.error("T79", "review", "SHIP with a promise that did not hold (✗): the lens it belongs to fails, so the verdict is REVISE")
         if verdict == "SHIP" and slide_count:
-            check_opened(body, slide_count, "review", rep, only_ship=False)
+            check_opened(body, slide_count, "review", rep, only_ship=False, folder=CTX["folder"], must_exist=CTX["record"])
         if verdict == "SHIP":
             if qa == "BLOCK" or ad == "BLOCK":
                 rep.error("T76", "review", "SHIP with an open technical BLOCK: a BLOCK is fixed, not argued")
@@ -805,7 +805,7 @@ def check_log_entries(entries, stage, rep, where):
                 director = re.search(r"(?:المدير(?: الإبداعي)?|director)\s*[:：]\s*(SHIP|REVISE|KILL|جاهز|تعديل|مرفوض)\b", value)
                 if not qa or not director:
                     rep.error("T99", where, "the design line names both QA/الجودة and the director's verdict, in English or Arabic")
-                elif qa.group(1) in ("BLOCK", "موقوف") or director.group(1) not in ("SHIP", "جاهز"):
+                elif qa.group(1) in ("BLOCK", "موقوف") or director.group(1) not in (("SHIP", "جاهز", "REVISE", "تعديل") if AT_CEILING[0] else ("SHIP", "جاهز")):
                     rep.error("T99", where, "delivery needs the QA veto cleared and the director's SHIP")
 
 
@@ -823,30 +823,79 @@ def check_log(body, stage, rep):
 OPENED = re.compile(r"^\s*فتحت\s*[:：]\s*(.+)$", re.M)
 SHIP_WORD = re.compile(r"^\s*(?:الحكم|QA|الجودة)\s*[:：]\s*(?:SHIP|ok|PASS|سليم|جاهز)\b", re.M)
 SLIDE_FILE = re.compile(r"(?<![\w])(?:s)?(\d{1,2})(?:-[A-Za-z]+)?\.(?:png|jpe?g)\b", re.I)
+LISTED = re.compile(r"([\w.-]+\.(?:png|jpe?g))(?::([0-9a-f]{8,64}))?", re.I)
+RENDER_DIRS = ("kit/3x4", "kit/4x5", "out-design/3x4", "out-design/4x5", "kit", "out-design")   # where the renders of a post live
+SEAL_LENGTH = 12
 
 
-def check_opened(text, count, where, rep, only_ship=True):
-    """T10: a reviewer may say SHIP only after opening every slide, and must list the files it opened (01-cover.png, 02.png ...)."""
+def render_files(folder):
+    """{file name: path} of the renders that exist for this post (the kit's 3x4 and 4x5 folders, the design render, the contact sheet)."""
+    found = {}
+    for sub in RENDER_DIRS:
+        d = Path(folder) / sub
+        if d.is_dir():
+            for f in sorted(d.iterdir()):
+                if f.is_file() and f.suffix.lower() in (".png", ".jpg", ".jpeg"):
+                    found.setdefault(f.name, f)
+    return found
+
+
+def file_seal(path):
+    import hashlib
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()[:SEAL_LENGTH]
+
+
+def check_opened(text, count, where, rep, only_ship=True, folder=None, must_exist=False):
+    """T10: a reviewer may say SHIP only after opening every slide, and must list the files it opened (01-cover.png, 02.png ...). With the
+    post's folder the list is compared with the renders that exist: a name that is not a render, or a seal (name:hash) that is not the
+    current render's, is refused; a name with no seal is a FIX (T11: run `board_check.py --seal FILE`)."""
     if only_ship and not SHIP_WORD.search(text):
         return
     line = OPENED.search(text)
     if not line:
-        rep.error("T10", where, "a SHIP needs a «فتحت:» line listing the slide files the reviewer opened (01-cover.png، 02.png …)")
+        rep.error("T10", where, "a SHIP needs a «فتحت:» line listing the slide files the reviewer opened (01-cover.png، 02.png، 03.png)")
         return
-    seen = {int(n) for n in SLIDE_FILE.findall(line.group(1))}
-    missing = [i for i in range(1, count + 1) if i not in seen]
+    listed = LISTED.findall(line.group(1))
+    renders = render_files(folder) if folder is not None else {}
+    if must_exist and not renders:
+        rep.error("T10", where, "there are no renders of this post to compare the «فتحت:» list with (kit/3x4, out-design/3x4)")
+        return
+    missing_names = [n for n, _ in listed if renders and n not in renders and not n.lower().startswith("contact")]
+    if missing_names:
+        rep.error("T10", where, "the «فتحت:» list names file(s) that are not renders of this revision: %s" % ", ".join(missing_names))
+    stale = [n for n, h in listed if h and n in renders and file_seal(renders[n]) != h.lower()[:SEAL_LENGTH]]
+    if stale:
+        rep.error("T10", where, "the «فتحت:» list was made against other renders than the current ones (changed since): %s" % ", ".join(stale))
+    unsealed = [n for n, h in listed if not h and n in renders]
+    if unsealed:
+        rep.fix("T11", where, "the «فتحت:» list is not sealed against the renders (board_check.py --seal FILE adds each file's hash)")
+    covered = {int(m.group(1)) for n, _ in listed if (not renders or n in renders) for m in [SLIDE_FILE.search(n)] if m}
+    missing = [i for i in range(1, count + 1) if i not in covered]
     if missing:
         rep.error("T10", where, "the «فتحت:» list does not cover the deck: slide(s) %s not opened, so this is not a SHIP" % ", ".join("%02d" % i for i in missing))
 
 
-def check_verdict_files(files, count, rep):
+def seal_verdict(path):
+    """Rewrite the «فتحت:» line of a verdict file with each listed render's hash, so a later reader can tell which renders were read."""
+    p = Path(path)
+    text = p.read_text(encoding="utf-8-sig")
+    renders = render_files(p.parent)
+    def fix(match):
+        body = LISTED.sub(lambda m: "%s:%s" % (m.group(1), file_seal(renders[m.group(1)])) if m.group(1) in renders else m.group(0), match.group(1))
+        return match.group(0).replace(match.group(1), body)
+    sealed = OPENED.sub(fix, text, count=1)
+    p.write_text(sealed, encoding="utf-8", newline="\n")
+    return sealed != text
+
+
+def check_verdict_files(files, count, rep, folder=None, must_exist=False):
     for name in files:
         try:
             text = Path(name).read_text(encoding="utf-8-sig")
         except OSError as exc:
             rep.error("T10", name, "cannot read the verdict file (%s)" % exc)
             continue
-        check_opened(text, count, name, rep)
+        check_opened(text, count, name, rep, folder=folder if folder is not None else Path(name).parent, must_exist=must_exist)
 
 
 HANDIN_DONE = re.compile(r"ت[مّ]{1,2}\s*[:：]([^\n—]*)")
@@ -877,6 +926,10 @@ def check_handin(spec_path, spec, stage, rep):
     missing = [i for i in ids if i not in done]
     if missing:
         rep.error("T09", "art-handin.md", "the hand-in does not cover every slide: %s not done. Dispatch the art director again for the rest" % ", ".join(missing))
+
+
+CTX = {"folder": None, "record": False}   # the post folder and whether it has a budget record (the renders are then compared)
+AT_CEILING = [False]   # set per run: the lane has spent its dispatches, so the reviewer's open REVISE is told to the creator instead of blocking
 
 
 VERDICT_FILES = {"cs-qa-producer": "qa-card.md", "cs-creative-director": "review-final.md"}
@@ -918,6 +971,13 @@ def check_budget(spec_path, rep):
     except (CSError, KeyError, ValueError, OSError) as exc:
         rep.error("T08", "team-budget.json", "the budget record cannot be read (%s)" % exc)
         return
+    notes = team_budget.post_notes(record_file.parent)
+    for d in record.get("dispatches", []):
+        before = sum(1 for n in notes if n["at"] <= str(d.get("at", "")))
+        if before and int(d.get("carried", 0)) < before:
+            rep.fix("T12", "team-budget.json", "%s was dispatched after %d note(s) of the creator but its brief carried %d: `team_budget.py dispatch` prints the block "
+                    "to paste at the top of every brief" % (d.get("role"), before, int(d.get("carried", 0))))
+    AT_CEILING[0] = team_budget.counts(record)[0] >= team_budget.ceilings(budget, lane)["dispatches"]
     for problem in problems:
         rep.error("T08", "team-budget.json", "the %s lane is over its ceiling: %s; at the ceiling the team ships what passes and tells the creator what was left out" % (lane, problem))
 
@@ -954,15 +1014,19 @@ def check_spec(path, stage, rep):
 # ----------------------------------------------------------------------------- driver
 def check_board(text, stage, spec_path=None, today=None, verdicts=()):
     rep = Report()
-    spec = check_spec(spec_path, stage, rep) if spec_path else None
+    AT_CEILING[0] = False
+    CTX["folder"] = Path(spec_path).parent if spec_path else None
+    CTX["record"] = bool(spec_path) and (Path(spec_path).parent / "team-budget.json").exists()
     if spec_path:
         check_budget(spec_path, rep)
+    spec = check_spec(spec_path, stage, rep) if spec_path else None
+    if spec_path:
         check_handin(spec_path, spec, stage, rep)
     deck = len(spec.get("slides") or []) if isinstance(spec, dict) and isinstance(spec.get("slides"), list) else 0
     if spec_path:
         verdicts = list(verdicts) + required_verdicts(spec_path, stage, rep)
     if verdicts:
-        check_verdict_files(list(dict.fromkeys(str(Path(v).resolve()) for v in verdicts)), deck, rep)
+        check_verdict_files(list(dict.fromkeys(str(Path(v).resolve()) for v in verdicts)), deck, rep, must_exist=CTX["record"])
     if stage in ("fast", "ready"):
         if not spec_path:
             rep.error("T98", "spec", "--spec is required for the fast and ready stages")
@@ -1020,9 +1084,13 @@ def main(argv=None):
     ap.add_argument("--stage", choices=STAGES, default="final", help="the stage the board must have reached (default: final)")
     ap.add_argument("--spec", help="spec.json: also check spec.ext.teamLog (the Studio's team log)")
     ap.add_argument("--verdict", action="append", default=[], help="another reviewer's verdict file to check (qa-card.md and review-final.md are read on their own once the budget record shows them dispatched): a SHIP needs a «فتحت:» line covering every slide; repeat per file")
+    ap.add_argument("--seal", metavar="FILE", help="add each listed render's hash to the «فتحت:» line of a verdict file, then exit")
     ap.add_argument("--today", help="the day the platform facts are judged on, YYYY-MM-DD (default: today)")
     ap.add_argument("--format", choices=("text", "json"), default="text")
     args = ap.parse_args(argv)
+    if args.seal:
+        print("sealed" if seal_verdict(args.seal) else "nothing to seal")
+        return 0
     if not args.board and args.stage in GUIDED_STAGES:
         ap.error("BOARD.md is required for a guided stage")
     if args.stage in ("fast", "ready") and not args.spec:
