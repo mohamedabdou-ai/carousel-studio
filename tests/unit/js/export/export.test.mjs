@@ -262,6 +262,26 @@ export default {
       }
     },
     {
+      name: "kit(): an encoded file that cannot be decoded or measured leaves marked as unmeasured (the canvas numbers, source canvas), and the kit still ships",
+      async run(t) {
+        const sup = await t.page.evaluate(() => CS.export.mp4.support(1080, 1440, 30));
+        if (!sup.supported) t.skip("no H.264 encoder");
+        const r = await t.page.evaluate(async (ctx) => {
+          const ctxx = eval("(" + ctx + ")"), seen = [], qa = CS.qa, measure = CS.export.mp4.measure, out = {};
+          CS.qa = { run: async (input) => { seen.push(input.video); return { status: "pass", counts: { block: 0, fix: 0, note: 0 }, exitCode: 0, results: [], schemaVersion: 1 }; }, report: { toMarkdown: () => "# report" + String.fromCharCode(10) } };
+          try {
+            for (const [name, fake] of [["decode gives nothing", async () => null], ["measure throws", async () => { throw new Error("no planes"); }]]) {
+              CS.export.mp4.measure = fake;
+              const kit = await CS.export.kit(CS_FIXTURES.mistakes, ctxx, { video: true, variants4x5: false, pdf: false });
+              out[name] = { sources: seen[seen.length - 1].map((v) => v.loop.source), mp4: kit.files.filter((f) => /mp4$/.test(f.path)).length, unmeasured: seen[seen.length - 1].every((v) => v.loop.source === "canvas") };
+            }
+          } finally { CS.qa = qa; CS.export.mp4.measure = measure; }
+          return out;
+        }, CTX);
+        for (const name of Object.keys(r)) { t.eq(r[name].sources, ["canvas"], name + ": the loop numbers are marked as the painted canvas's, never as the file's"); t.eq(r[name].mp4, 1, name + ": the video is still in the kit"); }
+      }
+    },
+    {
       name: "save(anchor): every file is offered as a download with its own name; a declined or failing save is reported, not thrown",
       async run(t) {
         const downloads = [];

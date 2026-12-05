@@ -144,8 +144,9 @@ function ExportScreen(ctx) {
       h("h2", { class: "ui-h2" }, t("export.made.title")),
       h("p", { class: "ui-made-verdict ui-made-verdict--" + (made.ok ? "ok" : "todo") }, icon(made.ok ? "circle-check" : "circle-alert"), h("strong", {}, t(made.ok ? "export.made.green" : "export.made.red"))));
     card.appendChild(h("ul", { class: "ui-made-list" }, made.items.map(function (it) {
-      return h("li", { class: "ui-made-item" + (it.ok ? " is-ok" : " is-bad"), dataset: { made: it.id } },
-        h("span", { class: "ui-made-mark", "aria-hidden": "true" }, icon(it.ok ? "check" : "x")),
+      var caution = it.ok && it.caution;                  // made, but not proven: the card's own warning state with an alert mark, not the green tick
+      return h("li", { class: "ui-made-item" + (it.ok && !caution ? " is-ok" : " is-bad"), dataset: { made: it.id } },
+        h("span", { class: "ui-made-mark", "aria-hidden": "true" }, icon(caution ? "circle-alert" : it.ok ? "check" : "x")),
         h("div", { class: "ui-made-body" }, h("span", { html: bidi(it.text) }), it.fix ? h("small", {}, it.fix) : null,
           it.action === "still" ? h("button", { type: "button", class: "ui-btn ui-btn--secondary ui-btn--sm", disabled: ctx.exp.running, dataset: { csAction: "export-still" }, onclick: function () { ctx.exportKit({ video: false }); } }, icon("image"), t("export.made.still")) : null));
     })));

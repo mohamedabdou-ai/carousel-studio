@@ -1534,6 +1534,18 @@ test("export summary: the video line says it was checked only when the encoded f
   }
 });
 
+test("export summary: a video file that could not be measured is drawn as a caution, not as a green line, and still ships", () => {
+  const kitWith = (loop) => { const f = kitFixture(); if (loop) f.kit.video = [{ file: "3x4/01-cover.mp4", loop }]; return f; };
+  const numbers = { frame0VsPoster: { ssim: 0.995, psnr: 41 }, lastVsFrame0: { ssim: 1, psnr: 100 } };
+  for (const dialect of ["eg", "gulf", "levant", "msa-white", "en"]) {
+    const unmeasured = summaryIn(dialect, kitWith({ source: "canvas", ...numbers })), measured = summaryIn(dialect, kitWith({ source: "file", ...numbers }));
+    const u = itemOf(unmeasured, "video"), m = itemOf(measured, "video");
+    assert.equal(u.caution, true, dialect + ": the card draws it in its caution state"); assert.equal(u.ok, true, dialect + ": the kit still ships, the video is only unproven");
+    assert.equal(unmeasured.ok, true); assert.ok(!m.caution, dialect + ": a measured file is not a caution"); assert.notEqual(u.text, m.text);
+    assert.ok(!itemOf(summaryIn(dialect, kitWith(null)), "video").caution, dialect + ": no loop information at all (another lane) keeps its line as it was");
+  }
+});
+
 test("export summary: every failed item says what to do; a video that does not loop or was not made also offers the still cover", () => {
   const loop = { rule: "V1.loop", sev: "BLOCK", text: "الفيديو مش بيرجع للغلاف بدقة" };
   let s = summaryIn("eg", kitFixture({ results: [loop] }));

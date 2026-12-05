@@ -29,7 +29,7 @@ function kitSummary(spec, kit, o) {
   if (!wantsVideo) items.push({ id: "video", ok: true, off: true, text: t("export.made.video.off") });
   else if (!video || skipped.some(function (k) { return k.path === "3x4/01-cover.mp4"; })) items.push({ id: "video", ok: false, text: t("export.made.video.missing"), fix: t("export.made.fix.video"), action: "still" });
   else if (bad.length) items.push({ id: "video", ok: false, text: t("export.made.video.bad", { why: o.finding ? o.finding(bad[0]) : msgOf(bad[0].msg) }), fix: t("export.made.fix.video"), action: "still" });
-  else items.push({ id: "video", ok: true, text: t(fileChecked(kit) ? "export.made.video.ok" : "export.made.video.made") });
+  else items.push({ id: "video", ok: true, caution: unmeasured(kit), text: t(fileChecked(kit) ? "export.made.video.ok" : "export.made.video.made") });   // a file that could not be read back is drawn as a caution, not as a green line
   var caption = String((spec.captionPack && spec.captionPack.caption) || "").trim(), alt = spec.captionPack && spec.captionPack.alt;
   var altOk = Array.isArray(alt) ? alt.some(function (a) { return String(a || "").trim(); }) : !!String(alt || "").trim();
   items.push({ id: "caption", ok: !!caption, text: caption ? t("export.made.caption", { chars: Array.from(caption).length }) : t("export.made.caption.bad"), fix: caption ? "" : t("export.made.fix.caption") });
@@ -41,6 +41,11 @@ function kitSummary(spec, kit, o) {
 function fileChecked(kit) {
   var infos = (kit && kit.video) || [];
   return infos.length > 0 && infos.every(function (v) { return v.loop && v.loop.source === "file"; });
+}
+
+/** Did the exporter try to measure the encoded file and fail (it fell back to the numbers of the painted canvas)? */
+function unmeasured(kit) {
+  return ((kit && kit.video) || []).some(function (v) { return v.loop && v.loop.source === "canvas"; });
 }
 
 function attachExport(ctx) {

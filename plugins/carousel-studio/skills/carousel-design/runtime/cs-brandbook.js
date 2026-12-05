@@ -2627,7 +2627,7 @@ function kitSummary(spec, kit, o) {
   if (!wantsVideo) items.push({ id: "video", ok: true, off: true, text: t("export.made.video.off") });
   else if (!video || skipped.some(function (k) { return k.path === "3x4/01-cover.mp4"; })) items.push({ id: "video", ok: false, text: t("export.made.video.missing"), fix: t("export.made.fix.video"), action: "still" });
   else if (bad.length) items.push({ id: "video", ok: false, text: t("export.made.video.bad", { why: o.finding ? o.finding(bad[0]) : msgOf(bad[0].msg) }), fix: t("export.made.fix.video"), action: "still" });
-  else items.push({ id: "video", ok: true, text: t(fileChecked(kit) ? "export.made.video.ok" : "export.made.video.made") });
+  else items.push({ id: "video", ok: true, caution: unmeasured(kit), text: t(fileChecked(kit) ? "export.made.video.ok" : "export.made.video.made") });   // a file that could not be read back is drawn as a caution, not as a green line
   var caption = String((spec.captionPack && spec.captionPack.caption) || "").trim(), alt = spec.captionPack && spec.captionPack.alt;
   var altOk = Array.isArray(alt) ? alt.some(function (a) { return String(a || "").trim(); }) : !!String(alt || "").trim();
   items.push({ id: "caption", ok: !!caption, text: caption ? t("export.made.caption", { chars: Array.from(caption).length }) : t("export.made.caption.bad"), fix: caption ? "" : t("export.made.fix.caption") });
@@ -2639,6 +2639,11 @@ function kitSummary(spec, kit, o) {
 function fileChecked(kit) {
   var infos = (kit && kit.video) || [];
   return infos.length > 0 && infos.every(function (v) { return v.loop && v.loop.source === "file"; });
+}
+
+/** Did the exporter try to measure the encoded file and fail (it fell back to the numbers of the painted canvas)? */
+function unmeasured(kit) {
+  return ((kit && kit.video) || []).some(function (v) { return v.loop && v.loop.source === "canvas"; });
 }
 
 function attachExport(ctx) {
@@ -3021,8 +3026,9 @@ function ExportScreen(ctx) {
       h("h2", { class: "ui-h2" }, t("export.made.title")),
       h("p", { class: "ui-made-verdict ui-made-verdict--" + (made.ok ? "ok" : "todo") }, icon(made.ok ? "circle-check" : "circle-alert"), h("strong", {}, t(made.ok ? "export.made.green" : "export.made.red"))));
     card.appendChild(h("ul", { class: "ui-made-list" }, made.items.map(function (it) {
-      return h("li", { class: "ui-made-item" + (it.ok ? " is-ok" : " is-bad"), dataset: { made: it.id } },
-        h("span", { class: "ui-made-mark", "aria-hidden": "true" }, icon(it.ok ? "check" : "x")),
+      var caution = it.ok && it.caution;                  // made, but not proven: the card's own warning state with an alert mark, not the green tick
+      return h("li", { class: "ui-made-item" + (it.ok && !caution ? " is-ok" : " is-bad"), dataset: { made: it.id } },
+        h("span", { class: "ui-made-mark", "aria-hidden": "true" }, icon(caution ? "circle-alert" : it.ok ? "check" : "x")),
         h("div", { class: "ui-made-body" }, h("span", { html: bidi(it.text) }), it.fix ? h("small", {}, it.fix) : null,
           it.action === "still" ? h("button", { type: "button", class: "ui-btn ui-btn--secondary ui-btn--sm", disabled: ctx.exp.running, dataset: { csAction: "export-still" }, onclick: function () { ctx.exportKit({ video: false }); } }, icon("image"), t("export.made.still")) : null));
     })));
