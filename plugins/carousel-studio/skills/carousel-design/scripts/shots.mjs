@@ -326,7 +326,7 @@ async function doCallout(o, p) {
     c.at = L.toNormal(px, shot.original);
   } else if (o.action === "add") fail("--rect is required", EXIT.USAGE);
   if (o.n !== undefined) c.n = Number(o.n); else if (c.n === undefined) c.n = shot.callouts.filter(x => x.n).length + 1;
-  if (o.label !== undefined) c.label = o.label;
+  if (o.label !== undefined) { c.label = o.label; (p.relabel ||= {})[a.id] = { ...(p.relabel?.[a.id] || {}), [c.id]: o.label }; }
   if (o.action === "add") shot.callouts.push(c);
   const msgs = [];
   if (c.kind === "zoom") {
@@ -343,7 +343,7 @@ async function doCallout(o, p) {
     // an inset is about 0.46 of the frame wide, the picture behind it fills the frame: the magnification is the ratio of their scales
     const mag = Math.round(0.46 * L.view(shot).w / grown.w * 10) / 10;
     msgs.push(`قصينا صورة التكبير ${zid} من الأصل بدقته الكاملة (تكبير حوالي ×${mag}).`);
-    if (mag < 1.4) msgs.push("التكبير ضعيف: المنطقة واسعة. ضيّق المنطقة على حاجة صغيرة (زرار، أيقونة، كلمة) وإلا النص في التكبير هيبقى أصغر من اللقطة نفسها.");
+    if (mag < 1.4) msgs.push("لو هتعرضه كإطار تكبير صغير فوق الصورة: التكبير ضعيف (×" + mag + ") لأن المنطقة واسعة. ضيّقها على حاجة صغيرة (زرار، أيقونة، كلمة)، أو اعرضه كشريحة تكبير كاملة بالأمر place.");
   }
   return { changed: true, assetId: a.id, callout: c.id, messages: [...msgs, `التعليق ${c.id} (${c.kind}) رقم ${c.n} جاهز${c.label ? ` بعنوان «${c.label}»` : ""}.`] };
 }
@@ -359,6 +359,8 @@ async function placeSlide(o, p, session, slideId, recipe, assetIds, log) {
   if (recipe === "pair" && assets.length !== 2) fail("the pair recipe needs two pictures: --asset before --with after");
   // words a person edited in the Studio stay: the layout's own labels win over the record's
   const labels = L.labelsFromHtml(slide.free?.html || "");
+  // a label the creator just gave through callout --label wins over the words the layout holds
+  assets.forEach((a, i) => { for (const [cid, text] of Object.entries(p.relabel?.[a.id] || {})) labels[(recipe === "pair" ? (i ? "b" : "a") : "") + cid] = text; });
   const tabs = [labels["tab-a"] ?? (rtl ? "قبل" : "Before"), labels["tab-b"] ?? (rtl ? "بعد" : "After")];
   const css = html => BASE + html;
   const withFree = free => { const s = structuredClone(p.spec); s.slides.find(x => x.id === slideId).free = free; return s; };
@@ -385,7 +387,8 @@ async function placeSlide(o, p, session, slideId, recipe, assetIds, log) {
     a.shot.callouts.forEach(c => { const w = labels[(recipe === "pair" ? (i ? "b" : "a") : "") + c.id]; if (w) c.label = w; });
   });
   const m3 = await measure(session.page, withFree(free), p.brand, slideId, { pics: ".f-pic", rows: ".f-row" });
-  return { slideId, recipe, stage: { w: Math.round(stage.w), h: Math.round(stage.h) }, stageRatio: Math.round(stage.w / stage.h * 1000) / 1000, frames: built.frames.map(f => ({ id: f.id, w: f.w, h: f.h, band: f.band, ratio: Math.round(f.w / f.h * 1000) / 1000, insetClear: f.layout.every(e => !e.inset || e.inset.clear) && (f.locator ? f.locator.clear : true) })), measured: { pictures: m3.pics.length, rows: m3.rows.length }, free: { htmlBytes: Buffer.byteLength(free.html), cssBytes: Buffer.byteLength(free.css) } };
+  const small = built.frames.map(f => ({ id: f.id, slide: slideId, ...L.textOnSlide(assetOf(p.spec, f.id).shot, f.w) })).filter(t => t.slidePx < L.MIN_TEXT_SLIDE_PX);
+  return { slideId, recipe, unreadable: small, stage: { w: Math.round(stage.w), h: Math.round(stage.h) }, stageRatio: Math.round(stage.w / stage.h * 1000) / 1000, frames: built.frames.map(f => ({ id: f.id, w: f.w, h: f.h, band: f.band, ratio: Math.round(f.w / f.h * 1000) / 1000, insetClear: f.layout.every(e => !e.inset || e.inset.clear) && (f.locator ? f.locator.clear : true) })), measured: { pictures: m3.pics.length, rows: m3.rows.length }, free: { htmlBytes: Buffer.byteLength(free.html), cssBytes: Buffer.byteLength(free.css) } };
 }
 
 async function doPlace(o, p, log) {
@@ -399,8 +402,7 @@ async function doPlace(o, p, log) {
     p.brand = pre.brand ?? p.brand;
     const r = await placeSlide(o, p, session, o.slide, recipe, o.with ? [o.asset, o.with] : [o.asset], log);
     const fill = r.frames.filter(f => Math.abs((f.w / (f.h + f.band)) / (recipe === "pair" ? r.stageRatio * 2 : r.stageRatio) - 1) > 0.08);
-    // the smallest text of each picture, as drawn on the slide: under the floor a phone cannot read it
-    const small = r.frames.map(f => ({ id: f.id, ...L.textOnSlide(assetOf(p.spec, f.id).shot, f.w) })).filter(t => t.slidePx < L.MIN_TEXT_SLIDE_PX);
+    const small = r.unreadable;
     return { changed: true, ...r, unreadable: small.map(t => t.id), messages: [...small.map(t => `النص في ${t.id} صغير على الموبايل: ${t.slidePx} بكسل على الشريحة (${t.phonePx} على الموبايل) والحد ${L.MIN_TEXT_SLIDE_PX}${t.assumed ? " (مقدّر)" : ""}. قُص اللقطة أقرب أو قصّر العنوان.`), `رتّبنا الشريحة ${o.slide.slice(1)}: الصورة ${r.frames.map(f => `${f.w} × ${f.h}`).join(" و ")} والتعليقات حقيقية فوقها.`,
       ...(fill.length ? [`فيه فراغ حوالين الصورة: المساحة ${r.stageRatio}:1 والصورة بشريط التعليقات ${Math.round(fill[0].w / (fill[0].h + fill[0].band) * 1000) / 1000}:1. قُص الصورة بنسبة ${Math.round(r.stage.w / ((r.stage.h / (recipe === "pair" ? 2 : 1)) - fill[0].band) * 1000) / 1000}:1 عشان تملا المساحة: crop --asset ${fill[0].id} --ratio ${Math.round(r.stage.w / ((r.stage.h / (recipe === "pair" ? 2 : 1)) - fill[0].band) * 1000) / 1000}:1`] : [])] };
   } finally { if (session) await session.close(); fs.rmSync(work, { recursive: true, force: true }); }
@@ -435,7 +437,10 @@ async function replaceAfter(o, p, ids, log) {
 async function doReplace(o, p, log) {
   const ids = [...new Set((p.spec.assets || []).filter(a => a.shot?.layout).map(a => a.id))];
   const done = await replaceAfter(o, p, ids, log);
-  return { changed: done.length > 0, assetId: ids[0], placed: done, messages: done.length ? [`اتعاد ترتيب ${done.length} شريحة بلقطات.`] : ["مفيش شرايح بلقطات محتاجة ترتيب."] };
+  const small = done.flatMap(d => d.unreadable);
+  return { changed: done.length > 0, assetId: ids[0], placed: done, unreadable: small.map(t => t.id),
+    messages: [...(done.length ? [`اتعاد ترتيب ${done.length} شريحة بلقطات.`] : ["مفيش شرايح بلقطات محتاجة ترتيب."]),
+      ...small.map(t => `النص في ${t.id} (الشريحة ${t.slide.slice(1)}) صغير على الموبايل في الستايل ده: ${t.slidePx} بكسل على الشريحة والحد ${L.MIN_TEXT_SLIDE_PX}. قُص اللقطة أقرب (crop) أو قصّر العنوان.`)] };
 }
 
 /* ------------------------------------------------------------------ list and check */
