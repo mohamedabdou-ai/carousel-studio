@@ -40,7 +40,7 @@ from collections import Counter, OrderedDict
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _cs import paths, schema  # noqa: E402
+from _cs import CSError, paths, schema  # noqa: E402
 
 paths.ensure_utf8_stdio()
 
@@ -652,24 +652,37 @@ def run(args):
 def write_outputs(args, result):
     """Arabic entries go to --out, English entries to <name>.en.json (or to --out when they are the only ones)."""
     written = []
+    if args.out:
+        # The library is written beside the brand it belongs to (or beside the first bank when there is no brand): no ../ and no other folder.
+        anchor = Path(args.brand).resolve().parent if args.brand else Path(args.inputs[0]).resolve().parent
+        try:
+            paths.confine(args.out, anchor, "--out")
+        except CSError as exc:
+            raise Fail("E_USAGE", str(exc), 64)
     if args.brand and result["libraries"]:
         brand_file = Path(args.brand)
-        brand = paths.read_json(brand_file)
         slug = result["pack"]["slug"]
-        hooks = brand.setdefault("hooks", {})
-        hooks["packs"] = list(dict.fromkeys([*(hooks.get("packs") or []), slug]))
-        errors = schema.validate_named("brand", brand)
-        if errors:
-            raise Fail("E_SCHEMA", "cannot link pack to brand: %s" % errors[:2], 2)
         pack_file = brand_file.parent / "hooks" / (slug + ".json")
         if args.out and Path(args.out).resolve() in (brand_file.resolve(), pack_file.resolve()):
             raise Fail("E_USAGE", "--out must be separate from the brand and its linked pack", 64)
+        # A brand of the workspace is written under its one lock (brand_io.brand_lock), read again inside it, so a session that saves the
+        # brand at the same moment cannot lose this change or have its own lost. A copy outside <workspace>/brands/<slug>/ has no lock.
         try:
-            # One atomic file contains all languages, including after a bilingual re-import.
-            paths.write_json(pack_file, {"kind": "hook-pack", "libraries": result["libraries"]})
-            paths.write_json(brand_file, brand)
-        except OSError as exc:
-            raise Fail("E_ABORTED", "cannot install local hook pack: %s" % exc, 73)
+            with paths.brand_lock(brand_file):
+                brand = paths.read_json(brand_file)
+                hooks = brand.setdefault("hooks", {})
+                hooks["packs"] = list(dict.fromkeys([*(hooks.get("packs") or []), slug]))
+                errors = schema.validate_named("brand", brand)
+                if errors:
+                    raise Fail("E_SCHEMA", "cannot link pack to brand: %s" % errors[:2], 2)
+                try:
+                    # One atomic file contains all languages, including after a bilingual re-import.
+                    paths.write_json(pack_file, {"kind": "hook-pack", "libraries": result["libraries"]})
+                    paths.write_json(brand_file, brand)
+                except OSError as exc:
+                    raise Fail("E_ABORTED", "cannot install local hook pack: %s" % exc, 73)
+        except CSError as exc:
+            raise Fail("E_CONFLICT", str(exc), 75)
         written.append(str(pack_file))
     if not args.out:
         return written

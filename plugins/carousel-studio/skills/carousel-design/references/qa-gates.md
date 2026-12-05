@@ -150,7 +150,7 @@ Scope `text`.
 
 | Rule | Sev | Ovr | Auto-fix | Engine | Condition |
 |---|---|---|---|---|---|
-| `C7.cta-repeat` | FIX |  |  | py+js | The cta kind of this post equals the cta of one of the last params.window posts in history. Params: `window` = 2. |
+| `C7.cta-repeat` | FIX |  |  | py+js | The cta kind of this post equals the cta of one of the last params.window posts in history, unless `spec.ext.ctaChoice` says the creator asked for that kind or the brand fixes it (`ext.ctaKind`). Params: `window` = 2. |
 | `C7.family-repeat` | FIX |  |  | py+js | spec.hook.family equals the family of one of the last params.window posts in history. Params: `window` = 2. |
 | `C7.hook-similar` | FIX |  |  | py+js | similarity(hook cover, cover or text of a history entry) is at least params.max. Params: `max` = 0.8. |
 | `C7.max-use` | FIX |  |  | py+js | The caller passed familyLimits for spec.hook.family and the family appears in history more often than allowed within the last limit.posts posts. |
@@ -356,7 +356,7 @@ Scope `rendered`.
 
 | Rule | Sev | Ovr | Auto-fix | Engine | Condition |
 |---|---|---|---|---|---|
-| `D7.no-brand` | NOTE |  |  | js | Rendered: no resolved token comes from the brand layer. |
+| `D7.no-brand` | NOTE |  |  | js | Rendered: no resolved token comes from the brand layer. A brand that sets no palette and no fonts binds no token, so it raises this note too (true, and repeated on every export: accept it once with spec_edit.py accept-note). |
 | `D7.default-fonts` | NOTE |  |  | js | Rendered: the display or body family is one of params.families and the brand did not choose it. Params: `families` = [cairo, rubik, tajawal]. |
 | `D7.default-layout` | NOTE |  |  | js | Rendered: more than params.share of the slides use the preset's default variant with no overrides. Params: `share` = 0.6. |
 

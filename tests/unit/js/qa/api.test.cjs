@@ -200,6 +200,31 @@ test("report: overridden findings move to the overrides list", () => {
   assert.equal(/## BLOCK/.test(md), false);
 });
 
+test("report: a known, accepted NOTE is one line, not a row on every run", () => {
+  const spec = cleanSpec();
+  const note = (rule, slideId) => ({ gate: rule.split(".")[0], rule, sev: "NOTE", slide: slideId, msg: { ar: "ملاحظة " + rule, en: "note " + rule } });
+  const results = [note("V1.still-hold"), note("D6.orphan-connector", "s05"), note("D6.orphan-connector", "s08"), note("D9.fill", "s03")];
+  const before = plain(CS.qa.report.toJSON(spec, results, { createdAt: "2026-10-22T11:00:00Z" }));
+  assert.equal(before.counts.note, 4);
+  assert.equal(before.known, undefined, "nothing accepted: the report is the one it always was");
+  spec.ext = { knownNotes: [{ rule: "V1.still-hold", reason: "short loop, seen" }, { rule: "D6.orphan-connector", reason: "seen" }] };
+  const rep = plain(CS.qa.report.toJSON(spec, results, { createdAt: "2026-10-22T11:00:00Z" }));
+  assert.deepEqual(rep.known, [{ rule: "D6.orphan-connector", count: 2 }, { rule: "V1.still-hold", count: 1 }]);
+  assert.equal(rep.counts.note, 1, "the open notes are counted");
+  assert.deepEqual(rep.results.map((r) => r.rule), ["D9.fill"]);
+  const md = CS.qa.report.toMarkdown(rep, "en");
+  assert.match(md, /- Known and accepted notes \(3\): D6\.orphan-connector ×2, V1\.still-hold ×1\n/);
+  assert.equal((md.match(/D6\.orphan-connector/g) || []).length, 1, "once, however many slides");
+  assert.match(md, /- s03 · D9\.fill · note D9\.fill/);
+  const onlyKnown = plain(CS.qa.report.toJSON(spec, results.slice(0, 3), { createdAt: "2026-10-22T11:00:00Z" }));
+  assert.doesNotMatch(CS.qa.report.toMarkdown(onlyKnown, "en"), /No findings\./);
+  spec.ext = { knownNotes: [{ rule: "D6.orphan-connector", slide: "s05", reason: "seen" }] };
+  assert.deepEqual(plain(CS.qa.report.toJSON(spec, results, { createdAt: "2026-10-22T11:00:00Z" })).known, [{ rule: "D6.orphan-connector", count: 1 }], "a slide-scoped acceptance covers only that slide");
+  const fix = Object.assign(note("D6.orphan-connector", "s05"), { sev: "FIX" });
+  spec.ext = { knownNotes: [{ rule: "D6.orphan-connector", reason: "seen" }] };
+  assert.equal(plain(CS.qa.report.toJSON(spec, [fix], { createdAt: "2026-10-22T11:00:00Z" })).known, undefined, "a FIX is never hidden by a note acceptance");
+});
+
 test("run: merges the scopes, sets exit code and emits cs:qa", async () => {
   const events = [];
   const { CS: C } = load(null, {});

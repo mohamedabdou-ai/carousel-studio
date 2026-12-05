@@ -19,6 +19,7 @@ the creator would rely on is out of date. Exit: 0 fine, 1 the kit still needs it
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import os
 import shutil
@@ -146,6 +147,11 @@ def run_route(args):
     if not args.brand:
         raise CSError("E_USAGE", "route needs --brand <brand.json>", {"exit": EXIT["usage"]})
     brand_file = Path(args.brand).resolve()
+    with paths.brand_lock(brand_file):   # read and written inside the brand's one lock
+        return _route_locked(args, brand_file)
+
+
+def _route_locked(args, brand_file):
     brand = load(brand_file, "the brand")
     dialect = publish.dialect_of(None, brand, args.dialect)
     if args.show or not (args.set or args.clear):
@@ -174,6 +180,7 @@ def run_route(args):
 def main(argv=None):
     paths.ensure_utf8_stdio()
     args = build_parser().parse_args(argv)
+    guard = contextlib.ExitStack()   # the post's one lock for the commands that write its files (the export's render holds it itself)
     try:
         if args.command == "route-question":
             dialect = args.dialect or "eg"
@@ -185,6 +192,9 @@ def main(argv=None):
             raise CSError("E_USAGE", "--post is required", {"exit": EXIT["usage"]})
         post = Path(args.post).resolve()
         spec_file = Path(args.spec).resolve() if args.spec else post / "spec.json"
+        paths.refuse_foreign_link(Path(args.spec) if args.spec else post / "spec.json", "the spec")
+        if args.command in ("seal", "alt", "handoff", "after"):
+            guard.enter_context(paths.post_lock(spec_file, wait=3.0))
         spec = load(spec_file, "the spec")
         if args.command == "validate-handoff":
             problems = schema.validate_named("handoff", load(post / publish.PUBLISH / publish.HANDOFF, "the handoff"))
@@ -209,8 +219,9 @@ def main(argv=None):
                 shutil.rmtree(staging, ignore_errors=True)
                 raise CSError("E_CONFLICT", "the post changed while it was being exported; export it again", {"exit": EXIT["block"]})
             video = bool((summary.get("video") or {}).get("requested")) if isinstance(summary.get("video"), dict) else publish.expects_video(spec, args.video)
-            sealed = publish.seal(post, spec, brand, staging, written, variants=variants, video=video, formats=args.formats.split(","),
-                                  spec_file=spec_file, fps=before)
+            with paths.post_lock(spec_file, wait=3.0):
+                sealed = publish.seal(post, spec, brand, staging, written, variants=variants, video=video, formats=args.formats.split(","),
+                                      spec_file=spec_file, fps=before)
             extra = {"export": {"ok": summary.get("ok"), "exitCode": summary.get("exitCode")}, "legacyArchived": sealed.get("legacyArchived", [])}
             if extra["legacyArchived"]:
                 extra["notes"] = [publish.say("export", "legacy", dialect, n=publish._num(len(extra["legacyArchived"]), spec))]
@@ -247,7 +258,10 @@ def main(argv=None):
             return report_state(args, publish.kit_state(post, spec, brand), spec, brand, dialect, {"altRecordedAt": record["at"]})
         if args.command == "handoff":
             when = {"schedule_at": args.at, "timezone_name": args.timezone}
-            handoff = publish.build_handoff(post, spec, brand, first_comment=args.first_comment, platforms=args.platform, **when)
+            first = args.first_comment
+            if first is None and (brand.get("ext") or {}).get("firstComment") == "skip":
+                first = ""   # the creator's standing answer: no first comment with their posts
+            handoff = publish.build_handoff(post, spec, brand, first_comment=first, platforms=args.platform, **when)
             problems = schema.validate_named("handoff", handoff)
             if problems:
                 raise CSError("E_SCHEMA", "the handoff does not match its schema: %s %s" % (problems[0]["path"], problems[0]["message"]), {"exit": EXIT["data"]})
@@ -264,12 +278,15 @@ def main(argv=None):
             return EXIT["ok"] if not problems else EXIT["data"]
         if args.command == "after":
             live = load(Path(args.live), "the live post's details") if args.live else None
-            result = publish_after.record_published(post, spec, brand, url=args.url or "", date=args.date or "", live=live, dialect=dialect)
-            if brand_file and result["hookHistory"] == "recorded":
-                problems = schema.validate_named("brand", brand)
-                if problems:
-                    raise CSError("E_SCHEMA", "the brand no longer matches its schema: %s" % problems[0]["message"], {"exit": EXIT["data"]})
-                paths.write_json(brand_file, brand)
+            with paths.brand_lock(brand_file) if brand_file else contextlib.nullcontext():
+                if brand_file:
+                    brand = load(brand_file, "the brand")   # read again inside the lock: another session may have saved it since
+                result = publish_after.record_published(post, spec, brand, url=args.url or "", date=args.date or "", live=live, dialect=dialect)
+                if brand_file and result["hookHistory"] == "recorded":
+                    problems = schema.validate_named("brand", brand)
+                    if problems:
+                        raise CSError("E_SCHEMA", "the brand no longer matches its schema: %s" % problems[0]["message"], {"exit": EXIT["data"]})
+                    paths.write_json(brand_file, brand)
             out(args, result, result["line"])
             return EXIT["ok"]
     except CSError as exc:
@@ -279,6 +296,8 @@ def main(argv=None):
         return fail(exc.code, str(exc), code)
     except OSError as exc:
         return fail("E_WRITE", str(exc), EXIT["nowrite"])
+    finally:
+        guard.close()
     return EXIT["usage"]
 
 

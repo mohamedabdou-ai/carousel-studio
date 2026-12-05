@@ -63,14 +63,16 @@ export default {
           deck.dispose();
           const pdf = await CS.export.pdf(files, { title: "5 أخطاء بتموّت الكاروسيل" });
           const text = new TextDecoder("latin1").decode(pdf.bytes);
+          const marked = await CS.export.pdf(files, { title: "==مقاس== الرف" });
+          const markedTitle = /003D003D/.test(/\/Title <FEFF([0-9A-F]+)>/.exec(new TextDecoder("latin1").decode(marked.bytes))[1]);
           const xrefAt = parseInt(/startxref\n(\d+)/.exec(text)[1], 10), xref = text.slice(xrefAt).split("\n"), n = parseInt(xref[1].split(" ")[1], 10), offsets = [];
           for (let i = 1; i < n; i++) offsets.push(parseInt(xref[2 + i].slice(0, 10), 10));
           const objectsAtOffsets = offsets.every((o, i) => text.slice(o, o + 12).startsWith(`${i + 1} 0 obj`));
           return { name: pdf.name, mime: pdf.mime, head: text.slice(0, 8), pages: (text.match(/\/Type \/Page /g) || []).length, count: /\/Count (\d+)/.exec(text)[1], media: Array.from(new Set(text.match(/\/MediaBox \[[^\]]+\]/g))), dct: (text.match(/\/DCTDecode/g) || []).length,
-            title: /\/Title <FEFF([0-9A-F]+)>/.exec(text)[1].length / 4, producer: /\/Producer \(([^)]+)\)/.exec(text)[1], author: /\/Author|\/Creator|\/CreationDate|\/ModDate/.test(text), objectsAtOffsets, eof: text.trimEnd().endsWith("%%EOF") };
+            markedTitle, title: /\/Title <FEFF([0-9A-F]+)>/.exec(text)[1].length / 4, producer: /\/Producer \(([^)]+)\)/.exec(text)[1], author: /\/Author|\/Creator|\/CreationDate|\/ModDate/.test(text), objectsAtOffsets, eof: text.trimEnd().endsWith("%%EOF") };
         });
         t.eq(r.name, "carousel.pdf"); t.eq(r.mime, "application/pdf"); t.eq(r.head, "%PDF-1.4"); t.eq([r.pages, r.count, r.dct], [4, "4", 4]); t.eq(r.media, ["/MediaBox [0 0 1080 1440]"]);
-        t.eq(r.title, 24, "the Title is UTF-16 (24 characters)"); t.eq(r.producer, "Carousel Studio"); t.ok(!r.author, "no author, creator or dates"); t.ok(r.objectsAtOffsets, "every xref offset points at its object"); t.ok(r.eof);
+        t.eq(r.title, 24, "the Title is UTF-16 (24 characters)"); t.ok(!r.markedTitle, "the emphasis marks of a cover («==كلمة==») never reach the PDF title"); t.eq(r.producer, "Carousel Studio"); t.ok(!r.author, "no author, creator or dates"); t.ok(r.objectsAtOffsets, "every xref offset points at its object"); t.ok(r.eof);
       }
     },
     {

@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -438,6 +439,73 @@ class BrandIoTests(unittest.TestCase):
         self.assertEqual(self.cli("remember", "--slug", "demo-brand", "--json", "[1]")[0], 65)
         self.assertEqual(self.cli("remember", "--slug", "demo-brand")[0], 64)
 
+
+
+@NEEDS_CS
+class OpeningQuestionTests(unittest.TestCase):
+    """Item 6: the opening questions are asked once and kept in the brand's own fields."""
+    setUp = BrandIoTests.setUp
+    cli = BrandIoTests.cli
+    brand = BrandIoTests.brand
+    new = BrandIoTests.new
+
+    def asked(self):
+        code, out, err = self.cli("questions", "--slug", "demo-brand", "--format", "json")
+        self.assertEqual(code, 0, err)
+        return json.loads(out)
+
+    def test_a_brand_without_answers_is_asked_once_and_then_remembered(self):
+        self.new()
+        first = self.asked()
+        ids = [q["id"] for q in first["ask"]]
+        for qid in ("look", "cover-kind", "logo", "cta-kind", "first-comment", "publish-route"):
+            self.assertIn(qid, ids)
+        self.assertEqual(set(first["answered"]), {"dialect", "digits"}, "a brand always has its dialect and digits")
+        for qid, value in (("look", "notebook"), ("cover-kind", "video"), ("logo", "hide"), ("cta-kind", "save"), ("first-comment", "ask")):
+            code, out, err = self.cli("answer", "--slug", "demo-brand", "--id", qid, "--value", value)
+            self.assertEqual(code, 0, err)
+        again = self.asked()
+        self.assertEqual([q["id"] for q in again["ask"]], ["publish-route"], "nothing already answered is asked again")
+        self.assertEqual(again["answered"]["look"], "notebook")
+        ext = self.brand()["ext"]
+        self.assertEqual((ext["styleChoice"], ext["coverKind"], ext["logoChoice"], ext["ctaKind"], ext["firstComment"]),
+                         ("notebook", "video", "hide", "save", "ask"))
+
+    def test_one_sentence_changes_an_answer_and_a_bad_value_is_refused(self):
+        self.new()
+        self.cli("answer", "--slug", "demo-brand", "--id", "look", "--value", "poster")
+        self.cli("answer", "--slug", "demo-brand", "--id", "look", "--value", "creator")
+        self.assertEqual(self.brand()["ext"]["styleChoice"], "creator")
+        code, out, err = self.cli("answer", "--slug", "demo-brand", "--id", "look", "--value", "swiss-ish")
+        self.assertEqual(code, 64, err)
+        self.assertEqual(self.brand()["ext"]["styleChoice"], "creator")
+        code, out, err = self.cli("answer", "--slug", "demo-brand", "--id", "digits", "--value", "arabic-indic")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.brand()["locale"]["digits"], "arabic-indic")
+
+    def test_the_looks_a_brand_can_fix_are_the_presets_the_editor_accepts(self):
+        sys.path.insert(0, str(SCRIPT.parent))
+        try:
+            import brand_io
+        finally:
+            sys.path.remove(str(SCRIPT.parent))
+        editor = SKILLS / "carousel-create" / "scripts" / "spec_edit.py"
+        presets = re.search(r"PRESETS = \(([^)]*)\)", editor.read_text(encoding="utf-8")).group(1)
+        self.assertEqual(set(brand_io.OPENING_QUESTIONS["look"]["values"]) - {"ask"}, set(re.findall(r'"([a-z]+)"', presets)))
+
+    def test_the_route_is_answered_by_either_of_its_two_homes_and_has_its_own_command(self):
+        self.new()
+        self.cli("set", "--slug", "demo-brand", "--path", "ext.publish", "--value", "manual")
+        self.assertNotIn("publish-route", [q["id"] for q in self.asked()["ask"]])
+        code, out, err = self.cli("answer", "--slug", "demo-brand", "--id", "publish-route", "--value", "manual")
+        self.assertEqual(code, 64)
+        self.assertIn("publish_kit.py route", err)
+
+    def test_a_brand_with_answers_loads_in_the_validator_unchanged(self):
+        self.new()
+        self.cli("answer", "--slug", "demo-brand", "--id", "cta-kind", "--value", "keyword-dm")
+        code, out, err = self.cli("validate", "--slug", "demo-brand")
+        self.assertEqual(code, 0, out + err)
 
 
 @NEEDS_CS

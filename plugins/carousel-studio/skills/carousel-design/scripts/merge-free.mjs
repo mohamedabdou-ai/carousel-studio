@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {pathToFileURL} from 'node:url';
-import {loadPlanner} from './plan.mjs';
+import {loadPlanner, withPostLock} from './plan.mjs';
 
 const BASE = '.f-root{height:100%;display:flex;flex-direction:column;gap:32px;padding-block-end:32px}.f-title{margin:0;font-family:var(--cs-font-display);font-size:var(--cs-fs-title)}.f-body{margin:0;font-size:var(--cs-fs-body);line-height:1.5}.f-bridge{margin:0;line-height:1.5;font-size:var(--cs-fs-small);font-weight:700;color:var(--cs-ink)}';
 const USAGE = 'usage: node merge-free.mjs --spec FILE [--free-dir DIR] --slides s02 [s03 ...]';
@@ -35,16 +35,9 @@ export function mergeFree(specFile, freeDir, ids) {
     }
     return [id, {html, css}];
   });
-  const lock = `${specFile}.lock`;
-  let lockFd;
   let temp;
   try {
-    try {
-      lockFd = fs.openSync(lock, 'wx');
-    } catch (error) {
-      if (error.code === 'EEXIST') fail(75, `another writer holds ${lock}; wait for the handoff`);
-      fail(error.code === 'ENOENT' ? 66 : 73, `cannot take the pen: ${error.message}`);
-    }
+    withPostLock(specFile, () => {
     // No cached spec is accepted. Read the latest bytes only after taking the pen.
     const original = fs.readFileSync(specFile);
     let spec;
@@ -72,15 +65,13 @@ export function mergeFree(specFile, freeDir, ids) {
     if (!fs.readFileSync(specFile).equals(original)) fail(75, 'spec changed while the pen was held; re-read after the handoff');
     fs.renameSync(temp, specFile);
     temp = undefined;
+    });
   } catch (error) {
     if (error.exitCode) throw error;
+    if (error.exit) { error.exitCode = error.exit; throw error; }
     fail(error.code === 'ENOENT' ? 66 : 73, error.message);
   } finally {
     if (temp) fs.rmSync(temp, {force: true});
-    if (lockFd !== undefined) {
-      fs.closeSync(lockFd);
-      fs.unlinkSync(lock);
-    }
   }
 }
 

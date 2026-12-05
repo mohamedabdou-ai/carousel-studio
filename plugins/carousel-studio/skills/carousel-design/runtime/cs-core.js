@@ -2463,9 +2463,8 @@ CS.core.format = function format(template, params) {
   }
 
       var run = [first], j = i, version = false;
-      // Only Latin words continue a Latin phrase. Sentence boundaries, Arabic prefixes,
-      // percentages and unrelated numbers start another run in the paragraph direction.
-      while (first.kind === "latin" && words[j + 1] && !/[\n\r]/.test(words[j + 1].sep)) {
+      // A word, @handle or #tag opens a phrase that Latin words continue; sentence ends, prefixes and numbers start another.
+      while (/^(?:latin|handle|tag)$/.test(first.kind) && words[j + 1] && !/[\n\r]/.test(words[j + 1].sep)) {
         var end = run[run.length - 1], next = words[j + 1];
         // A Latin semicolon-separated list (Google; Apple) keeps its reading order.
         var latinSemi = /[A-Za-z0-9];$/.test(end.text) && ltr(next) && next.kind === "latin";

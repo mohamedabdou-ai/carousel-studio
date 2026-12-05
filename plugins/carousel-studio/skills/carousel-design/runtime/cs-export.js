@@ -151,7 +151,7 @@ function pdfBytes(pages, title) {
   var kids = [], i, id;
   for (i = 0; i < n; i++) kids.push((4 + i * 3) + " 0 R");
   begin(2); push("<< /Type /Pages /Kids [" + kids.join(" ") + "] /Count " + n + " >>\nendobj\n");
-  begin(3); push("<< /Title " + pdfText(title || "") + " /Producer (Carousel Studio) >>\nendobj\n");
+  begin(3); push("<< /Title " + pdfText(String(title || "").replace(/==/g, "").replace(/\s+/g, " ").trim()) + " /Producer (Carousel Studio) >>\nendobj\n");
   pages.forEach(function (pg, k) {
     id = 4 + k * 3;
     var content = "q " + pg.w + " 0 0 " + pg.h + " 0 0 cm /Im0 Do Q\n";

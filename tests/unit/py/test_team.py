@@ -8,6 +8,7 @@ from __future__ import annotations
 import contextlib
 import io
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -21,12 +22,14 @@ import b7_support as support
 REPO = Path(__file__).resolve().parents[3]
 TEAM = REPO / "team"
 BC = None
+TB = None
 TODAY = date(2026, 10, 22)        # the day the platform facts are judged on, so these tests do not age
 
 
 def setUpModule():
-    global BC
+    global BC, TB
     BC = support.load_script("carousel-create", "board_check.py")
+    TB = support.load_script("carousel-create", "team_budget.py")
 
 
 def tearDownModule():
@@ -99,7 +102,8 @@ REVIEW = """المرحلة: script
 الدعوة 5 — دعوة حفظ بعد الفايدة
 الحكم: SHIP"""
 
-FINAL_REVIEW = (REVIEW.replace("المرحلة: script", "المرحلة: final") + "\nغلاف 130px: 3 من 3 وقفوا\nQA: ok\nالمدير الفني: PASS"
+OPENED_ALL = "فتحت: 01-cover.png، " + "، ".join("%02d.png" % i for i in range(2, 11)) + "، contact-sheet.png"
+FINAL_REVIEW = (REVIEW.replace("المرحلة: script", "المرحلة: final") + "\nغلاف 130px: 3 من 3 وقفوا\nQA: ok\nالمدير الفني: PASS\n" + OPENED_ALL +
                 "\nالوعد: الرقم 5 بيتقري على بلاطة 130px — ✓ — «5» واضح على contact-sheet.png (cover tile)")
 
 HUDDLE = """الستايل: creator — بدائل: poster (حكم واضح)، notebook (قايمة بتتحفظ) — اختبار V1: creator ok
@@ -763,15 +767,10 @@ class TestSourcesAgree(unittest.TestCase):
         command = (REPO / "plugins/carousel-studio/commands/carousel.md").read_text(encoding="utf-8")
         rows = lambda text: re.search(r"(?m)^\| What the creator brought[^\n]*(?:\n\|[^\n]*)+", text).group(0).splitlines()[2:]
         self.assertEqual(rows(skill), rows(command))
-        self.assertIn("existing post", rows(skill)[0])
-        # 2.0 added the arabize-post row and the news / product-ad row; the ready-script rows still win before the team rows
-        self.assertIn("arabize-post", rows(skill)[1])
-        self.assertIn("finished script", rows(skill)[2])
-        self.assertIn("own Reel", rows(skill)[3])
-        self.assertIn("full team", rows(skill)[4])
-        self.assertIn("news headline", rows(skill)[5])
-        self.assertIn("Source material", rows(skill)[6])
-        self.assertIn("bare topic", rows(skill)[7])
+        joined = rows(skill)
+        order = [next(i for i, row in enumerate(joined) if key in row)
+                 for key in ("existing post", "finished script", "own Reel", "full team", "Source material", "bare topic")]
+        self.assertEqual(order, sorted(order), "the lanes keep their first-match order; rows of other lanes may sit between them")
 
     def test_the_reviewer_inherits_and_the_artist_can_record_checks(self):
         self.assertIn("\nmodel: inherit\n", self.roles["cs-creative-director"])
@@ -828,6 +827,322 @@ class TestSourcesAgree(unittest.TestCase):
             self.assertIn(label, handoff)
         for agent in BC.AGENTS:
             self.assertIn("`%s`" % agent, self.charter)
+
+
+class TestLaneBudget(unittest.TestCase):
+    """Item 1 and 2: a ceiling per lane, kept as data, enforced where the director decides the next step."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.post = Path(self.tmp.name) / "post-20261201-0001"
+        self.post.mkdir()
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def run_cli(self, lane, *argv):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = TB.main(["--post", str(self.post), "--lane", lane, *argv])
+        return code, out.getvalue()
+
+    def test_every_lane_has_a_ceiling_in_the_data_file(self):
+        budget = TB.load_budget()
+        self.assertEqual(set(budget["lanes"]), {"ready", "fast", "guided", "redesign"})
+        for lane, cap in budget["lanes"].items():
+            self.assertIsInstance(cap["dispatches"], int, lane)
+            self.assertIsInstance(cap["rounds"], int, lane)
+            self.assertTrue(cap["plan"], lane)
+        caps = [budget["lanes"][k]["dispatches"] for k in ("redesign", "ready", "fast", "guided")]
+        self.assertEqual(caps, sorted(caps), "the lighter the lane, the lower the ceiling")
+        self.assertEqual({k: (v["dispatches"], v["rounds"]) for k, v in budget["lanes"].items()},
+                         {"ready": (5, 2), "fast": (8, 3), "guided": (16, 5), "redesign": (5, 2)})
+
+    def test_a_dispatch_is_recorded_until_the_ceiling_then_refused(self):
+        cap = TB.load_budget()["lanes"]["redesign"]["dispatches"]
+        self.run_cli("redesign", "round", "design")
+        for _ in range(cap - 2):
+            self.assertEqual(self.run_cli("redesign", "dispatch", "cs-art-director")[0], 0)
+        code, text = self.run_cli("redesign", "dispatch", "cs-art-director")
+        self.assertEqual(code, 3)
+        self.assertIn("REFUSED", text)
+        self.assertIn("kept for QA and the reviewer", text)
+
+    def test_the_last_slots_stay_for_qa_and_the_reviewer(self):
+        cap = TB.load_budget()["lanes"]["redesign"]["dispatches"]
+        self.run_cli("redesign", "round", "design")
+        for _ in range(cap - 2):
+            self.run_cli("redesign", "dispatch", "cs-art-director")
+        self.assertEqual(self.run_cli("redesign", "dispatch", "cs-qa-producer")[0], 0)
+        self.run_cli("redesign", "round", "review")
+        self.assertEqual(self.run_cli("redesign", "dispatch", "cs-creative-director")[0], 0)
+        code, text = self.run_cli("redesign", "dispatch", "cs-qa-producer")
+        self.assertEqual(code, 3)
+        self.assertIn("ceiling of %d dispatches" % cap, text)
+
+    def test_the_panel_runs_once_per_round_and_the_director_reviews_once_per_checkpoint(self):
+        self.run_cli("guided", "round", "pitch")
+        self.assertEqual(self.run_cli("guided", "dispatch", "cs-audience-panel")[0], 0)
+        code, text = self.run_cli("guided", "dispatch", "cs-audience-panel")
+        self.assertEqual(code, 3)
+        self.assertIn("once per round", text)
+        self.assertEqual(self.run_cli("guided", "dispatch", "cs-creative-director")[0], 0)
+        self.assertEqual(self.run_cli("guided", "dispatch", "cs-creative-director")[0], 3)
+        self.assertEqual(self.run_cli("guided", "dispatch", "cs-creative-director", "--resume")[0], 0, "one re-check after REVISE")
+        self.assertEqual(self.run_cli("guided", "dispatch", "cs-creative-director", "--resume")[0], 3)
+        self.run_cli("guided", "round", "room")
+        self.assertEqual(self.run_cli("guided", "dispatch", "cs-audience-panel")[0], 0, "a new round has its own pass")
+
+    def test_rounds_stop_at_the_ceiling(self):
+        cap = TB.load_budget()["lanes"]["ready"]["rounds"]
+        for i in range(cap):
+            self.assertEqual(self.run_cli("ready", "round", "r%d" % i)[0], 0)
+        code, text = self.run_cli("ready", "round", "one more")
+        self.assertEqual(code, 3)
+        self.assertIn("%d rounds" % cap, text)
+
+    def test_the_report_says_used_against_the_ceiling_in_the_creators_dialect(self):
+        self.run_cli("fast", "round", "design")
+        self.run_cli("fast", "dispatch", "cs-art-director")
+        code, text = self.run_cli("fast", "report", "--dialect", "eg")
+        self.assertEqual(code, 0)
+        self.assertIn("1 وكيل من 8", text)
+        self.assertNotIn("استدعاء", text)
+        self.assertIn("1 جولة من 3", text)
+        self.assertIn("1 of 8", self.run_cli("fast", "report", "--dialect", "en")[1])
+        code, text = self.run_cli("fast", "report", "--left", "second QA pass", "--why", "the one open note is small")
+        self.assertIn("second QA pass", text)
+
+    def test_the_dispatch_prints_the_block_with_the_creators_words_and_stores_what_it_carried(self):
+        (self.post / "board.md").write_text("# لوحة" + chr(10) + "## كلام المبدع {#creator}" + chr(10) + "- [2026-01-05T10:00:00Z] أول ملاحظة" + chr(10) +
+                                            "- [2026-01-05T10:05:00Z] تاني ملاحظة" + chr(10) + "  على سطرين" + chr(10), encoding="utf-8")
+        self.run_cli("ready", "round", "design")
+        code, text = self.run_cli("ready", "dispatch", "cs-art-director")
+        self.assertEqual(code, 0)
+        self.assertIn("1. تاني ملاحظة", text)
+        self.assertLess(text.index("تاني ملاحظة"), text.index("أول ملاحظة"), "newest first")
+        self.assertIn("وكيل", text)
+        record = TB.read_record(self.post, "ready")
+        self.assertEqual(record["dispatches"][0]["carried"], 2)
+        self.assertEqual(self.run_cli("ready", "brief")[0], 0)
+        spec = self.post / "spec.json"
+        spec.write_text(json.dumps({"slides": [{"id": "s01"}, {"id": "s02"}], "ext": {"teamLog": [{"k": "director", "t": "x"}, {"k": "design", "t": "QA: ok؛ المدير الإبداعي: SHIP"}]}}), encoding="utf-8")
+        self.assertNotIn("T12", codes(BC.check_board("", "ready", str(spec), TODAY)))
+        record["dispatches"][0]["carried"] = 0       # a dispatch recorded without the block
+        (self.post / "team-budget.json").write_text(json.dumps(record), encoding="utf-8")
+        self.assertIn("T12", codes(BC.check_board("", "ready", str(spec), TODAY)))
+
+    def test_a_role_name_that_is_not_one_of_the_nine_is_refused(self):
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            code, _ = self.run_cli("guided", "dispatch", "cs-audience-pannel")
+        self.assertEqual(code, 64)
+        self.assertIn("cs-audience-panel", err.getvalue())
+
+    def test_the_post_lock_is_taken_and_a_busy_post_is_a_conflict(self):
+        (self.post / "spec.json.lock").write_text(str(os.getpid()), encoding="utf-8")  # a live writer: this process
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            code, _ = self.run_cli("ready", "round", "design")
+        self.assertEqual(code, 75)
+        self.assertIn("another writer holds", err.getvalue())
+
+    def test_delivery_is_refused_over_a_ceiling(self):
+        cap = TB.load_budget()["lanes"]["ready"]["dispatches"]
+        record = {"schemaVersion": 1, "lane": "ready", "rounds": [{"name": "d", "at": "x"}],
+                  "dispatches": [{"role": "cs-art-director", "round": 1, "resume": False, "at": "x"}] * (cap + 1)}
+        (self.post / "team-budget.json").write_text(json.dumps(record), encoding="utf-8")
+        spec = self.post / "spec.json"
+        spec.write_text(json.dumps({"slides": [{"id": "s%02d" % i} for i in range(1, 6)], "ext": {"teamLog": [
+            {"k": "director", "t": "قرار"}, {"k": "design", "t": "QA: ok؛ المدير الإبداعي: SHIP"}]}}), encoding="utf-8")
+        rep = BC.check_board("", "ready", str(spec), TODAY)
+        self.assertIn("T08", codes(rep))
+        (self.post / "team-budget.json").unlink()
+        self.assertNotIn("T08", codes(BC.check_board("", "ready", str(spec), TODAY)))
+
+class TestShipNeedsEverySlideOpened(unittest.TestCase):
+    """Item 4: a SHIP is refused unless the verdict lists the file of every slide the reviewer opened."""
+
+    def test_the_guided_final_review_must_list_every_slide(self):
+        without = FINAL_REVIEW.replace("\n" + OPENED_ALL, "")
+        self.assertIn("T10", codes(run(board("final", review=without), "final")))
+        partial = FINAL_REVIEW.replace("، 05.png", "").replace("، 09.png", "")
+        report = run(board("final", review=partial), "final")
+        self.assertIn("T10", codes(report))
+        message = next(i["message"] for i in report.items if i["code"] == "T10")
+        self.assertIn("05", message)
+        self.assertIn("09", message)
+        self.assertNotIn("T10", codes(run(board("final"), "final")))
+
+    def test_a_verdict_file_is_checked_against_the_deck(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            spec = Path(tmp) / "spec.json"
+            spec.write_text(json.dumps({"slides": [{"id": "s%02d" % i} for i in range(1, 9)], "ext": {"teamLog": [
+                {"k": "director", "t": "قرار"}, {"k": "design", "t": "QA: ok؛ المدير الإبداعي: SHIP"}]}}), encoding="utf-8")
+            card = Path(tmp) / "review-final.md"
+            card.write_text("المرحلة: final\nالحكم: SHIP\nفتحت: 01-cover.png، 02.png، 03.png\n", encoding="utf-8")
+            report = BC.check_board("", "ready", str(spec), TODAY, [str(card)])
+            self.assertIn("T10", codes(report))
+            card.write_text("QA: ok\nفتحت: 01-cover.png، " + "، ".join("%02d.png" % i for i in range(2, 9)) + "، contact-sheet.png\n", encoding="utf-8")
+            self.assertNotIn("T10", codes(BC.check_board("", "ready", str(spec), TODAY, [str(card)])))
+            card.write_text("QA: ok\n", encoding="utf-8")
+            self.assertIn("T10", codes(BC.check_board("", "ready", str(spec), TODAY, [str(card)])))
+            card.write_text("الحكم: REVISE\nملاحظة لـcs-art-director: سلايد 4\n", encoding="utf-8")
+            self.assertNotIn("T10", codes(BC.check_board("", "ready", str(spec), TODAY, [str(card)])), "only a SHIP needs the list")
+
+    def test_the_verdict_files_are_read_on_their_own_once_qa_and_the_reviewer_were_dispatched(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            post = Path(tmp)
+            spec = post / "spec.json"
+            spec.write_text(json.dumps({"slides": [{"id": "s%02d" % i} for i in range(1, 9)], "ext": {"teamLog": [
+                {"k": "director", "t": "قرار"}, {"k": "design", "t": "QA: ok؛ المدير الإبداعي: SHIP"}]}}), encoding="utf-8")
+            (post / "art-handin.md").write_text("دفعة 1 — تمّ: " + " ".join("s%02d" % i for i in range(1, 9)) + " — لسه: لا شيء\n", encoding="utf-8")
+            (post / "team-budget.json").write_text(json.dumps({"schemaVersion": 1, "lane": "fast", "rounds": [{"name": "r", "at": "x"}], "dispatches": [
+                {"role": role, "round": 1, "resume": False, "at": "x"} for role in ("cs-art-director", "cs-qa-producer", "cs-creative-director")]}), encoding="utf-8")
+            check = lambda: BC.check_board("", "fast", str(spec), TODAY)
+            missing = [i["where"] for i in check().items if i["code"] == "T10"]
+            self.assertEqual(sorted(missing), ["qa-card.md", "review-final.md"], "no flag needed: the files are expected")
+            names = ["01-cover.png"] + ["%02d.png" % i for i in range(2, 9)]
+            renders = post / "kit" / "3x4"
+            renders.mkdir(parents=True)
+            for n in names:
+                (renders / n).write_bytes(("render " + n).encode())
+            half = "فتحت: 01-cover.png، 02.png، 03.png\n"
+            (post / "qa-card.md").write_text("QA: ok\n" + half, encoding="utf-8")
+            (post / "review-final.md").write_text("المرحلة: final\nالحكم: SHIP\n" + half, encoding="utf-8")
+            self.assertEqual(len([i for i in check().items if i["code"] == "T10"]), 2)
+            full = "فتحت: " + "، ".join(names) + "\n"
+            (post / "qa-card.md").write_text("QA: ok\n" + full, encoding="utf-8")
+            (post / "review-final.md").write_text("المرحلة: final\nالحكم: SHIP\n" + full, encoding="utf-8")
+            report = check()
+            self.assertNotIn("T10", codes(report))
+            self.assertIn("T11", codes(report), "a list not sealed against the renders is a FIX")
+            # A name that is not a render of this revision is refused.
+            (post / "qa-card.md").write_text("QA: ok\n" + full.replace("03.png", "99.png"), encoding="utf-8")
+            self.assertIn("T10", codes(check()))
+            (post / "qa-card.md").write_text("QA: ok\n" + full, encoding="utf-8")
+            # Sealing records each render's hash; a render that changes afterwards makes the list stale.
+            for name in ("qa-card.md", "review-final.md"):
+                self.assertEqual(BC.main(["--seal", str(post / name)]), 0)
+            report = check()
+            self.assertNotIn("T10", codes(report))
+            self.assertNotIn("T11", codes(report))
+            (renders / "05.png").write_bytes(b"re-rendered")
+            report = check()
+            self.assertIn("T10", codes(report))
+            self.assertIn("05.png", " ".join(i["message"] for i in report.items if i["code"] == "T10"))
+            (post / "team-budget.json").unlink()
+            (post / "qa-card.md").unlink()
+            self.assertNotIn("T10", codes(check()), "a post made before the budget record is left alone")
+
+    def test_the_roles_print_the_line_the_checker_reads(self):
+        roles = {p.stem: p.read_text(encoding="utf-8") for p in (TEAM / "roles").glob("*.md")}
+        self.assertIn("فتحت:", roles["cs-creative-director"])
+        self.assertIn("فتحت:", roles["cs-qa-producer"])
+
+
+class TestEveryLaneCanFinishItsLongestPath(unittest.TestCase):
+    """Each lane's ordinary path, role by role, fits its ceilings; a lane that could not finish would be a rule nobody can follow."""
+    WALKS = {
+        "ready": [("design", ["cs-art-director", "cs-qa-producer", "cs-creative-director"]), ("fix", ["cs-art-director", "cs-qa-producer"])],
+        "fast": [("hooks", ["cs-strategist", "cs-arabic-editor"]), ("design", ["cs-art-director", "cs-qa-producer", "cs-creative-director"]),
+                 ("fix", ["cs-art-director", "cs-qa-producer", "cs-creative-director"])],
+        "redesign": [("design", ["cs-art-director", "cs-qa-producer", "cs-creative-director"]), ("fix", ["cs-art-director", "cs-qa-producer"])],
+        # The pitch and the hook duel are one round with one panel call; the hybrid vote is a resume of it.
+        "guided": [("pitch", ["cs-strategist", "cs-copywriter", "cs-audience-panel", "+cs-audience-panel", "cs-creative-director"]),
+                   ("room", ["cs-copywriter", "cs-arabic-editor", "cs-audience-panel", "cs-creative-director"]),
+                   ("design", ["cs-art-director", "cs-motion-designer"]),
+                   ("review", ["cs-qa-producer", "cs-creative-director"]),
+                   ("fix", ["cs-art-director", "cs-qa-producer", "cs-creative-director"])],
+    }
+
+    def test_the_longest_ordinary_path_of_every_lane_fits_its_ceilings(self):
+        for lane, rounds in self.WALKS.items():
+            with tempfile.TemporaryDirectory() as tmp:
+                post = Path(tmp)
+                out = io.StringIO()
+                for name, roles in rounds:
+                    with contextlib.redirect_stdout(out):
+                        self.assertEqual(TB.main(["--post", str(post), "--lane", lane, "round", name]), 0, (lane, name, out.getvalue()))
+                        for role in roles:
+                            resume = role.startswith("+")
+                            argv = ["--post", str(post), "--lane", lane, "dispatch", role.lstrip("+")] + (["--resume"] if resume else [])
+                            self.assertEqual(TB.main(argv), 0, (lane, name, role, out.getvalue()))
+                cap = TB.load_budget()["lanes"][lane]
+                record = TB.read_record(post, lane)
+                self.assertLessEqual(len(record["dispatches"]), cap["dispatches"], lane)
+                self.assertLessEqual(len(record["rounds"]), cap["rounds"], lane)
+                self.assertEqual(TB.over_ceiling(TB.load_budget(), lane, record), [], lane)
+
+    def test_a_resume_needs_a_pass_to_resume(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                TB.main(["--post", tmp, "--lane", "guided", "round", "duel"])
+                self.assertEqual(TB.main(["--post", tmp, "--lane", "guided", "dispatch", "cs-audience-panel", "--resume"]), 3)
+                self.assertEqual(TB.main(["--post", tmp, "--lane", "guided", "dispatch", "cs-audience-panel"]), 0)
+                self.assertEqual(TB.main(["--post", tmp, "--lane", "guided", "dispatch", "cs-audience-panel", "--resume"]), 0)
+                self.assertEqual(TB.main(["--post", tmp, "--lane", "guided", "dispatch", "cs-audience-panel", "--resume"]), 3)
+
+
+class TestArtWorksInBatches(unittest.TestCase):
+    """Item 3: the art director reports after every batch, so a silent turn cap cannot hide unfinished slides."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.post = Path(self.tmp.name)
+        self.spec = self.post / "spec.json"
+        self.spec.write_text(json.dumps({"slides": [{"id": "s%02d" % i} for i in range(1, 8)], "ext": {"teamLog": [
+            {"k": "director", "t": "قرار"}, {"k": "design", "t": "QA: ok؛ المدير الإبداعي: SHIP"}]}}), encoding="utf-8")
+
+    def dispatched(self):
+        (self.post / "team-budget.json").write_text(json.dumps({"schemaVersion": 1, "lane": "fast", "rounds": [{"name": "d", "at": "x"}],
+            "dispatches": [{"role": "cs-art-director", "round": 1, "resume": False, "at": "x"}]}), encoding="utf-8")
+
+    def test_an_art_pass_without_a_hand_in_is_refused(self):
+        self.dispatched()
+        self.assertIn("T09", codes(BC.check_board("", "fast", str(self.spec), TODAY)))
+
+    def test_a_partial_hand_in_names_the_slides_not_done(self):
+        self.dispatched()
+        (self.post / "art-handin.md").write_text("دفعة 1 — تمّ: s01 s02 s03 — لسه: s04 s05 s06 s07\n", encoding="utf-8")
+        report = BC.check_board("", "fast", str(self.spec), TODAY)
+        self.assertIn("T09", codes(report))
+        self.assertIn("s04", next(i["message"] for i in report.items if i["code"] == "T09"))
+        with (self.post / "art-handin.md").open("a", encoding="utf-8") as handle:
+            handle.write("دفعة 2 — تمّ: s04 s05 s06 s07 — لسه: لا شيء\n")
+        self.assertNotIn("T09", codes(BC.check_board("", "fast", str(self.spec), TODAY)))
+
+    def test_a_post_made_before_the_budget_record_is_left_alone(self):
+        self.assertNotIn("T09", codes(BC.check_board("", "fast", str(self.spec), TODAY)))
+
+    def test_the_role_and_the_run_sheet_say_how_to_batch_and_where_the_hand_in_goes(self):
+        art = (TEAM / "roles" / "cs-art-director.md").read_text(encoding="utf-8")
+        for token in ("art-handin.md", "دفعة N — تمّ:", "at most three slides", "turn cap"):
+            self.assertIn(token, art)
+        rounds = (REPO / "plugins/carousel-studio/skills/carousel-create/references/rounds.md").read_text(encoding="utf-8")
+        for token in ("art-handin.md", "batches of at most three", "that dispatch counts"):
+            self.assertIn(token, rounds)
+
+
+class TestCeilingsAreOneSource(unittest.TestCase):
+    def test_the_run_sheet_table_matches_the_data_file(self):
+        rounds = (REPO / "plugins/carousel-studio/skills/carousel-create/references/rounds.md").read_text(encoding="utf-8")
+        table = rounds[rounds.index("## 0a."):rounds.index("## 0b.")]
+        for lane, label in (("ready", "Ready script"), ("fast", "Team fast"), ("guided", "Guided"), ("redesign", "Redesign only")):
+            cap = TB.load_budget()["lanes"][lane]
+            row = next(line for line in table.splitlines() if line.startswith("| " + label))
+            cells = [c.strip() for c in row.strip("|").split("|")]
+            self.assertEqual((int(cells[1]), int(cells[2])), (cap["dispatches"], cap["rounds"]), lane)
+
+    def test_the_skill_and_the_roles_point_at_the_budget_and_the_notes(self):
+        skill = (REPO / "plugins/carousel-studio/skills/carousel-create/SKILL.md").read_text(encoding="utf-8")
+        for token in ("team_budget.py", "spec_edit.py note", "brand_io.py questions"):
+            self.assertIn(token, skill)
+        charter = (TEAM / "charter.md").read_text(encoding="utf-8")
+        self.assertIn("creator's words so far", charter)
+        self.assertIn("Change `spec.json` only through `spec_edit.py`", charter)
 
 
 class TestMemoryEntryDocs(unittest.TestCase):

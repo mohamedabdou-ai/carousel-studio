@@ -331,6 +331,25 @@ def structure_checks(spec, checkpoint, brand=None):
 # ---- lint ---------------------------------------------------------------------------------------------------------------------
 
 
+def team_checks(path, spec, checkpoint):
+    """A post made by the 2.0 team carries ``ext.lighterTeam`` and a budget record beside it (``team_budget.py``). From checkpoint design a
+    missing or empty record is a problem, so skipping the command cannot switch the ceilings off. A post without the stamp is left alone."""
+    stamp = (spec.get("ext") or {}).get("lighterTeam") if isinstance(spec.get("ext"), dict) else None
+    if not stamp or path == "-" or CHECKPOINTS.index(checkpoint) < CHECKPOINTS.index("design"):
+        return []
+    record = Path(path).resolve().with_name("team-budget.json")
+    where = "/ext/lighterTeam"
+    try:
+        data = json.loads(record.read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError):
+        return [{"path": where, "message": "this post was made by the 2.0 team and has no budget record (team-budget.json beside the spec): run team_budget.py before each Agent call and each round | البوست ده من فريق 2.0 ومفيش سجل ميزانية جنبه"}]
+    if not isinstance(data, dict) or data.get("lane") not in ("ready", "fast", "guided", "redesign"):
+        return [{"path": where, "message": "the budget record names no lane (team_budget.py --lane L init) | سجل الميزانية من غير مسار"}]
+    if CHECKPOINTS.index(checkpoint) >= CHECKPOINTS.index("ready") and not data.get("rounds"):
+        return [{"path": where, "message": "the budget record counts no round: the team's rounds were not recorded (team_budget.py round NAME) | الجولات ماتسجلتش"}]
+    return []
+
+
 def load_history(name):
     data = read_document(name, "history file")
     if isinstance(data, dict) and isinstance(data.get("hooks"), dict):
@@ -406,6 +425,8 @@ def main(argv=None):
     except CSError as exc:
         fail(exc.code, str(exc), 64 if exc.code == "E_USAGE" else 70)
     structure = structure_checks(doc, args.checkpoint, brand) if args.checkpoint and not errors else []
+    if args.checkpoint and not errors and args.kind == "spec":
+        structure += team_checks(args.file, doc, args.checkpoint)
     free_structure, free_notes = free_checks(doc) if args.kind == "spec" and not errors else ([], [])
     structure += free_structure
     qa = run_lint(doc, brand, history) if args.lint and not errors else None

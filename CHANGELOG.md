@@ -24,6 +24,15 @@ All notable changes to Carousel Studio (كاروسيل ستوديو) are recorde
 - The creator's route is asked once after the first design approval and saved in `brand.ext.publishRoute` (tool name, profile name there, platforms, staging, what the assistant must never do; `brand.ext.publish` keeps its 1.2.0 meaning). Ready steps for manual posting, Meta Business Suite, a generic connected tool and Upload-Post. After publishing the live post is compared with the handoff in one line and its address and date are recorded in the post's record and in the hook history.
 - PRIVACY: the publishing row no longer says the plugin bundles no publishing-tool recipes. It now ships short written recipes that only tell the assistant how to drive the tool the creator connected. The plugin's scripts still make no network request, never call a publishing tool and never ask for, store or pass a key, token or password.
 
+### A lighter team that asks once, and checks without noise
+
+- Each lane has a ceiling of agent calls and rounds (ready script 5 and 2, fast 8 and 3, guided 16 and 5, redesign only 5 and 2), kept in one data file and counted by `team_budget.py`. At a ceiling the team ships what passes and says in one line what it left out; the report ends with what was used against the ceiling. The audience panel runs once per round and the Creative Director once per checkpoint; the pitch and the hook duel are one round when a cover already leads.
+- The art director works in batches of three slides and leaves a hand-in after each, so a pass that runs out of turns can be resumed instead of lost; every agent is told what to do near its turn limit. A reviewer may say SHIP only after listing the file of every slide it opened.
+- What the creator says while the team works is saved with `spec_edit.py note` and opens every later brief word for word. The by-hand edits of the sessions (item rows, bullets, the team log, the Studio link, a known note) have `spec_edit.py` commands, and the roles never edit the spec file themselves.
+- The opening questions (look, dialect, digits, cover kind, logo, kind of call to action, first comment, publishing route) are asked once and kept in the brand (`brand_io.py questions` and `answer`); a brand from 1.2.0 is asked once and works unchanged.
+- Fewer false alarms: a closing the creator asked for is not flagged as a repeat, a cover typed as two lines becomes headline and sub, an Arabic post never gets the English «Next step» label, two Latin words after a handle keep their order, and a note the team accepted is one line in the report instead of a row on every export.
+- One lock for every writer of a post, the scripts that write to a path the creator gives (`--out`, `-o`, a slug, a linked spec) refuse one that leaves the post's or the brand's folder (a file named on purpose to read, such as an import source, is still allowed), a page's export list cannot write outside the output folder, a dead writer's lock is taken over, the CI calls the test suites by names that exist, and every Python script sets its own output encoding.
+
 ## [1.2.0] - 2026-11-12
 
 ### Script and picture repairs

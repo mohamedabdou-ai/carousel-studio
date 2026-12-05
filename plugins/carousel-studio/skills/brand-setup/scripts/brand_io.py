@@ -55,7 +55,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _cs import canon, hook_history, paths, schema  # noqa: E402
+from _cs import CSError, canon, hook_history, paths, schema  # noqa: E402
 import presenter_assets as presenter  # noqa: E402
 
 paths.ensure_utf8_stdio()
@@ -154,53 +154,18 @@ def save_brand(args, brand):
     return p
 
 
-def _try_lock(handle):
-    if os.name == "nt":
-        import msvcrt
-        handle.seek(0)
-        msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
-    else:
-        import fcntl
-        fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
-
-
 @contextmanager
 def brand_lock(profile):
-    """Serialize brand writers across atomic profile replacements.
-
-    One lock file per brand in <workspace>/.locks/, never inside the brand folder; it is removed when the lock is released."""
-    folder = profile.parent.parent.parent / ".locks"
-    folder.mkdir(parents=True, exist_ok=True)
-    file = folder / (profile.parent.name + ".lock")
-    handle = None
-    for _ in range(3):  # a holder that releases deletes the file: lock the file that is still there
-        candidate = file.open("a+b")
-        try:
-            _try_lock(candidate)
-        except OSError:
-            candidate.close()
-            fail("E_CONFLICT", "this brand is being saved by another session; try again in a moment | "
-                 "البراند ده بيتحفظ دلوقتي من جلسة تانية، جرّب تاني بعد لحظات", EXIT_CONFLICT)
-        try:
-            same = os.path.samestat(os.fstat(candidate.fileno()), os.stat(file))
-        except OSError:
-            same = False
-        if same:
-            handle = candidate
-            break
-        candidate.close()
-    if handle is None:
-        fail("E_CONFLICT", "this brand is being saved by another session; try again in a moment | "
-             "البراند ده بيتحفظ دلوقتي من جلسة تانية، جرّب تاني بعد لحظات", EXIT_CONFLICT)
+    """Serialize brand writers: the shared OS-level lock of ``_cs/paths.py``, its conflict turned into this script's own error."""
+    cm = paths.brand_lock(profile)
+    try:
+        cm.__enter__()
+    except CSError as exc:
+        fail("E_CONFLICT", str(exc), EXIT_CONFLICT)
     try:
         yield
     finally:
-        handle.close()  # releases the lock
-        try:
-            file.unlink()
-            folder.rmdir()
-        except OSError:
-            pass
+        cm.__exit__(None, None, None)
 
 
 def locale_defaults():
@@ -1125,6 +1090,85 @@ def cmd_pose_edit(args):
     return EXIT_OK
 
 
+# ----------------------------------------------------------------------------- opening questions
+# The questions a post opens with are asked once and kept in the brand: `questions` says which the brand still lacks, `answer` saves one.
+# Everything lives in the brand's own fields (`locale.*`, `ext.*`), no schema change, so a brand written by 2.0 still loads on 1.2.0.
+# "ask" is an answer too: the creator chose to be asked each time, and that is not asked again.
+OPENING_QUESTIONS = {
+    "look": {"path": "ext.styleChoice", "values": ("creator", "notebook", "poster", "swiss", "interface", "heritage", "ask"),
+             "ask": {"eg": "تحب الستايل ثابت (كريتور / نوت بوك / بوستر) ولا أعرضلك الاختيار كل مرة؟",
+                     "msa-white": "هل تريد أسلوبًا ثابتًا (كريتور أو نوت بوك أو بوستر) أم أعرض عليك الاختيار كل مرة؟",
+                     "en": "Keep one look (creator, notebook or poster), or choose each time?"}},
+    "dialect": {"path": "locale.dialect", "values": DIALECTS,
+                "ask": {"eg": "نكتب بأنهي لهجة؟", "msa-white": "بأي لهجة نكتب؟", "en": "Which dialect do we write in?"}},
+    "digits": {"path": "locale.digits", "values": ("western", "arabic-indic"),
+               "ask": {"eg": "الأرقام 1 2 3 ولا ١ ٢ ٣؟", "msa-white": "هل تفضّل الأرقام 1 2 3 أم ١ ٢ ٣؟", "en": "Western digits (1 2 3) or Arabic-Indic (١ ٢ ٣)?"}},
+    "cover-kind": {"path": "ext.coverKind", "values": ("video", "still", "ask"),
+                   "ask": {"eg": "الغلاف يتحرك (فيديو) ولا صورة ثابتة؟", "msa-white": "هل يكون الغلاف متحركًا (فيديو) أم صورة ثابتة؟",
+                           "en": "A moving cover (video) or a still one?"}},
+    "logo": {"path": "ext.logoChoice", "values": ("show", "hide", "ask"),
+             "ask": {"eg": "اللوجو يظهر على السلايدات؟", "msa-white": "هل يظهر الشعار على الشرائح؟", "en": "Show the logo on the slides?"}},
+    "cta-kind": {"path": "ext.ctaKind", "values": ("save", "send", "question", "keyword-dm", "follow", "ask"),
+                 "ask": {"eg": "الدعوة في آخر سلايد دايمًا إيه: حفظ، إرسال، سؤال، كلمة في الكومنت ولا متابعة؟",
+                         "msa-white": "ما الدعوة الثابتة في آخر شريحة: حفظ أو إرسال أو سؤال أو كلمة في التعليق أو متابعة؟",
+                         "en": "What should the last slide always ask: save, send, a question, a comment keyword or follow?"}},
+    "first-comment": {"path": "ext.firstComment", "values": ("write", "skip", "ask"),
+                      "ask": {"eg": "أكتبلك أول كومنت مع كل بوست؟", "msa-white": "هل أكتب لك أول تعليق مع كل منشور؟", "en": "Write a first comment with every post?"}},
+    "publish-route": {"path": "ext.publishRoute", "alsoAnswered": ("ext.publish",), "values": (),
+                      "ask": {"eg": "بتنشر إزاي؟ بإيدك ولا بأداة متوصّلة؟", "msa-white": "كيف تنشر؟ بنفسك أم بأداة متصلة؟",
+                              "en": "How do you publish: by hand or through a connected tool?"}},
+}
+
+
+def opening_status(brand):
+    """{id: saved value or None} for every opening question; the route is answered by either of its two homes."""
+    out = {}
+    for qid, q in OPENING_QUESTIONS.items():
+        value = None
+        for path in (q["path"],) + tuple(q.get("alsoAnswered", ())):
+            try:
+                found = get_path(brand, path)
+            except Fail:
+                found = None
+            if found not in (None, "", {}):
+                value = found
+                break
+        out[qid] = value
+    return out
+
+
+def cmd_questions(args):
+    """Which opening questions this brand has not answered yet (ask only those, and never what the creator's message already says)."""
+    brand = load_brand(args, args.slug)
+    status = opening_status(brand)
+    ui = (brand.get("locale") or {}).get("uiDialect") or (brand.get("locale") or {}).get("dialect") or "eg"
+    lang = ui if ui in ("eg", "en") else "msa-white"
+    pending = [{"id": qid, "path": OPENING_QUESTIONS[qid]["path"], "values": list(OPENING_QUESTIONS[qid]["values"]),
+                "ask": OPENING_QUESTIONS[qid]["ask"][lang]} for qid, v in status.items() if v is None]
+    answered = {qid: v for qid, v in status.items() if v is not None}
+    text = "\n".join(["%s — %s" % (p["id"], p["ask"]) for p in pending]) or "كل أسئلة البداية متجاوبة"
+    emit(args, {"ok": True, "slug": args.slug, "ask": pending, "answered": answered}, text)
+    return EXIT_OK
+
+
+def cmd_answer(args):
+    """Save the creator's answer to one opening question in the brand (one sentence from them changes any answer)."""
+    q = OPENING_QUESTIONS.get(args.id)
+    if q is None:
+        fail("E_USAGE", "--id must be one of: %s" % ", ".join(OPENING_QUESTIONS), EXIT_USAGE)
+    brand = load_brand(args, args.slug)
+    if args.id == "publish-route":
+        fail("E_USAGE", "the publishing route has its own command: carousel-design/scripts/publish_kit.py route --set", EXIT_USAGE)
+    if args.value not in q["values"]:
+        fail("E_USAGE", "%s takes one of: %s" % (args.id, ", ".join(q["values"])), EXIT_USAGE)
+    set_path(brand, q["path"], args.value)
+    brand["updatedAt"] = now_iso()
+    check_or_fail(brand)
+    save_brand(args, brand)
+    emit(args, {"ok": True, "slug": args.slug, "id": args.id, "path": q["path"], "value": args.value}, "تم حفظ %s: %s" % (args.id, args.value))
+    return EXIT_OK
+
+
 # ----------------------------------------------------------------------------- CLI
 def build_parser():
     common = Parser(add_help=False)
@@ -1172,6 +1216,9 @@ def build_parser():
     add("backfill-hooks", cmd_backfill_hooks, slug)
     add("learn-hooks", cmd_learn_hooks, slug, (("--file",), {"required": True}))
     add("memory", cmd_memory, slug)
+    add("questions", cmd_questions, slug)
+    add("answer", cmd_answer, slug, (("--id",), {"required": True, "choices": tuple(OPENING_QUESTIONS), "help": "the opening question answered"}),
+        (("--value",), {"required": True}))
     pose = (("--pose",), {"required": True, "choices": ("avatar", *presenter.POSES)})
     add("pose-add", cmd_pose_edit, slug, pose, (("--file",), {"required": True}),
         (("--framed",), {"action": "store_true", "help": "use a frame even when the photo has transparency"}),
@@ -1185,12 +1232,12 @@ def build_parser():
 def main(argv=None):
     args = build_parser().parse_args(argv)
     if args.cmd in ("get", "set", "save-section", "resume", "validate", "migrate", "capsule", "snapshot-hash",
-                    "approve", "remember", "memory", "record-hook", "backfill-hooks", "learn-hooks",
+                    "approve", "remember", "memory", "questions", "answer", "record-hook", "backfill-hooks", "learn-hooks",
                     "pose-add", "pose-list", "pose-remove", "pose-frequency") and not args.slug:
         sys.stderr.write("cs-error: E_USAGE: %s needs --slug\n" % args.cmd)
         return EXIT_USAGE
     try:
-        writes_existing = ("set", "save-section", "migrate", "approve", "remember", "pose-add", "pose-remove", "pose-frequency")
+        writes_existing = ("set", "save-section", "migrate", "approve", "remember", "answer", "pose-add", "pose-remove", "pose-frequency")
         if args.cmd in writes_existing and brand_path(args, args.slug).exists():
             with brand_lock(brand_path(args, args.slug)):
                 rc = args.func(args)
