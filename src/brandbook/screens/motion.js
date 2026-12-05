@@ -136,6 +136,7 @@ function MotionScreen(ctx) {
   var stageHost = h("div", { class: "ui-motion-stage" });
   var controls = h("div", { class: "ui-motion-controls" });
   var badgeHost = h("div", { class: "ui-loopbadge" });
+  var suggestHost = h("p", { class: "ui-note ui-motion-suggest", hidden: true, dataset: { csSuggest: "" } });
   var gridHost = h("div", { class: "ui-mtiles", role: "group", "aria-labelledby": "ui-h-gallery", dataset: { csGallery: "" } });
   var offHost = h("div", { class: "ui-mtiles-off" });
   var infoHost = h("div", { class: "ui-motion-info" });
@@ -145,7 +146,7 @@ function MotionScreen(ctx) {
   var pristine = null, tiles = [], watcher = null, scheduler = null, sheetOpen = false, painted = null, sheetSize = null;
   var quiet = function () { return reduced && !fullMotion; };    // the system asks for less motion and the creator has not turned the full motion on
   var phone = function () { return !!(window.matchMedia && window.matchMedia("(max-width: 759px)").matches); };
-  var bodyId = U.uid("motion-tiles"), body = h("div", { class: "ui-motion-body", id: bodyId }, gridHost, offHost, infoHost);
+  var bodyId = U.uid("motion-tiles"), body = h("div", { class: "ui-motion-body", id: bodyId }, suggestHost, gridHost, offHost, infoHost);
 
   el.appendChild(h("header", { class: "ui-screen-head" }, h("h1", { class: "ui-h1", id: "ui-h-motion" }, t("motion.title")), h("p", { class: "ui-lede" }, t("motion.lede"))));
   var grip = h("div", { class: "ui-sheet-grip", "aria-hidden": "true" }, h("span"));
@@ -336,10 +337,10 @@ function MotionScreen(ctx) {
     var off = !!entry.reason;
     var fit = h("small", { class: "ui-mtile-fit" }, t("motion.fit." + entry.id));
     var why = entry.reason ? h("small", { class: "ui-mtile-reason" }, t("motion.reason." + entry.reason)) : h("small", { class: "ui-mtile-reason", hidden: true });
-    var meta = h("span", { class: "ui-mtile-meta" }, h("span", { class: "ui-mtile-name" }, h("strong", {}, name), entry.chosen ? icon("circle-check") : null),
-      entry.suggested ? h("span", { class: "ui-mtile-why" }, pill(t("motion.recommended"), "ok", "sparkles"), h("small", {}, msgOf(entry.why))) : null, off ? null : fit, why);
+    var meta = h("span", { class: "ui-mtile-meta" }, h("span", { class: "ui-mtile-name" }, h("strong", {}, name), entry.suggested ? icon("sparkles", "ui-mtile-star") : null, entry.chosen ? icon("circle-check", "ui-mtile-check") : null),
+      entry.suggested ? h("span", { class: "ui-mtile-why" }, pill(t("motion.recommended"), "ok", "sparkles")) : null, off ? null : fit, why);
     var button = h("button", { type: "button", class: "ui-mtile", "aria-pressed": String(entry.chosen), disabled: off, dataset: { recipe: entry.id, state: off ? entry.reason : entry.suggested ? "suggested" : "ok" },
-      "aria-label": name + (off ? " · " + t("motion.reason." + entry.reason) : " · " + t("motion.fit." + entry.id)), onclick: function () { pick(tile); } }, f.frame, meta);
+      "aria-label": name + (off ? " · " + t("motion.reason." + entry.reason) : (entry.suggested ? " · " + t("motion.recommended") : "") + " · " + t("motion.fit." + entry.id)), onclick: function () { pick(tile); } }, f.frame, meta);
     var wrap = h("div", { class: "ui-mtile-wrap" + (off ? " is-off" : "") + (entry.chosen ? " is-chosen" : "") }, button);
     var tile = { id: entry.id, off: off, label: entry.label, feel: entry.feel, wrap: wrap, button: button, inner: f.inner, reasonEl: why, fitEl: fit, player: null, timeline: null, visible: false, failed: false, last: 0 };
     if (!off) f.inner.appendChild(pristine.cloneNode(true));          // the poster until the loop is built
@@ -354,7 +355,7 @@ function MotionScreen(ctx) {
 
   function paintGallery() {
     stopTiles(); releaseFrames(gridHost); releaseFrames(offHost);
-    clear(gridHost); clear(offHost); clear(infoHost);
+    clear(gridHost); clear(offHost); clear(infoHost); clear(suggestHost); suggestHost.hidden = true;
     var m = coverMotion(ctx);
     if (m.clip) {
       infoHost.appendChild(h("div", { class: "ui-label" }, t("motion.seconds")));
@@ -372,6 +373,8 @@ function MotionScreen(ctx) {
       excluded: onPresenter ? guard("motion.excluded", function () { return CS.core.registry.getPreset(presetId).motion.presenterExcluded || []; }, []) : [],
       inspect: motionApi.inspect ? guard("motion.inspect", function () { return motionApi.inspect(pristine); }, { number: true, presenter: true }) : { number: true, presenter: true }, rec: rec, current: m.recipe || "none" });
     painted = { rec: rec || {}, seconds: m.seconds || 6, model: model };
+    var lead = model.tiles.filter(function (x) { return x.suggested; })[0];
+    if (lead) { suggestHost.hidden = false; suggestHost.appendChild(icon("lightbulb")); suggestHost.appendChild(h("span", {}, h("strong", {}, msgOf(lead.label)), " · ", msgOf(lead.why))); }
     var first = true;
     model.tiles.forEach(function (entry) {
       var tile = tileFor(entry, model);
@@ -393,8 +396,8 @@ function MotionScreen(ctx) {
     tiles.forEach(function (tile) {
       var on = tile.id === current;
       tile.button.setAttribute("aria-pressed", String(on)); tile.wrap.classList.toggle("is-chosen", on);
-      var nameEl = tile.button.querySelector(".ui-mtile-name"), mark = nameEl && nameEl.querySelector(".ui-i");
-      if (on && !mark && nameEl) nameEl.appendChild(icon("circle-check")); else if (!on && mark) mark.remove();
+      var nameEl = tile.button.querySelector(".ui-mtile-name"), mark = nameEl && nameEl.querySelector(".ui-mtile-check");
+      if (on && !mark && nameEl) nameEl.appendChild(icon("circle-check", "ui-mtile-check")); else if (!on && mark) mark.remove();
     });
   }
 

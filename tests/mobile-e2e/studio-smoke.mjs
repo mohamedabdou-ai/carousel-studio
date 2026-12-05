@@ -379,7 +379,7 @@ for (const [label, viewport] of [["phone", { width: 390, height: 844 }], ["deskt
       const tiles = [...document.querySelectorAll(".ui-mtile-wrap:not(.is-off)")], off = [...document.querySelectorAll(".ui-mtile-wrap.is-off")];
       return { usable: tiles.map((w) => w.querySelector("[data-recipe]").dataset.recipe), off: off.map((w) => [w.querySelector("[data-recipe]").dataset.recipe, w.querySelector(".ui-mtile-reason").textContent.trim(), w.querySelector("button").disabled]),
         own: tiles.every((w) => w.querySelector(".cs-slide")?.textContent.replace(/\s+/g, "").includes(headline.replace(/\s+/g, "").slice(0, 8))), fits: tiles.every((w) => w.querySelector(".ui-mtile-fit")?.textContent.trim().length > 8),
-        suggested: tiles.filter((w) => w.querySelector("[data-state=suggested]")).length, suggestedFirst: tiles[0].querySelector("[data-state]").dataset.state, whyText: tiles[0].querySelector(".ui-mtile-why small")?.textContent.length > 10, chosen: tiles.filter((w) => w.querySelector("[aria-pressed=true]")).length };
+        suggested: tiles.filter((w) => w.querySelector("[data-state=suggested]")).length, suggestedFirst: tiles[0].querySelector("[data-state]").dataset.state, whyText: (document.querySelector("[data-cs-suggest]")?.textContent.length || 0) > 20 && !document.querySelector("[data-cs-suggest]").hidden, chosen: tiles.filter((w) => w.querySelector("[aria-pressed=true]")).length };
     });
     if (!first.own) throw new Error("a tile does not show the creator's own cover");
     if (!first.fits) throw new Error("a tile lacks its one line saying when it fits");

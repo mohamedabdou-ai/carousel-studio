@@ -20,7 +20,7 @@ function kitSummary(spec, kit, o) {
   var files = (kit && kit.files) || [], skipped = (kit && kit.skipped) || [], results = (kit && kit.report && kit.report.results) || [], items = [];
   var motion = spec.cover && spec.cover.motion, wantsVideo = o.video !== false && !!(motion && (motion.clip || motion.recipe !== "none") && spec.format !== "single" && spec.compat?.mp4 !== "off");
   var pngs = files.filter(function (f) { return /^3x4\/.+\.png$/.test(f.path); }), crops = files.filter(function (f) { return /^4x5\/.+\.jpe?g$/.test(f.path); });
-  var want = (spec.slides || []).length, size = function (f) { return f && f.w ? "<bdi dir=\"ltr\">" + f.w + "×" + f.h + "</bdi>" : ""; };
+  var want = (spec.slides || []).length, size = function (f) { return f && f.w ? f.w + "×" + f.h : ""; };
   var slidesOk = pngs.length === want && want > 0;
   items.push({ id: "slides", ok: slidesOk, text: slidesOk ? t("export.made.slides", { n: want, size: size(pngs[0]) }) + (crops.length ? t("export.made.slides.crop", { size: size(crops[0]) }) : "") :
     t("export.made.slides.bad", { want: want, have: pngs.length }), fix: slidesOk ? "" : t("export.made.fix.redo") });
