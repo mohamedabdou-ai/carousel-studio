@@ -879,6 +879,31 @@ def check_handin(spec_path, spec, stage, rep):
         rep.error("T09", "art-handin.md", "the hand-in does not cover every slide: %s not done. Dispatch the art director again for the rest" % ", ".join(missing))
 
 
+VERDICT_FILES = {"cs-qa-producer": "qa-card.md", "cs-creative-director": "review-final.md"}
+
+
+def required_verdicts(spec_path, stage, rep):
+    """T10, automatic: once the budget record shows QA or the reviewer was dispatched, their verdict files are read without anyone passing
+    --verdict, and a missing file is an error. The guided board holds the reviewer's own review, so only QA's card is read there."""
+    folder = Path(spec_path).parent
+    record = folder / "team-budget.json"
+    if stage not in ("fast", "ready", "final") or not record.exists():
+        return []
+    try:
+        roles = {d.get("role") for d in json.loads(record.read_text(encoding="utf-8-sig")).get("dispatches", [])}
+    except (OSError, ValueError, AttributeError):
+        return []
+    files = []
+    for role, name in VERDICT_FILES.items():
+        if role not in roles or (role == "cs-creative-director" and stage == "final"):
+            continue
+        if (folder / name).exists():
+            files.append(str(folder / name))
+        else:
+            rep.error("T10", name, "%s was dispatched and left no verdict file: its card is %s, with the «فتحت:» line of every slide it opened" % (role, name))
+    return files
+
+
 def check_budget(spec_path, rep):
     """T08: the post's recorded use (team-budget.json, written by team_budget.py) is within its lane's ceilings."""
     record_file = Path(spec_path).with_name("team-budget.json")
@@ -934,8 +959,10 @@ def check_board(text, stage, spec_path=None, today=None, verdicts=()):
         check_budget(spec_path, rep)
         check_handin(spec_path, spec, stage, rep)
     deck = len(spec.get("slides") or []) if isinstance(spec, dict) and isinstance(spec.get("slides"), list) else 0
+    if spec_path:
+        verdicts = list(verdicts) + required_verdicts(spec_path, stage, rep)
     if verdicts:
-        check_verdict_files(verdicts, deck, rep)
+        check_verdict_files(list(dict.fromkeys(str(Path(v).resolve()) for v in verdicts)), deck, rep)
     if stage in ("fast", "ready"):
         if not spec_path:
             rep.error("T98", "spec", "--spec is required for the fast and ready stages")
@@ -992,7 +1019,7 @@ def main(argv=None):
     ap.add_argument("board", nargs="?", help="the board.md of the post (guided stages only)")
     ap.add_argument("--stage", choices=STAGES, default="final", help="the stage the board must have reached (default: final)")
     ap.add_argument("--spec", help="spec.json: also check spec.ext.teamLog (the Studio's team log)")
-    ap.add_argument("--verdict", action="append", default=[], help="a reviewer's verdict file (QA card, Creative Director review): a SHIP needs a «فتحت:» line covering every slide; repeat per file")
+    ap.add_argument("--verdict", action="append", default=[], help="another reviewer's verdict file to check (qa-card.md and review-final.md are read on their own once the budget record shows them dispatched): a SHIP needs a «فتحت:» line covering every slide; repeat per file")
     ap.add_argument("--today", help="the day the platform facts are judged on, YYYY-MM-DD (default: today)")
     ap.add_argument("--format", choices=("text", "json"), default="text")
     args = ap.parse_args(argv)

@@ -33,9 +33,9 @@ for (const [copy, expected] of [
   ['"Yes, and don\'t ask again" خطر', ['"Yes, and don\'t ask again"']],
   ["جرّب Google Search & Other اليوم", ["Google Search & Other"]],
   // A handle or a tag followed by a Latin word is one run: two isolates in a row would show the two words in reverse order.
-  ["اكتب @claude steward في الشات", ["@claude steward"]],
-  ["فعّل #claude steward اليوم", ["#claude steward"]],
-  ["كلم @claude و steward تاني", ["@claude", "steward"]]
+  ["اكتب @maya notes في الشات", ["@maya notes"]],
+  ["فعّل #desk planner اليوم", ["#desk planner"]],
+  ["كلم @maya و planner تاني", ["@maya", "planner"]]
 ]) {
   test("mixed text isolates the intended runs: " + copy, () => {
     const html = compose.html(copy, context);

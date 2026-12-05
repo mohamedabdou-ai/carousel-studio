@@ -691,7 +691,7 @@ class TeamEditTests(unittest.TestCase):
         return (self.post / "board.md").read_text(encoding="utf-8")
 
     def test_a_creator_note_is_saved_word_for_word_and_read_back(self):
-        words = "بطّل تسأل عن الستايل؛ خليه نوت بوك\nوالغلاف فيديو"
+        words = "خلّي الألوان أهدى والعنوان أكبر شوية\nوارجع للنسخة الأولى من السلايد الثالث"
         before_spec = self.spec.read_bytes()
         res = self.edit("note", words, status=0)
         self.assertIn("board.md", res.stdout)
@@ -760,7 +760,7 @@ class TeamEditTests(unittest.TestCase):
 
     def test_the_hook_cover_that_becomes_a_title_carries_no_emphasis_marks(self):
         editor = support.load_module(EDITOR, "spec_edit_titles")
-        self.assertEqual(editor.plain_title("==ملف Google== جاهز"), "ملف Google جاهز")
+        self.assertEqual(editor.plain_title("==الجدول== جاهز"), "الجدول جاهز")
         self.assertEqual(editor.plain_title("خطوة  أولى…\nثم ==الثانية=="), "خطوة أولى… ثم الثانية")
         self.assertEqual(editor.plain_title(None), "")
 

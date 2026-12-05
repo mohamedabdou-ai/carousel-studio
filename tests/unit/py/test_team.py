@@ -856,7 +856,7 @@ class TestLaneBudget(unittest.TestCase):
         self.assertEqual(caps, sorted(caps), "the lighter the lane, the lower the ceiling")
         self.assertLessEqual(budget["lanes"]["ready"]["dispatches"], 8)
         self.assertLessEqual(budget["lanes"]["fast"]["dispatches"], 10)
-        self.assertLess(budget["lanes"]["guided"]["dispatches"], 25, "the evidence's worst post used 25")
+        self.assertLessEqual(budget["lanes"]["guided"]["dispatches"], 22, "bounded, though larger than the other lanes")
 
     def test_a_dispatch_is_recorded_until_the_ceiling_then_refused(self):
         cap = TB.load_budget()["lanes"]["redesign"]["dispatches"]
@@ -963,10 +963,81 @@ class TestShipNeedsEverySlideOpened(unittest.TestCase):
             card.write_text("الحكم: REVISE\nملاحظة لـcs-art-director: سلايد 4\n", encoding="utf-8")
             self.assertNotIn("T10", codes(BC.check_board("", "ready", str(spec), TODAY, [str(card)])), "only a SHIP needs the list")
 
+    def test_the_verdict_files_are_read_on_their_own_once_qa_and_the_reviewer_were_dispatched(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            post = Path(tmp)
+            spec = post / "spec.json"
+            spec.write_text(json.dumps({"slides": [{"id": "s%02d" % i} for i in range(1, 9)], "ext": {"teamLog": [
+                {"k": "director", "t": "قرار"}, {"k": "design", "t": "QA: ok؛ المدير الإبداعي: SHIP"}]}}), encoding="utf-8")
+            (post / "art-handin.md").write_text("دفعة 1 — تمّ: " + " ".join("s%02d" % i for i in range(1, 9)) + " — لسه: لا شيء\n", encoding="utf-8")
+            (post / "team-budget.json").write_text(json.dumps({"schemaVersion": 1, "lane": "fast", "rounds": [{"name": "r", "at": "x"}], "dispatches": [
+                {"role": role, "round": 1, "resume": False, "at": "x"} for role in ("cs-art-director", "cs-qa-producer", "cs-creative-director")]}), encoding="utf-8")
+            check = lambda: BC.check_board("", "fast", str(spec), TODAY)
+            missing = [i["where"] for i in check().items if i["code"] == "T10"]
+            self.assertEqual(sorted(missing), ["qa-card.md", "review-final.md"], "no flag needed: the files are expected")
+            half = "فتحت: 01-cover.png، 02.png، 03.png\n"
+            (post / "qa-card.md").write_text("QA: ok\n" + half, encoding="utf-8")
+            (post / "review-final.md").write_text("المرحلة: final\nالحكم: SHIP\n" + half, encoding="utf-8")
+            self.assertEqual(len([i for i in check().items if i["code"] == "T10"]), 2)
+            full = "فتحت: 01-cover.png، " + "، ".join("%02d.png" % i for i in range(2, 9)) + "\n"
+            (post / "qa-card.md").write_text("QA: ok\n" + full, encoding="utf-8")
+            (post / "review-final.md").write_text("المرحلة: final\nالحكم: SHIP\n" + full, encoding="utf-8")
+            self.assertNotIn("T10", codes(check()))
+            (post / "team-budget.json").unlink()
+            (post / "qa-card.md").unlink()
+            self.assertNotIn("T10", codes(check()), "a post made before the budget record is left alone")
+
     def test_the_roles_print_the_line_the_checker_reads(self):
         roles = {p.stem: p.read_text(encoding="utf-8") for p in (TEAM / "roles").glob("*.md")}
         self.assertIn("فتحت:", roles["cs-creative-director"])
         self.assertIn("فتحت:", roles["cs-qa-producer"])
+
+
+class TestEveryLaneCanFinishItsLongestPath(unittest.TestCase):
+    """Each lane's ordinary path, role by role, fits its ceilings; a lane that could not finish would be a rule nobody can follow."""
+    WALKS = {
+        "ready": [("design", ["cs-art-director", "cs-motion-designer", "cs-visual-artist"]), ("review", ["cs-qa-producer", "cs-creative-director"]),
+                  ("fix", ["cs-art-director", "cs-qa-producer", "cs-creative-director"])],
+        "fast": [("hooks", ["cs-strategist", "cs-arabic-editor"]), ("design", ["cs-art-director", "cs-motion-designer", "cs-visual-artist"]),
+                 ("review", ["cs-qa-producer", "cs-creative-director"]), ("fix", ["cs-art-director", "cs-qa-producer", "cs-creative-director"])],
+        "redesign": [("design", ["cs-art-director", "cs-qa-producer", "cs-creative-director"]),
+                     ("fix", ["cs-art-director", "cs-qa-producer", "cs-creative-director"])],
+        # No cover leads after the pitch: the duel is its own round with a hybrid vote, the swipe test is re-read, and one fix loop follows.
+        "guided": [("brief", []), ("pitch", ["cs-strategist", "cs-copywriter", "cs-audience-panel", "cs-creative-director"]),
+                   ("duel", ["cs-copywriter", "cs-audience-panel", "+cs-audience-panel"]),
+                   ("room", ["cs-copywriter", "cs-arabic-editor", "cs-audience-panel", "+cs-audience-panel", "cs-creative-director"]),
+                   ("design", ["cs-art-director", "cs-motion-designer", "cs-visual-artist"]),
+                   ("review", ["cs-motion-designer", "cs-audience-panel", "cs-qa-producer", "cs-creative-director"]),
+                   ("fix", ["cs-art-director", "cs-qa-producer", "cs-creative-director"])],
+    }
+
+    def test_the_longest_ordinary_path_of_every_lane_fits_its_ceilings(self):
+        for lane, rounds in self.WALKS.items():
+            with tempfile.TemporaryDirectory() as tmp:
+                post = Path(tmp)
+                out = io.StringIO()
+                for name, roles in rounds:
+                    with contextlib.redirect_stdout(out):
+                        self.assertEqual(TB.main(["--post", str(post), "--lane", lane, "round", name]), 0, (lane, name, out.getvalue()))
+                        for role in roles:
+                            resume = role.startswith("+")
+                            argv = ["--post", str(post), "--lane", lane, "dispatch", role.lstrip("+")] + (["--resume"] if resume else [])
+                            self.assertEqual(TB.main(argv), 0, (lane, name, role, out.getvalue()))
+                cap = TB.load_budget()["lanes"][lane]
+                record = TB.read_record(post, lane)
+                self.assertLessEqual(len(record["dispatches"]), cap["dispatches"], lane)
+                self.assertLessEqual(len(record["rounds"]), cap["rounds"], lane)
+                self.assertEqual(TB.over_ceiling(TB.load_budget(), lane, record), [], lane)
+
+    def test_a_resume_needs_a_pass_to_resume(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                TB.main(["--post", tmp, "--lane", "guided", "round", "duel"])
+                self.assertEqual(TB.main(["--post", tmp, "--lane", "guided", "dispatch", "cs-audience-panel", "--resume"]), 3)
+                self.assertEqual(TB.main(["--post", tmp, "--lane", "guided", "dispatch", "cs-audience-panel"]), 0)
+                self.assertEqual(TB.main(["--post", tmp, "--lane", "guided", "dispatch", "cs-audience-panel", "--resume"]), 0)
+                self.assertEqual(TB.main(["--post", tmp, "--lane", "guided", "dispatch", "cs-audience-panel", "--resume"]), 3)
 
 
 class TestArtWorksInBatches(unittest.TestCase):

@@ -80,6 +80,8 @@ def check_dispatch(budget: dict, lane: str, record: dict, role: str, resume: boo
     in_round = [d for d in record["dispatches"] if d.get("round") == rnd and d["role"] == role]
     allowed_resume = budget.get("resumePerRound", {}).get(role, 0)
     if resume:
+        if not any(not d.get("resume") for d in in_round):
+            return "%s has no pass in this round to resume" % role
         if sum(1 for d in in_round if d.get("resume")) >= allowed_resume:
             return "%s has no resume left in this round" % role
         return None

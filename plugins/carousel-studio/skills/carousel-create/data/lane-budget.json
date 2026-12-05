@@ -17,14 +17,14 @@
       "plan": "strategist 1, editor 1, art 1, motion 1, visual artist 1, QA 1, reviewer 1, plus one fix loop (art, QA, reviewer)"
     },
     "guided": {
-      "dispatches": 18,
+      "dispatches": 22,
       "rounds": 7,
-      "plan": "pitch 4, room 4, design 3, review 4 (15), plus three fix passes; the five rounds and at most two loops"
+      "plan": "the longest path with no cover leading: pitch 4, duel 2 and the hybrid vote 1, room 4 and the swipe re-read 1, design 3, review 4 (19), plus one fix loop of a specialist, QA and a re-check (3)"
     },
     "redesign": {
-      "dispatches": 4,
+      "dispatches": 6,
       "rounds": 2,
-      "plan": "art 1, QA 1, reviewer 1, plus one fix pass"
+      "plan": "art 1, QA 1, reviewer 1, plus one fix loop of art, QA and a re-check (3)"
     }
   },
   "reserve": ["cs-qa-producer", "cs-creative-director"],
@@ -33,6 +33,7 @@
     "cs-creative-director": 1
   },
   "resumePerRound": {
+    "cs-audience-panel": 1,
     "cs-creative-director": 1
   },
   "lines": {

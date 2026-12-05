@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -481,6 +482,16 @@ class OpeningQuestionTests(unittest.TestCase):
         code, out, err = self.cli("answer", "--slug", "demo-brand", "--id", "digits", "--value", "arabic-indic")
         self.assertEqual(code, 0, err)
         self.assertEqual(self.brand()["locale"]["digits"], "arabic-indic")
+
+    def test_the_looks_a_brand_can_fix_are_the_presets_the_editor_accepts(self):
+        sys.path.insert(0, str(SCRIPT.parent))
+        try:
+            import brand_io
+        finally:
+            sys.path.remove(str(SCRIPT.parent))
+        editor = SKILLS / "carousel-create" / "scripts" / "spec_edit.py"
+        presets = re.search(r"PRESETS = \(([^)]*)\)", editor.read_text(encoding="utf-8")).group(1)
+        self.assertEqual(set(brand_io.OPENING_QUESTIONS["look"]["values"]) - {"ask"}, set(re.findall(r'"([a-z]+)"', presets)))
 
     def test_the_route_is_answered_by_either_of_its_two_homes_and_has_its_own_command(self):
         self.new()

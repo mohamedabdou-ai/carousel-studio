@@ -74,7 +74,7 @@ Use the router above. Guided stops at pitch, script with hook/style lock, then r
 ## Scripts (run from this skill's folder; Python 3.11, no network)
 | Script | Use |
 |---|---|
-| `scripts/board_check.py` | the board and compact-lane checker: `board.md --stage brief\|pitch\|room\|huddle\|final`, or `--stage fast\|ready --spec FILE`; `--verdict FILE` per reviewer file. Exit 0 clear, 1 FIX, 2 error |
+| `scripts/board_check.py` | the board and compact-lane checker: `board.md --stage brief\|pitch\|room\|huddle\|final`, or `--stage fast\|ready --spec FILE`; it reads the QA card and the final review itself. Exit 0 clear, 1 FIX, 2 error |
 | `scripts/team_budget.py` | `--post DIR --lane L dispatch ROLE`, `round NAME`, `status`, `report`. Exit 3 means a ceiling |
 | `scripts/lint_copy.py` | copy rules on `--spec FILE` or `--text` (see `--help`). Exit 0 clear, 1 FIX, 2 BLOCK |
 | `scripts/voice_check.py` | `--brand FILE` with `--spec` or `--text`: voice drift, machine-written tells, the avoid list |

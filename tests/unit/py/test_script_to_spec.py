@@ -674,16 +674,16 @@ class NoiseCaseTests(unittest.TestCase):
     parse = PastedFormatsTests.parse
 
     def test_the_two_cover_lines_become_headline_and_sub_not_one_headline(self):
-        spec, _ = self.parse("١ | الغلاف\nالخطة جاهزة… بس فين الدليل؟\nجرّبنا ثلاث طرق ومعانا النتيجة.\n٢ | البداية\nرتّب الأدوات في مكان واحد.\n٣ | الخلاصة\nاحفظ المنشور", no_split=True)
+        spec, _ = self.parse("١ | الغلاف\nالرف فاضي… بس فين الأدوات؟\nرتّبنا ثلاث مرات ومعانا المقارنة.\n٢ | البداية\nرتّب الأدوات في مكان واحد.\n٣ | الخلاصة\nاحفظ المنشور", no_split=True)
         cover = spec["slides"][0]
-        self.assertEqual(cover["headline"], "الخطة جاهزة… بس فين الدليل؟")
-        self.assertEqual(cover["sub"], "جرّبنا ثلاث طرق ومعانا النتيجة.")
-        self.assertEqual(spec["hook"]["cover"].split(), "الخطة جاهزة… بس فين الدليل؟ جرّبنا ثلاث طرق ومعانا النتيجة.".split(), "every word, in order")
+        self.assertEqual(cover["headline"], "الرف فاضي… بس فين الأدوات؟")
+        self.assertEqual(cover["sub"], "رتّبنا ثلاث مرات ومعانا المقارنة.")
+        self.assertEqual(spec["hook"]["cover"].split(), "الرف فاضي… بس فين الأدوات؟ رتّبنا ثلاث مرات ومعانا المقارنة.".split(), "every word, in order")
 
     def test_a_headline_the_creator_broke_over_two_lines_stays_when_they_wrote_the_sub_as_its_own_paragraph(self):
-        spec, _ = self.parse("١ | الغلاف\nوكلاء اتواصلوا…\nمن غير إنترنت!\n\nإيه اللي حصل في الاختبارات؟\n٢ | الثانية\nنص.\n٣ | الخلاصة\nاحفظ المنشور", no_split=True)
-        self.assertEqual(spec["slides"][0]["headline"], "وكلاء اتواصلوا…\nمن غير إنترنت!")
-        self.assertEqual(spec["slides"][0]["sub"], "إيه اللي حصل في الاختبارات؟")
+        spec, _ = self.parse("١ | الغلاف\nالرفوف اتملت…\nمن غير ما نحس!\n\nإيه اللي اتغيّر في الترتيب؟\n٢ | الثانية\nنص.\n٣ | الخلاصة\nاحفظ المنشور", no_split=True)
+        self.assertEqual(spec["slides"][0]["headline"], "الرفوف اتملت…\nمن غير ما نحس!")
+        self.assertEqual(spec["slides"][0]["sub"], "إيه اللي اتغيّر في الترتيب؟")
 
     def test_a_third_cover_line_is_kept_after_the_second(self):
         spec, _ = self.parse("١ | الغلاف\nسطر أول\nسطر ثان\nسطر ثالث\n٢ | الثانية\nنص.\n٣ | الخلاصة\nاحفظ المنشور", no_split=True)
