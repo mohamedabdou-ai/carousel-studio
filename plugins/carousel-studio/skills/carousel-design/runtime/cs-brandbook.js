@@ -721,7 +721,7 @@ function quickChoices(ctx, tool) {
     var person = CS.visual && CS.visual.person, pm = person && person.applies(ctx.spec, ctx.brand) ? person.model(ctx.spec, ctx.brand, s.id) : null;
     if (pm && pm.ok && pm.library) {   /* Presence: the creator's own pose first. A tile that is off still answers a tap, with its reason. */
       var why = function (code) { return code ? t("person.why." + code) : ""; }, go = function (kind, value) { CS.vui.person.change(ctx, s, kind, value); };
-      pm.poses.forEach(function (p) {
+      (pm.reason && !pm.shown ? [] : pm.poses).forEach(function (p) {   /* no room for the person here: only the add tile, and it says why when tapped */
         var off = p.state === "blocked" || p.state === "missing";
         out.push({ key: "pose:" + p.key, kind: "pose", label: t("person.pose." + p.key), pressed: p.state === "current", off: off, reason: why(p.reason), assetId: p.assetId,
           run: function () { if (off) U.toast(t("person.pose." + p.key) + ": " + why(p.reason), "info"); else if (p.state !== "current") go("pose", p.key); } });

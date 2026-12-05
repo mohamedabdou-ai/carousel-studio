@@ -376,7 +376,7 @@ CS.vui = CS.vui || {};
     return done;
   }
 
-  function poseCard(ctx, s, p) {
+  function poseCard(ctx, s, p, same) {
     var a = p.assetId ? ctx.assets(p.assetId) : null, current = p.state === "current", off = p.state === "blocked" || p.state === "missing";
     var thumb = h("span", { class: "ui-pose-thumb", "aria-hidden": "true" }, a && a.url ? h("img", { src: a.url, alt: "", draggable: "false" }) : icon("image"));
     var name = t("person.pose." + p.key);
@@ -384,7 +384,7 @@ CS.vui = CS.vui || {};
       type: "button", class: "ui-preset ui-pose" + (off ? " is-off" : ""), dataset: { pose: p.key, state: p.state, reason: p.reason || "" },
       "aria-pressed": String(current), disabled: off, "aria-label": name + (p.reason ? ". " + reason(p.reason) : ""),
       onclick: function () { if (!current) change(ctx, s, "pose", p.key); }
-    }, thumb, h("span", { class: "ui-preset-name" }, current ? icon("check") : null, name), p.reason ? h("small", { class: "ui-pose-why" }, reason(p.reason)) : null);
+    }, thumb, h("span", { class: "ui-preset-name" }, current ? icon("check") : null, name), p.reason && p.reason !== same ? h("small", { class: "ui-pose-why" }, reason(p.reason)) : null);
   }
 
   function sideRow(ctx, s, m) {
@@ -409,8 +409,9 @@ CS.vui = CS.vui || {};
     var title = t("person.title");
     if (!m.library) return U.sec(title, null, h("p", { class: "ui-note", dataset: { personState: "empty" } }, icon("info"), h("span", null, t("person.nolib"))));
     var kids = [];
-    if (m.reason && !m.shown) kids.push(h("p", { class: "ui-note", dataset: { personState: "blocked" } }, icon("info"), h("span", null, reason(m.reason))));
-    kids.push(h("div", { class: "ui-poses", role: "group", "aria-label": t("person.pose"), dataset: { personState: m.shown ? "shown" : "none" } }, m.poses.map(function (p) { return poseCard(ctx, s, p); })));
+    if (m.reason) kids.push(h("p", { class: "ui-note", dataset: { personState: "blocked" } }, icon("info"), h("span", null, reason(m.reason))));
+    if (m.reason && !m.shown) return U.sec(title, null, kids, "ui-person");   /* no room for the person here: the reason is the whole answer */
+    kids.push(h("div", { class: "ui-poses", role: "group", "aria-label": t("person.pose"), dataset: { personState: m.shown ? "shown" : "none" } }, m.poses.map(function (p) { return poseCard(ctx, s, p, m.reason); })));
     if (m.poses.some(function (p) { return p.state === "missing"; })) kids.push(h("p", { class: "ui-hint", dataset: { personHint: "make" } }, t("person.make")));
     if (m.shown) kids.push(sideRow(ctx, s, m));
     var acts = [];
@@ -428,9 +429,7 @@ CS.vui = CS.vui || {};
     return U.sec(title, t("person.hint"), kids, "ui-person");
   }
 
-  /* first in the tab: on a Presence post the person is the picture the creator most often wants to change */
-  var rest = U.panels.visual || {};
-  U.panels.visual = Object.assign({ person: section }, rest);
+  (U.panels.visual = U.panels.visual || {}).person = section;   /* the Image tab runs it before its own sections */
   CS.vui = CS.vui || {};
   CS.vui.person = { section: section, change: change };
 })();
