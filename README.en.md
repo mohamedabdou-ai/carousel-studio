@@ -22,6 +22,7 @@
 
 <p align="center">
   <a href="README.md"><b>العربية</b></a> ·
+  <a href="#new">New in 2.0</a> ·
   <a href="#why">The story</a> ·
   <a href="#maker">The maker</a> ·
   <a href="#features">Features</a> ·
@@ -31,11 +32,31 @@
   <a href="#faq">FAQ</a>
 </p>
 
-**Write your idea in your dialect. Get an Arabic carousel that's ready to post.** A hook that stops the thumb mid-scroll, slides designed for your topic instead of a template, a cover that moves, the caption, hashtags and alt text, all from one conversation with Claude, without opening a design tool.
+**Write your idea in your dialect. Get an Arabic carousel that's ready to post.** A hook that stops the thumb mid-scroll, slides designed for your topic instead of a template, a cover that moves, the caption, hashtags and alt text, all from one conversation with Claude, without opening a design tool. In 2.0 your own photo can appear on the slides, news from your niche arrives ready to turn into posts, and you publish with one word.
 
 Start from whatever you have: a one-line idea, scattered notes, an article link, a PDF or an episode transcript. The team does the rest.
 
 Free and open source, and it runs in the Claude app on desktop, web and phone, in Cowork and in Claude Code.
+
+<a id="new"></a>
+
+## New in 2.0
+
+Thirteen things you can do now:
+
+1. **Presence, a look with your own photo.** Add up to five photos of yourself once (arms crossed, presenting, pointing, thinking, talking). The post picks the pose that fits each slide, and the text stays real Arabic text you can edit.
+2. **The news desk.** Ask «إيه الجديد النهارده؟» and get one page with 8 to 12 fresh stories from your niche, each with its source and date, the strongest three first, a suggested hook beside each, and a button that turns a story into a carousel.
+3. **Arabize a post.** Send the slides of a post in another language and get the same post in your dialect: same hook, same order, plus a closing slide in your identity. The caption names the original publisher.
+4. **A product ad.** Give it the official product page, or the details and pictures you own, and get an ad carousel built from the product's own facts and numbers, ending on one clear call to action.
+5. **Publish with one word.** Say «انشر» and see one card with exactly what will go out. After you approve, Claude publishes through the tool you connected and opens the live post to check it.
+6. **Real screenshots.** In how-to posts, screenshots are taken from the page (or supplied by you), then cropped, boxed, numbered and zoomed inside the slides.
+7. **Seven looks and a Ramadan pack.** Swiss, Interface, Heritage and Presence join Creator, Poster and Notebook. The Ramadan and Eid pack adds its palette, a cover ornament and greetings in your dialect over any look, with one switch.
+8. **A look of your own.** Send three or more posts you like and get a look built from their measurable traits only: colours, type character, density and rhythm. Never their words or pictures.
+9. **Hooks from your own bank.** The hook is chosen from your bank first. You see three covers that already fit, and two more are kept for reposting.
+10. **A gallery of cover motions.** See your own cover playing every motion that fits it and pick once. Three new motions join, including a counter that counts the number on your cover and a read-along that lights the words in order.
+11. **A sketch before the design.** See every slide as a quick wireframe with a line for each, and approve before the design is built.
+12. **A facts check.** Every number, date and claim is listed next to its source before you publish. Your own figures need only a word from you.
+13. **A lighter team that asks once, and learns from your account.** Your choices (look, dialect, logo, how you publish) are remembered, so you are not asked twice. If you allow it, the hook types that did better on your account rank higher, and that information stays in your brand profile.
 
 <a id="why"></a>
 
@@ -78,7 +99,7 @@ You don't type at a tool; you brief a team.
 | **A full creative team** | A creative director reads your request and pitches two directions, one safe and one bold. Then 12 or more hooks compete for the cover, and a panel of three personas cast from your audience says where they would stop and where they would keep scrolling. |
 | **Your dialect** | Egyptian, simple "white" Arabic and English, with Gulf and Levantine in beta. One dialect per post, in your own voice, learned from your brand, so it reads as if you wrote it. |
 | **Correct Arabic** | Joined letters, English words and numbers in the right order, one digit system per design, and no number split from its unit. An independent Arabic editor can veto the copy before it reaches design. |
-| **A cover that moves** | A 6-second MP4 that loops without a jump. Its first frame is the finished design, so it also works as a still in your grid. Nine cover stories to choose from, made in your browser with nothing to install. |
+| **A cover that moves** | A 6-second MP4 that loops without a jump. Its first frame is the finished design, so it also works as a still in your grid. See your cover in every motion that suits it, fifteen in all, and pick one. The video is made in your browser with nothing to install, and the Studio checks the video file itself before it leaves, offering the still cover when a video cannot meet the bar. |
 | **Checked before you post** | Every slide is measured before it leaves: word counts, safe zones, contrast, empty space, headline size at thumbnail scale, and numbers that need a source. Each finding comes with a fix, most of them one tap. |
 | **A complete publishing kit** | 3:4 PNG slides, 4:5 JPEG crops for schedulers, the MP4 cover, a PDF, the caption, per-slide captions, alt text and up to five hashtags. About 3 MB for eight slides. |
 | **Your brand, remembered** | A short onboarding learns your voice, audience and look and builds a Brand Book you approve. The team remembers what you posted, loved and rejected, so it never serves you the same hook twice. |
@@ -88,7 +109,13 @@ You don't type at a tool; you brief a team.
 
 ## Start in a minute
 
-**In the Claude app, on desktop or the web:**
+**Start here in three steps:**
+
+1. **Install it** from the Claude app's settings (steps below).
+2. **Tell it about your brand, once.** Say «براند جديد» (new brand) and it asks about your voice, colours and audience; add your photos if you want the Presence look.
+3. **Ask for your first post.** Write the idea in your dialect, pick a direction, review it in the Studio and export.
+
+**Install from the Claude app, on desktop or the web:**
 
 1. Open **Customize** in the sidebar, then the **Plugins** tab.
 2. Click **Add**, then **Add marketplace**, then **Add from a repository**, and paste:
@@ -120,6 +147,16 @@ For automatic updates, open `/plugin`, go to the **Marketplaces** tab, select `m
 
 </details>
 
+## Coming from 1.2?
+
+- **The update reaches you on its own** if you turned on **Sync automatically**, or click **Check for updates**.
+- **The four new looks work at once.** No setting and no extra command.
+- **Your brand stays as it is.** You don't set it up again, and the team only asks what it is missing.
+- **Your older posts open and export as before.** The Studio may ask you to approve the design once more.
+- **Cover videos are encoded differently**, so a video exported by 2.0 differs from the one 1.2 made.
+- **Three new commands:** `/news`, `/arabize` and `/ad`.
+- **The slide limit is still 10.**
+
 ## Just ask
 
 No commands or special wording. Write the way you talk:
@@ -128,6 +165,9 @@ No commands or special wording. Write the way you talk:
 - «سوّ لي كاروسيل من هالمقال، وخلّه للمبتدئين» (Gulf)
 - «بدّي كاروسيل من تفريغ الحلقة هاي، خمس أفكار بس» (Levantine)
 - «ده السكريبت، صمّمه بستايل دفتر الملاحظات» (a finished script)
+- «إيه الجديد النهارده في مجالي؟» (the news desk)
+- «عرّب البوست ده» with the slides attached (Arabize a post)
+- «اعمل إعلان عن المنتج ده» with its page (a product ad)
 - "Make a carousel about pricing your first freelance project"
 
 In a hurry? Say «بسرعة» (quick) and a smaller team works in fewer steps.
@@ -136,7 +176,7 @@ In a hurry? Say «بسرعة» (quick) and a smaller team works in fewer steps.
 
 ## The Studio
 
-A page that opens in your browser, on phone or computer. Edit text in place, switch styles and see your own cover in all three, preview the post in the feed and at thumbnail size, then export.
+A page that opens in your browser, on phone or computer. Edit text in place, switch styles and see your own cover in all seven, preview the post in the feed and at thumbnail size, then export.
 
 <p align="center"><a href="docs/readme/shot-studio.jpg"><img src="docs/readme/shot-studio.jpg" alt="The Studio: slide 1 in the middle, all eight slides below, the three styles on the left" width="100%"></a></p>
 
@@ -165,7 +205,7 @@ Posts from Mohamed Abdou's account, made end to end with the plugin. Slide 1 is 
 <details>
 <summary><b>Shortcuts</b></summary>
 
-You don't need them; just say what you want. For those who like shortcuts: `/carousel`, `/post`, `/brand`, `/plan`, `/audit` and `/studio`.
+You don't need them; just say what you want. For those who like shortcuts: `/carousel`, `/post`, `/brand`, `/plan`, `/audit`, `/studio`, `/news`, `/arabize` and `/ad`.
 
 </details>
 
@@ -209,8 +249,8 @@ You do. You own everything you create with Carousel Studio, and nothing you expo
 
 ## Coming soon
 
-- **Next version:** three more styles, and occasion packs starting with Ramadan.
-- **After that:** handoff to Canva, account analytics, Maghrebi Darija, and Stories and LinkedIn sizes. Publishing with your connected tool follows its own instructions and your choices; no tool-specific recipe is bundled.
+- **In a later version:** handoff to Canva, competitor analysis and a trend radar.
+- **After that:** Maghrebi Darija, and Stories and LinkedIn sizes.
 
 Install it now and every new feature reaches you with one update. What changed in each version is in the [changelog](CHANGELOG.md).
 

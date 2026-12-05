@@ -14,13 +14,26 @@
 
 Carousel Studio is a full writing and design team inside Claude, built for Arabic creators. Start from a one-line idea, notes, an article link, a PDF or a transcript, and get back a carousel with a hook that stops the scroll, slides designed for your topic, a looping video cover, the caption, hashtags and alt text.
 
+## New in 2.0
+
+- **Presence**, a look with your own photo: add up to five poses once and each slide gets the one that fits.
+- **News desk** (`/news`): 8 to 12 fresh stories from your niche, each with its source and date, a suggested hook and a button that turns it into a carousel.
+- **Arabize a post** (`/arabize`): the same post in your dialect, with a closing slide in your identity.
+- **Product ad** (`/ad`): an ad carousel built from the product's own page, facts and pictures.
+- **Publish with one word:** one card with exactly what will go out, and only your «انشر» sends it.
+- **Real screenshots** in how-to posts, cropped, boxed, numbered and zoomed inside the slides.
+- **Seven looks and a Ramadan and Eid pack**, and **a look of your own** built from posts you like.
+- **Hooks from your own bank**, three covers to choose from and two kept for reposting.
+- **A gallery of cover motions**, **a sketch before the design** and **a facts check** with each claim beside its source.
+- **A lighter team** that asks once and, if you allow it, learns which hooks work on your account.
+
 ## What the team does
 
 - **Pitches two directions**, one safe and one bold, then lets 12 or more hooks compete for the cover.
 - **Tests the script on your audience:** three personas cast from your brand say where they would stop, save or keep scrolling.
 - **Writes in your dialect and voice:** Egyptian, simple "white" Arabic and English, with Gulf and Levantine in beta.
 - **Typesets Arabic correctly:** joined letters, English words and numbers in the right order, one digit system per design. An independent Arabic editor can veto the copy.
-- **Designs every slide for the topic** in three styles (Creator, Poster, Notebook), with a 6-second looping MP4 cover whose first frame is the finished design.
+- **Designs every slide for the topic** in seven looks (Creator, Poster, Notebook, Swiss, Interface, Heritage and Presence), with a 6-second looping MP4 cover whose first frame is the finished design.
 - **Checks before you post:** word counts, safe zones, contrast, empty space, headline size at thumbnail scale, and numbers that need a source. Each finding comes with a fix.
 - **Remembers your brand:** a short onboarding builds a Brand Book you approve, and the team remembers what you posted, loved and rejected.
 
@@ -32,16 +45,31 @@ Carousel Studio is a full writing and design team inside Claude, built for Arabi
 
 In the Claude app (desktop or web), open **Customize**, then **Plugins**. Click **Add**, then **Add marketplace**, then **Add from a repository**, and paste `mohamedabdou-ai/carousel-studio`. **Carousel Studio** then shows up in **Discover**: open it and click **Add**. It is saved to your account, so it follows you to the desktop app, the browser, your phone, Cowork and Claude Code. Turn on **Sync automatically** for the repository to get new versions on their own.
 
-From a terminal in Claude Code:
+<details>
+<summary>For developers: install from the terminal</summary>
+
+In Claude Code:
 
 ```text
 /plugin marketplace add mohamedabdou-ai/carousel-studio
 /plugin install carousel-studio@mohamed-abdou
 ```
 
+</details>
+
+## Start here in three steps
+
+1. Install it from the Claude app's settings (above).
+2. Say «براند جديد» (new brand) to tell it about your voice, colours and audience once, and add your photos if you want the Presence look.
+3. Ask for your first post in your dialect, pick a direction, review it in the Studio and export.
+
+## Coming from 1.2?
+
+The update arrives on its own with **Sync automatically**. The four new looks work at once with no setting, your brand stays as it is, and your older posts open and export as before (the Studio may ask you to approve the design once more). Cover videos are encoded differently, so a 2.0 video differs from the one 1.2 made. The slide limit is still 10.
+
 ## How to use it
 
-Say «ابدأ» (start) to set up your brand, or ask for a carousel right away, in any dialect: «اعملي كاروسيل عن…», «سوّ لي كاروسيل من هالمقال», «بدّي كاروسيل من تفريغ الحلقة هاي», or "make a carousel about…". Say «بسرعة» (quick) for a smaller team and fewer steps. Shortcuts: `/carousel`, `/post`, `/brand`, `/plan`, `/audit`, `/studio`.
+Say «ابدأ» (start) to set up your brand, or ask for a carousel right away, in any dialect: «اعملي كاروسيل عن…», «سوّ لي كاروسيل من هالمقال», «بدّي كاروسيل من تفريغ الحلقة هاي», or "make a carousel about…". Say «بسرعة» (quick) for a smaller team and fewer steps. Shortcuts: `/carousel`, `/post`, `/brand`, `/plan`, `/audit`, `/studio`, `/news`, `/arabize`, `/ad`.
 
 The Studio, a page that opens in your browser on phone or computer, lets you edit text in place, switch styles, preview the post in the feed and export.
 
