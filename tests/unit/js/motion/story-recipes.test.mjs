@@ -217,7 +217,7 @@ export default {
       name: "proposal: the spec schema lists exactly the shipped motions for cover.motion.proposal.recipe (none excluded), so the two lists cannot drift",
       async run(t) {
         const schema = JSON.parse(fs.readFileSync(path.join(skill, "schemas/spec.schema.json"), "utf8"));
-        const listed = schema.properties.cover.properties.motion.properties.proposal.properties.recipe.enum;
+        const listed = schema.$defs.shippedMotion.enum;       // cover.motion.proposal.recipe refers to it
         const shipped = await t.page.evaluate(() => CS.motion.list({ shippedOnly: true }).map((x) => x.id).filter((id) => id !== "none"));
         t.eq([...listed].sort(), [...shipped].sort(), "schema list against CS.motion.list({ shippedOnly: true })");
       }

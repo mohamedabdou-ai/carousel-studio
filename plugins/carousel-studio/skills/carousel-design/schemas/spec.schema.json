@@ -333,27 +333,9 @@
                 "recipe",
                 "why"
               ],
-              "description": "The motion designer's proposal and its reason in plain words. It stays when the creator picks another motion; the Motion screen marks it.",
               "properties": {
                 "recipe": {
-                  "type": "string",
-                  "enum": [
-                    "calm",
-                    "counter",
-                    "highlight-sweep",
-                    "stamp",
-                    "reorder",
-                    "story",
-                    "split",
-                    "map-dots",
-                    "drop-clock",
-                    "curtain",
-                    "zoom",
-                    "notify",
-                    "tally",
-                    "read-along",
-                    "arrive"
-                  ]
+                  "$ref": "#/$defs/shippedMotion"
                 },
                 "why": {
                   "type": "string",
@@ -2173,6 +2155,26 @@
         "BLOCK",
         "FIX",
         "NOTE"
+      ]
+    },
+    "shippedMotion": {
+      "type": "string",
+      "enum": [
+        "calm",
+        "counter",
+        "highlight-sweep",
+        "stamp",
+        "reorder",
+        "story",
+        "split",
+        "map-dots",
+        "drop-clock",
+        "curtain",
+        "zoom",
+        "notify",
+        "tally",
+        "read-along",
+        "arrive"
       ]
     },
     "shortId": {
