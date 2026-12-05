@@ -105,6 +105,24 @@ export default {
       }
     },
     {
+      name: "encodeMany(openingFrames auto): when no trial can be measured, the plain default encode is taken (what 1.2.0 wrote), not the most aggressive plan",
+      async run(t) {
+        const sup = await t.page.evaluate(() => CS.export.mp4.support(1080, 1440, 30));
+        if (!sup.supported) t.skip("no H.264 encoder");
+        const r = await t.page.evaluate(async () => {
+          const a = document.createElement("canvas"); a.width = 1080; a.height = 1440; const ca = a.getContext("2d", { alpha: false });
+          const real = CS.export.mp4.clip.decodePlanes; CS.export.mp4.clip.decodePlanes = async () => null;   // a browser that hands back no planes: every trial is unmeasurable
+          try {
+            const out = await CS.export.mp4.encodeMany({ canvases: [a], frames: 10, fps: 30, openingFrames: "auto", loopHoldFrame: 8, drawFrame: async (i) => { ca.fillStyle = "#F4F4F2"; ca.fillRect(0, 0, 1080, 1440); ca.fillStyle = "#E3262B"; ca.fillRect(40 + i * 18, 400, 200, 200); } });
+            return { run: JSON.parse(JSON.stringify(CS.export.mp4.lastRun)), bytes: out[0].length, support: await CS.export.mp4.support(1080, 1440, 30) };
+          } finally { CS.export.mp4.clip.decodePlanes = real; }
+        });
+        t.ok(r.run.tries.length > 0 && r.run.tries.every((x) => x.ssim === -1), "every trial was unmeasurable: " + JSON.stringify(r.run.tries));
+        t.eq([r.run.preference, r.run.opening, r.run.qp], [r.support.preference, 0, null], "the default encode of this browser: its own preference, no opening, no quantizer");
+        t.ok(r.bytes > 1000, "and a file came out");
+      }
+    },
+    {
       name: "normalise(): level 5.0 becomes 4.0 when the stream fits, and every encoder's SPS ends up BT.709 limited range",
       async run(t) {
         const r = await t.page.evaluate(async (avcc) => {

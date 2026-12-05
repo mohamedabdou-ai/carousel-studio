@@ -536,7 +536,7 @@ async function measureFile(bytes, poster, o) {
  *   a device with no software encoder and no quantizer mode: the opening of 0, 12, 20, 30 and 45 repeated frames, fewest first.
  * It keeps the first plan that reaches the target, else the best one it measured. A trial costs one two-frame encode, one decode and one comparison (about a second).
  */
-var OPENING_SOFTWARE = 12, OPENING_STEPS = [0, 12, 20, 30, 45], OPENING_FALLBACK = 30, QUANTIZER_HOLD = [18, 14, 12, 10], QUANTIZER_MOTION = 26;
+var OPENING_SOFTWARE = 12, OPENING_STEPS = [0, 12, 20, 30, 45], QUANTIZER_HOLD = [18, 14, 12, 10], QUANTIZER_MOTION = 26;
 
 function plansFor(support) {
   var plans = [], i;
@@ -573,7 +573,7 @@ async function choosePlan(opts, support, views, fps, bitrate, signal) {
     if (worst && worst.ssim >= (plans[i].want || PLAN_TARGET) && meetsPosterBar(worst)) break;
   }
   report(plans.length);
-  if (!best) return { plan: plans.length ? plans[plans.length - 1] : { preference: support.preference, opening: OPENING_FALLBACK }, tries: tries };
+  if (!best) return { plan: { preference: support.preference, opening: 0 }, tries: tries };   // nothing could be measured: the plain default encode (what 1.2.0 wrote); the file is then marked as not measured too (export/files.js)
   return { plan: best.plan, tries: tries };
 }
 
