@@ -187,7 +187,10 @@ try {
       const spec = JSON.parse(JSON.stringify(showcase)); spec.style.presetId = "swiss@1.0";
       const index = spec.slides.findIndex((s) => s.type === "item");
       for (const canvasH of [1440, 1350]) {
-        const dh = canvasH - 1440, before = await P.run(spec, brand, index, { recipe: "under", canvasH });
+        /* Every look now runs on the art lane, where the engine sets the inner-footer properties itself (swiss did not until 2.0). So the "before" slide
+           is given the draft values explicitly: the contract under test is that the three properties alone move the footer and grow the body. */
+        const dh = canvasH - 1440, draftVars = { "--cs-pad-bottom": "195px", "--cs-footer-pad-x": "0px", "--cs-body-h": 888 + dh + "px" };
+        const before = await P.run(spec, brand, index, { recipe: "under", canvasH, rootVars: draftVars });
         const rv = Object.assign({}, vars, { "--cs-body-h": 998 + dh + "px" });
         const after = await P.run(spec, brand, index, { recipe: "under", canvasH, rootVars: rv });
         const f = (o) => o.chrome.filter((c) => !c.header).map((c) => ({ name: c.name, x: c.rect.x, y: c.rect.y, w: c.rect.w, h: c.rect.h }));
