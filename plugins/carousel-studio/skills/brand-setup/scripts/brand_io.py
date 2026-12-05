@@ -138,10 +138,15 @@ def brand_path(args, slug):
     return p
 
 
-def load_brand(args, slug):
+def existing_brand_path(args, slug):
     p = brand_path(args, slug)
     if not p.exists():
         fail("E_USAGE", "brand %r not found at %s" % (slug, p), EXIT_MISSING)
+    return p
+
+
+def load_brand(args, slug):
+    p = existing_brand_path(args, slug)
     try:
         return paths.read_json(p)
     except (ValueError, OSError) as exc:
@@ -151,7 +156,7 @@ def load_brand(args, slug):
 def save_brand(args, brand, look_change=False):
     p = brand_path(args, brand["slug"])
     if not look_change:
-        refuse_unchecked_look(p, brand)
+        refuse_unchecked_look(p, brand, importing=getattr(args, "cmd", None) == "import")
     try:
         paths.write_json(p, brand)
     except OSError as exc:
@@ -668,6 +673,7 @@ def cmd_snapshot_hash(args):
 
 # ----------------------------------------------------------------------------- import / approve
 def cmd_import(args):
+    """Restore a brand. A new brand's saved look is checked against its own palette, fonts and locks."""
     src = Path(args.file)
     if not src.exists():
         fail("E_USAGE", "file %s not found" % src, EXIT_MISSING)
@@ -679,13 +685,26 @@ def cmd_import(args):
         fail("E_SCHEMA", "not a brand.json (no slug)", EXIT_DATA)
     migrate_doc(brand)
     target = brand_path(args, brand["slug"])
-    if target.exists() and not args.overwrite:
-        fail("E_CONFLICT", "brand %r already exists; pass --overwrite to replace it" % brand["slug"], EXIT_CONFLICT)
-    check_or_fail(brand)
     with brand_lock(target):
-        if target.exists() and not args.overwrite:
-            fail("E_CONFLICT", "brand %r already exists" % brand["slug"], EXIT_CONFLICT)
-        save_brand(args, brand)
+        existing = target.exists()
+        settings = saved_look_settings(brand)
+        if existing and not args.overwrite:
+            hint = import_look_hint(brand) if settings else "brand %r already exists; pass --overwrite to replace it" % brand["slug"]
+            fail("E_CONFLICT", hint, EXIT_CONFLICT)
+        check_or_fail(brand)
+        if settings and not existing:
+            lint, ctx = lint_context()
+            verdict = lint.lint_look(settings, ctx, brand, ctx["styles"], look_dialect(brand), saved=True)
+            if not verdict["ok"]:
+                reason = " ".join(verdict.get("say") or [])
+                fail("E_SCHEMA", (reason + " " + import_look_hint(brand)).strip(), EXIT_INVALID)
+            saved = brand["ext"]["savedLook"]
+            for alias in LOOK_ALIASES:
+                saved.pop(alias, None)
+            saved.update(verdict["look"])
+            save_brand(args, brand, look_change=True)
+        else:
+            save_brand(args, brand)
     emit(args, {"ok": True, "slug": brand["slug"], "path": str(target)}, "تم استيراد البراند %s" % brand["slug"])
     return EXIT_OK
 
@@ -1184,10 +1203,9 @@ def cmd_answer(args):
 
 
 # ----------------------------------------------------------------------------- the personal look
-# A personal look is a shipped look plus the overrides it allows, saved as ext.savedLook = {name, presetId, overrides} (CONTRACT 6.4a). It is saved only from
-# the brief the creator approved on the trait sheet: the brief must pass _cs/looks.py (three references from two sources, no pointer to a picture, every
-# override explained) and carry a verdict of `preset_lint.py --look` whose hash matches, because the colour and font checks need the presets this skill
-# does not carry. No reference image is read, stored or copied here: a brief holds opaque source letters and words about traits, and nothing else.
+# A personal look is stored as ext.savedLook = {name, presetId, overrides} (CONTRACT 6.4a). Creating one requires the approved brief and a matching
+# trait-sheet render. Restoring an exported brand into a new workspace checks its compact settings against the imported brand and the shipped preset.
+# The brand contains no reference pictures or original brief.
 LOOK_KEYS = ("name", "presetId", "overrides")
 LOOK_ALIASES = ("preset", "base")
 
@@ -1200,27 +1218,47 @@ def guard_saved_look(path, value):
         fail("E_USAGE", "a personal look is saved with look-save (it lints and renders the look); set keeps only the older palette-only savedLook", EXIT_USAGE)
 
 
-def look_core(look):
-    """What makes a personal look: name, base and overrides, or None when the brand holds none (an older palette-only savedLook is none)."""
-    return look and {k: look[k] for k in ("name", "presetId", "overrides")}
+def saved_look_settings(brand):
+    """Keep the raw override values for linting and write guards. A 1.2 palette alone is not a personal look."""
+    ext = brand.get("ext")
+    saved = ext.get("savedLook") if isinstance(ext, dict) else None
+    if not isinstance(saved, dict) or not any(k in saved for k in ("presetId", "overrides") + LOOK_ALIASES):
+        return None
+    base = saved.get("presetId") or saved.get("preset") or saved.get("base")
+    return {"name": saved.get("name"), "presetId": base.split("@")[0] if isinstance(base, str) else base, "overrides": saved.get("overrides")}
 
 
-def refuse_unchecked_look(path, brand):
-    """Every way a brand is written (set, save-section, import, migrate, any later command) goes through here: a personal look that differs from the one already on
-    disk is refused unless look-save or look-clear is the writer. So no route can plant a look that was never linted, rendered or approved."""
-    new = look_core(personal_look_of(brand))
+def import_look_hint(brand):
+    folder = "brands/%s/" % brand["slug"]
+    return {
+        "eg": "انسخ مجلد البراند %s كامل من المساحة الأصلية وحطّه جوّه مجلد brands/ في مساحة شغل مفيهاش مجلد بنفس الاسم.",
+        "gulf": "انسخ مجلد البراند %s بالكامل من المساحة الأصلية وحطّه داخل مجلد brands/ في مساحة عمل ما فيها مجلد بنفس الاسم.",
+        "levant": "انسخ مجلد البراند %s كامل من المساحة الأصلية وحطّه جوّا مجلد brands/ بمساحة شغل ما فيها مجلد بنفس الاسم.",
+        "msa-white": "انسخ مجلد العلامة %s كاملًا من مساحة العمل الأصلية إلى مجلد brands/ في مساحة عمل لا تحتوي على مجلد بالاسم نفسه.",
+        "en": "Copy the entire brand folder %s from the original workspace into the destination's brands/ directory, where that folder name must be free.",
+    }[look_dialect(brand)] % folder
+
+
+def refuse_unchecked_look(path, brand, *, importing=False):
+    """Ordinary writes must preserve the settings on disk. Look-save, look-clear and a linted import into a new target handle their own checks."""
+    new = saved_look_settings(brand)
     old = None
     if Path(path).exists():
         try:
-            old = look_core(personal_look_of(paths.read_json(Path(path))))
+            old = saved_look_settings(paths.read_json(Path(path)))
         except (ValueError, OSError):
             old = None
     if new != old:
+        if importing:
+            fail("E_USAGE", import_look_hint(brand), EXIT_USAGE)
         fail("E_USAGE", "a personal look in the brand changed outside look-save: it is saved only by look-save, which lints it against this brand, needs the render run of the trait sheet and the creator's approval", EXIT_USAGE)
 
 
 def look_dialect(brand):
-    ui = (brand.get("locale") or {}).get("uiDialect") or (brand.get("locale") or {}).get("dialect") or "eg"
+    locale = brand.get("locale")
+    if not isinstance(locale, dict):
+        return "eg"
+    ui = locale.get("uiDialect") or locale.get("dialect") or "eg"
     return ui if ui in looks.DIALECTS else "eg"
 
 
@@ -1235,13 +1273,12 @@ def read_look_json(path, what):
 
 def personal_look_of(brand):
     """The personal look in the brand, or None. The older palette-only savedLook (no base and no overrides) is never one."""
-    look = (brand.get("ext") or {}).get("savedLook")
-    if not isinstance(look, dict):
+    look = saved_look_settings(brand)
+    if look is None:
         return None
-    base = look.get("presetId") or look.get("preset") or look.get("base")
-    name, overrides = look.get("name"), look.get("overrides")
+    name, base, overrides = look["name"], look["presetId"], look["overrides"]
     if isinstance(base, str) and isinstance(name, str) and name.strip() and isinstance(overrides, dict):
-        return {"name": name.strip(), "presetId": base.split("@")[0], "overrides": {k: v for k, v in overrides.items() if isinstance(v, str) and v}}
+        return {"name": name.strip(), "presetId": base, "overrides": {k: v for k, v in overrides.items() if isinstance(v, str) and v}}
     return None
 
 
@@ -1393,9 +1430,10 @@ def main(argv=None):
         sys.stderr.write("cs-error: E_USAGE: %s needs --slug\n" % args.cmd)
         return EXIT_USAGE
     try:
-        writes_existing = ("set", "save-section", "migrate", "approve", "remember", "answer", "pose-add", "pose-remove", "pose-frequency", "look-save", "look-clear")
-        if args.cmd in writes_existing and brand_path(args, args.slug).exists():
-            with brand_lock(brand_path(args, args.slug)):
+        writes_existing = ("set", "save-section", "migrate", "approve", "remember", "answer", "record-hook", "backfill-hooks", "learn-hooks",
+                           "pose-add", "pose-remove", "pose-frequency", "look-save", "look-clear")
+        if args.cmd in writes_existing:
+            with brand_lock(existing_brand_path(args, args.slug)):
                 rc = args.func(args)
         else:
             rc = args.func(args)

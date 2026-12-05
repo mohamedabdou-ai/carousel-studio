@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from html import escape
 from html.parser import HTMLParser
 from pathlib import Path
 
@@ -168,6 +169,36 @@ class NewsPageTests(unittest.TestCase):
         self.assertIn("--inkMuted: #fefefe", html)
         self.assertIn("١ ديسمبر ٢٠٢٦", html)
         self.assertEqual(page.cards[0]["date"], "2026-12-01")
+
+    def test_source_links_isolate_the_whole_title_including_punctuation(self):
+        titles = ["Editing workflows (beta)", "Editor's guide", "Available in the EEA, UK, and Switzerland",
+                  "ملاحظات الإصدار (تجريبي)"]
+        for item, title in zip(self.doc["items"], titles):
+            item["source"]["title"] = title
+        html, _ = self.page()
+        for title in titles:
+            with self.subTest(title=title):
+                self.assertIn(f'<bdi dir="auto">{escape(title)}</bdi></a>', html)
+
+    def test_personal_look_accent_can_supply_a_missing_news_accent(self):
+        self.brand["ext"] = {"savedLook": {"overrides": {"roles.accent": "#ac1643"},
+                                           "palette": {"accent": "#223344"}}}
+        del self.brand["visual"]["palette"]["accent"]
+        html, _ = self.page()
+        self.assertIn("--accent: #ac1643", html)
+        self.assertIn("--bg: #faf0db", html)
+        self.brand["visual"]["palette"]["accent"] = "#12ab89"
+        self.brand["ext"]["savedLook"]["overrides"]["roles.accent"] = "red; display:none"
+        self.assertIn("--accent: #12ab89", self.page()[0])
+        del self.brand["visual"]
+        self.assertIn("--accent: #223344", self.page()[0])
+
+    def test_personal_accent_overrides_the_base_brand_color_like_the_look_resolver(self):
+        self.brand["ext"] = {"savedLook": {"name": "ورق", "presetId": "notebook",
+                                           "overrides": {"roles.accent": "#5b28a6"}}}
+        html, _ = self.page()
+        self.assertIn("--accent: #5b28a6", html)
+        self.assertIn("--bg: #faf0db", html)
 
     def test_short_issue_surfaces_reason_and_never_features_an_unconfirmed_story(self):
         self.doc = {"items": [story(1, False)], "shortfall": "المتاح مصدر واحد بتاريخ واضح."}

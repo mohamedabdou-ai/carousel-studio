@@ -27,10 +27,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      # Sources of the visual language that are not shipped yet (the icon library, scenes, icon_search.py, art_direct.py) are reported as pending and
-      # skipped. When they all ship, the final integration adds --strict here so that a missing source can no longer pass.
+      # Require every shared source in the release manifest. Version 2.0 excludes scenes.json and art_direct.py.
       - name: Shared files are byte-identical copies
-        run: python tools/sync_shared.py --check
+        run: python tools/sync_shared.py --check --strict
       - name: The creative team's agents and briefs match team/
         run: python tools/sync_team.py --check
       # All fourteen chunks (nine of 1.0, four of the visual language, the approval chunk of 2.0) must exist and equal a fresh build; the table shows each size against its ceiling.

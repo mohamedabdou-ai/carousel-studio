@@ -205,6 +205,17 @@ class NewsItemContractTests(unittest.TestCase):
         second["url"] += "#another-link-to-the-same-passage"
         self.reject(doc, "/items/1/source")
 
+    def test_an_entry_title_is_not_source_evidence(self):
+        doc = shortlist()
+        source = doc["items"][0]["source"]
+        source["title"] = "Release notes: Updated editing workflows (beta)"
+        for excerpt in (source["title"], "Updated editing workflows (beta)", "updated   EDITING workflows"):
+            with self.subTest(excerpt=excerpt):
+                source["excerpt"] = excerpt
+                self.reject(doc, "/items/0/source/excerpt")
+        source["excerpt"] = "Updated editing workflows (beta) are available to all teams."
+        self.assertIsNone(self.news.validate_items(doc, TODAY))
+
     def test_clickable_source_urls_require_a_safe_absolute_http_address(self):
         doc = shortlist()
         source = doc["items"][0]["source"]

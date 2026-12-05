@@ -61,10 +61,10 @@ def build_parser():
     p.add_argument("--variants", default="3x4,4x5")
     p.add_argument("--formats", default=",".join(publish.DEFAULT_FORMATS))
     p.add_argument("--contact-sheet", action="store_true")
-    p.add_argument("--timeout", default="600")
+    p.add_argument("--timeout", default="600", help="export: time limit in whole seconds (default: 600)")
     p.add_argument("--from", dest="source", help="seal: a folder an export already wrote")
     p.add_argument("--render-json", help="seal: the summary render.mjs printed, to know which files the export wrote")
-    p.add_argument("--file", help="alt: the JSON with {slides: [...], whole: '...'}")
+    p.add_argument("--file", help="alt: a JSON file like " + publish.ALT_INPUT_EXAMPLE)
     p.add_argument("--first-comment", help="handoff: the first comment, if the creator wants one")
     p.add_argument("--at", help="handoff: a scheduled time with its offset, 2026-12-06T20:30:00+02:00")
     p.add_argument("--timezone", help="handoff: the time zone's name, Africa/Cairo")
@@ -114,7 +114,7 @@ def run_render(args, post, spec_file, brand_file, staging):
     if not render.is_file() or not shutil.which("node"):
         raise CSError("E_NO_CAPABILITY", "Node.js 22 or newer and render.mjs are needed to export the kit", {"exit": EXIT["internal"]})
     cmd = ["node", str(render), "--spec", str(spec_file), "--out", str(staging), "--formats", args.formats, "--variants", args.variants,
-           "--video", args.video, "--format", "json", "--timeout", str(int(args.timeout) * 1000)]
+           "--video", args.video, "--format", "json", "--timeout", str(args.timeout * 1000)]
     if brand_file:
         cmd += ["--brand", str(brand_file)]
     if args.contact_sheet:
@@ -133,7 +133,10 @@ def resolve_brand(args, spec, post):
     Every step checks the brand's look, so there is no way to run one without it."""
     if args.brand:
         return Path(args.brand).resolve()
-    slug = (spec.get("brand") or {}).get("slug")
+    ref = spec.get("brand") or {}
+    if not isinstance(ref, dict):
+        raise CSError("E_SCHEMA", "spec.brand must be an object with the brand slug")
+    slug = ref.get("slug")
     roots = [paths.workspace_dir()] + ([post.parent.parent.parent] if post.parent.parent.name == "brands" or post.parent.name == "posts" else [])
     for root in roots:
         found = Path(root) / "brands" / str(slug) / "brand.json"
@@ -182,6 +185,13 @@ def main(argv=None):
     args = build_parser().parse_args(argv)
     guard = contextlib.ExitStack()   # the post's one lock for the commands that write its files (the export's render holds it itself)
     try:
+        # Node's timer takes a signed 32-bit delay in milliseconds.
+        try:
+            args.timeout = int(args.timeout)
+            if not 1 <= args.timeout <= 2_147_483:
+                raise ValueError
+        except ValueError:
+            raise CSError("E_USAGE", "--timeout must be a whole number of seconds from 1 to 2147483") from None
         if args.command == "route-question":
             dialect = args.dialect or "eg"
             out(args, {"question": publish.say("route", "question", dialect)}, publish.say("route", "question", dialect))
@@ -196,12 +206,18 @@ def main(argv=None):
         if args.command in ("seal", "alt", "handoff", "after"):
             guard.enter_context(paths.post_lock(spec_file, wait=3.0))
         spec = load(spec_file, "the spec")
+        if not isinstance(spec, dict):
+            raise CSError("E_SCHEMA", "the spec must be a JSON object")
         if args.command == "validate-handoff":
             problems = schema.validate_named("handoff", load(post / publish.PUBLISH / publish.HANDOFF, "the handoff"))
             out(args, {"ok": not problems, "errors": problems}, "OK" if not problems else chr(10).join("%s %s" % (e["path"], e["message"]) for e in problems))
             return EXIT["ok"] if not problems else EXIT["data"]
         brand_file = resolve_brand(args, spec, post)
         brand = load(brand_file, "the brand")
+        if args.command == "alt-brief":
+            brief = publish.alt_brief(post, spec, brand)
+            out(args, brief, json.dumps(brief, ensure_ascii=False, indent=2))
+            return EXIT["ok"]
         dialect = publish.dialect_of(spec, brand, args.dialect)
         variants = [v.strip() for v in args.variants.split(",") if v.strip()]
         if args.command == "export":
@@ -247,13 +263,9 @@ def main(argv=None):
             return report_state(args, publish.kit_state(post, spec, brand), spec, brand, dialect, extra)
         if args.command == "status":
             return report_state(args, publish.kit_state(post, spec, brand), spec, brand, dialect)
-        if args.command == "alt-brief":
-            brief = publish.alt_brief(post, spec, brand)
-            out(args, brief, json.dumps(brief, ensure_ascii=False, indent=2))
-            return EXIT["ok"]
         if args.command == "alt":
             if not args.file:
-                raise CSError("E_USAGE", "alt needs --file alt.json with {slides: [...], whole: '...'}", {"exit": EXIT["usage"]})
+                raise CSError("E_USAGE", "alt needs --file alt.json with " + publish.ALT_INPUT_EXAMPLE, {"exit": EXIT["usage"]})
             record = publish.record_alt(post, spec, brand, load(Path(args.file), "the alt text file"))
             return report_state(args, publish.kit_state(post, spec, brand), spec, brand, dialect, {"altRecordedAt": record["at"]})
         if args.command == "handoff":

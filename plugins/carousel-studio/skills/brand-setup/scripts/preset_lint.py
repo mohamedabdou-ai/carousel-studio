@@ -1465,12 +1465,13 @@ def dialect_flags(brief, dialect):
     return flags, True
 
 
-def lint_look(brief, ctx, brand=None, styles_dir=None, dialect=None):
+def lint_look(brief, ctx, brand=None, styles_dir=None, dialect=None, *, saved=False):
     """The verdict on one brief: {ok, presetId, lookHash, findings, problems, contrast, look}. `problems` come from looks.validate_brief, `findings` from the preset lint.
     ok is true only with no problem that stops the look, no finding the base preset does not already have, and no locked path touched."""
     registry = ctx["registry"]
     fonts = {f["id"] for f in registry.get("families", [])}
-    look, problems = looks.validate_brief(brief, fonts=fonts)
+    # A brand export contains the saved settings. Only a newly created look has a reference brief.
+    look, problems = looks.look_settings(brief, fonts=fonts) if saved else looks.validate_brief(brief, fonts=fonts)
     blocking = [p for p in problems if p["code"] != "value-not-canonical"]
     verdict = {"ok": False, "presetId": brief.get("presetId") if isinstance(brief, dict) else None, "lookHash": None, "briefHash": looks.brief_hash(brief) if isinstance(brief, dict) else None,
                "brandHash": looks.brand_hash(brand), "findings": [], "problems": problems, "contrast": [], "look": look, "dialect": dialect, "dialectFlags": [], "dialectChecked": False}

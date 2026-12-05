@@ -96,6 +96,38 @@ class ChoiceTests(unittest.TestCase):
         code, out = self.score([{"cover": line}, *self.fast], "ready")
         self.assertEqual((code, out["ranking"]), (0, ["creator-script"]))
 
+    def test_choosing_a_hook_keeps_product_mentions_and_partial_words_in_the_caption_pack(self):
+        spec = json.loads((ROOT / "tests/fixtures/spec.en.8slides.json").read_text(encoding="utf-8"))
+        spec.update(brand={"slug": self.slug}, mode="fast", intent="save", awareness="problem",
+                    ext={"source": "team-script"}, style={"presetId": "creator@1.0"})
+        spec["slides"][0].update(headline="كاروسيل ستوديو", sub="فن", kicker="دليل")
+        pack = spec["captionPack"]
+        pack.update(firstLine="جرّب كاروسيل ستوديو.", keywordLine="فن التصميم", body="دليل الفنان للمحتوى.")
+        pack["perSlide"][1] = "خيارات كاروسيل ستوديو"
+        pack["alt"][1] = "واجهة كاروسيل ستوديو فيها دليل للفنان."
+        path = self.save("spec.json", spec)
+        rows = [{"id": r["id"], "preset": "creator", "hero130Px": 18, "counts": {"block": 0, "fix": 0},
+                 "arrangement": {"fields": {"headline": r["cover"]}}} for r in self.fast]
+        lab = self.save("lab.json", {"mode": "covers", "specId": spec["id"], "rows": rows})
+        code, scored = self.score(self.fast, "fast", "--lab", lab, "--preset", "creator")
+        self.assertEqual(code, 0, scored["summary"])
+        pick = scored["top3"][0]
+        checks = self.save("checks.json", {cid: dict.fromkeys(("concrete", "reader", "payoff", "open"), True)
+                                           for cid in scored["top3"]})
+        result = run(CREATE / "spec_edit.py", "--spec", path, "--brand", self.brand, "choose-hook",
+                     "--batch", self.root / "batch.json", "--lab", lab, "--pick", pick, "--checks", checks)
+        self.assertIn(result.returncode, (0, 1, 2), result.stderr)
+        selected = json.loads(path.read_text(encoding="utf-8"))
+        self.assertEqual(selected["slides"][0]["headline"], next(r["cover"] for r in self.fast if r["id"] == pick))
+        self.assertNotIn("sub", selected["slides"][0])
+        self.assertNotIn("kicker", selected["slides"][0])
+        for field in ("firstLine", "keywordLine", "body", "perSlide", "alt"):
+            with self.subTest(field=field):
+                self.assertEqual(selected["captionPack"][field], pack[field])
+        rebuilt = run(CREATE / "script_to_spec.py", "--spec", path, "--fill", self.save("fill.json", {}))
+        self.assertIn(rebuilt.returncode, (0, 1, 2), rebuilt.stderr)
+        self.assertEqual(json.loads(path.read_text(encoding="utf-8"))["captionPack"], pack)
+
     def test_pick_rejects_unfitted_or_unchecked_covers_then_records_one_approved_row(self):
         spec = json.loads((ROOT / "tests/fixtures/spec.en.8slides.json").read_text(encoding="utf-8"))
         spec.update(brand={"slug": self.slug}, mode="fast", ext={"source": "team-script"}, style={"presetId": "creator@1.0"})

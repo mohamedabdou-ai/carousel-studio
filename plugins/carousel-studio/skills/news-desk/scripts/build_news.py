@@ -49,23 +49,26 @@ def readable_ink(foreground, background):
     return "#000000" if ground / 0.05 > 1.05 / ground else "#ffffff"
 
 
+def hex_color(mapping, key):
+    color = mapping.get(key) if isinstance(mapping, dict) else None
+    return color if isinstance(color, str) and re.fullmatch(r"#[0-9a-fA-F]{6}", color) else None
+
+
 def brand_display(brand):
     if not isinstance(brand, dict):
         raise ValueError("brand must be a JSON object")
     visual = brand.get("visual", {})
     palette = visual.get("palette", {}) if isinstance(visual, dict) else {}
     locale = brand.get("locale", {})
-    palette = palette if isinstance(palette, dict) else {}
-    if not palette:
-        saved = brand.get("ext", {}) if isinstance(brand.get("ext", {}), dict) else {}
-        saved = saved.get("savedLook", {}) if isinstance(saved.get("savedLook", {}), dict) else {}
-        # The page keeps its own calm ground; only the brand's accent travels from a saved Studio look.
-        accent = saved.get("palette", {}).get("accent") if isinstance(saved.get("palette", {}), dict) else None
-        palette = {"accent": accent} if isinstance(accent, str) else {}
-    supplied = {
-        key: color for key, color in palette.items()
-        if key in DEFAULT_COLORS and isinstance(color, str) and re.fullmatch(r"#[0-9a-fA-F]{6}", color)
-    }
+    supplied = {key: color for key in DEFAULT_COLORS if (color := hex_color(palette, key))}
+    ext = brand.get("ext")
+    saved = ext.get("savedLook") if isinstance(ext, dict) else None
+    if isinstance(saved, dict):
+        # A personal override sits above the brand palette. Older palette-only looks supply a fallback.
+        accent = (hex_color(saved.get("overrides"), "roles.accent") or supplied.get("accent")
+                  or hex_color(saved.get("palette"), "accent"))
+        if accent:
+            supplied["accent"] = accent
     colors = DEFAULT_COLORS | supplied
     if "bg" in supplied and "surface" not in supplied:
         colors["surface"] = colors["bg"]
@@ -111,7 +114,7 @@ def card_html(item, arabic_indic, rank=0):
   {badge}<div class="meta">{kind}<span aria-hidden="true">·</span>{date_html(source["date"], arabic_indic)}</div>
   {warning}<h3>{text_html(item["headline"])}</h3>
   <div class="why">{why}</div>
-  <p class="source">اقرأ المصدر · <a href="{escape(url)}" target="_blank" rel="noopener noreferrer">{text_html(source["title"])}</a></p>
+  <p class="source">اقرأ المصدر · <a href="{escape(url)}" target="_blank" rel="noopener noreferrer"><bdi dir="auto">{escape(source["title"])}</bdi></a></p>
   <div class="hook">
     <p class="hook-label">هوك مقترح · {text_html(hook["familyLabel"])}</p>
     <p>{text_html(hook["text"])}</p>

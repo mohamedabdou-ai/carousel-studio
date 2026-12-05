@@ -28,6 +28,7 @@ from . import CSError, approval, canon, paths, route as routes, text
 KIT, ARCHIVE, STAGING, PUBLISH = "kit", "kit-archive", ".kit-staging", "publish"
 MANIFEST, HANDOFF, ALT_FINAL, PUBLISHED = "kit-manifest.json", "handoff.json", "alt-final.json", "published.json"
 MANIFEST_VERSION = HANDOFF_VERSION = 1
+ALT_INPUT_EXAMPLE = '{"slides":["description of one slide"],"whole":"description of the whole post"}'
 DEFAULT_FORMATS = ("png", "jpeg", "pdf", "zip", "qa")
 DIALECTS = ("eg", "gulf", "levant", "msa-white", "en")
 NEED_BRAND = "this step also checks the brand's look: pass --brand <brand.json> (or keep the brand in the workspace so it can be found from the post)"
@@ -619,32 +620,57 @@ def alt_brief(post_dir, spec: dict, brand) -> dict:
     """What the role that writes alt text needs: the exported slides in order and the words the post carries (the draft alt included)."""
     pp = post_paths(post_dir)
     manifest = load_manifest(post_dir)
-    if manifest is None or manifest.get("status") != "current":
+    if not isinstance(manifest, dict) or manifest.get("status") != "current":
         raise CSError("E_CONFLICT", "export the kit first: the alt text is written from the slides as exported")
-    video = manifest.get("video")
-    slides, pack = [], spec.get("captionPack") or {}
+    locale = spec.get("locale", {})
+    if not isinstance(locale, dict):
+        raise CSError("E_SCHEMA", "spec.locale must be an object with the post's dialect")
+    pack = spec.get("captionPack", {})
+    if not isinstance(pack, dict):
+        raise CSError("E_SCHEMA", "captionPack must be an object containing the draft alt text")
+    drafts = pack.get("alt", [])
+    if not isinstance(drafts, list) or any(not isinstance(entry, str) for entry in drafts):
+        raise CSError("E_SCHEMA", "captionPack.alt must be a list of descriptions in slide order")
+    whole = pack.get("wholePostAlt")
+    if whole is not None and not isinstance(whole, str):
+        raise CSError("E_SCHEMA", "captionPack.wholePostAlt must be a description of the whole post")
+    source_slides = spec.get("slides")
+    if not isinstance(source_slides, list):
+        raise CSError("E_SCHEMA", "the spec needs a list of slides for the alt brief")
     from . import qa
-    for i, slide in enumerate(spec.get("slides") or []):
+    slides = []
+    for i, slide in enumerate(source_slides):
+        if not isinstance(slide, dict):
+            raise CSError("E_SCHEMA", "slide %d must be an object" % (i + 1))
         stem = "post" if spec.get("format") == "single" else ("01-cover" if i == 0 else "%02d" % (i + 1))
         image = "3x4/%s.png" % stem
+        try:
+            words = [s for s in qa.slide_strings(slide, True, True) if s]
+        except (TypeError, AttributeError, ValueError) as exc:
+            raise CSError("E_SCHEMA", "cannot read the words on slide %d; check its text fields in spec.json" % (i + 1)) from exc
         slides.append({"id": slide.get("id"), "type": slide.get("type"), "image": str(pp["kit"] / image),
-                       "words": [s for s in qa.slide_strings(slide, True, True) if s], "draftAlt": (pack.get("alt") or [None] * (i + 1))[i]})
-    return {"specId": spec.get("id"), "dialect": (spec.get("locale") or {}).get("dialect"), "coverVideo": bool(video), "slides": slides,
-            "wholePostDraft": None, "rules": "references/alt-text.md: white MSA, quote the slide's words, at most 300 characters each (hard limit 1000), "
-                                              "plus one alt text for the whole post"}
+                       "words": words, "draftAlt": drafts[i] if i < len(drafts) else None})
+    references = paths.skill_root() / "references"
+    rules = "alt-text.md" if (references / "alt-text.md").is_file() else "publish-flow.md"
+    return {"specId": spec.get("id"), "dialect": locale.get("dialect"), "coverVideo": bool(manifest.get("video")), "slides": slides,
+            "wholePostDraft": whole if whole and whole.strip() else None, "rules": str(references / rules),
+            "guidance": "Open each exported image. Write in white MSA, quote the slide's words in reading order and describe what the visual shows. "
+                        "Aim for 300 characters each (hard limit 1000), plus one description of the whole post."}
 
 
 def record_alt(post_dir, spec: dict, brand, data: dict, *, now=None) -> dict:
     """Stores the alt text written from the final render, bound to the script and design fingerprints. Never touches the spec."""
     n = len(spec.get("slides") or [])
+    if not isinstance(data, dict):
+        raise CSError("E_SCHEMA", "the alt text file must be an object, for example " + ALT_INPUT_EXAMPLE)
     items, whole = data.get("slides"), data.get("whole")
     if not isinstance(items, list) or len(items) != n:
-        raise CSError("E_SCHEMA", "alt text needs exactly one entry per slide (%d), in order" % n)
+        raise CSError("E_SCHEMA", "alt text needs exactly one entry per slide (%d), in order. Example: %s" % (n, ALT_INPUT_EXAMPLE))
+    if not isinstance(whole, str) or not whole.strip() or any(not isinstance(item, str) or not item.strip() for item in items):
+        raise CSError("E_SCHEMA", "give each slide and the whole post a nonempty text description. Example: " + ALT_INPUT_EXAMPLE)
     cap = platform()["platform"]["altText"]["maxCharsApi"]
-    cleaned = [" ".join(str(x).split()) for x in items]
-    whole = " ".join(str(whole or "").split())
-    if not whole or any(not x for x in cleaned):
-        raise CSError("E_SCHEMA", "every slide needs an alt text, and the whole post needs one too (some tools take only one)")
+    cleaned = [" ".join(x.split()) for x in items]
+    whole = " ".join(whole.split())
     if any(count_chars(x) > cap for x in cleaned + [whole]):
         raise CSError("E_SCHEMA", "an alt text is over the %d character limit" % cap)
     fps = fingerprints(spec, brand, post_dir)

@@ -66,7 +66,9 @@ CIRCLED_ONLY = re.compile(r"^\s*(?:#{1,6}\s*)?(?:\*\*|__)?\s*[%s]" % CIRCLED)
 BOLD_LINE = re.compile(r"^\s*(?:\*\*|__)(?P<rest>.+?)(?:\*\*|__)\s*$")
 HEADING = re.compile(r"^\s*#{1,6}\s+(?P<rest>.+?)\s*$")
 BULLET = re.compile(r"^\s*(?:[-•·▪◦–]|\*(?!\*))\s+(?P<rest>.+)$")
-COVER_LABEL = re.compile(r"^(?:الغلاف|غلاف|الكوفر|كوفر|الكافر|كافر|الكفر|الكڤر|الهوك|هوك|البداية|cover|hook|intro)\s*[:.\-–—]?$", re.IGNORECASE)
+COVER_ROLE = r"(?:الغلاف|غلاف|الكوفر|كوفر|الكافر|كافر|الكفر|الكڤر|الهوك|هوك|البداية|cover|hook|intro)"
+COVER_LABEL = re.compile(COVER_ROLE + r"\s*[:：.\-–—]?", re.IGNORECASE)
+COVER_PREFIX = re.compile(r"^(?:[0-9٠-٩]{1,2}\s*\.\s*)?" + COVER_ROLE + r"\s*[:：]\s*", re.IGNORECASE)
 END_LABEL = re.compile(r"^(?:(?:الـ|ال)?\s*CTA|call\s+to\s+action|الخاتمة|الختام|القفلة|السلايد الأخير|السلايد الاخير|الأخير|outro)\s*[:.\-–—]?$", re.IGNORECASE)
 CAPTION_LABEL = re.compile(r"^\s*(?:#{1,6}\s*)?(?:\*\*|__)?\s*(?:caption|الكابشن|كابشن)\s*[:：]?\s*(?:\*\*|__)?\s*$", re.IGNORECASE)
 EMOJI = re.compile("[\U0001F000-\U0001FAFF☀-➿⬀-⯿⌚⌛⏩-⏺️‍⃣]")
@@ -295,8 +297,8 @@ def parse_section(lines: list[str], digits: str, removed: list, first: bool, emo
         h = header_text(body[0])
         if h is not None:
             head = clean(h, digits, removed)
-            if head and (COVER_LABEL.match(head) or END_LABEL.match(head)):
-                head = ""  # «١ — الكافر», «سلايد ٨ — القفلة» name the slide; the line under it is the copy
+            if COVER_LABEL.fullmatch(head) or END_LABEL.fullmatch(head):
+                head = ""  # the heading names the slide; its own words follow
             opened, body = body[0].count("**") % 2 == 1, body[1:]
             if opened:  # a bold title over two or three lines («**مستنّي ردّك؟» / «بيئة التنفيذ تاخد استراحة.**») stays one title
                 close = next((i for i, l in enumerate(body[:2]) if "**" in l), None)
@@ -364,7 +366,14 @@ def build_slides(sections: list[dict], split2: bool, notes: list, split_more: bo
     limit = max_slides()
     cover = sections[0]
     head, paras = cover["head"], list(cover["paras"])
-    if head and not COVER_LABEL.match(head):
+    # A pasted «1. الغلاف:» may prefix a heading or the first line under a separate slide marker.
+    if head:
+        head = COVER_PREFIX.sub("", head, count=1)
+    elif paras:
+        paras[0] = COVER_PREFIX.sub("", paras[0], count=1)
+        if not paras[0]:
+            paras.pop(0)
+    if head:
         headline, sub = head, (one_line(paras.pop(0)) if paras else None)
     else:
         headline = paras.pop(0) if paras else (head or "")
@@ -876,13 +885,18 @@ def read_record(spec_path: Path, spec: dict) -> dict:
     return record
 
 
-def discard_record(spec_path: Path) -> None:
+def discard_record(spec_path: Path, locale: dict | None = None) -> None:
     """Keep the exact old intent for review; never replace an earlier backup."""
     path = record_path(spec_path)
     if path.exists():
         backup = path.with_name(path.name + ".bak")
         if backup.exists():
-            raise CSError("E_CONFLICT", "edit backup already exists: %s; move it aside before discarding another record" % backup)
+            locale = locale or {}
+            if locale.get("appLanguage", "en" if locale.get("dialect", "en") == "en" else "ar") == "en":
+                message = "edit backup already exists: %s; move it aside before discarding another record"
+            else:
+                message = "النسخة الاحتياطية موجودة في «%s». انقل الملف إلى مجلد آخر، ثم أعد المحاولة."
+            raise CSError("E_CONFLICT", message % backup)
         path.rename(backup)
 
 
@@ -923,10 +937,15 @@ def pack_entry(spec: dict, field: str, sid: str, value: str) -> None:
     entries[spec["slides"].index(slide)] = value
 
 
-def cover_edit(spec: dict, fields: dict, original: dict | None = None) -> None:
+def cover_edit(spec: dict, fields: dict, original: dict | None = None, hook: dict | None = None) -> None:
     cover = next((s for s in spec["slides"] if s["type"] in ("cover", "poster")), None)
     if cover is None:
         raise CSError("E_USAGE", "the post has no cover")
+    if hook is not None:
+        # Picking a fitted hook gives no provenance for matching words in the writer's caption or alt text.
+        cover.update(fields)
+        spec["hook"] = copy.deepcopy(hook)
+        return
     replacements = []
     for key, value in fields.items():
         old = cover.get(key)
@@ -1009,12 +1028,10 @@ def apply_edit(spec: dict, edit: dict, managed=()) -> list[str]:
             # A locked one-beat cover must stay one beat when the provisional script grows.
             for key in ("sub", "kicker"):
                 fields.setdefault(key, edit["original"].get(key, ""))
-        cover_edit(spec, fields, edit.get("original"))
+        cover_edit(spec, fields, edit.get("original"), edit.get("hook"))
         for key in ("sub", "kicker"):
             if key in fields and not fields[key]:
                 spec["slides"][0].pop(key, None)
-        if "hook" in edit:
-            spec["hook"] = copy.deepcopy(edit["hook"])
     elif kind == "caption":
         if edit.get("slide"):
             pack_entry(spec, edit["field"], edit["slide"], edit["value"])
@@ -1065,9 +1082,21 @@ def replay_edits(spec: dict, record: dict, managed=()) -> list[str]:
             if "sourceIds" in slide:
                 slide["sourceIds"] = [sid for sid in slide["sourceIds"] if sid not in expired]
     try:
+        # Only remove our own last fallback. A fill, a Studio change, or a recorded caption edit takes precedence.
+        if record.pop("captionCtaGenerated", False):
+            pack = spec.get("captionPack") or {}
+            saved = (record.get("fillState") or {}).get("captionPack") or {}
+            written = ((record.get("fill") or {}).get("caption") or {}).get("cta")
+            if not (written or "").strip() and pack.get("cta") == saved.get("cta"):
+                pack.pop("cta", None)
+        fallback = None
         for edit in record["edits"]:
             if edit.get("kind") != "attest":
                 notes.extend(apply_edit(spec, edit, managed))
+                fallback = edit.get("captionCtaIfEmpty") or fallback
+        if fallback and not ((spec.get("captionPack") or {}).get("cta") or "").strip():
+            spec.setdefault("captionPack", {})["cta"] = fallback
+            record["captionCtaGenerated"] = True
         for edit in record["edits"]:
             if edit.get("kind") == "attest":
                 notes.extend(apply_edit(spec, edit, managed))
@@ -1236,17 +1265,43 @@ def capture_hook_choice(previous: dict, record: dict) -> None:
         record["edits"].append({"kind": "cover", "fields": fields, "hook": copy.deepcopy(live)})
 
 
+def restore_split_caption(spec: dict, record: dict) -> None:
+    """Older cta commands recorded their second line as an unconditional caption edit."""
+    caption = record["fill"].get("caption")
+    if not isinstance(caption, dict) or not isinstance(caption.get("cta"), str):
+        return
+    written = caption["cta"]
+    for edit in record["edits"]:
+        slides = edit.get("slides")
+        if edit.get("kind") != "fields" or edit.get("via") or not isinstance(slides, dict) or len(slides) != 1:
+            continue
+        match next(iter(slides.values())), edit.get("post"):
+            case ({"type": "cta", "title": str(title), "cta": {"kind": _, "text": str(text)}, **other_fields},
+                  {"captionPack": {"cta": str(tail)} as patch, **other_post}):
+                if other_fields or other_post.keys() - {"ext"} or patch.keys() - {"cta", "asset"}:
+                    continue
+                if tail != text or written != one_line(title + "\n" + text):
+                    continue
+                # The saved fill proves these two slide fields were one written call. Keep any other explicit edit.
+                del patch["cta"]
+                edit["captionCtaIfEmpty"] = written
+                live = spec.get("captionPack") or {}
+                if live.get("cta") == tail and (record.get("fillState") or {}).get("captionPack", {}).get("cta") == tail:
+                    live["cta"] = written
+
+
 def reconcile_fill(spec: dict, record: dict, managed=()) -> None:
     """A saved Studio caption/bridge wins over the old fill; this run's incoming fill still wins after it."""
     capture_hook_choice(spec, record)
     fill = record["fill"]
-    if not fill:
+    if not fill and not record.get("captionCtaGenerated"):
         return
+    restore_split_caption(spec, record)
     baseline = record.get("fillState")
     if baseline is None:  # upgrade older records by reproducing their last fill result
         predicted = copy.deepcopy(spec)
         apply_fill(predicted, copy.deepcopy(fill))
-        replay_edits(predicted, record, managed)
+        replay_edits(predicted, dict(record), managed)
         bind_all(predicted)
         baseline = fill_state(predicted)
     current = fill_state(spec)
@@ -1415,7 +1470,7 @@ def save_post(spec_path: Path, spec: dict, record: dict, before: bytes | None, d
     if (spec.get("hook") or {}).get("source") in ("pack", "library", "free"):
         record["hookState"] = {"rev": spec["rev"], "id": spec["hook"]["id"]}
     if discard:
-        discard_record(spec_path)
+        discard_record(spec_path, spec.get("locale"))
     # The record is the write-ahead intent. If interrupted between atomic replacements, replay recovers the edit.
     paths.write_json(record_path(spec_path), record)
     paths.write_json(spec_path, spec)

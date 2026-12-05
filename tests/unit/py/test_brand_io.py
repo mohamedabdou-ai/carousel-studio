@@ -9,6 +9,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import b7_support as support
+
 ROOT = Path(__file__).resolve().parents[3]
 SKILLS = Path(os.environ.get("CS_TEST_SKILLS") or ROOT / "plugins" / "carousel-studio" / "skills")
 SCRIPT = SKILLS / "brand-setup" / "scripts" / "brand_io.py"
@@ -102,6 +104,42 @@ class BrandIoTests(unittest.TestCase):
             code, _, _ = self.cli("learn-hooks", "--slug", "demo-brand", "--file", self.write("bad.json", rows))
             self.assertNotEqual(code, 0)
             self.assertEqual(self.brand(), before)
+
+    def test_the_three_hook_writers_wait_for_the_same_brand_lock(self):
+        self.new()
+        self.remember("post-0001", family="P3", verdict="ship", hook="First saved cover")
+        post = "post-20261022-0002"
+        spec = {"id": post, "brand": {"slug": "demo-brand"}, "slides": [{"type": "cover", "headline": "Second cover"}],
+                "hook": {"source": "creator", "family": "P6", "cover": "Second cover"}}
+        rows = [{"postId": "post-%d" % i, "family": "P6", "saves": i, "views": 20} for i in (1, 2, 3)]
+        commands = [("record-hook", "--spec", self.write("approved.json", spec), "--approved"),
+                    ("backfill-hooks",), ("learn-hooks", "--file", self.write("counts.json", rows))]
+        profile = Path(self.dir) / "brands/demo-brand/brand.json"
+        brand_io = support.load_script("brand-setup", "brand_io.py")
+        self.addCleanup(support.cleanup)
+        with brand_io.brand_lock(profile):
+            before = profile.read_bytes()
+            for cmd, *args in commands:
+                with self.subTest(cmd=cmd):
+                    code, out, err = self.cli(cmd, "--slug", "demo-brand", *args)
+                    self.assertEqual(code, 75, out + err)
+                    self.assertEqual(profile.read_bytes(), before)
+        for cmd, *args in commands:
+            code, out, err = self.cli(cmd, "--slug", "demo-brand", *args)
+            self.assertEqual(code, 0, out + err)
+        brand = self.brand()
+        self.assertEqual(brand["ext"]["hookHistory"]["post-0001"]["text"], "First saved cover")
+        self.assertEqual(brand["ext"]["hookHistory"][post]["text"], "Second cover")
+        self.assertEqual(brand["hooks"]["familyPriors"]["P6"]["n"], 3)
+
+    def test_unknown_brand_hook_writers_leave_a_missing_workspace_alone(self):
+        workspace = Path(self.dir) / "absent"
+        for cmd, args in [("record-hook", ("--spec", "unused.json")), ("backfill-hooks", ()), ("learn-hooks", ("--file", "unused.json"))]:
+            with self.subTest(cmd=cmd):
+                code, out, err = run(cmd, "--dir", str(workspace), "--slug", "unknown-brand", *args)
+                self.assertEqual(code, 66, out + err)
+                self.assertIn("not found", err)
+                self.assertFalse(workspace.exists())
 
     def test_new_defaults(self):
         b = self.new()
