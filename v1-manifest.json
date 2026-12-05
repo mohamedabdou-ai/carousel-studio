@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "version": "2.0.0",
-  "description": "What version 1.0 ships and what it leaves for later. tools/release.py compares the lists with the tree and refuses to release a tree that disagrees with them. An item that was not solid by the end of the build is listed under 'deferred' and is neither shipped nor half-shipped (decision Q36); README.md and CHANGELOG.md repeat the deferred list.",
+  "description": "What this release ships and what it leaves for later. tools/release.py compares the lists with the tree and refuses to release a tree that disagrees with them. An item that is not solid is listed under 'deferred' and is neither shipped nor half-shipped; the README and the changelog do not promise it.",
   "skills": [
     "arabic-proofread",
     "arabize-post",
@@ -58,6 +58,9 @@
     "zoom",
     "notify",
     "split",
+    "tally",
+    "read-along",
+    "arrive",
     "none"
   ],
   "dialects": {
@@ -75,50 +78,32 @@
     {
       "id": "preset-editorial",
       "what": "The `editorial` style",
-      "target": "1.2",
-      "reason": "Q37: v1 ships six presets."
+      "target": "later",
+      "reason": "Not in this release."
     },
     {
       "id": "preset-scrapbook",
       "what": "The `scrapbook` style",
-      "target": "1.2",
-      "reason": "Q37."
-    },
-    {
-      "id": "styles-held",
-      "what": "The `swiss`, `interface` and `heritage` styles on the new engine. Their files stay in the tree with `ships: \"1.2\"`, so the Studio never loads them and the skills never offer them.",
-      "target": "1.2",
-      "reason": "Owner's call (2026-10-24): launch with creator, notebook and poster."
+      "target": "later",
+      "reason": "Not in this release."
     },
     {
       "id": "recipes-more",
       "what": "Three more cover motion recipes: morph, cash-wipe, scale",
-      "target": "1.2",
+      "target": "later",
       "reason": "Listed in the engine, not shipped; the Motion tab shows only shipped recipes."
-    },
-    {
-      "id": "occasion-ramadan",
-      "what": "The Ramadan style overlay and the other occasion packs (data only)",
-      "target": "1.2",
-      "reason": "Q35: v1 ships the layered style system and the occasion calendar; packs arrive as updates."
     },
     {
       "id": "handoff-design-canva",
       "what": "Handoff to Claude Design and to Canva",
-      "target": "1.x",
-      "reason": "Q41: only if spikes SP12 and SP13 pass; the Studio exports PNG, MP4, PDF and a ZIP kit meanwhile."
+      "target": "later",
+      "reason": "The Studio exports PNG, MP4, PDF and a ZIP kit meanwhile."
     },
     {
       "id": "studio-external-plate",
       "what": "Decoding an external AI motion plate inside the Studio",
-      "target": "1.2",
+      "target": "later",
       "reason": "CONTRACT Appendix B item 10: external motion plates work in the Claude Code lane."
-    },
-    {
-      "id": "scheduler-publishing",
-      "what": "Direct publishing through a connected scheduler",
-      "target": "1.x",
-      "reason": "Q34: v1 exports a kit for manual posting."
     },
     {
       "id": "native-review-gulf-levant",
@@ -128,9 +113,9 @@
     },
     {
       "id": "analytics-and-radar",
-      "what": "Analytics-driven tips, competitor analysis and the trend radar",
-      "target": "2.0",
-      "reason": "Q6."
+      "what": "Competitor analysis and the trend radar",
+      "target": "later",
+      "reason": "Not in this release."
     },
     {
       "id": "darija",

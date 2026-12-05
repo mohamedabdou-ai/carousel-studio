@@ -1109,7 +1109,7 @@ def cmd_pose_edit(args):
 # Everything lives in the brand's own fields (`locale.*`, `ext.*`), no schema change, so a brand written by 2.0 still loads on 1.2.0.
 # "ask" is an answer too: the creator chose to be asked each time, and that is not asked again.
 OPENING_QUESTIONS = {
-    "look": {"path": "ext.styleChoice", "values": ("creator", "notebook", "poster", "swiss", "interface", "heritage", "ask"),
+    "look": {"path": "ext.styleChoice", "values": ("creator", "notebook", "poster", "swiss", "interface", "heritage", "presence", "ask"),
              "ask": {"eg": "تحب الستايل ثابت (كريتور / نوت بوك / بوستر) ولا أعرضلك الاختيار كل مرة؟",
                      "msa-white": "هل تريد أسلوبًا ثابتًا (كريتور أو نوت بوك أو بوستر) أم أعرض عليك الاختيار كل مرة؟",
                      "en": "Keep one look (creator, notebook or poster), or choose each time?"}},

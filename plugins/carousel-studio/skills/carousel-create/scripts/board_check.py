@@ -84,7 +84,7 @@ CARD_LABELS = ("سلّمت", "قرارات خدتها وليه", "محتاج م�
 CONFIDENCE = ("عالية", "متوسطة", "ضعيفة")
 DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹", "01234567890123456789")
 HERO_MAX_WORDS = 6
-PRESETS = ("creator", "notebook", "poster")
+PRESETS = ("creator", "notebook", "poster", "swiss", "interface", "heritage", "presence")
 FACT_OK = ("verified", "owner-tested")           # the statuses of data/platform-instagram.json facts that count as checked
 V1_WORDS = ("ok", "fail", "لم يُفحص")
 

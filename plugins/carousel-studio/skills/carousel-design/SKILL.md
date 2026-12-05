@@ -1,7 +1,7 @@
 ---
 name: carousel-design
 user-invocable: false
-description: "Carousel Studio / كاروسيل ستوديو opens a finished spec in the Studio: restyle (creator, poster, notebook), hand-designed inner slides, cover motion, quality gates, PNG/MP4/PDF export and posting kit; audits screenshots of your own carousel. Use /studio, صمّم، افتح الاستوديو، غيّر الستايل، حرّك الغلاف، صدّر، جهّز للنشر، راجع الكاروسيل ده، ابغى أصمم، بدّي صمّم, open the Studio, export. A pasted script goes to carousel-create first. Not for copy, Reels or Canva."
+description: "Carousel Studio / كاروسيل ستوديو opens a finished spec in the Studio: restyle (seven looks, from creator to presence), hand-designed inner slides, cover motion, quality gates, PNG/MP4/PDF export and posting kit; audits screenshots of your own carousel. Use /studio, صمّم، افتح الاستوديو، غيّر الستايل، حرّك الغلاف، صدّر، جهّز للنشر، راجع الكاروسيل ده، ابغى أصمم، بدّي صمّم, open the Studio, export. A pasted script goes to carousel-create first. Not for copy, Reels or Canva."
 ---
 
 # Carousel design
@@ -57,6 +57,6 @@ Without agents, use distinct art, QA and Creative Director role passes from thei
 | `posting-guide.md` | what to tell the user about posting, schedulers, AI label |
 | `audit.md` | reviewing screenshots, seven errors, inline role switch |
 | `free-design.md` | designing the inner slides: retention arc, anchor menu, preset DNA, free-lane syntax, self-check |
-| `qa-gates.md`, `seven-errors.md`, `presets.md` | gate catalogue, error definitions, the presets (creator, notebook and poster ship now) |
+| `qa-gates.md`, `seven-errors.md`, `presets.md` | gate catalogue, error definitions, the presets (seven looks ship in 2.0) |
 
 Failure modes: Studio build over 12 MiB → fonts of unused presets (`--fonts current`); no Artifact tool → local file; page-side publishing blocked → the user taps «انسخ التعديلات» and pastes the patch in chat (`extract_spec.py --apply-patch`).

@@ -20,7 +20,7 @@ import script_to_spec as lane
 from _cs import CSError, paths, schema, text as cstext
 from _cs import approval, claims as csclaims
 
-PRESETS = ("creator", "notebook", "poster", "swiss", "interface", "heritage")
+PRESETS = ("creator", "notebook", "poster", "swiss", "interface", "heritage", "presence")
 FONT_IDS = ("ibm-plex-sans-arabic", "readex-pro", "alexandria", "playpen-sans-arabic", "noto-kufi-arabic", "reem-kufi",
             "el-messiri", "noto-sans-arabic", "cairo", "ibm-plex-sans", "inter")
 # Same closed token paths and scalar values as core/resolve.js. No runtime access outside this skill.

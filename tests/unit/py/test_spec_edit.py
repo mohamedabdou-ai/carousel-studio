@@ -244,6 +244,12 @@ class EditorTests(unittest.TestCase):
         self.parse("--script", str(self.script), "--out", str(self.post), "--no-split", "--team-mode", "fast")
         self.assertEqual(len(self.read()["slides"]), 2)
 
+    def test_every_look_of_the_style_sheet_can_be_chosen(self):
+        self.team_provisional()
+        for look in ("swiss", "interface", "heritage", "presence"):
+            self.edit("style", look)
+            self.assertEqual(self.read()["style"]["presetId"], look + "@1.0")
+
     def test_fast_completion_preserves_cover_and_style_locks_when_two_slides_grow_to_four(self):
         self.team_provisional()
         self.edit("style", "notebook")

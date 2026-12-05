@@ -310,6 +310,11 @@ class TestWhatTheFirstReviewFoundMissing(unittest.TestCase):
         self.assertIn("T85", codes(run(board("huddle", huddle=HUDDLE.replace("poster (حكم واضح)", "creator (نفس الستايل)")), "huddle")))
         self.assertIn("T85", codes(run(board("huddle", huddle=HUDDLE.replace("اختبار V1: creator ok", "اختبار V1: غير واضح")), "huddle")))
 
+    def test_the_shortlist_accepts_every_look_the_style_sheet_offers(self):
+        for look in ("swiss", "interface", "heritage", "presence"):
+            chosen = HUDDLE.replace("الستايل: creator", "الستايل: " + look, 1).replace("اختبار V1: creator ok", "اختبار V1: %s ok" % look)
+            self.assertNotIn("T85", codes(run(board("huddle", huddle=chosen), "huddle")), look)
+
     def test_the_bold_move_is_in_frame_zero(self):
         gone = HUDDLE.replace("0.0s — الغلاف كامل: الرقم 5 كبير", "0.0s — الغلاف كامل: العنوان والخلفية")
         self.assertEqual([i["severity"] for i in run(board("huddle", huddle=gone), "huddle").items if i["code"] == "T84"], ["fix"])
