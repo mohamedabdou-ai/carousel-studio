@@ -140,9 +140,10 @@ function ExportScreen(ctx) {
 
   /** What the kit holds and whether it is fit to post: one line per thing, a failed one says what to do (the cover video also offers the still cover). */
   function madeCard(made) {
-    var card = h("div", { class: "ui-card ui-made", role: "status", dataset: { csMade: made.ok ? "ok" : "todo" } },
+    var state = !made.ok ? "todo" : made.caution ? "caution" : "ok";   // caution: made and fit to download, but one line could not be checked
+    var card = h("div", { class: "ui-card ui-made", role: "status", dataset: { csMade: state } },
       h("h2", { class: "ui-h2" }, t("export.made.title")),
-      h("p", { class: "ui-made-verdict ui-made-verdict--" + (made.ok ? "ok" : "todo") }, icon(made.ok ? "circle-check" : "circle-alert"), h("strong", {}, t(made.ok ? "export.made.green" : "export.made.red"))));
+      h("p", { class: "ui-made-verdict ui-made-verdict--" + (state === "ok" ? "ok" : "todo") }, icon(state === "ok" ? "circle-check" : "circle-alert"), h("strong", {}, t(state === "ok" ? "export.made.green" : state === "caution" ? "export.made.caution" : "export.made.red"))));
     card.appendChild(h("ul", { class: "ui-made-list" }, made.items.map(function (it) {
       var caution = it.ok && it.caution;                  // made, but not proven: the card's own warning state with an alert mark, not the green tick
       return h("li", { class: "ui-made-item" + (it.ok && !caution ? " is-ok" : " is-bad"), dataset: { made: it.id } },

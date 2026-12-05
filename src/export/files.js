@@ -166,10 +166,10 @@ async function holdTo4x5Jpeg(infos, files) {
   var video = files.filter(function (f) { return f.path === "4x5/01-cover.mp4"; })[0], jpeg = files.filter(function (f) { return f.path === "4x5/01-cover.jpg"; })[0];
   var info = infos.filter(function (v) { return v.file === "4x5/01-cover.mp4" && v.loop && v.loop.source === "file"; })[0];
   if (!video || !jpeg || !info) return;
-  try {
-    var m = await X.mp4.measureAgainstJpeg(video.bytes, jpeg.bytes);
-    if (m) info.loop = Object.assign({}, info.loop, { frame0VsPoster: m, poster: "jpeg" });
-  } catch (e) { if (e && e.code === "E_ABORTED") throw e; }   // not readable: the reading against the canvas stays
+  var m = null;
+  try { m = await X.mp4.measureAgainstJpeg(video.bytes, jpeg.bytes); } catch (e) { if (e && e.code === "E_ABORTED") throw e; }
+  if (m) info.loop = Object.assign({}, info.loop, { frame0VsPoster: m, poster: "jpeg" });
+  else info.loop = Object.assign({}, info.loop, { jpegUnread: true });   // not readable: the reading against the canvas stays, and the card may not say this file was checked
 }
 
 /** cover.hf.html alone (needs no video encoder). Null when the cover has no motion or the template is missing. */

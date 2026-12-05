@@ -9,14 +9,14 @@
 //      the look bars can never pass by skipping. tests/video/run.mjs lists the skipped ones in its last lines.
 import fs from "node:fs";
 import path from "node:path";
-import { agree, coverSpec, exportAndCheck, ffmpegAvailable, reachesTheBar } from "./harness/real-engine.mjs";
+import { agree, cannotMeasure, coverSpec, exportAndCheck, ffmpegAvailable, reachesTheBar } from "./harness/real-engine.mjs";
 import { REPO } from "../parity/lib/studio.mjs";
 
 const platform = JSON.parse(fs.readFileSync(path.join(REPO, "plugins/carousel-studio/skills/carousel-design/data/platform-instagram.json"), "utf8")).plugin.motion;
 
 async function guard(t) {
-  if (!ffmpegAvailable()) t.skip("ffprobe or ffmpeg unavailable: the encoded file cannot be checked");
-  if (!(await t.page.evaluate(() => CS.export.mp4.support(1080, 1440, 30))).supported) t.skip("no H.264 encoder here");
+  if (!ffmpegAvailable()) cannotMeasure(t, "ffprobe or ffmpeg is not available, so the encoded file cannot be checked");
+  if (!(await t.page.evaluate(() => CS.export.mp4.support(1080, 1440, 30))).supported) cannotMeasure(t, "no H.264 encoder here");
 }
 
 export function textured(label, kind, recipe) {

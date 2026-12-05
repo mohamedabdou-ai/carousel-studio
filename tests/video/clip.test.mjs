@@ -3,6 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
+import { cannotMeasure } from "./harness/policy.mjs";
 import { checkVideo } from "../../plugins/carousel-studio/skills/carousel-design/scripts/check_video.mjs";
 import { openGeometryPage } from "../geometry/page.mjs";
 import * as lane from "../../plugins/carousel-studio/skills/carousel-design/scripts/cover_video.mjs";
@@ -44,7 +45,7 @@ export default { module: "clip", tests: [
   { name: "exported clip kit agrees with the standalone checker in both ratios", async run(t) {
     const bundle = process.env.CS_TEST_MEDIABUNNY;
     if (!bundle || !fs.existsSync(bundle)) return t.skip("Set CS_TEST_MEDIABUNNY to an existing mediabunny@1.61.0 ESM bundle for the offline encode");
-    if (spawnSync("ffmpeg", ["-version"], { windowsHide: true }).status !== 0) return t.skip("ffmpeg is not installed");
+    if (spawnSync("ffmpeg", ["-version"], { windowsHide: true }).status !== 0) return cannotMeasure(t, "ffmpeg is not installed");
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cs-clip-kit-"));
     let h, server;
     try {
@@ -95,7 +96,7 @@ export default { module: "clip", tests: [
     } finally { if (h) await h.close(); if (server) await server.close(); fs.rmSync(dir, { recursive: true, force: true }); }
   } },
   { name: "checker accepts a browser-decoded first-frame poster without lowering loop floors", async run(t) {
-    if (spawnSync("ffmpeg", ["-version"], { windowsHide: true }).status !== 0) return t.skip("ffmpeg is not installed");
+    if (spawnSync("ffmpeg", ["-version"], { windowsHide: true }).status !== 0) return cannotMeasure(t, "ffmpeg is not installed");
     const dir = process.env.CS_CLIP_TEST_OUT || fs.mkdtempSync(path.join(os.tmpdir(), "cs-clip-colour-"));
     fs.mkdirSync(dir, { recursive: true });
     const file = path.join(dir, "clip.mp4"), poster = path.join(dir, "poster.png");

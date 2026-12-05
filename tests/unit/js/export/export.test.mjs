@@ -282,6 +282,28 @@ export default {
       }
     },
     {
+      name: "kit(): a 4:5 file whose reading against its JPEG poster fails keeps the canvas reading but is marked unread, so the card cannot call it checked from the file",
+      async run(t) {
+        const sup = await t.page.evaluate(() => CS.export.mp4.support(1080, 1440, 30));
+        if (!sup.supported) t.skip("no H.264 encoder");
+        const r = await t.page.evaluate(async (ctx) => {
+          const ctxx = eval("(" + ctx + ")"), seen = [], qa = CS.qa, against = CS.export.mp4.measureAgainstJpeg, out = {};
+          CS.qa = { run: async (input) => { seen.push(input.video); return { status: "pass", counts: { block: 0, fix: 0, note: 0 }, exitCode: 0, results: [], schemaVersion: 1 }; }, report: { toMarkdown: () => "# report" + String.fromCharCode(10) } };
+          try {
+            for (const [name, fake] of [["real reading", against], ["reading gives nothing", async () => null], ["reading throws", async () => { throw new Error("no planes"); }]]) {
+              CS.export.mp4.measureAgainstJpeg = fake;
+              const kit = await CS.export.kit(CS_FIXTURES.mistakes, ctxx, { video: true, variants4x5: true, pdf: false });
+              const info = seen[seen.length - 1], pick = (f) => info.find((v) => v.file === f).loop;
+              out[name] = { a: [pick("3x4/01-cover.mp4").source, !!pick("3x4/01-cover.mp4").jpegUnread], b: [pick("4x5/01-cover.mp4").source, !!pick("4x5/01-cover.mp4").jpegUnread, pick("4x5/01-cover.mp4").poster || null], files: kit.files.filter((f) => /mp4$/.test(f.path)).length };
+            }
+          } finally { CS.qa = qa; CS.export.mp4.measureAgainstJpeg = against; }
+          return out;
+        }, CTX);
+        t.eq(r["real reading"].b, ["file", false, "jpeg"], "a readable JPEG poster gives the file its reading against it"); t.eq(r["real reading"].a, ["file", false]);
+        for (const name of ["reading gives nothing", "reading throws"]) { t.eq(r[name].b, ["file", true, null], name + ": the 4:5 file is marked unread and keeps the canvas reading"); t.eq(r[name].a, ["file", false], name + ": the 3:4 file is untouched"); t.eq(r[name].files, 2, name + ": both videos are still in the kit"); }
+      }
+    },
+    {
       name: "save(anchor): every file is offered as a download with its own name; a declined or failing save is reported, not thrown",
       async run(t) {
         const downloads = [];

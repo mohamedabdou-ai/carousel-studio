@@ -1288,6 +1288,8 @@ textarea.ui-input:not(.ui-text) { resize: vertical; }
 /* A short phone (a 640 to 700 px browser window): the player comes first and the closed sheet gives way. The suggestion shrinks to one line that ends in an ellipsis, the tile row peeks, and pulling the sheet up shows both in full. */
 @media (max-width: 759px) and (max-height: 760px) {
   .ui-screen--motion .ui-motion-left { gap: var(--ui-s-1); padding-block-start: var(--ui-s-1); }
+  /* reduced motion: the notice is its title and the switch on one line, so the player keeps its size; the explanation stays the switch's accessible description (aria-describedby) and is only unseen here */
+  .ui-screen--motion .ui-motion-left .ui-switch .ui-hint { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .ui-motion-right .ui-sheet-grip { height: var(--ui-s-4); }
   .ui-motion-right .ui-sheet-bar { min-height: var(--ui-ctl); }
   .ui-motion-body { grid-template-columns: minmax(0, 1fr); }

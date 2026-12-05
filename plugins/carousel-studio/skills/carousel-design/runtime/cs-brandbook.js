@@ -2587,7 +2587,8 @@ function kitSummary(spec, kit, o) {
   var caption = kitText("caption", spec), alt = kitText("alt", spec).replace(/^\d+:/gm, "").trim();   // the text the kit writes into caption.txt and alt-text.txt (alt-text.txt labels each line)
   items.push({ id: "caption", ok: !!caption, text: caption ? t("export.made.caption", { chars: Array.from(caption).length }) : t("export.made.caption.bad"), fix: caption ? "" : t("export.made.fix.caption") });
   items.push({ id: "alt", ok: !!alt, text: alt ? t("export.made.alt") : t("export.made.alt.bad"), fix: alt ? "" : t("export.made.fix.alt") });
-  return { ok: items.every(function (x) { return x.ok; }), items: items };
+  var ok = items.every(function (x) { return x.ok; });
+  return { ok: ok, caution: ok && items.some(function (x) { return x.caution; }), items: items };   // caution: the kit is fit to download, but a line could not be proven (the header says so instead of the green tick)
 }
 
 /** The text of one of the kit's text files (CS.export.text.caption or .alt), exactly as the kit writes it; empty when it is empty or cannot be made. */
@@ -2598,12 +2599,12 @@ function kitText(name, spec) {
 /** Was the cover video measured from the encoded file itself (its first frame decoded and compared with the poster)? Only then may the card say it was checked. */
 function fileChecked(kit) {
   var infos = (kit && kit.video) || [];
-  return infos.length > 0 && infos.every(function (v) { return v.loop && v.loop.source === "file"; });
+  return infos.length > 0 && infos.every(function (v) { return v.loop && v.loop.source === "file" && !v.loop.jpegUnread; });
 }
 
-/** Did the exporter try to measure the encoded file and fail (it fell back to the numbers of the painted canvas)? */
+/** Did the exporter try to measure the encoded file and fail (it fell back to the numbers of the painted canvas, or the 4:5 file's reading against its JPEG failed)? */
 function unmeasured(kit) {
-  return ((kit && kit.video) || []).some(function (v) { return v.loop && v.loop.source === "canvas"; });
+  return ((kit && kit.video) || []).some(function (v) { return v.loop && (v.loop.source === "canvas" || v.loop.jpegUnread); });
 }
 
 function attachExport(ctx) {
@@ -2982,9 +2983,10 @@ function ExportScreen(ctx) {
 
   /** What the kit holds and whether it is fit to post: one line per thing, a failed one says what to do (the cover video also offers the still cover). */
   function madeCard(made) {
-    var card = h("div", { class: "ui-card ui-made", role: "status", dataset: { csMade: made.ok ? "ok" : "todo" } },
+    var state = !made.ok ? "todo" : made.caution ? "caution" : "ok";   // caution: made and fit to download, but one line could not be checked
+    var card = h("div", { class: "ui-card ui-made", role: "status", dataset: { csMade: state } },
       h("h2", { class: "ui-h2" }, t("export.made.title")),
-      h("p", { class: "ui-made-verdict ui-made-verdict--" + (made.ok ? "ok" : "todo") }, icon(made.ok ? "circle-check" : "circle-alert"), h("strong", {}, t(made.ok ? "export.made.green" : "export.made.red"))));
+      h("p", { class: "ui-made-verdict ui-made-verdict--" + (state === "ok" ? "ok" : "todo") }, icon(state === "ok" ? "circle-check" : "circle-alert"), h("strong", {}, t(state === "ok" ? "export.made.green" : state === "caution" ? "export.made.caution" : "export.made.red"))));
     card.appendChild(h("ul", { class: "ui-made-list" }, made.items.map(function (it) {
       var caution = it.ok && it.caution;                  // made, but not proven: the card's own warning state with an alert mark, not the green tick
       return h("li", { class: "ui-made-item" + (it.ok && !caution ? " is-ok" : " is-bad"), dataset: { made: it.id } },

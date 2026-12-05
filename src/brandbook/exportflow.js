@@ -33,7 +33,8 @@ function kitSummary(spec, kit, o) {
   var caption = kitText("caption", spec), alt = kitText("alt", spec).replace(/^\d+:/gm, "").trim();   // the text the kit writes into caption.txt and alt-text.txt (alt-text.txt labels each line)
   items.push({ id: "caption", ok: !!caption, text: caption ? t("export.made.caption", { chars: Array.from(caption).length }) : t("export.made.caption.bad"), fix: caption ? "" : t("export.made.fix.caption") });
   items.push({ id: "alt", ok: !!alt, text: alt ? t("export.made.alt") : t("export.made.alt.bad"), fix: alt ? "" : t("export.made.fix.alt") });
-  return { ok: items.every(function (x) { return x.ok; }), items: items };
+  var ok = items.every(function (x) { return x.ok; });
+  return { ok: ok, caution: ok && items.some(function (x) { return x.caution; }), items: items };   // caution: the kit is fit to download, but a line could not be proven (the header says so instead of the green tick)
 }
 
 /** The text of one of the kit's text files (CS.export.text.caption or .alt), exactly as the kit writes it; empty when it is empty or cannot be made. */
@@ -44,12 +45,12 @@ function kitText(name, spec) {
 /** Was the cover video measured from the encoded file itself (its first frame decoded and compared with the poster)? Only then may the card say it was checked. */
 function fileChecked(kit) {
   var infos = (kit && kit.video) || [];
-  return infos.length > 0 && infos.every(function (v) { return v.loop && v.loop.source === "file"; });
+  return infos.length > 0 && infos.every(function (v) { return v.loop && v.loop.source === "file" && !v.loop.jpegUnread; });
 }
 
-/** Did the exporter try to measure the encoded file and fail (it fell back to the numbers of the painted canvas)? */
+/** Did the exporter try to measure the encoded file and fail (it fell back to the numbers of the painted canvas, or the 4:5 file's reading against its JPEG failed)? */
 function unmeasured(kit) {
-  return ((kit && kit.video) || []).some(function (v) { return v.loop && v.loop.source === "canvas"; });
+  return ((kit && kit.video) || []).some(function (v) { return v.loop && (v.loop.source === "canvas" || v.loop.jpegUnread); });
 }
 
 function attachExport(ctx) {

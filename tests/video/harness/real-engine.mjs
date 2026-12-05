@@ -7,7 +7,8 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { openRoot, REPO } from "../../parity/lib/studio.mjs";
 import { presenceCatalog } from "../../mobile-e2e/presence-fixture.mjs";
-import { NO_ENCODER_MARK, REQUIRE_HW_VIDEO } from "./policy.mjs";
+import { NO_ENCODER_MARK, REQUIRE_HW_VIDEO, cannotMeasure } from "./policy.mjs";
+export { cannotMeasure };
 import { checkVideo } from "../../../plugins/carousel-studio/skills/carousel-design/scripts/check_video.mjs";
 
 export const showcase = () => JSON.parse(fs.readFileSync(path.join(REPO, "tools/examples/showcase.spec.json"), "utf8"));
@@ -50,7 +51,7 @@ export async function exportAndCheck(spec, { variants4x5 = false, brand = undefi
       const pick = (p) => { const f = kit.files.find((x) => x.path === p); return f ? b64(f.bytes) : null; };
       const summary = CS.ui._.kitSummary(c.spec, kit, { video: true });
       return { files: { "3x4/01-cover.mp4": pick("3x4/01-cover.mp4"), "3x4/01-cover.png": pick("3x4/01-cover.png"), "4x5/01-cover.mp4": pick("4x5/01-cover.mp4"), "4x5/01-cover.jpg": pick("4x5/01-cover.jpg") },
-        video: kit.video, findings: kit.report.results.filter((r) => /^V1\./.test(r.rule)).map((r) => ({ rule: r.rule, sev: r.sev, el: r.el })), run: CS.export.mp4.lastRun,
+        video: kit.video, findings: kit.report.results.filter((r) => /^V1\./.test(r.rule)).map((r) => ({ rule: r.rule, sev: r.sev, el: r.el })), run: CS.export.mp4.lastRun && { ...CS.export.mp4.lastRun, guard: CS.export.mp4.ESTIMATE_GUARD }, guard: CS.export.mp4.ESTIMATE_GUARD,
         videoLine: summary.items.find((i) => i.id === "video"), ms };
     }, [variants4x5, patch]);
     const checks = {};
@@ -61,7 +62,7 @@ export async function exportAndCheck(spec, { variants4x5 = false, brand = undefi
       fs.writeFileSync(f, Buffer.from(out.files[video], "base64")); fs.writeFileSync(p, Buffer.from(out.files[poster], "base64"));
       checks[video.slice(0, 3)] = { ...checkVideo(f, { poster: p, expect, seconds, fps: 30 }), size: fs.statSync(f).size };
     }
-    return { checks, video: out.video, findings: out.findings, run: out.run, videoLine: out.videoLine, ms: out.ms };
+    return { checks, guard: out.guard, video: out.video, findings: out.findings, run: out.run, videoLine: out.videoLine, ms: out.ms };
   } finally { await h.close(); fs.rmSync(work, { recursive: true, force: true }); }
 }
 
@@ -76,8 +77,8 @@ export function ffmpegAvailable() {
 export function agree(t, r, label, variant = "3x4") {
   const at = variant === "4x5" ? 1 : 0, c = r.checks[variant], studio = r.video[at].loop, ff = c.loop.frame0VsPoster;
   t.eq(studio.source, "file", label + ": the loop numbers of the Studio come from the encoded file");
-  t.ok(studio.frame0VsPoster.ssim - ff.ssim <= 0.0012 && ff.ssim - studio.frame0VsPoster.ssim <= 0.003, `${label} ${variant}: SSIM in the page ${studio.frame0VsPoster.ssim}, in check_video ${ff.ssim}`);
-  t.ok(studio.frame0VsPoster.psnr - ff.psnr <= 5 && ff.psnr - studio.frame0VsPoster.psnr <= 1, `${label} ${variant}: PSNR in the page ${studio.frame0VsPoster.psnr}, in check_video ${ff.psnr}`);
+  t.ok(studio.frame0VsPoster.ssim - ff.ssim <= r.guard.ssim && ff.ssim - studio.frame0VsPoster.ssim <= 0.003, `${label} ${variant}: SSIM in the page ${studio.frame0VsPoster.ssim}, in check_video ${ff.ssim}`);
+  t.ok(studio.frame0VsPoster.psnr - ff.psnr <= r.guard.psnr && ff.psnr - studio.frame0VsPoster.psnr <= 1, `${label} ${variant}: PSNR in the page ${studio.frame0VsPoster.psnr}, in check_video ${ff.psnr}`);
   const file = variant + "/01-cover.mp4", pageSaysBad = r.findings.some((f) => f.rule === "V1.loop" && f.sev === "BLOCK" && f.el === file), checkSaysBad = c.results.some((f) => f.rule === "V1.loop");
   t.eq(pageSaysBad, checkSaysBad, `${label} ${variant}: the Studio's verdict and check_video's differ (page ${JSON.stringify(studio.frame0VsPoster)}, check ${JSON.stringify(ff)})`);
 }
@@ -88,7 +89,7 @@ export function agree(t, r, label, variant = "3x4") {
  */
 export function reachesTheBar(t, run, label) {
   const bar = JSON.parse(fs.readFileSync(path.join(REPO, "plugins/carousel-studio/skills/carousel-design/data/platform-instagram.json"), "utf8")).plugin.motion;
-  const tries = (run && run.tries) || [], reached = tries.some((x) => x.ssim - 0.0012 >= bar.posterSsimMin && x.psnr - 5 >= bar.posterPsnrMinDb);
+  const tries = (run && run.tries) || [], reached = tries.some((x) => x.ssim - run.guard.ssim >= bar.posterSsimMin && x.psnr - run.guard.psnr >= bar.posterPsnrMinDb);
   if (reached) return;
   const best = tries.reduce((m, x) => Math.max(m, x.ssim), -1), why = `${NO_ENCODER_MARK}: ${label}, best first-frame SSIM measured ${best} of ${tries.length} trials (bar ${bar.posterSsimMin} plus the page's guard)`;
   if (REQUIRE_HW_VIDEO) t.fail(why + "; CS_REQUIRE_HW_VIDEO=1 does not allow a skip");

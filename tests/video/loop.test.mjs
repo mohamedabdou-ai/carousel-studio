@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { checkVideo } from "../../plugins/carousel-studio/skills/carousel-design/scripts/check_video.mjs";
-import { agree, coverSpec, exportAndCheck, ffmpegAvailable, reachesTheBar, tookQuantizerPath } from "./harness/real-engine.mjs";
+import { agree, coverSpec, exportAndCheck, ffmpegAvailable, cannotMeasure, reachesTheBar, tookQuantizerPath } from "./harness/real-engine.mjs";
 const CASES = [["mistakes", "story"], ["counter", "counter"], ["urgent", "drop-clock"], ["spread", "map-dots"], ["myth", "stamp"], ["steps", "reorder"], ["opinion", "highlight-sweep"], ["opinion", "calm"], ["heritage", "story"], ["heritage", "counter"], ["opinion", "curtain"], ["opinion", "zoom"], ["counter", "notify"], ["english", "split"]];
 CASES.push(...["curtain", "zoom", "notify", "split"].map((id) => ["bare", id]));
 CASES.push(["counter", "tally"], ["opinion", "read-along"], ["mistakes", "read-along"]);
@@ -23,7 +23,7 @@ const HARDWARE_NO_QUANTIZER = `(() => {
   VideoEncoder.isConfigSupported = async (c) => c.hardwareAcceleration === "prefer-software" || c.bitrateMode === "quantizer" ? { supported: false } : real({ ...c, hardwareAcceleration: "prefer-hardware" });
   VideoEncoder.prototype.configure = function (c) { return configure.call(this, { ...c, hardwareAcceleration: "prefer-hardware" }); };
 })()`;
-const needTools = (t) => { for (const tool of ["ffprobe", "ffmpeg"]) { const p = spawnSync(tool, ["-version"], { windowsHide: true }); if (p.error || p.status) t.skip(tool + " unavailable"); } };
+const needTools = (t) => { for (const tool of ["ffprobe", "ffmpeg"]) { const p = spawnSync(tool, ["-version"], { windowsHide: true }); if (p.error || p.status) cannotMeasure(t, tool + " is not available"); } };
 /** One plain fixture exported on a patched encoder, then the file measured by check_video.mjs. */
 async function encodeFixture(t, fixture, patch, recipe = "highlight-sweep") {
   const work = fs.mkdtempSync(path.join(os.tmpdir(), "cs-hw-"));
@@ -48,8 +48,8 @@ export const hardwareTests = [
   {
     name: "hardware-only encoder: the opening is calibrated by measurement and the first frame meets the loop bar",
     async run(t) {
-      for (const tool of ["ffprobe", "ffmpeg"]) { const p = spawnSync(tool, ["-version"], { windowsHide: true }); if (p.error || p.status) t.skip(tool + " unavailable"); }
-      if (!(await t.page.evaluate(async () => (await VideoEncoder.isConfigSupported({ codec: "avc1.640028", width: 1080, height: 1440, bitrate: 8e6, framerate: 30, hardwareAcceleration: "prefer-hardware" })).supported))) t.skip("no hardware H.264 encoder here");
+      for (const tool of ["ffprobe", "ffmpeg"]) { const p = spawnSync(tool, ["-version"], { windowsHide: true }); if (p.error || p.status) cannotMeasure(t, tool + " is not available"); }
+      if (!(await t.page.evaluate(async () => (await VideoEncoder.isConfigSupported({ codec: "avc1.640028", width: 1080, height: 1440, bitrate: 8e6, framerate: 30, hardwareAcceleration: "prefer-hardware" })).supported))) cannotMeasure(t, "no hardware H.264 encoder here");
       const work = fs.mkdtempSync(path.join(os.tmpdir(), "cs-hw-"));
       try {
         const encoded = await t.page.evaluate(async (patch) => {
@@ -75,7 +75,7 @@ export const hardwareTests = [
     name: "hardware table: four plain fixtures keep frame 0 at 0.996 and above with a quantizer-mode encoder and with one that has none",
     async run(t) {
       needTools(t);
-      if (!(await t.page.evaluate(async () => (await VideoEncoder.isConfigSupported({ codec: "avc1.640028", width: 1080, height: 1440, bitrate: 8e6, framerate: 30, hardwareAcceleration: "prefer-hardware" })).supported))) t.skip("no hardware H.264 encoder here");
+      if (!(await t.page.evaluate(async () => (await VideoEncoder.isConfigSupported({ codec: "avc1.640028", width: 1080, height: 1440, bitrate: 8e6, framerate: 30, hardwareAcceleration: "prefer-hardware" })).supported))) cannotMeasure(t, "no hardware H.264 encoder here");
       const rows = [];
       for (const [name, patch] of [["hardware", HARDWARE_ONLY], ["hardware, no quantizer", HARDWARE_NO_QUANTIZER]]) for (const fixture of ["opinion", "mistakes", "counter", "english"]) {
         const r = await encodeFixture(t, fixture, patch);
@@ -106,8 +106,8 @@ export const hardwareTests = [
   ...[["presence", "the Presence fixture"], ["heritage", "heritage"]].flatMap(([kind, label]) => [5, 6].map((seconds) => ({
     name: `quantizer export of ${label} (${seconds} s): the closing frame against frame 0 meets the loop bar (check_video.mjs) and the page agrees`,
     async run(t) {
-      if (!ffmpegAvailable()) t.skip("ffprobe or ffmpeg unavailable");
-      if (!(await t.page.evaluate(() => CS.export.mp4.support(1080, 1440, 30))).supported) t.skip("no H.264 encoder here");
+      if (!ffmpegAvailable()) cannotMeasure(t, "ffprobe or ffmpeg is not available");
+      if (!(await t.page.evaluate(() => CS.export.mp4.support(1080, 1440, 30))).supported) cannotMeasure(t, "no H.264 encoder here");
       const r = await exportAndCheck(coverSpec(kind, { recipe: "highlight-sweep", seconds }), { variants4x5: false }), c = r.checks["3x4"], page = r.video[0].loop;
       console.log(`# quantizer ${label} ${seconds}s: ${JSON.stringify({ qp: r.run.qp, bytes: c.size, last: c.loop.lastVsFrame0, pageLast: page.lastVsFrame0, f0: c.loop.frame0VsPoster })}`);
       agree(t, r, `${label} ${seconds} s`);
@@ -120,8 +120,8 @@ export const hardwareTests = [
   ...[5, 6].map((seconds) => ({
     name: `arrive on a Presence person cover (${seconds} s) is encoded and passes every V1 rule`,
     async run(t) {
-      if (!ffmpegAvailable()) t.skip("ffprobe or ffmpeg unavailable");
-      if (!(await t.page.evaluate(() => CS.export.mp4.support(1080, 1440, 30))).supported) t.skip("no H.264 encoder here");
+      if (!ffmpegAvailable()) cannotMeasure(t, "ffprobe or ffmpeg is not available");
+      if (!(await t.page.evaluate(() => CS.export.mp4.support(1080, 1440, 30))).supported) cannotMeasure(t, "no H.264 encoder here");
       const r = await exportAndCheck(coverSpec("presence", { recipe: "arrive", seconds }), { variants4x5: false }), c = r.checks["3x4"];
       console.log(`# arrive on Presence ${seconds}s: ${JSON.stringify({ counts: c.counts, frames: c.info.frames, stillShare: c.stillShare, thin: c.thinRunSeconds, loop: c.loop, run: { p: r.run.preference, qp: r.run.qp, o: r.run.opening } })}`);
       t.eq(r.run.tries.length > 0, true, "the first frame was measured before the real encode");
@@ -183,8 +183,8 @@ export default {
   })), ...["curtain", "zoom", "notify", "split", "tally", "read-along"].flatMap((recipe) => [5, 6].map((seconds) => ({
     name: `${recipe} (${seconds} s): decoded H.264 passes V1 including motion share and thin-frame duration`,
     async run(t) {
-      for (const tool of ["ffprobe", "ffmpeg"]) { const p = spawnSync(tool, ["-version"], { windowsHide: true }); if (p.error || p.status) t.skip(tool + " unavailable: encoded V1 unverified"); }
-      if (!(await t.page.evaluate(() => CS.export.mp4.support(1080, 1440, 30))).supported) t.skip("no H.264 encoder: encoded V1 unverified");
+      for (const tool of ["ffprobe", "ffmpeg"]) { const p = spawnSync(tool, ["-version"], { windowsHide: true }); if (p.error || p.status) cannotMeasure(t, tool + " is not available, so the encoded V1 is unverified"); }
+      if (!(await t.page.evaluate(() => CS.export.mp4.support(1080, 1440, 30))).supported) cannotMeasure(t, "no H.264 encoder, so the encoded V1 is unverified");
       const work = fs.mkdtempSync(path.join(os.tmpdir(), "cs-motion-encode-"));
       try {
         const encoded = await t.page.evaluate(async ([recipe, seconds]) => {

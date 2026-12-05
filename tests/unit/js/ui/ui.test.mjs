@@ -715,7 +715,7 @@ test("the still cover after a cover video that failed its file check: findings o
   const calls = [];
   const loop = { rule: "V1.loop", gate: "V1", sev: "BLOCK", el: "3x4/01-cover.mp4", slide: null };
   const ctx = {
-    spec: { id: "post", mode: "fast", approvals: { script: { at: "2026-12-01" }, design: { at: "2026-12-01" } }, frozen: {}, slides: [{ id: "s01" }], cover: { motion: { recipe: "stamp" } } }, brand: {}, assets: () => null,
+    spec: { ...kitSpec({ cover: { motion: { recipe: "stamp" } } }), id: "post", mode: "fast", approvals: { script: { at: "2026-12-01" }, design: { at: "2026-12-01" } }, frozen: {} }, brand: {}, assets: () => null,   // a spec the schema accepts, three slides and a caption pack, as the card's own tests use
     caps: { downloads: true }, bus: { on() {}, emit() {} }, qa: { all: [], stale: false, generation: 0, fileFindings: [] },
     blockers() { return this.qa.fileFindings.filter((r) => r.sev === "BLOCK" && !r.overridden); },
     anyAi: () => false, commit(fn) { this.spec = fn(this.spec); },
@@ -728,7 +728,7 @@ test("the still cover after a cover video that failed its file check: findings o
     kit: async (spec, context, opts) => {
       calls.push(opts.video);
       const results = opts.video === false ? [] : [loop];
-      return { zip: { path: "kit.zip", bytes: new Uint8Array([1]) }, files: [{ path: "3x4/01-cover.png", w: 1080, h: 1440 }], skipped: [], video: opts.video === false ? [] : [{ loop: { source: "file" } }],
+      return { zip: { path: "kit.zip", bytes: new Uint8Array([1]) }, files: [1, 2, 3].map((n) => ({ path: `3x4/0${n}-slide.png`, w: 1080, h: 1440 })), skipped: [], video: opts.video === false ? [] : [{ loop: { source: "file" } }],
         report: { status: results.some((r) => r.sev === "BLOCK") ? "block" : "pass", results } };
     },
     save: async (files) => ({ mode: "anchor", saved: files.map((f) => f.path), failed: [], declined: [] }),
@@ -1616,6 +1616,33 @@ test("export summary: a video file that could not be measured is drawn as a caut
     assert.equal(unmeasured.ok, true); assert.ok(!m.caution, dialect + ": a measured file is not a caution"); assert.notEqual(u.text, m.text);
     assert.ok(!itemOf(summaryIn(dialect, kitWith(null)), "video").caution, dialect + ": no loop information at all (another lane) keeps its line as it was");
   }
+});
+
+test("export summary: when any line is a caution the header says so (the kit was made, one thing could not be checked), not the green tick and not the missing sentence", () => {
+  const numbers = { frame0VsPoster: { ssim: 0.995, psnr: 41 }, lastVsFrame0: { ssim: 1, psnr: 100 } };
+  const kitWith = (...loops) => { const f = kitFixture(); f.kit.video = loops.map((loop, i) => ({ file: i ? "4x5/01-cover.mp4" : "3x4/01-cover.mp4", loop })); return f; };
+  for (const dialect of ["eg", "gulf", "levant", "msa-white", "en"]) {
+    const sound = summaryIn(dialect, kitWith({ source: "file", ...numbers })), canvas = summaryIn(dialect, kitWith({ source: "canvas", ...numbers }));
+    assert.deepEqual([canvas.ok, canvas.caution], [true, true], dialect + ": made, and the header must not be the green one");
+    assert.deepEqual([sound.ok, !!sound.caution], [true, false], dialect + ": a fully measured kit keeps the green header");
+    assert.equal(summaryIn(dialect, kitWith(null)).caution, false, dialect + ": a kit with no loop information has nothing to caution");
+    const jpeg = summaryIn(dialect, kitWith({ source: "file", ...numbers }, { source: "file", jpegUnread: true, ...numbers }));
+    assert.equal(itemOf(jpeg, "video").caution, true, dialect + ": a 4:5 file whose JPEG reading failed is a caution"); assert.equal(jpeg.caution, true);
+    assert.notEqual(itemOf(jpeg, "video").text, itemOf(sound, "video").text, dialect + ": and its line does not claim a file check");
+    const red = summaryIn(dialect, kitFixture({ results: [{ rule: "V1.loop", sev: "BLOCK", text: "x" }] }));
+    assert.deepEqual([red.ok, !!red.caution], [false, false], dialect + ": a failed line is the missing sentence's job, not the caution's");
+    const text = (key) => strings.strings[key][dialect];
+    assert.ok(text("export.made.caution") && text("export.made.caution") !== text("export.made.green") && text("export.made.caution") !== text("export.made.red"), dialect + ": the caution sentence is its own");
+  }
+});
+
+test("the strings the card and the findings show for the cover video read right in every dialect", () => {
+  const e = (key, d) => strings.strings[key][d];
+  assert.match(e("finding.V1.loop", "levant"), /بيرجع/, "the Levantine line talks about the video in the third person");
+  assert.doesNotMatch(e("finding.V1.loop", "levant"), /(^| )برجع/, "no first person");
+  for (const d of ["eg", "gulf", "levant", "msa-white"]) assert.doesNotMatch(e("export.made.fix.video", d), /الكمبيوتر|الحاسوب/, d + ": the way out is not worded for a phone only");
+  assert.match(e("export.made.fix.video", "en"), /still cover.*another browser or device/);
+  for (const d of ["eg", "gulf", "levant", "msa-white"]) assert.ok(e("export.made.fix.video", d).indexOf("الثابتة") < e("export.made.fix.video", d).search(/متصفح/), d + ": the still cover comes first");
 });
 
 test("export summary: every failed item says what to do; a video that does not loop or was not made also offers the still cover", () => {

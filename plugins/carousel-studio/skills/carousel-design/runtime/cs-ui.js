@@ -566,14 +566,14 @@ function field(label, control, hint, id) {
 
 /** Switch (checkbox styled as a toggle). */
 function switchBox(label, checked, onChange, hint) {
-  var id = uid("sw");
+  var id = uid("sw"), hintId = hint ? id + "h" : null;   // the hint is also the switch's accessible description, so a screen that hides it keeps it for a screen reader
   var state = h("small", { class: "ui-switch-value", "aria-hidden": "true" }, t(checked ? "switch.on" : "switch.off"));
-  var input = h("input", { type: "checkbox", id: id, class: "ui-switch-in", checked: !!checked, onchange: function () {
+  var input = h("input", { type: "checkbox", id: id, class: "ui-switch-in", "aria-describedby": hintId, checked: !!checked, onchange: function () {
     state.textContent = t(input.checked ? "switch.on" : "switch.off");
     onChange(input.checked);
   } });
   return h("label", { class: "ui-switch", for: id },
-    input, h("span", { class: "ui-switch-text" }, h("span", { html: bidi(label) }), hint ? h("small", { class: "ui-hint", html: bidi(hint) }) : null),
+    input, h("span", { class: "ui-switch-text" }, h("span", { html: bidi(label) }), hint ? h("small", { class: "ui-hint", id: hintId, html: bidi(hint) }) : null),
     h("span", { class: "ui-switch-ctl" }, state, h("span", { class: "ui-switch-track", "aria-hidden": "true" }, h("span", { class: "ui-switch-thumb" }))));
 }
 
