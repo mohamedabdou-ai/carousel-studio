@@ -62,7 +62,7 @@ class BrandIoTests(unittest.TestCase):
         post = "post-20261022-0001"
         spec = {"id": post, "rev": 7, "checkpoint": "ready", "brand": {"slug": "demo-brand"},
                 "meta": {"updatedBy": "studio"}, "approvals": {"design": {"rev": 6, "at": "2026-10-22T10:00:00Z"}},
-                "frozen": {"engine": "cs-1.2.0", "tokensHash": "0"*16, "lines": {}, "sizes": {}, "approvedAt": "2026-10-22T10:00:00Z"},
+                "frozen": {"engine": "cs-2.0.0", "tokensHash": "0"*16, "lines": {}, "sizes": {}, "approvedAt": "2026-10-22T10:00:00Z"},
                 "slides": [{"type": "cover", "headline": "==مقاس== الرف", "sub": "قبل الطلب"},
                            {"type": "cta", "cta": {"kind": "keyword-dm", "text": "اكتب رف وهيوصلك جدول المقاسات"}}],
                 "hook": {"id": "creator-script", "source": "creator", "family": "P6", "cover": "مقاس الرف… قبل الطلب"},

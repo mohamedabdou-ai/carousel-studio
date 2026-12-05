@@ -1,6 +1,6 @@
 {
  "schemaVersion": 1,
- "engine": "cs-1.2.0",
+ "engine": "cs-2.0.0",
  "presets": {
   "swiss": {
    "tokens": "20392500cfa59e3d",

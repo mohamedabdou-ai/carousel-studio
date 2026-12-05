@@ -17,7 +17,7 @@ function load(bundleOverrides, extraGlobals) {
   const sandbox = Object.assign({ console, TextDecoder, TextEncoder, Uint8Array, DataView }, extraGlobals || {});
   sandbox.window = sandbox;
   sandbox.CS = {
-    version: "cs-1.2.0",
+    version: "cs-2.0.0",
     emit() {},
     core: { text, color, registry: { rules: () => bundle } }
   };
