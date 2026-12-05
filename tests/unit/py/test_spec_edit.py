@@ -680,5 +680,106 @@ class EditorTests(unittest.TestCase):
         self.assertEqual(self.read()["style"]["presetId"], "poster@1.0")
 
 
+class TeamEditTests(unittest.TestCase):
+    """Item 5 and 7: the creator's mid-work words reach the board; every by-hand edit of the sessions has a command."""
+    setUp = EditorTests.setUp
+    parse = EditorTests.parse
+    edit = EditorTests.edit
+    read = EditorTests.read
+
+    def board(self):
+        return (self.post / "board.md").read_text(encoding="utf-8")
+
+    def test_a_creator_note_is_saved_word_for_word_and_read_back(self):
+        words = "خلّي الألوان أهدى والعنوان أكبر شوية\nوارجع للنسخة الأولى من السلايد الثالث"
+        before_spec = self.spec.read_bytes()
+        res = self.edit("note", words, status=0)
+        self.assertIn("board.md", res.stdout)
+        self.assertEqual(self.spec.read_bytes(), before_spec, "a chat message is not an edit of the post: no new revision, no cleared approval")
+        self.assertIn("## كلام المبدع {#creator}", self.board())
+        self.edit("note", "ولا تدخل الغلاف في العنوان", status=0)
+        out = self.edit("notes", status=0).stdout
+        self.assertIn(words, out)
+        self.assertLess(out.index(words), out.index("ولا تدخل"), "oldest first")
+        as_json = json.loads(self.edit("notes", "--format", "json", status=0).stdout)
+        self.assertEqual([n["text"] for n in as_json["notes"]], [words, "ولا تدخل الغلاف في العنوان"])
+        self.assertFalse((self.post / "spec.json.lock").exists(), "the lock is released")
+
+    def test_a_note_keeps_an_existing_guided_board_and_works_before_the_spec_exists(self):
+        self.board_file = self.post / "board.md"
+        self.board_file.write_text("# لوحة\n<!-- cs-board v1 -->\nmode: guided\n\n## البريف {#brief}\nالفكرة\n\n## السجل {#log}\n- director: قرار\n", encoding="utf-8", newline="\n")
+        self.edit("note", "غيّرت رأيي: أبيض وأسود", status=0)
+        text = self.board()
+        self.assertIn("## البريف {#brief}\nالفكرة", text)
+        self.assertIn("- director: قرار", text)
+        self.assertEqual(text.count("{#creator}"), 1)
+        fresh = self.root / "post-20261111-0099"
+        res = subprocess.run([sys.executable, str(EDITOR), "--spec", str(fresh / "spec.json"), "note", "قبل ما يبدأ الفريق"],
+                             capture_output=True, text=True, encoding="utf-8", env=ENV, timeout=60)
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        self.assertIn("قبل ما يبدأ الفريق", (fresh / "board.md").read_text(encoding="utf-8"))
+
+    def test_the_board_checker_accepts_the_creator_section(self):
+        board_check = support.load_script("carousel-create", "board_check.py")
+        self.assertIn("creator", board_check.SECTIONS)
+
+    def test_a_busy_post_refuses_a_note(self):
+        (self.post / "spec.json.lock").write_text(str(os.getpid()), encoding="utf-8")
+        self.edit("note", "كلام", status=75)
+
+    def test_item_rows_bullets_the_log_and_the_studio_link_have_commands(self):
+        spec = self.read()
+        slide = next(s for s in spec["slides"] if s["id"] == "s02")
+        self.edit("items", "s02", "--add", "صف أول")
+        self.edit("items", "s02", "--add", "صف جديد", "--text", "تفصيله")
+        rows = next(s for s in self.read()["slides"] if s["id"] == "s02").get("items") or []
+        self.assertEqual(rows[-1], {"title": "صف جديد", "text": "تفصيله"})
+        self.edit("items", "s02", "--set", str(len(rows)), "--title", "صف معدّل")
+        self.assertEqual(next(s for s in self.read()["slides"] if s["id"] == "s02")["items"][-1]["title"], "صف معدّل")
+        self.edit("items", "s02", "--remove", str(len(rows)))
+        self.assertEqual(len(next(s for s in self.read()["slides"] if s["id"] == "s02").get("items") or []), len(rows) - 1)
+        self.edit("items", "s02", "--remove", "99", status=64)
+        self.edit("bullets", "s03", "نقطة أولى", "نقطة ثانية")
+        self.assertEqual(next(s for s in self.read()["slides"] if s["id"] == "s03")["bullets"], ["نقطة أولى", "نقطة ثانية"])
+        self.edit("log", "design", "بوستر والرقم البطل؛ المراجعة النهائية SHIP")
+        self.assertEqual(self.read()["ext"]["teamLog"][-1], {"k": "design", "t": "بوستر والرقم البطل؛ المراجعة النهائية SHIP"})
+        self.edit("log", "design", "x" * 161, status=64)
+        self.edit("studio-url", "https://claude.ai/artifact/example-one", "--brand-home", "https://claude.ai/artifact/example-two")
+        self.assertEqual(self.read()["meta"]["studioUrl"], "https://claude.ai/artifact/example-one")
+        self.assertEqual(self.read()["meta"]["brandHomeUrl"], "https://claude.ai/artifact/example-two")
+        self.edit("studio-url", "http://plain.example/x", status=64)
+        self.parse()  # a rebuild replays the edits
+        self.assertEqual(self.read()["meta"]["studioUrl"], "https://claude.ai/artifact/example-one")
+        self.assertEqual(next(s for s in self.read()["slides"] if s["id"] == "s03")["bullets"], ["نقطة أولى", "نقطة ثانية"])
+
+    def test_a_cta_the_creator_asked_for_is_marked_so_the_variety_checks_leave_it_alone(self):
+        self.edit("cta", "--kind", "question", "--title", "سؤال", "--text", "إيه رأيك؟", "--creator-words", "خلّي الختام سؤال")
+        self.assertEqual(self.read()["ext"]["ctaChoice"], {"by": "creator", "kind": "question", "words": "خلّي الختام سؤال"})
+        self.edit("cta", "--kind", "save", "--title", "احفظ", "--text", "احفظ القائمة.")
+        self.assertEqual(self.read()["ext"]["ctaChoice"]["kind"], "question", "an unmarked edit does not erase the mark; the gate compares the kind")
+
+    def test_the_hook_cover_that_becomes_a_title_carries_no_emphasis_marks(self):
+        editor = support.load_module(EDITOR, "spec_edit_titles")
+        self.assertEqual(editor.plain_title("==الجدول== جاهز"), "الجدول جاهز")
+        self.assertEqual(editor.plain_title("خطوة  أولى…\nثم ==الثانية=="), "خطوة أولى… ثم الثانية")
+        self.assertEqual(editor.plain_title(None), "")
+
+    def test_a_known_note_is_accepted_once_and_replaced_not_repeated(self):
+        self.edit("accept-note", "V1.still-hold", "--reason", "the loop is short on purpose")
+        self.edit("accept-note", "D6.orphan-connector@s03", "--reason", "seen on the phone")
+        self.edit("accept-note", "V1.still-hold", "--reason", "same note, new words")
+        notes = self.read()["ext"]["knownNotes"]
+        self.assertEqual(sorted((n["rule"], n.get("slide")) for n in notes), [("D6.orphan-connector", "s03"), ("V1.still-hold", None)])
+        self.assertEqual(next(n for n in notes if n["rule"] == "V1.still-hold")["reason"], "same note, new words")
+        self.edit("accept-note", "not a rule", "--reason", "x", status=64)
+        self.edit("accept-note", "D6.orphan-connector@s99", "--reason", "x", status=64)
+
+    def test_apply_accepts_the_hook_record_so_no_script_patches_it(self):
+        patch = self.root / "hook.json"
+        patch.write_text(json.dumps({"post": {"hook": {"freeReason": "الغلاف كتبه المبدع"}}}, ensure_ascii=False), encoding="utf-8", newline="\n")
+        self.edit("apply", "--file", str(patch))
+        self.assertEqual(self.read()["hook"]["freeReason"], "الغلاف كتبه المبدع")
+
+
 if __name__ == "__main__":
     unittest.main()

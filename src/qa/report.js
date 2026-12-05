@@ -47,6 +47,18 @@ function reportJSON(spec, results, env) {
   rep.status = sum.status;
   rep.exitCode = sum.exitCode;
   rep.counts = sum.counts;
+  // A NOTE the team accepted (spec.ext.knownNotes) is reported once, in one line, not as a row on every run.
+  const accepted = (spec.ext && Array.isArray(spec.ext.knownNotes) ? spec.ext.knownNotes : []).filter(isObj);
+  const isKnown = (r) => r.sev === "NOTE" && !isObj(r.overridden) && accepted.some((k) => k.rule === r.rule && (!k.slide || k.slide === r.slide));
+  const known = {};
+  results.filter(isKnown).forEach((r) => { known[r.rule] = (known[r.rule] || 0) + 1; });
+  if (Object.keys(known).length) {
+    rep.counts = Object.assign({}, rep.counts, { note: rep.counts.note - results.filter(isKnown).length });
+    rep.known = Object.keys(known).sort().map((rule) => ({ rule, count: known[rule] }));
+    const stats = results.stats;
+    results = results.filter((r) => !isKnown(r));
+    if (stats) results.stats = stats;
+  }
   rep.results = results.slice(0, CAP_RESULTS).map((r) => deepClone(r));
   rep.stats = deepClone(results.stats || env.stats || { gates: {} });
   if (results.stats) rep.results.stats = deepClone(results.stats);
@@ -86,6 +98,7 @@ const MD_LABELS = {
     count: "العدد",
     none: "لا توجد ملاحظات.",
     overrides: "تجاوزات",
+    known: "ملاحظات معروفة ومقبولة",
     environment: "البيئة",
     painter: "الرس\u0651ام",
     dialect: "اللهجة",
@@ -103,6 +116,7 @@ const MD_LABELS = {
     count: "Count",
     none: "No findings.",
     overrides: "Overrides",
+    known: "Known and accepted notes",
     environment: "Environment",
     painter: "Painter",
     dialect: "Dialect",
@@ -131,13 +145,14 @@ function reportMarkdown(report, lang) {
   lines.push("| NOTE | " + report.counts.note + " |");
   lines.push("");
   const open = report.results.filter((r) => !isObj(r.overridden));
-  if (!open.length) {
+  if (!open.length && !(report.known || []).length) {
     lines.push(L.none);
     lines.push("");
   }
   ["BLOCK", "FIX", "NOTE"].forEach((sev) => {
     const list = open.filter((r) => r.sev === sev);
-    if (!list.length) return;
+    const known = sev === "NOTE" && Array.isArray(report.known) ? report.known : [];
+    if (!list.length && !known.length) return;
     lines.push("## " + sev);
     lines.push("");
     list.forEach((r) => {
@@ -145,6 +160,7 @@ function reportMarkdown(report, lang) {
       if (r.fix) s += " — " + r.fix[code];
       lines.push(s);
     });
+    if (known.length) lines.push("- " + L.known + " (" + known.reduce((n, k) => n + k.count, 0) + "): " + known.map((k) => k.rule + " ×" + k.count).join(", "));
     lines.push("");
   });
   const ov = report.overrides || [];

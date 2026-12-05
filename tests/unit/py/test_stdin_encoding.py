@@ -46,5 +46,41 @@ class TestStdinEncoding(unittest.TestCase):
         self.assertEqual(json.loads(out)["source"]["text"], CAPTIONS[0])
 
 
+class TestEveryScriptSetsItsOwnOutputEncoding(unittest.TestCase):
+    """Item 10: no caller needs PYTHONIOENCODING. The children here run with every encoding switch removed."""
+
+    def test_every_python_script_reconfigures_the_streams_it_prints_to(self) -> None:
+        for script in sorted(SKILLS.glob("*/scripts/*.py")):
+            source = script.read_text(encoding="utf-8")
+            helper = "ensure_utf8_stdio()" in source
+            loop = "(sys.stdin, sys.stdout, sys.stderr)" in source and ".reconfigure(" in source
+            self.assertTrue(helper or loop, "%s sets no output encoding of its own" % script.relative_to(SKILLS))
+
+    def test_arabic_output_of_the_team_scripts_survives_a_legacy_code_page(self) -> None:
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            post = Path(tmp) / "post-20261201-0001"
+            post.mkdir()
+            create = SKILLS / "carousel-create" / "scripts"
+            for args in (("team_budget.py", "--post", str(post), "--lane", "ready", "report", "--dialect", "eg"),
+                         ("spec_edit.py", "--spec", str(post / "spec.json"), "note", "كلامي بالعربي"),
+                         ("spec_edit.py", "--spec", str(post / "spec.json"), "notes"),
+                         ("board_check.py", "--stage", "ready", "--spec", str(post / "spec.json"))):
+                p = subprocess.run([sys.executable, str(create / args[0]), *args[1:]], capture_output=True, env=CLEAN_ENV, timeout=60)
+                out = (p.stdout + p.stderr).decode("utf-8", errors="strict")
+                self.assertNotIn("UnicodeEncodeError", out, args[0])
+                self.assertNotIn("charmap", out, args[0])
+            notes = subprocess.run([sys.executable, str(create / "spec_edit.py"), "--spec", str(post / "spec.json"), "notes"],
+                                   capture_output=True, env=CLEAN_ENV, timeout=60).stdout.decode("utf-8")
+            self.assertIn("كلامي بالعربي", notes)
+            brand = SKILLS / "brand-setup" / "scripts" / "brand_io.py"
+            made = subprocess.run([sys.executable, str(brand), "new", "--dir", tmp, "--slug", "demo-brand", "--name", "معمل المحتوى", "--dialect", "eg"],
+                                  capture_output=True, env=CLEAN_ENV, timeout=60)
+            self.assertEqual(made.returncode, 0, made.stderr.decode("utf-8", errors="replace"))
+            asked = subprocess.run([sys.executable, str(brand), "questions", "--dir", tmp, "--slug", "demo-brand"], capture_output=True, env=CLEAN_ENV, timeout=60)
+            self.assertEqual(asked.returncode, 0, asked.stderr.decode("utf-8", errors="replace"))
+            self.assertIn("look", asked.stdout.decode("utf-8"))
+
+
 if __name__ == "__main__":
     unittest.main()

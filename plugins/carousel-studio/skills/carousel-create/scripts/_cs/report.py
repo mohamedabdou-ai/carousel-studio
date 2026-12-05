@@ -84,8 +84,25 @@ def to_report(spec: dict, results: list[dict], env: dict | None = None, *, check
     rep["status"] = summary["status"]
     rep["exitCode"] = summary["exitCode"]
     rep["counts"] = summary["counts"]
+    # A NOTE the team accepted (spec.ext.knownNotes) is reported once, in one line, not as a row on every run.
+    ext = spec.get("ext")
+    accepted = [k for k in (ext.get("knownNotes") if isinstance(ext, dict) and isinstance(ext.get("knownNotes"), list) else []) if isinstance(k, dict)]
+
+    def is_known(r):
+        return r.get("sev") == "NOTE" and not isinstance(r.get("overridden"), dict) and any(
+            k.get("rule") == r.get("rule") and (not k.get("slide") or k.get("slide") == r.get("slide")) for k in accepted)
+
+    stats = getattr(results, "stats", None)
+    known: dict = {}
+    for r in results:
+        if is_known(r):
+            known[r["rule"]] = known.get(r["rule"], 0) + 1
+    if known:
+        rep["counts"] = dict(rep["counts"], note=rep["counts"]["note"] - sum(known.values()))
+        rep["known"] = [{"rule": rule, "count": known[rule]} for rule in sorted(known)]
+        results = [r for r in results if not is_known(r)]
     rep["results"] = [copy.deepcopy(r) for r in results[:CAP_RESULTS]]
-    rep["stats"] = copy.deepcopy(getattr(results, "stats", None) or env.get("stats") or {"gates": {}})
+    rep["stats"] = copy.deepcopy(stats or env.get("stats") or {"gates": {}})
     ov = []
     for r in results:
         if isinstance(r.get("overridden"), dict):
@@ -124,14 +141,14 @@ def to_report(spec: dict, results: list[dict], env: dict | None = None, *, check
 _LABELS = {
     "ar": {
         "title": "تقرير الجودة", "status": "الحالة", "rev": "المراجعة", "checkpoint": "المرحلة", "level": "المستوى", "count": "العدد",
-        "none": "لا توجد ملاحظات.", "overrides": "تجاوزات", "environment": "البيئة", "painter": "الرسّام", "dialect": "اللهجة",
+        "none": "لا توجد ملاحظات.", "overrides": "تجاوزات", "known": "ملاحظات معروفة ومقبولة", "environment": "البيئة", "painter": "الرسّام", "dialect": "اللهجة",
         "digits": "الأرقام", "fonts": "الخطوط",
         "statusText": {"pass": "ناجح", "fix": "يحتاج تعديلات", "block": "محظور"},
         "digitNames": {"western": "غربية (123)", "arabic-indic": "هندية (١٢٣)"},
     },
     "en": {
         "title": "QA report", "status": "Status", "rev": "Revision", "checkpoint": "Checkpoint", "level": "Level", "count": "Count",
-        "none": "No findings.", "overrides": "Overrides", "environment": "Environment", "painter": "Painter", "dialect": "Dialect",
+        "none": "No findings.", "overrides": "Overrides", "known": "Known and accepted notes", "environment": "Environment", "painter": "Painter", "dialect": "Dialect",
         "digits": "Digits", "fonts": "Fonts",
         "statusText": {"pass": "Pass", "fix": "Needs fixes", "block": "Blocked"},
         "digitNames": {"western": "Western (123)", "arabic-indic": "Arabic-Indic (١٢٣)"},
@@ -151,11 +168,12 @@ def to_markdown(report: dict, lang: str = "ar") -> str:
               "| BLOCK | " + str(report["counts"]["block"]) + " |", "| FIX | " + str(report["counts"]["fix"]) + " |",
               "| NOTE | " + str(report["counts"]["note"]) + " |", ""]
     open_results = [r for r in report.get("results", []) if not isinstance(r.get("overridden"), dict)]
-    if not open_results:
+    if not open_results and not report.get("known"):
         lines += [L["none"], ""]
     for sev in ("BLOCK", "FIX", "NOTE"):
         group = [r for r in open_results if r.get("sev") == sev]
-        if not group:
+        known = report.get("known") or [] if sev == "NOTE" else []
+        if not group and not known:
             continue
         lines += ["## " + sev, ""]
         for r in group:
@@ -163,6 +181,8 @@ def to_markdown(report: dict, lang: str = "ar") -> str:
             if r.get("fix"):
                 line += " — " + r["fix"][code]
             lines.append(line)
+        if known:
+            lines.append("- " + L["known"] + " (" + str(sum(k["count"] for k in known)) + "): " + ", ".join("%s ×%d" % (k["rule"], k["count"]) for k in known))
         lines.append("")
     ov = report.get("overrides") or []
     if ov:

@@ -62,7 +62,7 @@ BUDGET = {"spec": 60_561, "preset": 26_000, "brand": 39_237}
 # hook and hookRef (fitted, source) are now defined once under $defs (-478 B). The occasion greeting and moment (the Ramadan pack) bring it to
 # 58,537 B. Presence part 3 adds slide.visual.person (the creator's pose, side and add or remove per slide, +1,024 B in the canonical layout: 59,561 B).
 # Budget = measured size + 1,000 B; the ceiling sits just above the real size, so each later growth has to be written here.
-DISK_CEILING = {"spec": 59_600, "preset": 24_400, "brand": BUDGET["brand"], "qa-report": 9_400}
+DISK_CEILING = {"spec": 59_600, "preset": 24_400, "brand": BUDGET["brand"], "qa-report": 10_000}  # qa-report: 9_400 until the report listed the notes the team accepted (one optional property, `known`)
 TASHKEEL = re.compile("[\u064b-\u065f\u0670]")  # U+064B..U+065F and the dagger alef: the marks GR-7 forbids in authored copy (U+0640 is the lint's)
 ARABIC = re.compile("[\u0600-\u06ff]")
 ENV = {**os.environ, "PYTHONIOENCODING": "utf-8", "PYTHONUTF8": "1"}
