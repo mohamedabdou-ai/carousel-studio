@@ -344,8 +344,9 @@ function runV1(ec, files, provided, out) {
       // measured on the encoded file: frame 0 against the poster PNG has its own lower bars (as in check_video.mjs), plus the guard for this page's measure
       const g = isObj(loop.guard) ? loop.guard : { ssim: 0, psnr: 0 };
       const first = isObj(loop.frame0VsPoster) ? loop.frame0VsPoster : null, closing = isObj(loop.lastVsFrame0) ? loop.lastVsFrame0 : null;
-      if (first && (first.ssim - g.ssim < L.posterSsim || first.psnr - g.psnr < L.posterPsnr)) loopBad = true;
-      if (closing && (closing.ssim < L.ssim || closing.psnr < L.psnr)) loopBad = true;
+      const floor = loop.poster === "jpeg" && typeof L.posterJpegSsim === "number" ? L.posterJpegSsim : L.posterSsim;   // the 4:5 file is held to its JPEG poster, with that floor (as check_video.mjs does)
+      if (first && (first.ssim - g.ssim < floor || first.psnr - g.psnr < L.posterPsnr)) loopBad = true;
+      if (closing && (closing.ssim - g.ssim < L.ssim || closing.psnr - g.psnr < L.psnr)) loopBad = true;
       const parts = [first, closing].filter(Boolean);
       if (parts.length) { ssim = Math.min.apply(null, parts.map((p) => p.ssim)); psnr = Math.min.apply(null, parts.map((p) => p.psnr)); }
     } else {

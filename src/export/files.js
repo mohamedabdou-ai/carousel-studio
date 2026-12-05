@@ -158,6 +158,20 @@ function headerFacts(bytes) {
   return m ? { pixFmt: m.pixFmt, range: m.range, level: m.level, colour: m.colour } : {};
 }
 
+/**
+ * The 4:5 video is checked by check_video.mjs against the kit's own JPEG poster (its own floor, no RGB -> 4:2:0 trip), not against the canvas it was cropped from:
+ * once the JPEG exists, the 4:5 file's first frame is measured against it and that reading replaces the canvas one (`loop.poster = "jpeg"`, the gate takes the JPEG floor).
+ */
+async function holdTo4x5Jpeg(infos, files) {
+  var video = files.filter(function (f) { return f.path === "4x5/01-cover.mp4"; })[0], jpeg = files.filter(function (f) { return f.path === "4x5/01-cover.jpg"; })[0];
+  var info = infos.filter(function (v) { return v.file === "4x5/01-cover.mp4" && v.loop && v.loop.source === "file"; })[0];
+  if (!video || !jpeg || !info) return;
+  try {
+    var m = await X.mp4.measureAgainstJpeg(video.bytes, jpeg.bytes);
+    if (m) info.loop = Object.assign({}, info.loop, { frame0VsPoster: m, poster: "jpeg" });
+  } catch (e) { if (e && e.code === "E_ABORTED") throw e; }   // not readable: the reading against the canvas stays
+}
+
 /** cover.hf.html alone (needs no video encoder). Null when the cover has no motion or the template is missing. */
 async function coverComposition(spec, ctx, signal) {
   var motion = motionOf(spec);
@@ -385,6 +399,7 @@ async function buildKit(spec, ctx, opts) {
       bump("slides", "3x4/" + stem + ".png");
     }
   files = files.concat(png, jpg);
+  await holdTo4x5Jpeg(videoInfos, files);
 
   files.push(textApi.caption(spec), textApi.hashtags(spec), textApi.slideCaptions(spec), textApi.alt(spec));
   if (o.pdf && !clipFailed) files.push(await exportPdf(pdfSources, { title: (spec.hook && spec.hook.cover) || (spec.brief && spec.brief.topic) || "" }));

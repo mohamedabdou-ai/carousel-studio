@@ -523,6 +523,23 @@ async function measureFile(bytes, poster, o) {
   return out;
 }
 
+/**
+ * measureAgainstJpeg(bytes, jpeg) -> { ssim, psnr } of the file's first frame against the JPEG poster of the kit, or null when either cannot be read. This is
+ * what check_video.mjs does with the 4:5 file (it compares the video with the published JPEG as it decodes, no RGB -> 4:2:0 trip of its own and a lower SSIM floor,
+ * plugin.motion.posterJpegSsimMin), so the verdict about the 4:5 file is taken against that same JPEG, never against the lossless canvas it was made from.
+ */
+async function measureAgainstJpeg(bytes, jpeg) {
+  var first = await X.mp4.clip.decodePlanes(bytes);
+  if (!first) return null;
+  var bitmap = await createImageBitmap(new Blob([jpeg], { type: "image/jpeg" })), c, cx;
+  try {
+    if (bitmap.width !== first.w || bitmap.height !== first.h) return null;
+    c = document.createElement("canvas"); c.width = first.w; c.height = first.h;
+    cx = c.getContext("2d", { alpha: false, willReadFrequently: true }); cx.drawImage(bitmap, 0, 0);
+    return compareRgb(rgbOfPlanes(first), cx.getImageData(0, 0, first.w, first.h, { colorSpace: "srgb" }).data, first.w, first.h);
+  } finally { if (bitmap.close) bitmap.close(); }
+}
+
 /* ------------------------------------------------------------------ choosing how frame 0 is written */
 
 /**
@@ -698,7 +715,7 @@ async function mp4Encode(opts) {
 var X = (CS.export = CS.export || {});
 X.DEPS = DEPS;
 X.mp4 = { support: mp4Support, encode: mp4Encode, encodeMany: mp4EncodeMany, inspect: mp4Inspect, normalise: normaliseAvcRecord, COLOUR: COLOUR,
-  measure: measureFile, comparePlanes: comparePlanes, posterPlanes: posterPlanes, meetsPosterBar: meetsPosterBar, POSTER_BAR: POSTER_BAR, ESTIMATE_GUARD: ESTIMATE_GUARD };
+  measure: measureFile, measureAgainstJpeg: measureAgainstJpeg, comparePlanes: comparePlanes, posterPlanes: posterPlanes, meetsPosterBar: meetsPosterBar, POSTER_BAR: POSTER_BAR, ESTIMATE_GUARD: ESTIMATE_GUARD };
 
   /* ---- file: clip.js ---- */
 /* Local clip covers. No clip bytes enter the spec; the host attaches a File/Blob by its post-relative name. */

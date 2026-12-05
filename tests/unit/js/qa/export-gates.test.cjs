@@ -212,7 +212,14 @@ test("V1: a loop measured on the encoded file holds frame 0 to the poster bars p
   assert.deepEqual(await run({ ssim: 0.9913, psnr: 38 }, closing), [], "0.9913 is above 0.99 plus the guard");
   assert.ok(ids(await run({ ssim: 0.9905, psnr: 41 }, closing)).includes("V1.loop"), "between the bar and the guard the Studio does not say fine: this page reads a little higher than ffmpeg");
   assert.ok(ids(await run({ ssim: 0.998, psnr: 36 }, closing)).includes("V1.loop"), "PSNR 36 minus the guard is under 32 dB");
-  assert.ok(ids(await run({ ssim: 0.998, psnr: 41 }, { ssim: 0.99, psnr: 60 })).includes("V1.loop"), "the closing frame is held to the loop bar, which has no guard");
+  assert.ok(ids(await run({ ssim: 0.998, psnr: 41 }, { ssim: 0.99, psnr: 60 })).includes("V1.loop"), "the closing frame under the loop bar is blocked");
+  assert.ok(ids(await run({ ssim: 0.998, psnr: 41 }, { ssim: 0.9955, psnr: 60 })).includes("V1.loop"), "the closing frame is held to the loop bar plus the guard: 0.9955 minus 0.0012 is under 0.995");
+  assert.ok(ids(await run({ ssim: 0.998, psnr: 41 }, { ssim: 0.9999, psnr: 48 })).includes("V1.loop"), "and 48 dB minus the 5 dB guard is under 45 dB");
+  assert.deepEqual(await run({ ssim: 0.998, psnr: 41 }, { ssim: 0.99994, psnr: 55.67 }), [], "a hardware quantizer export measured at 0.99994 / 55.67 dB between its last frame and frame 0 passes with room");
+  const jpeg = (frame0VsPoster) => exportRun(spec, [file("4x5/01-cover.mp4", mp4({ h: 1350 }))], { video: { file: "4x5/01-cover.mp4", loop: { source: "file", poster: "jpeg", guard, frame0VsPoster, lastVsFrame0: closing } } });
+  assert.deepEqual(await jpeg({ ssim: 0.9835, psnr: 38 }), [], "the 4:5 file is held to its JPEG poster's own floor (0.98) plus the guard, as check_video.mjs does");
+  assert.ok(ids(await jpeg({ ssim: 0.9805, psnr: 38 })).includes("V1.loop"), "between the JPEG floor and the guard the Studio does not say fine");
+  assert.ok(ids(await exportRun(spec, [file("4x5/01-cover.mp4", mp4({ h: 1350 }))], { video: { file: "4x5/01-cover.mp4", loop: { source: "file", guard, frame0VsPoster: { ssim: 0.9835, psnr: 38 }, lastVsFrame0: closing } } })).includes("V1.loop"), "the same reading against a PNG poster is under the PNG floor");
   assert.deepEqual(ids(await exportRun(spec, [file("3x4/01-cover.mp4", mp4())], { video: { loop: { frame0VsPoster: { ssim: 0.9952, psnr: 41 }, lastVsFrame0: closing } } })), ["V1.loop"], "a loop measured on painted canvases keeps the loop bar for frame 0");
 });
 
