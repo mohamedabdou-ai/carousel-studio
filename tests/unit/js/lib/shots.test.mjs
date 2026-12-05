@@ -135,3 +135,10 @@ test("every recipe produces a layout the free-lane validator accepts", () => {
   assert.equal(r.status, 0, r.stderr);
   assert.deepEqual(JSON.parse(r.stdout), []);
 });
+
+test("the shared rules printed in free-design.md are the ones place writes", () => {
+  const doc = fs.readFileSync(`${SK}/references/free-design.md`, "utf8");
+  const block = /\*\*Shared rules\*\*[^`]*```css\n([\s\S]*?)\n```/.exec(doc)[1].split("\n").map(l => l.trim()).filter(Boolean);
+  const made = (L.SKELETON_CSS + L.SHOT_CSS).replace(/\}/g, "}\n").split("\n").map(l => l.trim()).filter(Boolean);
+  assert.deepEqual(block, made);
+});
