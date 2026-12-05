@@ -941,7 +941,7 @@ class ChromeDriftInsideItsBand(unittest.TestCase):
 
 class Budget(unittest.TestCase):
     def test_sizes(self) -> None:
-        self.assertLessEqual((SK / "data" / "qa-rules.json").stat().st_size, 175_600, "qa-rules.json: 134 KB -> about 162 KB, +5.0 KB in wave 2b for the gate VA9 and four checks (r3b-1); 2.0 added the SRC1 claims gates, the presenter gates and the keyword checks: 174,553 B measured + 1,000 B")
+        self.assertLessEqual((SK / "data" / "qa-rules.json").stat().st_size, 177_150, "qa-rules.json: 134 KB -> about 162 KB, +5.0 KB in wave 2b for the gate VA9 and four checks (r3b-1); 2.0 added the SRC1 claims gates, the presenter gates, the keyword checks and the tuned claim markers: 176,149 B measured + 1,000 B")
         self.assertLess((SK / "data" / "platform-instagram.json").stat().st_size, 256 * 1024)
 
     def test_the_bundle_loads_twice_the_same(self) -> None:
