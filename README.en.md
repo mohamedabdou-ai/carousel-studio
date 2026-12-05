@@ -185,7 +185,7 @@ In a hurry? Say «بسرعة» (quick) and a smaller team works in fewer steps.
 
 A page that opens in your browser, on phone or computer. Edit text in place, switch styles and see your own cover in all seven, preview the post in the feed and at thumbnail size, then export.
 
-<p align="center"><a href="docs/readme/shot-studio.jpg"><img src="docs/readme/shot-studio.jpg" alt="The Studio: a ten-slide post, with the Style tab on the side showing all seven looks" width="100%"></a></p>
+<p align="center"><a href="docs/readme/shot-studio.jpg"><img src="docs/readme/shot-studio.jpg" alt="The Studio: an eight-slide post, with the Style tab on the side showing all seven looks" width="100%"></a></p>
 
 <p align="center"><a href="docs/readme/shot-tabs.jpg"><img src="docs/readme/shot-tabs.jpg" alt="The Motion tab with the cover-motion gallery, and the quick sketch of every slide before design" width="100%"></a></p>
 

@@ -253,7 +253,7 @@ mohamedabdou-ai/carousel-studio
 
 صفحة تفتح في المتصفح، على الموبايل أو الكمبيوتر. تعدّل النص في مكانه، وتبدّل الستايل وترى غلافك أنت بالستايلات السبعة، وتعاين البوست في الفيد وبحجم المصغّر، ثم تصدّر.
 
-<p align="center"><a href="docs/readme/shot-studio.jpg"><img src="docs/readme/shot-studio.jpg" alt="الاستوديو: بوست من عشر سلايدات، وتبويب الستايل على الجانب بالستايلات السبعة" width="100%"></a></p>
+<p align="center"><a href="docs/readme/shot-studio.jpg"><img src="docs/readme/shot-studio.jpg" alt="الاستوديو: بوست من ثماني سلايدات، وتبويب الستايل على الجانب بالستايلات السبعة" width="100%"></a></p>
 
 <p align="center"><a href="docs/readme/shot-tabs.jpg"><img src="docs/readme/shot-tabs.jpg" alt="تبويب الحركة بمعرض حركات الغلاف، ومعاينة الرسمة السريعة لكل السلايدات قبل التصميم" width="100%"></a></p>
 
