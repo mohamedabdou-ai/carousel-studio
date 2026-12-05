@@ -1,7 +1,7 @@
 // The page-side half of the safe-box check (tests/unit/js/motion/safe-box.test.mjs): what is on screen at one moment of a cover's motion, judged against a box.
 // It is injected into the test page as `window.__csProbe` and reads only what the browser draws (text rects, opacity and clip of every ancestor), never the timeline.
 //
-// A "text element" is every text node of the slide: the words of the headline, the figure of tally, the kicker, the sub-line, a bubble's text, a label inside a drawing.
+// A "text element" is every text node of the slide: the words of the headline, the figure of tally, the kicker, the sub-line (no overlay carries text today; the drawn pieces are judged as boxes).
 // It is "readable" at 0.9 effective opacity (its own opacity times those of its ancestors) and when something of it is left after the clip-path wipes of its ancestors.
 // "Cut" means a readable text element reaches beyond the box: the slide edge, the 4:5 crop, or the recipe's own camera clip (for everything that moves with the content).
 export const PROBE_SOURCE = `(() => {

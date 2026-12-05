@@ -1,6 +1,6 @@
 // Every shipped recipe, on real covers of every look (Presence with its person included), never cuts what it shows and keeps what it leaves at rest inside the safe box.
 //
-//  * Never cut: no text element of the story (a headline word, tally's figure, a bubble's text, a label, the kicker, the sub-line) that is readable (0.9 opacity or more) reaches beyond
+//  * Never cut: no text element of the story (a headline word, tally's figure, the kicker, the sub-line; no overlay carries text today) that is readable (0.9 opacity or more) reaches beyond
 //    the slide edge, beyond the 4:5 crop (the frames of 4x5/01-cover.mp4 show y 45 to 1395 only), or beyond the recipe's own camera clip. 1 px of tolerance for rounding, no exemption for a
 //    travelling element: once it is readable it is whole.
 //  * At rest: on frame 0, on the hold and on the last frame every text element lies inside the engine's safeBox (platform-instagram.json: x 34, y 45, 1012 by 1350).

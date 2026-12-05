@@ -1484,7 +1484,7 @@ test("tile scheduler: at most `max` loops at once, a finished tile goes to the b
   s.finish("b"); assert.deepEqual(plain(s.playing()), ["d", "b"], "with room to spare a tile simply loops again");
   for (let i = 0; i < 40; i++) { s.show("t" + i); if (i % 3 === 0) s.finish(s.playing()[0]); assert.ok(s.playing().length <= 3, "never more than max at once"); }
   s.reset(); assert.deepEqual([plain(s.playing()), plain(s.waiting())], [[], []]);
-  assert.deepEqual(plain(P.TILE_LOOPS), { phone: 2, desktop: 6 }, "the measured numbers of simultaneous loops (a phone: 3 tile loops took the large player under 30 frames a second at 4x CPU throttle, 2 keep it above 40)");
+  assert.deepEqual(plain(P.TILE_LOOPS), { phone: 2, desktop: 6 }, "the measured numbers of simultaneous loops (a phone, measured in the real Studio at 390 by 844, 4x CPU throttle, 3 rounds each: with 3 tile loops 36.5 to 58 fps and a median of 38, with 2 loops 45.5 to 52 and a median of 49; 3 did not hold 40 in every round)");
 });
 
 test("gallery strings: every recipe has its one-line fit, every reason its text, in all five dialect fields", () => {
