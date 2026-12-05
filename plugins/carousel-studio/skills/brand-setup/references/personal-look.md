@@ -20,7 +20,7 @@ At least three references from at least two different creators, or the feature s
 
 ## 4. Steps
 
-1. **Offer it once**, after the visual section is answered, in the creator's dialect (`VI-15`). «بعدين» ends the offer and it is not repeated; the opening questions and the rest of the flow are unchanged.
+1. **Offer it once**, after the visual section is answered, in the creator's dialect (`VI-17`). «بعدين» ends the offer and it is not repeated; the opening questions and the rest of the flow are unchanged.
 2. **Read each reference** and fill the seven traits in your own notes: palette, type, density, rhythm, corners, stroke, texture. A trait you cannot read still gets a line saying so.
 3. **Choose the base look** by the traits settings cannot carry. Corner radius, outlines and shadows belong to the base (`corners` has no setting), so pick the base whose corners and lines are nearest. Run the reasoning on the dark/light ground too: a dark palette only works on a base built for it (today heritage); on the light bases the art colours of the base fail on a dark ground and the lint says so.
 4. **Write the brief** (`personal-look-brief.json`, in a scratch folder, never in the brand folder). Shape:

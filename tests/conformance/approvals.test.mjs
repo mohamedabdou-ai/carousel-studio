@@ -21,6 +21,11 @@ test("Python and Studio sign the same words and appearance independently", () =>
     [s => { s.slides[1].body += " جديد"; }, ["script"]],
     [s => { s.captionPack.body = "Different"; }, ["script"]],
     [s => { s.slides[1].visual = { tone: "accent" }; }, ["design"]],
+    // the creator's person choice (Presence part 3) moves the design approval and never the script approval, in both engines
+    [s => { s.slides[1].visual = { person: { pose: "thinking" } }; }, ["design"]],
+    [s => { s.slides[0].visual = { person: { pose: "talking" } }; }, ["design"]],
+    [s => { s.slides[1].visual = { person: { show: false } }; }, ["design"]],
+    [s => { s.slides[1].visual = { person: { show: true, side: "right" } }; }, ["design"]],
     [s => { s.slides[1].free = { html: '<div data-slot="body"></div>', css: ".x{color:red}" }; }, ["design"]],
     [s => { s.assets[0].ref = "data:image/png;base64,YWJk"; }, ["design"]],
     [s => { s.slides[0].variant = "presenter"; }, ["design"]],

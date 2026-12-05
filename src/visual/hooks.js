@@ -17,8 +17,10 @@ return/^mock:/.test(kind(c))&&n.dataset.slot==="number"?[m.value,m.unit].every(x
 function keep(c,r){if(NUM.test(kind(c))&&!c.slide.media?.assetId)["number","ord"].forEach(k=>{var n=r.querySelector('[data-slot="'+k+'"]');if(n&&(k==="number"||c.variant==="numeral"))n.dataset.anchor=1})}
 function back(c,r){c.o.reverse().forEach(o=>o.p.insertBefore(o.n,o.x?.parentNode===o.p?o.x:null));c.o=[];keep(c,r)}
 function ord(c,n){var o=n.parentNode.querySelector('[data-slot="ord"]'),a=c.v.anchor;return!!o&&c.variant==="numeral"&&a?.kind==="numeral"&&(a.value==null||W(a.value).join()===W(o.getAttribute("data-ord")).join())}
+/* A visual holding only the creator's person choice is not a stored plan: the planner still lays the slide out. */
+function sp(v){return v&&!(v.person&&Object.keys(v).length===1)?v:null}
 V.begin=c=>{
-var s=c.slide,t=c.tokens,p=c.spec,v=s.visual;
+var s=c.slide,t=c.tokens,p=c.spec,v=sp(s.visual);
 if(V.free?.active(s)){if(!c.opts.frozenOk)C.freeze.visual.set(c.id,null);return;}
 if(!v)v=V.autoPreview(p,c.brand,C.registry.getPreset(t.presetId))?.[c.index];
 c.v=v||{};c.recipe=c.v.recipe||"under";c.tone=c.v.tone||"base";
@@ -29,7 +31,7 @@ B.set(p,c.brand);var R=C.freeze.visual;if(c.opts.frozenOk){var f=R.get(c.id,p.fr
 if(!f.anchor&&!Object.keys(p.frozen.sizes||{}).some(k=>k.startsWith(c.id+'.art.')))c.v={...c.v,anchor:{kind:'none'}};}
 if(!c.opts.labelsOnly)R.set(c.id,null);
 c.a={slideId:c.id,seed:C.canon.fnv1a64(c.id+"|anchor"),rtl:c.dir!=="ltr",lang:c.lang,digits:c.digits,dialect:c.dialect,tone:c.tone,recipe:c.recipe,size:c.v.anchor?.size,zone:c.zone,tokens:t.tones[c.tone]||t.tones.base,art:t.art,slide:F(JSON.parse(JSON.stringify(s))),brand:c.brand&&{handle:c.brand.handle,name:c.brand.name,art:c.brand.visual?.art},sources:{},data:{pack:V._.block("cs-icon-pack"),objects:V._.block("cs-icon-objects"),marks:V._.block("cs-art-marks")}};
-c.a.visual=c.a.slide.visual||c.v;
+c.a.visual=sp(c.a.slide.visual)||c.v;
 (p.sources||[]).forEach(x=>c.a.sources[x.id]=x.shortLabel);
 };
 V.fill=(k,c,i,hi)=>{

@@ -39,8 +39,9 @@ Pictures are optional in Carousel Studio. When an illustration helps explain the
 | «غيّر الإضاءة» | `image.relight` | optional |
 | «حرّك الخلفية» | `video.i2v` or `video.i2v.loop` | plate loops: first frame equals last |
 | «عايز برومبت بس» | none | give the prompt card, call nothing |
+| «اعمل الوضعية الناقصة من صوري» | `image.generate` or `image.edit` with reference images | `pose-prompts.md`; the creator sees it and says it is them before `pose-add --generated` |
 
 ## References
-`capability-detection.md` classifying tools, consent, the map in `brand.tools` · `plate-prompts.md` prompt cards and per-preset recipes · `motion-plates.md` video plates and loops · `model-picks.md` which kind of model for which job · `ingress.md` getting pixels into the Studio by lane, the no-text check, the spec record · `sensitivities.md` cultural, religious and rights limits.
+`capability-detection.md` classifying tools, consent, the map in `brand.tools` · `plate-prompts.md` prompt cards and per-preset recipes · `pose-prompts.md` a missing pose of the creator's own library (Presence): the same person, a plain background, the creator's yes and look before it is kept · `motion-plates.md` video plates and loops · `model-picks.md` which kind of model for which job · `ingress.md` getting pixels into the Studio by lane, the no-text check, the spec record · `sensitivities.md` cultural, religious and rights limits.
 
 Failure modes: watermark or text → regenerate (never crop to hide it); wrong shape → fit to the measured frame, never stretch; free layout → choose an engine layout before prompting; changed original → inspect again and replace its confirmation; the user pastes a key → rule 4; the user declines → continue with the preset's own look.

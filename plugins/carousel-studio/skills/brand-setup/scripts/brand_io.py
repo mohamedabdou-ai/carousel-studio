@@ -27,7 +27,7 @@ workspace (CS_WORKSPACE or ~/CarouselStudio). Commands:
     learn-hooks    --slug S --file FILE   local CSV/JSON saves-per-view medians
     memory         --slug S       what the Creative Director reads at the brief: recent posts, what to rest (family, move, recipe, preset,
                    intent), the call-to-action kinds to avoid, the last covers, the pitch habit, the open series, what was loved or rejected
-    pose-add       --slug S --pose NAME --file PHOTO [--framed] [--face x,y,w,h]
+    pose-add       --slug S --pose NAME --file PHOTO [--framed] [--face x,y,w,h] [--generated --creator-confirmed]
     pose-list      --slug S
     pose-remove    --slug S --pose NAME
     pose-frequency --slug S --frequency every-fitting|cover-closing|cover-only
@@ -1055,6 +1055,12 @@ def cmd_pose_edit(args):
         face = face_rectangle(args.face) if args.face else None
         if face and args.pose == "avatar":
             fail("E_USAGE", "--face is for a named pose", EXIT_USAGE)
+        if args.generated and args.pose == "avatar":
+            fail("E_USAGE", "--generated is for a named pose; the avatar is always a photo", EXIT_USAGE)
+        if args.generated and not args.creator_confirmed:
+            fail("E_USAGE", "a generated pose is kept only after the creator looked at it and said it is them: pass --creator-confirmed once they did", EXIT_USAGE)
+        if args.creator_confirmed and not args.generated:
+            fail("E_USAGE", "--creator-confirmed belongs to --generated", EXIT_USAGE)
         ids = {}
         for kind, data in prepare_photo(args).items():
             presenter.webp_size(data)
@@ -1066,6 +1072,8 @@ def cmd_pose_edit(args):
             pose = {"portraitAssetId": ids["portrait"]} if "portrait" in ids else {"cutoutByFadeEdge": ids}
             if face:
                 pose["face"] = face
+            if args.generated:
+                pose["generated"] = True   # made by an image tool from the creator's photos, after the creator said it is them
             library.setdefault("poses", {})[args.pose] = pose
     if library.get("poses") == {}:
         del library["poses"]
@@ -1333,7 +1341,9 @@ def build_parser():
     pose = (("--pose",), {"required": True, "choices": ("avatar", *presenter.POSES)})
     add("pose-add", cmd_pose_edit, slug, pose, (("--file",), {"required": True}),
         (("--framed",), {"action": "store_true", "help": "use a frame even when the photo has transparency"}),
-        (("--face",), {"help": "optional normalized face bounds x,y,w,h in the source image"}))
+        (("--face",), {"help": "optional normalized face bounds x,y,w,h in the source image"}),
+        (("--generated",), {"action": "store_true", "help": "the image was made by a tool the creator connected, from the creator's own photos"}),
+        (("--creator-confirmed",), {"action": "store_true", "help": "with --generated: the creator looked at the picture and said it is them (never pass it on your own)"}))
     add("pose-list", cmd_pose_list, slug)
     add("pose-remove", cmd_pose_edit, slug, pose)
     add("pose-frequency", cmd_pose_edit, slug, (("--frequency",), {"required": True, "choices": presenter.FREQUENCIES}))
