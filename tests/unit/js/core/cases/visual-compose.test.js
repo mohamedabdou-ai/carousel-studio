@@ -68,6 +68,17 @@
     s.slides[6].visual={rowIcons:["check"]};s.slides[6].visual.anchor=null;
     assert(FX.build(s,6).querySelector(".cs-bullet .cs-icon"),"row icon");
   });
+  test("visual compose: a look's accent lead card (art.gridLead) gets the on-accent icon ink, data-hi stays the author's twice",async function(){
+    await setup();builder([]);var s=spec();s.slides[2].type="grid";s.slides[2].items=[{title:"الأولى",icon:"check"},{title:"التانية",icon:"check"},{title:"التالتة",icon:"check"}];
+    var p=JSON.parse(JSON.stringify(C.registry.getPreset("visual-test"))),icon=CS.art.icon,inks=[];CS.art.icon=function(id,o){inks.push(o.ink);return icon(id,o)};
+    try{
+      FX.build(s,2);eq(inks.join(),",,","no lead card without art.gridLead");
+      p.art.gridLead="accent";C.registry.registerPreset(p,"");inks=[];
+      var a=FX.build(s,2);eq(inks[0],C.resolve.post(s,FX.brand()).tones.base.onAccent,"the lead card's icon is drawn in the on-accent ink");
+      eq(inks.slice(1).join(),",","the other cards keep the default ink");eq(a.querySelectorAll("[data-hi]").length,0,"no data-hi is added");
+      s.slides[2].items.pop();inks=[];FX.build(s,2);eq(inks.join(),",","two cards have no lead");
+    }finally{CS.art.icon=icon;delete p.art.gridLead;C.registry.registerPreset(p,"")}
+  });
   test("visual compose: stored plans, user media, covers, emoji and guarded hook arguments twice",async function(){
     await setup();var calls=[];builder(calls);var s=spec(),preview=CS.visual.autoPreview,fill=CS.visual.fill,seen=[];
     CS.visual.autoPreview=function(){seen.push("preview");return []};

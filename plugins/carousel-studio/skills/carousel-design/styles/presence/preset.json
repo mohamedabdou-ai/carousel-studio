@@ -57,7 +57,7 @@
   "floors": {"hero": 96, "body": 42, "meta": 30, "contrastBody": 4.5, "contrastLarge": 3},
   "art": {
     "container": "app-tile", "stroke": 2.2, "cap": "round", "join": "round",
-    "outline": 3, "outlineColor": "ink", "objectOutline": 0.035, "mark": "outline",
+    "outline": 3, "outlineColor": "ink", "objectOutline": 0.035, "mark": "outline", "gridLead": "accent",
     "radius": {"chip": 80, "tile": 20, "card": 30, "panel": 30, "window": 30},
     "colors": {"note": "#F4CFAB", "support": ["#FFAE64", "#B97155"]},
     "fills": {"duo": "surface", "giant": "surface"},

@@ -43,7 +43,8 @@ V.slot=(c,n)=>{
 var k=n.getAttribute("data-slot");
 if(k==="anchor"){var b=!ord(c,n)&&V.fill(k,c);if(b)n.appendChild(b);return !!b}
 if(k!=="items")return;
-(c.slide.items||[]).forEach((x,i)=>{var li=e("cs-item","li"),y=V.fill("itemicon",c,x.icon||c.v.rowIcons?.[i],x.hi);li.dataset.index=i;if(x.hi)li.dataset.hi=1;if(y){y.dataset.part="icon";li.appendChild(y)}
+// A look that paints the first of three or more grid cards in its accent (art.gridLead) gets that icon in the on-accent ink; data-hi stays the author's.
+(c.slide.items||[]).forEach((x,i,a)=>{var li=e("cs-item","li"),y=V.fill("itemicon",c,x.icon||c.v.rowIcons?.[i],x.hi||!i&&c.type==="grid"&&a.length>2&&c.a.art?.gridLead==="accent");li.dataset.index=i;if(x.hi)li.dataset.hi=1;if(y){y.dataset.part="icon";li.appendChild(y)}
 ["title","text","value"].forEach(p=>{if(x[p]==null)return;var z=e("","span");z.dataset.part=p;C.compose.label(z,x[p],c,{slot:p==="title"?"items":"items-"+p,index:i,role:p==="title"?"h2":"body"});if(c.type==="grid"&&p==="value"&&/^\d{1,3}%?$/.test(x[p]))z.dataset.floor=120;if(c.type==="grid"){if(p==="title")z.dataset.floor=44;z.dataset.maxLines=p==="text"?2:1;}li.appendChild(z)});n.appendChild(li)});return !!n.children.length;
 };
 V.decorate=(r,c)=>{

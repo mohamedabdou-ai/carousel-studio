@@ -710,6 +710,11 @@
           "minimum": -24,
           "maximum": 24
         },
+        "gridLead": {
+          "enum": [
+            "accent"
+          ]
+        },
         "templates": {
           "$ref": "#/$defs/token24List"
         },

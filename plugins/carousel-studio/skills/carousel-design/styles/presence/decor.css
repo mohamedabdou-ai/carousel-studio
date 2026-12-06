@@ -318,109 +318,97 @@
 .cs-slide[data-preset="presence"] .cs-a-grid .cs-item[data-hi] {
   color: var(--cs-on-accent);
 }
-/* Give multi-word headings room at the fitter's floor; the Latin face comes from the look. */
+/* Give multi-word headings room at the fitter's floor. */
 .cs-slide[data-preset="presence"] .cs-a-grid > .cs-items:not(:has([data-part="text"], [data-part="value"])) > .cs-item:has([data-w="1"]) {
   --cs-presence-title-padding: 24px;
-  &:dir(ltr) {
-    --cs-presence-title-padding: 16px;
-    & > [data-part="title"] {
-      font-family: var(--cs-font-latin);
-    }
-  }
+}
+.cs-slide[data-preset="presence"] .cs-a-grid > .cs-items:not(:has([data-part="text"], [data-part="value"])) > .cs-item:has([data-w="1"]):dir(ltr) {
+  --cs-presence-title-padding: 16px;
 }
 .cs-slide[data-preset="presence"] .cs-a-grid > .cs-items:has(> .cs-item:nth-child(2):last-child) {
   grid-template-rows: minmax(0, 1fr);
-  &:not(:has([data-part="text"], [data-part="value"])) > .cs-item {
-    --cs-presence-grid-icon: 96px;
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto auto;
-    gap: 20px;
-    padding-inline: var(--cs-presence-title-padding, 24px);
-    & > [data-part="icon"] {
-      inline-size: var(--cs-presence-grid-icon);
-      block-size: var(--cs-presence-grid-icon);
-    }
-  }
+}
+.cs-slide[data-preset="presence"] .cs-a-grid > .cs-items:has(> .cs-item:nth-child(2):last-child):not(:has([data-part="text"], [data-part="value"])) > .cs-item {
+  --cs-presence-grid-icon: 96px;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto auto;
+  gap: 20px;
+  padding-inline: var(--cs-presence-title-padding, 24px);
+}
+.cs-slide[data-preset="presence"] .cs-a-grid > .cs-items:has(> .cs-item:nth-child(2):last-child):not(:has([data-part="text"], [data-part="value"])) > .cs-item > [data-part="icon"] {
+  inline-size: var(--cs-presence-grid-icon);
+  block-size: var(--cs-presence-grid-icon);
 }
 
-.cs-slide[data-preset="presence"] .cs-a-grid > .cs-items:has(> .cs-item:nth-child(3)) {
-  & > .cs-item:first-child {
-    background-color: var(--cs-accent);
-    color: var(--cs-on-accent);
-  }
-  & > .cs-item:first-child > [data-part],
-  & > .cs-item:first-child .cs-em {
-    color: var(--cs-on-accent);
-  }
-  & > .cs-item:first-child > [data-part="icon"] path[stroke] {
-    stroke: var(--cs-on-accent);
-  }
-  & > .cs-item:first-child > [data-part="icon"] path[fill]:not([fill="none"]) {
-    fill: var(--cs-on-accent);
-  }
-  & > .cs-item:not(:first-child) {
-    background-color: var(--cs-surface);
-    & > [data-part="icon"] {
-      display: none;
-    }
-    & > :is([data-part="title"], [data-part="value"]) {
-      color: var(--cs-ink);
-    }
-    & > [data-part="text"] {
-      color: var(--cs-ink-muted);
-    }
-  }
+/* Three or more cards: the first is the accent key card with the icon (its on-accent ink comes from art.gridLead); the others show their titles only. */
+.cs-slide[data-preset="presence"] .cs-a-grid > .cs-items:has(> .cs-item:nth-child(3)) > .cs-item:first-child {
+  background-color: var(--cs-accent);
+  color: var(--cs-on-accent);
+}
+.cs-slide[data-preset="presence"] .cs-a-grid > .cs-items:has(> .cs-item:nth-child(3)) > .cs-item:first-child > [data-part],
+.cs-slide[data-preset="presence"] .cs-a-grid > .cs-items:has(> .cs-item:nth-child(3)) > .cs-item:first-child .cs-em {
+  color: var(--cs-on-accent);
+}
+.cs-slide[data-preset="presence"] .cs-a-grid > .cs-items:has(> .cs-item:nth-child(3)) > .cs-item:not(:first-child) {
+  background-color: var(--cs-surface);
+}
+.cs-slide[data-preset="presence"] .cs-a-grid > .cs-items:has(> .cs-item:nth-child(3)) > .cs-item:not(:first-child) > [data-part="icon"] {
+  display: none;
+}
+.cs-slide[data-preset="presence"] .cs-a-grid > .cs-items:has(> .cs-item:nth-child(3)) > .cs-item:not(:first-child) > :is([data-part="title"], [data-part="value"]) {
+  color: var(--cs-ink);
+}
+.cs-slide[data-preset="presence"] .cs-a-grid > .cs-items:has(> .cs-item:nth-child(3)) > .cs-item:not(:first-child) > [data-part="text"] {
+  color: var(--cs-ink-muted);
+}
 
-  /* Title-only cards set the row heights. The lead fills the first column in either reading direction. */
-  &:not(:has([data-part="text"], [data-part="value"])) {
-    position: relative;
-    grid-template-rows: none;
-    grid-auto-rows: minmax(0, 1fr);
-
-    /* Longer English labels get the wider column, with room for the two card borders and insets. */
-    &:dir(ltr):has(> .cs-item:first-child [data-w="1"]) {
-      grid-template-columns: minmax(0, 1.08fr) minmax(0, .92fr);
-    }
-    &:dir(ltr):has(> .cs-item:not(:first-child) [data-w="1"]) {
-      grid-template-columns: minmax(0, .92fr) minmax(0, 1.08fr);
-    }
-
-    & > .cs-item:first-child {
-      --cs-presence-grid-icon: 132px;
-      position: absolute;
-      grid-column: 1 / 2;
-      grid-row: auto;
-      inset: 0;
-      grid-template-columns: minmax(0, 1fr);
-      grid-template-rows: auto auto;
-      gap: 28px;
-      padding-inline: var(--cs-presence-title-padding, 36px);
-    }
-    & > .cs-item:first-child > [data-part="icon"] {
-      inline-size: var(--cs-presence-grid-icon);
-      block-size: var(--cs-presence-grid-icon);
-    }
-    & > .cs-item:not(:first-child) {
-      grid-column: 2;
-      grid-template-columns: minmax(0, 1fr);
-      grid-template-rows: auto;
-      gap: 0;
-      padding-inline: var(--cs-presence-title-padding, 24px);
-    }
-    & > .cs-item:not(:first-child) > [data-part="title"] {
-      grid-row: 1;
-    }
-    &:has(> :nth-child(5)) > .cs-item:not(:first-child) {
-      --cs-fit-ratio: .82;
-      padding-block: 8px;
-    }
-    &:has(> :nth-child(6)) {
-      row-gap: 16px;
-      & > .cs-item:not(:first-child) {
-        --cs-fit-ratio: .70;
-      }
-    }
-  }
+/* Title-only cards set the row heights. The lead fills the first column in either reading direction. */
+.cs-slide[data-preset="presence"] .cs-a-grid > .cs-items:has(> .cs-item:nth-child(3)):not(:has([data-part="text"], [data-part="value"])) {
+  position: relative;
+  grid-template-rows: none;
+  grid-auto-rows: minmax(0, 1fr);
+}
+/* Longer English labels get the wider column, with room for the two card borders and insets. */
+.cs-slide[data-preset="presence"] .cs-a-grid > .cs-items:has(> .cs-item:nth-child(3)):not(:has([data-part="text"], [data-part="value"])):dir(ltr):has(> .cs-item:first-child [data-w="1"]) {
+  grid-template-columns: minmax(0, 1.08fr) minmax(0, .92fr);
+}
+.cs-slide[data-preset="presence"] .cs-a-grid > .cs-items:has(> .cs-item:nth-child(3)):not(:has([data-part="text"], [data-part="value"])):dir(ltr):has(> .cs-item:not(:first-child) [data-w="1"]) {
+  grid-template-columns: minmax(0, .92fr) minmax(0, 1.08fr);
+}
+.cs-slide[data-preset="presence"] .cs-a-grid > .cs-items:has(> .cs-item:nth-child(3)):not(:has([data-part="text"], [data-part="value"])) > .cs-item:first-child {
+  --cs-presence-grid-icon: 132px;
+  position: absolute;
+  grid-column: 1 / 2;
+  grid-row: auto;
+  inset: 0;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto auto;
+  gap: 28px;
+  padding-inline: var(--cs-presence-title-padding, 36px);
+}
+.cs-slide[data-preset="presence"] .cs-a-grid > .cs-items:has(> .cs-item:nth-child(3)):not(:has([data-part="text"], [data-part="value"])) > .cs-item:first-child > [data-part="icon"] {
+  inline-size: var(--cs-presence-grid-icon);
+  block-size: var(--cs-presence-grid-icon);
+}
+.cs-slide[data-preset="presence"] .cs-a-grid > .cs-items:has(> .cs-item:nth-child(3)):not(:has([data-part="text"], [data-part="value"])) > .cs-item:not(:first-child) {
+  grid-column: 2;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto;
+  gap: 0;
+  padding-inline: var(--cs-presence-title-padding, 24px);
+}
+.cs-slide[data-preset="presence"] .cs-a-grid > .cs-items:has(> .cs-item:nth-child(3)):not(:has([data-part="text"], [data-part="value"])) > .cs-item:not(:first-child) > [data-part="title"] {
+  grid-row: 1;
+}
+.cs-slide[data-preset="presence"] .cs-a-grid > .cs-items:has(> .cs-item:nth-child(3)):not(:has([data-part="text"], [data-part="value"])):has(> :nth-child(5)) > .cs-item:not(:first-child) {
+  --cs-fit-ratio: .82;
+  padding-block: 8px;
+}
+.cs-slide[data-preset="presence"] .cs-a-grid > .cs-items:has(> .cs-item:nth-child(3)):not(:has([data-part="text"], [data-part="value"])):has(> :nth-child(6)) {
+  row-gap: 16px;
+}
+.cs-slide[data-preset="presence"] .cs-a-grid > .cs-items:has(> .cs-item:nth-child(3)):not(:has([data-part="text"], [data-part="value"])):has(> :nth-child(6)) > .cs-item:not(:first-child) {
+  --cs-fit-ratio: .70;
 }
 .cs-slide[data-preset="presence"][data-variant="presenter"][data-hl="color"] .cs-headline .cs-em {
   color: var(--cs-accent);
