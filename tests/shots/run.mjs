@@ -7,11 +7,13 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
 import { chromium } from "playwright-core";
+import { findInstalledChromium } from "../../plugins/carousel-studio/skills/carousel-design/scripts/chromium.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const SK = path.join(root, "plugins/carousel-studio/skills/carousel-design/scripts");
-const CHROME = process.env.CS_CHROME || "C:/Program Files/Google/Chrome/Application/chrome.exe";
-const env = { ...process.env, PYTHONIOENCODING: "utf-8", CS_CHROME: CHROME };
+// The browser: CS_CHROME, else the newest Chromium a Playwright install left on this machine (what CI installs), else Playwright's own.
+const CHROME = process.env.CS_CHROME || findInstalledChromium() || null;
+const env = { ...process.env, PYTHONIOENCODING: "utf-8", ...(CHROME ? { CS_CHROME: CHROME } : {}) };
 const read = p => JSON.parse(fs.readFileSync(p, "utf8"));
 const write = (p, v) => fs.writeFileSync(p, JSON.stringify(v, null, 2) + "\n", "utf8");
 const run = (file, args, expected = 0) => {
@@ -22,10 +24,10 @@ const run = (file, args, expected = 0) => {
 
 /** Two local screens drawn by the test: a settings list and a form, with large interface text. */
 async function drawScreens(dir) {
-  const browser = await chromium.launch({ executablePath: CHROME });
+  const browser = await chromium.launch(CHROME ? { executablePath: CHROME } : {});
   try {
     const page = await browser.newPage({ viewport: { width: 640, height: 480 }, deviceScaleFactor: 2, offline: true });
-    const draw = rows => `<body style="margin:0;font:24px Segoe UI,Arial;background:#E9ECF2"><div style="background:#fff;padding:18px 28px;font-weight:700;font-size:26px">Local app</div>${rows.map(r => `<div style="background:#fff;margin:14px 24px;padding:22px 26px;border-radius:16px;display:flex;justify-content:space-between"><span>${r[0]}</span><b>${r[1]}</b></div>`).join("")}</body>`;
+    const draw = rows => `<body style="margin:0;font:24px Segoe UI,Arial,Liberation Sans,sans-serif;background:#E9ECF2"><div style="background:#fff;padding:18px 28px;font-weight:700;font-size:26px">Local app</div>${rows.map(r => `<div style="background:#fff;margin:14px 24px;padding:22px 26px;border-radius:16px;display:flex;justify-content:space-between"><span>${r[0]}</span><b>${r[1]}</b></div>`).join("")}</body>`;
     await page.setContent(draw([["Account", ">"], ["Notifications", ">"], ["Privacy", ">"], ["Appearance", ">"]]));
     await page.screenshot({ path: path.join(dir, "screen-a.png") });
     await page.setContent(draw([["Quiet hours", "On"], ["From", "10:00 PM"], ["To", "7:00 AM"]]));

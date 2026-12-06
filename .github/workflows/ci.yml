@@ -117,7 +117,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
+      # The whole history: tests/oldpost renders an old post with the engine of an earlier commit and compares the bytes on this runner.
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"

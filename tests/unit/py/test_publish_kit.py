@@ -9,6 +9,7 @@ import contextlib
 import copy
 import io
 import json
+import os
 import re
 import shutil
 import struct
@@ -1117,7 +1118,8 @@ class FixRound1(unittest.TestCase):
                 calls.append(cmd)
                 out = Path(cmd[cmd.index("--out") + 1])
                 stage, written = post.kit_files()
-                self.assertEqual(stage, out)
+                # Compare real paths: a Windows runner hands out the temp folder in its short 8.3 form (RUNNER~1), and publish_kit resolves it to the long one.
+                self.assertEqual(os.path.normcase(os.path.realpath(stage)), os.path.normcase(os.path.realpath(out)))
                 if race:
                     changed = copy.deepcopy(post.spec)
                     changed["slides"][2]["headline"] = "تغيّر أثناء التصدير"

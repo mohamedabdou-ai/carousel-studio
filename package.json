@@ -28,7 +28,7 @@
     "test:geometry": "node tests/geometry/run.mjs",
     "test:golden": "node tests/golden/run.mjs",
     "test:privacy": "node tests/privacy/run.mjs",
-    "test:shots": "node --test tests/shots/run.mjs tests/oldpost/run.mjs && python -m pytest tests/unit/py/test_shots_survive.py -q -p no:cacheprovider",
+    "test:shots": "node --test tests/shots/run.mjs tests/oldpost/run.mjs && python -m unittest tests.unit.py.test_shots_survive",
     "test:e2e": "node tests/mobile-e2e/studio-smoke.mjs && node tests/mobile-e2e/studio-smoke.mjs --real-engine",
     "traffic": "python tools/traffic_snapshot.py --dry-run",
     "test:cover": "node tests/cover-baseline/run.mjs --check",
