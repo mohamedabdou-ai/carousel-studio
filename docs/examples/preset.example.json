@@ -173,6 +173,7 @@
     "mark": "fill",
     "hand": null,
     "chipOffset": 0,
+    "gridLead": "accent",
     "templates": [
       "sheet",
       "staircase",
