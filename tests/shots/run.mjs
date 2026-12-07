@@ -22,7 +22,8 @@ const run = (file, args, expected = 0) => {
   return r;
 };
 
-/** Two local screens drawn by the test: a settings list and a form, with large interface text. */
+/** Two local screens drawn by the test: a settings list and a form, with large interface text. Returns the middle of the first row's text
+ *  line in screen A, in image pixels: the fonts differ between systems (Segoe UI on Windows, Liberation Sans on Linux), so the line is measured. */
 async function drawScreens(dir) {
   const browser = await chromium.launch(CHROME ? { executablePath: CHROME } : {});
   try {
@@ -30,8 +31,10 @@ async function drawScreens(dir) {
     const draw = rows => `<body style="margin:0;font:24px Segoe UI,Arial,Liberation Sans,sans-serif;background:#E9ECF2"><div style="background:#fff;padding:18px 28px;font-weight:700;font-size:26px">Local app</div>${rows.map(r => `<div style="background:#fff;margin:14px 24px;padding:22px 26px;border-radius:16px;display:flex;justify-content:space-between"><span>${r[0]}</span><b>${r[1]}</b></div>`).join("")}</body>`;
     await page.setContent(draw([["Account", ">"], ["Notifications", ">"], ["Privacy", ">"], ["Appearance", ">"]]));
     await page.screenshot({ path: path.join(dir, "screen-a.png") });
+    const line = await page.evaluate(() => { const r = document.querySelector("body > div + div > span").getBoundingClientRect(); return r.top + r.height / 2; });
     await page.setContent(draw([["Quiet hours", "On"], ["From", "10:00 PM"], ["To", "7:00 AM"]]));
     await page.screenshot({ path: path.join(dir, "screen-b.png") });
+    return { lineY: Math.round(line * 2) };
   } finally { await browser.close(); }
 }
 
@@ -65,7 +68,7 @@ const rules = q => q.report.results.filter(f => f.sev && /^(SS1|A1)\./.test(f.ru
 test("screenshots: register, prepare, callouts, place, the gates, and what a restyle keeps", { timeout: 1500000 }, async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cs-shots-test-"));
   try {
-    await drawScreens(dir); makePost(dir);
+    const { lineY } = await drawScreens(dir); makePost(dir);
     const A = path.join(dir, "screen-a.png"), B = path.join(dir, "screen-b.png");
 
     // 1. register: fingerprint, pixel size, source, step; the page named by the creator; the shot list row; the original is kept
@@ -167,12 +170,12 @@ test("screenshots: register, prepare, callouts, place, the gates, and what a res
 
     // 7. a crop edge never runs through a line of text: it moves to the gap, and --exact keeps the rectangle as given
     shot(dir, ["register", "--file", A, "--step", "1", "--source", "creator", "--text-px", "34", "--id", "shot-cut"]);
-    const cut = shot(dir, ["crop", "--asset", "shot-cut", "--rect", "0,250,1280,500"]);
+    const cut = shot(dir, ["crop", "--asset", "shot-cut", "--rect", `0,${lineY},1280,500`]);
     assert.ok(cut.messages.some(m => /حرّكنا حافة القص/.test(m)), "the output says the edge moved: " + cut.messages.join(" | "));
     const rectCut = read(path.join(dir, "spec.json")).assets.find(a => a.id === "shot-cut").shot.steps.find(x => x.op === "crop").rect;
-    assert.notEqual(rectCut.y, 250, "the top edge moved off the line it cut");
-    shot(dir, ["crop", "--asset", "shot-cut", "--rect", "0,250,1280,500", "--exact"]);
-    assert.equal(read(path.join(dir, "spec.json")).assets.find(a => a.id === "shot-cut").shot.steps.find(x => x.op === "crop").rect.y, 250, "--exact keeps the rectangle");
+    assert.notEqual(rectCut.y, lineY, "the top edge moved off the line it cut");
+    shot(dir, ["crop", "--asset", "shot-cut", "--rect", `0,${lineY},1280,500`, "--exact"]);
+    assert.equal(read(path.join(dir, "spec.json")).assets.find(a => a.id === "shot-cut").shot.steps.find(x => x.op === "crop").rect.y, lineY, "--exact keeps the rectangle");
     shot(dir, ["crop", "--asset", "shot-cut", "--reset"]);
 
     // 8. place --fit re-cuts the picture to the shape that fills its room, and says what it did
