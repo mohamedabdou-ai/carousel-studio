@@ -30,7 +30,7 @@ test("checker rejects an unknown cover kind before requiring a file or codec too
 });
 
 test("dark moving clips do not inherit the engine loop's whole-frame still-hold advice", t => {
-  if (spawnSync("ffmpeg", ["-version"], { windowsHide: true }).status !== 0) return t.skip("ffmpeg is not installed");
+  if (["ffmpeg", "ffprobe"].some(name => spawnSync(name, ["-version"], { windowsHide: true }).status !== 0)) return t.skip("ffmpeg and ffprobe are not installed");
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "cs-clip-dark-"));
   try {
     const file = path.join(root, "dark.mp4"), poster = path.join(root, "poster.png");

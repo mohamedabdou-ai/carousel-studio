@@ -12,22 +12,26 @@ const skill = "plugins/carousel-studio/skills/carousel-design", script = `${skil
 const root = process.env.CS_CLIP_TEST_OUT || fs.mkdtempSync(path.join(os.tmpdir(), "cs-package-c-checker-")), file = path.join(root, "clip.mp4");
 fs.mkdirSync(root, { recursive: true });
 const cmd = (name, args) => spawnSync(name, args, { encoding: "utf8", windowsHide: true });
+// The clip is encoded here and the checker reads every file through ffprobe, so what runs them needs both tools.
+const noTools = ["ffmpeg", "ffprobe"].some(name => cmd(name, ["-version"]).status !== 0) && "cannot be measured on this machine: ffmpeg and ffprobe are not installed";
 test.after(() => { if (!process.env.CS_CLIP_TEST_OUT) fs.rmSync(root, { recursive: true, force: true }); });
 test.before(async () => {
+  if (noTools) return;
   fs.writeFileSync(path.join(root, "index.html"), "<!doctype html><title>Offline decoded posters</title>");
   const server = await serveDirectory(root), browser = await chromium.launch({ executablePath: process.env.CS_CHROME, headless: true });
   try {
     const page = await browser.newPage(); await page.goto(server.url + "/index.html");
-    // A deterministic colour texture in a real cover-sized media window exercises JPEG chroma reconstruction.
+    // A deterministic colour texture in a real cover-sized media window exercises JPEG chroma reconstruction. Its finest wave is 25 px wide:
+    // browsers rebuild the colour of a decoded frame differently, and a finer one measures that instead of the poster.
     const source = await page.evaluate(() => {
       const c = document.createElement("canvas"); c.width = 1080; c.height = 1350;
       const x = c.getContext("2d"); x.fillStyle = "#f4f4f2"; x.fillRect(0, 0, 1080, 1350); x.fillStyle = "#151515"; x.fillRect(114, 180, 600, 65);
       const d = x.createImageData(852, 480);
       for (let y = 0; y < 480; y++) for (let a = 0; a < 852; a++) {
         const i = (y * 852 + a) * 4;
-        d.data[i] = 128 + 50 * Math.sin(a / 1.5) + 30 * Math.sin(y / 7);
+        d.data[i] = 128 + 40 * Math.sin(a / 4) + 30 * Math.sin(y / 7);
         d.data[i + 1] = 128 + 45 * Math.sin((a + y) / 11);
-        d.data[i + 2] = 128 + 50 * Math.cos(a / 8) + 20 * Math.sin(y / 6); d.data[i + 3] = 255;
+        d.data[i + 2] = 128 + 40 * Math.cos(a / 8) + 20 * Math.sin(y / 6); d.data[i + 3] = 255;
       }
       x.putImageData(d, 114, 350); return c.toDataURL("image/png").split(",")[1];
     });
@@ -54,13 +58,13 @@ test.before(async () => {
   } finally { await browser.close(); await server.close(); }
 });
 
-test("C1: a PNG renamed to jpg retains the stricter PNG poster floor", () => {
+test("C1: a PNG renamed to jpg retains the stricter PNG poster floor", { skip: noTools }, () => {
   const r = checkVideo(file, { kind: "clip", seconds: 6, poster: path.join(root, "renamed-png.jpg") });
   assert.ok(r.loop.frame0VsPoster.ssim >= .98 && r.loop.frame0VsPoster.ssim < .99, JSON.stringify(r.loop));
   assert.equal(r.results.some(f => f.rule === "V1.loop"), true, "a filename cannot relax the PNG floor");
 });
 
-test("C1: the clip's own 4x5 JPEG and PNG posters pass without weakening the decoded loop", () => {
+test("C1: the clip's own 4x5 JPEG and PNG posters pass without weakening the decoded loop", { skip: noTools }, () => {
   const checks = [];
   for (const poster of ["poster.jpg", "poster.bin", "poster.png"]) {
     const r = checkVideo(file, { kind: "clip", seconds: 6, poster: path.join(root, poster) });
@@ -73,7 +77,7 @@ test("C1: the clip's own 4x5 JPEG and PNG posters pass without weakening the dec
   assert.ok(checkVideo(file, { kind: "clip", seconds: 6, poster: wrong }).results.some(f => f.rule === "V1.loop" && f.sev === "BLOCK"));
 });
 
-test("C9: missing and malformed spec files report input/data errors with their documented exits", () => {
+test("C9: missing and malformed spec files report input/data errors with their documented exits", { skip: noTools }, () => {
   const bad = path.join(root, "bad.json"); fs.writeFileSync(bad, "{broken");
   for (const [spec, status, code] of [[path.join(root, "missing.json"), 66, "E_NOINPUT"], [bad, 65, "E_SCHEMA"]]) {
     const r = cmd(process.execPath, [script, file, "--spec", spec]);
@@ -87,6 +91,7 @@ test("C5: the documented standalone clip command and usage require a kit poster"
   assert.match(docs, /--kind clip --seconds N --poster FILE/);
   const help = cmd(process.execPath, [script, "--help"]);
   assert.match(help.stdout, /--kind clip --seconds N --poster FILE/);
+  if (noTools) return;
   const missing = cmd(process.execPath, [script, file, "--kind", "clip", "--seconds", "6"]);
   assert.equal(missing.status, 65); assert.match(missing.stderr, /needs --poster/);
   const valid = cmd(process.execPath, [script, file, "--kind", "clip", "--seconds", "6", "--poster", path.join(root, "poster.jpg")]);
