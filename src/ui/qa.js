@@ -134,7 +134,7 @@ function attachQa(ctx) {
         ctx.qa.at = Date.now();
         ctx.qa.stale = false;
         var sum = summarizeFindings(results);
-        var stored = { status: sum.status, runAt: report.createdAt || isoNow(), engine: report.engine || (CS.version || "cs-2.0.0"), results: results.slice(0, 400) };
+        var stored = { status: sum.status, runAt: report.createdAt || isoNow(), engine: report.engine || (CS.version || "cs-2.1.0"), results: results.slice(0, 400) };
         ctx.commit(function (sp) { return Object.assign({}, sp, { qa: stored }); }, { layout: false, quiet: true, history: false, slides: [], origin: "qa" });
         guard("emit cs:qa", function () { CS.emit("cs:qa", { report: ctx.qa.report }); });
       } else ctx.qa.stale = true;
@@ -254,10 +254,10 @@ function attachQa(ctx) {
 function designApproval(ctx) {
   var spec = ctx.spec;
   if (!spec.frozen) return { ok: false };
-  var valid = guard("freeze.verify", function () {
+  var seen = guard("freeze.verify", function () {
     var tokens = CS.core.resolve.post(spec, ctx.brand);
-    return (CS.visual?.verify || CS.core.freeze.verify)(spec, tokens, ctx.brand).ok;
-  }, false);
-  return { ok: !!(valid && spec.approvals?.design), reason: valid ? null :
-    spec.frozen.engine !== CS.version ? "design.approve.older" : "design.approve.changed" };
+    return (CS.visual?.verify || CS.core.freeze.verify)(spec, tokens, ctx.brand);
+  }, { ok: false, reasons: [] });
+  return { ok: !!(seen.ok && spec.approvals?.design), reason: seen.ok ? null :
+    (seen.reasons || []).includes("engine") ? "design.approve.older" : "design.approve.changed" };
 }

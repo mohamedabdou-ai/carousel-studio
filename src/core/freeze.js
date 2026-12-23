@@ -94,11 +94,14 @@
     return typeof v === "string" ? v : null;
   }
 
+  /** Releases whose approved layouts this engine draws the same. The comparison of real posts before a release decides what stays here. */
+  var SAME_LAYOUT = ["2.0.0"];
+
   /** Does the frozen layout still describe this spec and these tokens? `reasons` lists what changed. */
   function verify(spec, tokens) {
     var f = spec && spec.frozen, reasons = [];
     if (!f) return { ok: false, reasons: reasons };
-    if (f.engine !== CS.version) reasons.push("engine");
+    if (f.engine !== CS.version && !SAME_LAYOUT.includes(String(f.engine).slice(3))) reasons.push("engine");
     if (f.tokensHash !== tokensHash(tokens, spec)) reasons.push("tokens");
     if (!fontsDeclared(tokens.fonts || [])) reasons.push("fonts");
     var T = core.text, stale = false;

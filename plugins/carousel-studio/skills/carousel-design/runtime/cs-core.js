@@ -1,4 +1,4 @@
-/*! Carousel Studio runtime chunk cs-core.js · cs-2.0.0 · Apache-2.0 */
+/*! Carousel Studio runtime chunk cs-core.js · cs-2.1.0 · Apache-2.0 */
 (function () {
   "use strict";
   var CS = (window.CS = window.CS || {});
@@ -9,7 +9,7 @@
  * the version, CSError, the tiny event bus (CS.on / once / off / emit), CS.util and the empty CS.core object that
  * lib/*.js and core/*.js fill. Nothing in this file touches the DOM at load time.
  */
-CS.version = "cs-2.0.0";
+CS.version = "cs-2.1.0";
 
 /** Error with a machine-readable code (CONTRACT 0.4): E_SCHEMA, E_FONT_MISSING, E_FIT_OVERFLOW, E_PAINT_TAINTED, ... */
 class CSError extends Error {
@@ -3870,11 +3870,14 @@ CS.core.format = function format(template, params) {
     return typeof v === "string" ? v : null;
   }
 
+  /** Releases whose approved layouts this engine draws the same. The comparison of real posts before a release decides what stays here. */
+  var SAME_LAYOUT = ["2.0.0"];
+
   /** Does the frozen layout still describe this spec and these tokens? `reasons` lists what changed. */
   function verify(spec, tokens) {
     var f = spec && spec.frozen, reasons = [];
     if (!f) return { ok: false, reasons: reasons };
-    if (f.engine !== CS.version) reasons.push("engine");
+    if (f.engine !== CS.version && !SAME_LAYOUT.includes(String(f.engine).slice(3))) reasons.push("engine");
     if (f.tokensHash !== tokensHash(tokens, spec)) reasons.push("tokens");
     if (!fontsDeclared(tokens.fonts || [])) reasons.push("fonts");
     var T = core.text, stale = false;

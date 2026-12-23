@@ -175,9 +175,10 @@ await scenario("a closed phone tab recovers drafts and keeps a file-mode save lo
 
 // The public demo post was approved and frozen in the released v1.2.0 Studio.
 // Serve its spec in the boot document so the first render sees the saved approvals.
-if (realEngine) for (const current of [false, true]) await scenario(
-  "saved post: design approval " + (current ? "2.0 exports without approving again" : "1.2 exports after one approval"),
+if (realEngine) for (const from of ["cs-1.2.0", "cs-2.0.0", "current"]) await scenario(
+  "saved post: design approval " + (from === "cs-1.2.0" ? "1.2 exports after one approval" : from + " exports without approving again"),
   { width: 390, height: 844 }, async (page) => {
+    const current = from !== "cs-1.2.0";
     let saved = JSON.parse(fs.readFileSync(path.join(here, "approved-1.2.json"), "utf8"));
     const html = fs.readFileSync(path.join(out, "studio.html"), "utf8");
     await page.route("**/approved.html*", (route) => route.fulfill({
@@ -191,12 +192,13 @@ if (realEngine) for (const current of [false, true]) await scenario(
       // Prepare a genuinely current saved approval, then reopen it from disk.
       await page.evaluate(() => CS.ui.current._ctx.approve("design", { save: false }));
       saved = await spec(page);
-      eq(saved.frozen.engine, "cs-2.0.0", "current fixture");
+      eq(saved.frozen.engine, await page.evaluate(() => CS.version), "current fixture");
+      if (from !== "current") saved.frozen.engine = from; // 2.0 froze the same lines and sizes
       await page.evaluate(() => { sessionStorage.clear(); localStorage.clear(); });
       await page.reload();
       await page.waitForFunction(() => window.__csReady === true);
     }
-    eq((await spec(page)).frozen.engine, current ? "cs-2.0.0" : "cs-1.2.0", "opened saved layout");
+    eq((await spec(page)).frozen.engine, saved.frozen.engine, "opened saved layout");
     await page.locator('.ui-nav-btn[data-screen="design"]').click();
     const button = page.locator('[data-cs-action="approve-design"]');
     const badge = page.locator('.ui-nav-btn[data-screen="design"] .ui-nav-badge');

@@ -642,16 +642,24 @@ test("visual string blocks merge by dialect and keep the existing fallback", () 
 test("design approval uses the current brand and explains which saved layouts need another look", () => {
   const w = loadChunks();
   const approval = w.CS.ui._.designApproval;
-  w.CS.version = "cs-2.0.0";
+  w.CS.version = "cs-2.1.0";
   const spec = { frozen: { engine: w.CS.version, tokensHash: "blue" }, approvals: { design: {} } };
   const ctx = { spec, brand: { palette: "blue" }, tokens: { palette: "blue" } };
   w.CS.core.resolve = { post: (_, brand) => brand };
-  w.CS.core.freeze = { verify: (s, tokens) => ({ ok: s.frozen.engine === w.CS.version && s.frozen.tokensHash === tokens.palette }) };
+  const same = [w.CS.version, "cs-1.9.0"]; // the core decides which engines draw alike
+  w.CS.core.freeze = { verify: (s, tokens) => {
+    const reasons = [...(same.includes(s.frozen.engine) ? [] : ["engine"]), ...(s.frozen.tokensHash === tokens.palette ? [] : ["tokens"])];
+    return { ok: !reasons.length, reasons };
+  } };
   assert.equal(approval(ctx).ok, true);
   ctx.brand = { palette: "green" };
   assert.equal(approval(ctx).reason, "design.approve.changed", "brand changes apply even before the deck rerenders");
   spec.frozen.engine = "cs-1.2.0";
   assert.equal(approval(ctx).reason, "design.approve.older");
+  spec.frozen.engine = "cs-1.9.0";
+  assert.equal(approval(ctx).reason, "design.approve.changed", "an engine that draws the same is never the reason");
+  spec.frozen.tokensHash = "green";
+  assert.equal(approval(ctx).ok, true, "its approval stays");
   spec.frozen = { engine: w.CS.version, tokensHash: "green" };
   delete spec.approvals.design;
   assert.equal(approval(ctx).ok, false);
