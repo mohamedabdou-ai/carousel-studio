@@ -61,7 +61,7 @@ All notable changes to Carousel Studio (كاروسيل ستوديو) are recorde
 
 ### Under the hood
 
-- Engine `cs-2.1.0`. In a new post the seven looks draw every slide as 2.0 did, except a cover that asks for a drawing, a numbered slide whose drawing covered its faint number, and the second save line under a closing card.
+- Engine `cs-2.1.0`. In a new post the seven looks draw every slide as 2.0 did, except a cover that asks for a drawing, a numbered slide whose drawing covered its faint number, the word a drawn mark picks, and the second save line under a closing card.
 - A page carries its static parts compressed and its pictures as WebP when the copy cannot be told from the original. `--fonts current` keeps only the fonts of the post.
 - A skill carries only the shared modules its scripts use.
 - The browser steps of the checks on GitHub run independently, so one failure no longer hides the rest.

@@ -93,15 +93,14 @@ function load() {
     CS: {
       emit() {}, CSError: class extends Error {},
       core: {
-        text: { wordCount: (s) => String(s || "").replace(/==/g, "").split(/\s+/).filter(Boolean).length },
         registry: { getPreset: (id) => ({ id }), listPresets: () => [] },
       },
     },
   };
   sb.window = sb;
   vm.createContext(sb);
-  // the approval code is the real one, like in tests/unit/js/ui: the real canon source and the real cs-approval.js chunk, before cs-ui.js
-  vm.runInContext("(function () { var CS = window.CS;\n" + fs.readFileSync(path.join(root, "src", "lib", "canon.js"), "utf8") + "\n})();", sb, { filename: "canon.js" });
+  // the text and approval code is the real one, like in tests/unit/js/ui: the real sources and the real cs-approval.js chunk, before cs-ui.js
+  for (const lib of ["text.js", "canon.js"]) vm.runInContext("(function () { var CS = window.CS;\n" + fs.readFileSync(path.join(root, "src", "lib", lib), "utf8") + "\n})();", sb, { filename: lib });
   vm.runInContext(chunk("cs-approval.js"), sb, { filename: "cs-approval.js" });
   vm.runInContext(chunk("cs-ui.js").replace(/\}\)\(\);\s*$/, "CS.ui.__test = { createCtx, slideEditors };\n})();"), sb, { filename: "cs-ui.js" });
   vm.runInContext(chunk("cs-visual-ui.js"), sb, { filename: "cs-visual-ui.js" });
