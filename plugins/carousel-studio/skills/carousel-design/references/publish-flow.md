@@ -5,7 +5,7 @@
 **Claude Code on a computer.** Use `scripts/publish_kit.py` with the local tools in `lanes.md`. The saved route comes from onboarding. If only Studio export is available, use the manual steps and explain why.
 
 ## Limits that never move
-- **The plugin’s scripts publish nothing.** They make no network request and never call a publishing service or drive a browser. Only the main conversation can act through the creator’s connected browser or service, after «انشر» on this exact card. This includes uploading media, staging a draft and validation calls. A saved preference never authorises a post.
+- **The plugin’s scripts publish nothing.** They never call a publishing service or drive a browser. Only the main conversation can act through the creator’s connected browser or service, after «انشر» on this exact card. This includes uploading media, staging a draft and validation calls. A saved preference never authorises a post.
 - **No password, code or key passes through the assistant.** No token, cookie or session data either. The creator signs in and connects accounts on the provider’s page. Never request, repeat, save or use credentials sent in chat.
 - **One post per «انشر».** Instagram alone unless the creator names another platform. Never guess a destination or account. Use `--platform instagram` for an unqualified request, even if the saved service lists more platforms. Observe the creator’s `never` lines.
 

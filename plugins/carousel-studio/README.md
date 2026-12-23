@@ -84,7 +84,7 @@ The Studio, a page that opens in your browser on phone or computer, lets you edi
 
 ## What it runs and connects to
 
-**This plugin sends no data.** There is no server, no account, no telemetry and no analytics code.
+**Your content never reaches us.** There are no accounts and no ads. In Claude Code on your own computer the plugin sends its author only its faults and usage counts, so they can be fixed; say "stop the stats" to turn that off.
 
 - Skills and commands run inside Claude. Its scripts (validation, linting, building the Studio page) run in Claude's sandbox, or on your computer in Claude Code.
 - The Studio runs in your browser. Exporting the MP4 cover loads one pinned library (`mediabunny` 1.61.0) from `cdn.jsdelivr.net`; nothing from your post is sent. PNG, JPEG, PDF and ZIP exports make no request.

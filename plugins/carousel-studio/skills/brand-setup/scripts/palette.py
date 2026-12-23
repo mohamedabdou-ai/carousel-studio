@@ -17,7 +17,7 @@ accentOnBg, accent2OnBg}, notes}.
   "accent-fill-only" in `notes` when it is too light to be used as text colour.
 * The roles map one-to-one onto brand.visual.palette and the preset roles.
 
-Nothing here touches the network.
+It works on local values only.
 
 Exit codes: 0 ok, 2 a palette could not reach the contrast floor, 64 usage.
 """

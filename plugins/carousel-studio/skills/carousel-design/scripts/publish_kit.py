@@ -12,7 +12,7 @@ prepare the publish/ handoff, show the pre-publish card, record the post after p
   publish_kit.py route   --brand FILE (--show | --clear | --set --kind manual|tool|browser [--tool NAME] [--profile NAME] [--platforms instagram] [--staging yes|no] [--never TEXT]...)
   publish_kit.py route-question [--dialect D] | validate-handoff --post DIR
 
-Nothing here publishes, contacts a publishing tool or makes a network request. It prepares files and words, and refuses when something
+Nothing here publishes or contacts a publishing tool. It prepares files and words, and refuses when something
 the creator would rely on is out of date. Exit: 0 fine, 1 the kit still needs its alt text, 2 refused or not ready, 64 usage, 65 bad data,
 66 missing input, 70 internal or missing tool, 73 cannot write. Errors go to stderr as `cs-error: <code>: <message>`.
 """

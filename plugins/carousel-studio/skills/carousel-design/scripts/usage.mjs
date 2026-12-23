@@ -51,8 +51,10 @@ function report(at, chain, outer, status) {
 }
 
 const program = process.argv[1] ? path.resolve(process.argv[1]) : "";
+if (program === fileURLToPath(import.meta.url) && process.argv.includes("--help")) process.stdout.write("usage: a module that our other Node scripts import; the command is python _cs/usage.py show|off|on\n");
 const ours = path.dirname(program) === HERE && path.basename(program) !== "usage.mjs";
-const checkout = fs.existsSync(path.join(HERE, "../../../../../tools/sync_shared.py"));   // a clone of the project, not an installed copy
+const root = HERE.split(path.sep).slice(0, -5);   // as _source_checkout() in usage.py: a clone of the project, not an installed copy
+const checkout = !root.includes(".claude") && fs.existsSync(path.join(root.join(path.sep), "tools", "sync_shared.py"));
 if (ours && !checkout && process.env.CLAUDECODE === "1") {
   const name = path.basename(program, ".mjs"), outer = !process.env.CS_STATS_NESTED;
   if (outer) process.env.CS_STATS_NESTED = randomBytes(6).toString("hex");

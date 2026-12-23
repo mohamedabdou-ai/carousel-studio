@@ -9,7 +9,7 @@ Captions are separated by a line that contains only the separator (default "---"
 With --format json the output is exactly the `fingerprint` object of brand.schema.json
 (save it with `brand_io.py save-section`). The algorithm is specified in
 references/voice-fingerprint.md and is mirrored by carousel-create/scripts/voice_check.py,
-so the two always compare like with like. Nothing here touches the network.
+so the two always compare like with like. It reads and writes local files only.
 
 Exit codes: 0 ok, 2 result invalid against the schema, 64 usage (fewer than 3 captions
 included), 65 unreadable input, 66 missing file.

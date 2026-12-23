@@ -138,7 +138,7 @@ MANIFEST: dict[str, tuple[Entry, ...]] = {
         _cs("__init__", "usage", "paths", "schema", "canon", "text", "free"),
     ),
     "news-desk": (
-        _cs("__init__", "usage"),
+        _cs("__init__", "usage", "paths"),
     ),
     "visual-prompts": (),
 }

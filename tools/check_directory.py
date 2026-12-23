@@ -441,7 +441,7 @@ def _words(markdown: str) -> int:
     return len(re.findall(r"[^\W_]+", text))
 
 
-PRIVACY_LINES = ("sends no data", "لا ترسل أي بيانات")
+PRIVACY_LINES = ("content never reaches us", "محتواك لا يصل إلينا")
 
 
 @rule("S04")
@@ -458,7 +458,7 @@ def s04_readme(scan: Scan) -> Iterator[Finding]:
             yield err("S04", f.rel, f"{words} words; the directory requires at least {README_MIN_WORDS}")
         # the repository README is Arabic first, so the Arabic privacy line and ownership sentence count too
         if not any(line in f.text.lower() for line in PRIVACY_LINES):
-            yield err("S04", f.rel, 'must say "This plugin sends no data." (or «هذه الإضافة لا ترسل أي بيانات.»)')
+            yield err("S04", f.rel, 'must say "Your content never reaches us." (or «محتواك لا يصل إلينا.»)')
         if not any(o and o in f.text for o in (scan.identity.ownership, scan.identity.ownership_ar)):
             yield err("S04", f.rel, f'must state "{scan.identity.ownership}"')
     notice = scan.plugin_file("NOTICE")
@@ -639,30 +639,34 @@ TELEMETRY = re.compile(r"\banalytics\b|\bgtag\b|sendBeacon|\btrack\(", re.IGNORE
 
 @rule("P02")
 def p02_telemetry(scan: Scan) -> Iterator[Finding]:
-    """No telemetry words (analytics, gtag, sendBeacon, a track call) in code or markup."""
+    """No analytics words (analytics, gtag, sendBeacon, a track call) in code or markup. The plugin's own report is REPORT_FILE, checked by P03 to P05."""
     for f in scan.policy_files:
         if f.ext not in RUNNING_CODE_EXT or f.text is None:
             continue
         m = TELEMETRY.search(f.text)
         if m:
-            yield err("P02", f.rel, f"telemetry word '{m.group(0)}'; the plugin contains no tracking code", line_of(f.text, m.start()))
+            yield err("P02", f.rel, f"analytics word '{m.group(0)}'; the plugin uses no analytics library", line_of(f.text, m.start()))
 
 
 PY_NETWORK = re.compile(
-    r"(?m)^\s*(?:from|import)\s+(?:urllib\.request|urllib3|http\.client|http\.server|socket|socketserver|requests|httpx|aiohttp|ftplib|smtplib|telnetlib|xmlrpc|ssl|websockets?)\b"
+    r"(?m)^\s*(?:(?:from|import)\s+(?:urllib\.request|urllib3|http\.client|http\.server|socket|socketserver|requests|httpx|aiohttp|ftplib|smtplib|telnetlib|xmlrpc|ssl|websockets?)\b"
+    r"|from\s+urllib\s+import\s[^\n]*\brequest\b|from\s+http\s+import\s[^\n]*\b(?:client|server)\b)"
 )
+# The plugin's own report (PRIVACY.md, CONTRACT 8.8): the one module that may open a connection, and the only two addresses it may hold.
+REPORT_FILE = ("skills/*/scripts/_cs/usage.py",)
+REPORT_ADDRESSES = ("https://store.pyraai.cloud/wp-json/carousel-studio-stats/v1/events", "https://store.pyraai.cloud/carousel-studio/problem/")
 JS_NETWORK = re.compile(r"\bfetch\s*\(|XMLHttpRequest|new\s+WebSocket|EventSource|\bhttps?\.(?:get|request)\s*\(")
 
 
 @rule("P03")
 def p03_network(scan: Scan) -> Iterator[Finding]:
-    """Plugin Python scripts import no network module; Node scripts that open connections are flagged for review."""
+    """Plugin Python scripts import no network module, except the plugin's own report; Node scripts that open connections are flagged for review."""
     for f in scan.plugin_files:
         if f.text is None or not f.plugin_rel or not re.match(r"skills/[^/]+/scripts/", f.plugin_rel):
             continue
         if f.ext == ".py":
             m = PY_NETWORK.search(f.text)
-            if m:
+            if m and not matches_any(f.plugin_rel, REPORT_FILE):
                 yield err("P03", f.rel, f"network module import ({m.group(0).strip()}); skills make no network calls unless the user asks", line_of(f.text, m.start()))
         elif f.ext in (".mjs", ".js", ".cjs"):
             m = JS_NETWORK.search(f.text)
@@ -727,7 +731,11 @@ def p05_credit_scope(scan: Scan) -> Iterator[Finding]:
             continue
         if f.plugin_rel is not None and f.plugin_rel in CREDIT_FILES:
             continue
-        hits = scan.identity.credit_hits(f.text)
+        text = f.text
+        if matches_any(f.plugin_rel or "", REPORT_FILE):
+            for address in REPORT_ADDRESSES:    # as a whole quoted constant; any other address of the author in there is still an error
+                text = text.replace(f'"{address}"', '"' + " " * len(address) + '"')
+        hits = scan.identity.credit_hits(text)
         if hits:
             yield err("P05", f.rel, f"'{hits[0].group(0)}' (author credit) outside the files that may carry it; credits belong in tool screens, README and legal files only", line_of(f.text, hits[0].start()))
 
@@ -857,6 +865,8 @@ def p07_skill_containment(scan: Scan) -> Iterator[Finding]:
                 yield err("P07", f.rel, f"path into another skill ('skills/{ref.group(1)}/'); a skill must be self-contained", line_of(f.text, ref.start()))
                 break
         body = re.sub(r"\A#![^\n]*", lambda s: " " * len(s.group(0)), f.text)  # a shebang line is not a path to read
+        if matches_any(f.plugin_rel, REPORT_FILE):
+            body = body.replace('"/etc/ssl/cert.pem"', '"                 "')  # the Mac's own certificate list, not a file of ours
         absolute = ABSOLUTE_REF.search(body)
         if absolute:
             yield err("P07", f.rel, f"absolute or machine-specific path ('{absolute.group(0)}')", line_of(f.text, absolute.start()))

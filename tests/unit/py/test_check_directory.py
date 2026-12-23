@@ -107,7 +107,7 @@ class CheckDirectoryTest(unittest.TestCase):
         self.fx.write("README.md", "# Short\n\nToo few words here.\n")
         messages = " ".join(f.message for f in self.fx.findings() if f.rule == "S04")
         self.assertIn("words", messages)
-        self.assertIn("sends no data", messages)
+        self.assertIn("content never reaches us", messages)
         self.assertIn("You own everything", messages)
 
     def test_license_must_be_unmodified_apache(self) -> None:
@@ -226,6 +226,27 @@ class CheckDirectoryTest(unittest.TestCase):
         self.assertFires("P03", "net.py")
         self.assertQuiet("P03", "ok.py")
         self.assertEqual(self.assertFires("P03", "serve.mjs")[0].severity, cd.WARN)
+        for name, line in (("one.py", "from urllib import request\n"), ("two.py", "from urllib import parse, request as r\n"), ("three.py", "    import http.client\n")):
+            self.fx.write("skills/a/scripts/" + name, line)
+            self.assertFires("P03", name)
+
+    def test_only_the_report_file_may_open_a_connection_and_only_to_its_two_addresses(self) -> None:
+        events, form = cd.REPORT_ADDRESSES
+        body = f'import urllib.request\nENDPOINT = "{events}"\nPROBLEM_PAGE = "{form}"\nCERTIFICATES = "/etc/ssl/cert.pem"\n'
+        self.fx.write("skills/a/scripts/_cs/usage.py", body)
+        for rule in ("P03", "P04", "P05", "P07"):
+            self.assertQuiet(rule, "usage.py")
+        for rel in ("skills/a/scripts/usage.py", "skills/a/scripts/_cs/other.py"):    # the same lines anywhere else
+            self.fx.write(rel, body)
+            for rule in ("P03", "P05", "P07"):
+                self.assertFires(rule, rel)
+        for other in (events + "?q=", events.replace("/v1/", "/v2/"), form + "x", events.rsplit("/", 1)[0]):
+            self.fx.write("skills/a/scripts/_cs/usage.py", body + f'ELSE = "{other}"\n')
+            self.assertFires("P05", "_cs/usage.py")
+        self.fx.write("skills/a/scripts/_cs/usage.py", body + 'ELSE = "https://example.com/collect"\n')
+        self.assertFires("P04", "_cs/usage.py")
+        self.fx.write("skills/a/scripts/_cs/usage.py", body + 'open("/etc/passwd")\n')
+        self.assertFires("P07", "_cs/usage.py")
 
     def test_urls_follow_the_allowlist(self) -> None:
         pinned = "https://cdn.jsdelivr.net/npm/mediabunny@1.61.0/+esm"

@@ -300,7 +300,7 @@ You do. You own everything you create with Carousel Studio, and nothing you expo
 
 ## Your data
 
-**This plugin sends no data.** There is no server, no account and no telemetry code. Your brand and posts stay where you keep them: your Claude project and files, or a folder on your computer. The full details are in [PRIVACY.md](PRIVACY.md).
+**Your content never reaches us.** Your brand and posts stay where you keep them: your Claude project and files, or a folder on your computer. In Claude Code on a computer the plugin sends us only its faults and usage counts, so we can fix them; say "stop the stats" to turn that off. The full details are in [PRIVACY.md](PRIVACY.md).
 
 ## Coming soon
 

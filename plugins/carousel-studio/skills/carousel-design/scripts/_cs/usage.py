@@ -54,7 +54,7 @@ def _shaped(kind, value):
 
 def _version():
     try:
-        found = re.search(r'__version__ = "(\d{1,3}\.\d{1,3}\.\d{1,3})', (SCRIPTS / "_cs" / "__init__.py").read_text(encoding="utf-8"))
+        found = re.search(r'(?m)^__version__\W+(\d{1,3}\.\d{1,3}\.\d{1,3})', (SCRIPTS / "_cs" / "__init__.py").read_text(encoding="utf-8"))
         return found.group(1) if found else "0.0.0"
     except OSError:
         return "0.0.0"
