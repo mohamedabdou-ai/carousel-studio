@@ -1,0 +1,363 @@
+{
+  "schemaVersion": 1,
+  "id": "identity",
+  "version": "1.0",
+  "name": {
+    "ar": "هويتك",
+    "en": "Your identity"
+  },
+  "description": {
+    "ar": "شكلك إنت: ألوانك وخطوطك ولوجوك في مكان ثابت، ومحفوظة مرة واحدة لكل البوستات.",
+    "en": "Your own look: your colours, fonts and logo in fixed places, saved once for every post."
+  },
+  "bestFor": [
+    "a saved identity"
+  ],
+  "ships": "2.1",
+  "paintable": true,
+  "capabilities": {
+    "identity": true
+  },
+  "roles": {
+    "bg": "#F6F6F4",
+    "surface": "#FFFFFF",
+    "ink": "#15171C",
+    "inkMuted": "#565B66",
+    "accent": "#2F5BEA"
+  },
+  "brandBindings": [],
+  "type": {
+    "display": {
+      "family": "alexandria",
+      "wght": 800,
+      "lh": 1.26
+    },
+    "heading": {
+      "family": "alexandria",
+      "wght": 700,
+      "lh": 1.35
+    },
+    "body": {
+      "family": "ibm-plex-sans-arabic",
+      "wght": 500,
+      "lh": 1.55
+    },
+    "latin": {
+      "family": "ibm-plex-sans",
+      "wght": 600
+    },
+    "scale": {
+      "hero": [
+        108,
+        176
+      ],
+      "heroTarget": 148,
+      "h1": 104,
+      "h2": 96,
+      "title": [
+        72,
+        104
+      ],
+      "body": [
+        44,
+        54
+      ],
+      "small": 36,
+      "micro": 30
+    }
+  },
+  "layout": {
+    "align": "start",
+    "coverAnchor": "top",
+    "headlineWidth": [
+      0.7,
+      1
+    ]
+  },
+  "background": {
+    "kind": "solid",
+    "params": {
+      "role": "bg"
+    }
+  },
+  "decor": {
+    "highlight": "color",
+    "numbering": "plain",
+    "texture": "none",
+    "kashida": {
+      "allowed": false
+    }
+  },
+  "chrome": {
+    "handle": {
+      "slot": "footer-start",
+      "logo": "never"
+    },
+    "meta": {
+      "slot": "header-end"
+    },
+    "counter": {
+      "slot": "footer-end",
+      "format": "{i}/{n}"
+    },
+    "swipe": {
+      "slot": "footer-end",
+      "style": "none"
+    },
+    "savePill": {
+      "slot": "footer-start",
+      "showOn": []
+    }
+  },
+  "chromeRows": {
+    "header": {
+      "x": 234,
+      "y": 54,
+      "w": 612,
+      "h": 72
+    },
+    "footer": {
+      "x": 174,
+      "y": 1322,
+      "w": 732,
+      "h": 49
+    }
+  },
+  "variants": {
+    "cover": [
+      "id-stage",
+      "id-band",
+      "id-frame",
+      "top",
+      "center"
+    ],
+    "rehook": [
+      "base",
+      "split",
+      "big-number",
+      "statement"
+    ],
+    "item": [
+      "base",
+      "side-number",
+      "ghost-number",
+      "media",
+      "numeral"
+    ],
+    "step": [
+      "base",
+      "pill",
+      "ghost-number",
+      "track",
+      "media"
+    ],
+    "stat": [
+      "base",
+      "bar",
+      "icon",
+      "chart"
+    ],
+    "compare": [
+      "columns",
+      "versus",
+      "stacked",
+      "table",
+      "before-after"
+    ],
+    "myth-fact": [
+      "stacked",
+      "stamp",
+      "columns"
+    ],
+    "quote": [
+      "base",
+      "mark",
+      "statement"
+    ],
+    "story-beat": [
+      "base",
+      "panel",
+      "media"
+    ],
+    "checklist": [
+      "base",
+      "boxes",
+      "ruled",
+      "media"
+    ],
+    "summary": [
+      "list",
+      "grid",
+      "media"
+    ],
+    "setup": [
+      "base",
+      "cards"
+    ],
+    "proof": [
+      "screenshot",
+      "base"
+    ],
+    "share": [
+      "base",
+      "big-word"
+    ],
+    "cta": [
+      "base",
+      "keyword",
+      "pill",
+      "action",
+      "media"
+    ],
+    "offer": [
+      "base",
+      "card",
+      "media"
+    ],
+    "testimonial": [
+      "base",
+      "card"
+    ],
+    "poster": [
+      "top",
+      "split",
+      "center"
+    ],
+    "grid": [
+      "bento"
+    ],
+    "timeline": [
+      "rail"
+    ]
+  },
+  "motion": {
+    "default": "highlight-sweep",
+    "allowed": [
+      "highlight-sweep",
+      "calm",
+      "counter",
+      "stamp",
+      "reorder",
+      "curtain",
+      "notify",
+      "split",
+      "story",
+      "map-dots",
+      "drop-clock",
+      "zoom",
+      "tally",
+      "read-along",
+      "arrive"
+    ],
+    "presenterExcluded": [
+      "story",
+      "map-dots",
+      "drop-clock",
+      "zoom"
+    ]
+  },
+  "floors": {
+    "hero": 96,
+    "body": 42,
+    "meta": 30,
+    "contrastBody": 4.5,
+    "contrastLarge": 3
+  },
+  "art": {
+    "stroke": 2.2,
+    "cap": "round",
+    "join": "round",
+    "container": "app-tile",
+    "radius": {
+      "chip": 80,
+      "tile": 20,
+      "card": 30,
+      "panel": 30,
+      "window": 30
+    },
+    "shadow": {
+      "kind": "none"
+    },
+    "outline": 0,
+    "objectOutline": 0.035,
+    "outlineColor": "ink",
+    "fill": "flat",
+    "mark": "fill",
+    "tilt": 0,
+    "colors": {
+      "support": [
+        "#1F7A8C",
+        "#8A4FBF"
+      ]
+    },
+    "rail": {
+      "style": "none"
+    },
+    "thread": {
+      "style": "none"
+    }
+  },
+  "tones": {
+    "invert": {
+      "roles": {
+        "bg": "ink",
+        "surface": {
+          "mix": [
+            "ink",
+            "bg",
+            0.1
+          ]
+        },
+        "ink": "bg",
+        "inkMuted": {
+          "muted": 4.7
+        },
+        "accent": {
+          "pick": [
+            [
+              "accent",
+              "accent2",
+              "bg"
+            ],
+            4.5
+          ]
+        }
+      }
+    },
+    "field": {
+      "roles": {
+        "bg": "accent",
+        "surface": {
+          "mix": [
+            "accent",
+            "ink",
+            0.22
+          ]
+        },
+        "ink": {
+          "pick": [
+            [
+              "bg",
+              "surface",
+              "ink"
+            ],
+            4.5
+          ]
+        },
+        "inkMuted": {
+          "muted": 4.6
+        },
+        "accent": {
+          "pick": [
+            [
+              "accent2",
+              "bg",
+              "ink"
+            ],
+            3.0
+          ]
+        }
+      }
+    }
+  }
+}

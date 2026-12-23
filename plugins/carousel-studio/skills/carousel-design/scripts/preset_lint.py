@@ -204,7 +204,10 @@ INK_GLYPH_TREATMENTS = ("duo", "giant")   # kit.frame draws these two glyphs in 
 V1_PRESETS = ("swiss", "creator", "notebook", "poster", "interface", "heritage")
 LATER_PRESETS = {"editorial": "1.1", "scrapbook": "1.2"}
 GATED_PRESETS = {"presence": "2.0"}
+INTERNAL_PRESETS = {"identity": "2.1"}    # drawn from a saved identity (CONTRACT 6.4b): listed under "internal" in styles/index.json, never offered as a look
 PRESENCE_CLASSES = {"cs-presence-" + name for name in ("glass", "plate", "chip", "tile", "portrait", "pose")}
+IDENTITY_CLASSES = {"cs-own", "cs-product", "cs-id-pill", "cs-id-join", "cs-id-dots", "cs-id-subject", "cs-id-photo", "cs-id-object"}
+OWN_CLASSES = {"presence": PRESENCE_CLASSES, "identity": IDENTITY_CLASSES}
 
 
 def lint_preset_set(styles, index):
@@ -212,11 +215,15 @@ def lint_preset_set(styles, index):
     the end of the build is deferred, not shipped broken)."""
     found = {d.name for d in styles.iterdir() if d.is_dir()}
     listed = [p.get("id") for p in index.get("presets", [])]
+    internal = {p.get("id"): p.get("ships") for p in index.get("internal") or []}
     dropped = set(index.get("dropped") or [])
     expected = set(V1_PRESETS) - dropped
     findings = []
-    for name in sorted((found | set(listed)) - expected):
-        if name in GATED_PRESETS:
+    for name in sorted((found | set(listed) | set(internal)) - expected):
+        if name in INTERNAL_PRESETS:
+            if name in listed or name not in found or internal.get(name) != INTERNAL_PRESETS[name]:
+                findings.append(Finding("ERROR", "set.internal", name, "needs a preset folder and an entry under \"internal\" (never under \"presets\") gated to " + INTERNAL_PRESETS[name]))
+        elif name in GATED_PRESETS:
             entry = next((p for p in index.get("presets", []) if p.get("id") == name), {})
             if name in found and not entry:
                 findings.append(Finding("WARN", "set.unlisted", name, "not listed in styles/index.json (run --write-index)"))
@@ -370,7 +377,7 @@ def selector_problems(selector, preset_id, vocab_ok):
         problems.append('selector must start with %s' % prefix)
     bare = re.sub(r"\[[^\]]*\]", "[]", compact)  # attribute values may contain anything
     for cls in re.findall(r"\.([A-Za-z_][A-Za-z0-9_-]*)", bare):
-        if cls not in CLASS_VOCABULARY and not CLASS_PATTERN.match(cls) and not (preset_id == "presence" and cls in PRESENCE_CLASSES):
+        if cls not in CLASS_VOCABULARY and not CLASS_PATTERN.match(cls) and cls not in OWN_CLASSES.get(preset_id, ()):
             problems.append("class .%s is not in the vocabulary of CONTRACT 5.1" % cls)
     for attr in re.findall(r"\[\s*([A-Za-z_-][A-Za-z0-9_-]*)", compact):
         if not (attr.startswith("data-") or attr in ("dir", "lang")):
@@ -1313,7 +1320,7 @@ def lint_preset(pdir, ctx):
         findings += lint_strict(preset)
     if ctx["offered"] is not None:
         findings += lint_variants_chrome(preset, ctx["offered"], ctx.get("needs"))
-    entry = next((p for p in ctx["index"].get("presets", []) if p.get("id") == pid), None)
+    entry = next((p for p in ctx["index"].get("presets", []) + (ctx["index"].get("internal") or []) if p.get("id") == pid), None)
     if entry is None:
         findings.append(Finding("WARN", "index.entry", pid, "not listed in styles/index.json (run --write-index)"))
     else:
@@ -1324,7 +1331,8 @@ def lint_preset(pdir, ctx):
 
 
 def build_index(styles_dir, index, ctx):
-    order = [p["id"] for p in index.get("presets", [])]
+    known = index.get("presets", []) + (index.get("internal") or [])
+    order = [p["id"] for p in known]
     for d in sorted(styles_dir.iterdir()):
         if d.is_dir() and (d / "preset.json").is_file() and d.name not in order:
             order.append(d.name)
@@ -1334,12 +1342,14 @@ def build_index(styles_dir, index, ctx):
         if not (d / "preset.json").is_file():
             continue
         preset = paths.read_json(d / "preset.json")
-        old = next((p for p in index.get("presets", []) if p.get("id") == pid), {})
+        old = next((p for p in known if p.get("id") == pid), {})
         entries.append({"id": pid, "version": preset["version"], "dir": pid, "name": preset["name"], "bestFor": preset.get("bestFor", []),
                         "ships": preset.get("ships", "1.0"), "preview": "%s/preview.png" % pid if (d / "preview.png").is_file() else None,
                         "fonts": font_ids(preset)})
         entries[-1]["preview"] = entries[-1]["preview"] if entries[-1]["preview"] else old.get("preview") if old.get("preview") and (styles_dir / old["preview"]).is_file() else None
-    return {"schemaVersion": 1, "version": index.get("version", "1.0.0"), "default": index.get("default", entries[0]["id"] if entries else "swiss"), "presets": entries}
+    shown, internal = [e for e in entries if e["id"] not in INTERNAL_PRESETS], [e for e in entries if e["id"] in INTERNAL_PRESETS]
+    out = {"schemaVersion": 1, "version": index.get("version", "1.0.0"), "default": index.get("default", shown[0]["id"] if shown else "swiss"), "presets": shown}
+    return {**out, "internal": internal} if internal else out
 
 
 # ---- personal looks (CONTRACT 6.4a) -------------------------------------------------------------------------------------------

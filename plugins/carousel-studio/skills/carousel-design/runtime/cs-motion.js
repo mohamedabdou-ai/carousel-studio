@@ -1470,10 +1470,10 @@ function registerRecipe(recipe) {
 
 function metaOf(r) { return { id: r.id, label: r.label, feel: r.feel, ships: r.ships, topics: r.topics.slice(), requires: r.requires.slice() }; }
 
-/* A preset that declares capabilities.presenterCover names the recipes that cross a photographed face (motion.presenterExcluded); every other allowed recipe stays available. */
+/* A preset whose cover can show a person (capabilities.presenterCover, or a saved identity) names the recipes that cross a photographed face (motion.presenterExcluded); every other allowed recipe stays available. */
 function presetIdOf(spec, brand) { return ((spec && spec.style && spec.style.presetId) || (brand && brand.visual && brand.visual.presetId) || "").split("@")[0]; }
 function presenterRules(id) {
-  var p = CS.core.registry.getPreset(id), m = p.capabilities && p.capabilities.presenterCover ? p.motion : null;
+  var p = CS.core.registry.getPreset(id), m = p.motion && p.motion.presenterExcluded ? p.motion : null;
   return m ? { excluded: m.presenterExcluded || [], allowed: m.allowed } : { excluded: [], allowed: [] };
 }
 function presenterRecipes(preset) {

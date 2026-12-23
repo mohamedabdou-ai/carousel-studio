@@ -47,6 +47,8 @@
   }
   function key(el, root) { var p = el.closest('[data-slot-key]'); return p ? p.getAttribute('data-slot-key') : root.getAttribute('data-cs-slide') || root.id || 'slide'; }
   function config(ctx) { return ctx.bundle && ctx.bundle.platform && ctx.bundle.platform.plugin && ctx.bundle.platform.plugin.visual || {}; }
+  /* A saved identity brings its own body with its chrome rows (CONTRACT 6.4b). */
+  function rowsZone(S) { var b = S.tokens && S.tokens.chromeRows && S.tokens.chromeRows.body; return b ? { x: b.x, y: b.y, w: b.w, h: b.h + S.H - 1440 } : null; }
   function zoneOf(el, o) {
     if (o.zone) return o.zone;
     var h = o.canvasH || el.offsetHeight || 1440, p = o.platform || {}, g = p.geometry || {}, type = el.getAttribute('data-type'),
@@ -151,7 +153,7 @@
       if (ctx.slideFilter && !ctx.slideFilter.has(S.id)) return;
       var s = S.slide || {}, mode = ctx.spec && ctx.spec.style && ctx.spec.style.visualMode;
       if (!CS.visual?.free?.active(s) && (mode === 'off' || S.tokens && S.tokens.art === null)) return;
-      var m = measure(S.el, { platform: p, canvasW: S.W, canvasH: S.H, preset: S.tokens && S.tokens.id });
+      var m = measure(S.el, { platform: p, canvasW: S.W, canvasH: S.H, preset: S.tokens && S.tokens.id, zone: rowsZone(S) });
       fn(S, s, m, out);
     });
     return out;

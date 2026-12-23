@@ -63,7 +63,7 @@
   function geometry(h, opts) {
     var g = platformGeometry(), base = canvasSize();
     opts = opts || {};
-    var rows = hasPreset(opts.presetId) && getPreset(opts.presetId).chromeRows;
+    var rows = opts.rows || (hasPreset(opts.presetId) && getPreset(opts.presetId).chromeRows);
     if ((opts.inner || rows) && g.inner) g = Object.assign({}, g, { bands: Object.assign({}, g.bands, g.inner.bands), bodyArea: g.inner.bodyArea });
     h = h || base.h;
     var dh = h - base.h;
@@ -71,7 +71,8 @@
     var bands = rows || g.bands;
     var header = { x: bands.header.x, y: bands.header.y, w: bands.header.w, h: bands.header.h };
     var footer = { x: bands.footer.x, y: bands.footer.y + dh, w: bands.footer.w, h: bands.footer.h };
-    var body = { x: g.bodyArea.x, y: g.bodyArea.y, w: g.bodyArea.w, h: g.bodyArea.h + dh };
+    var area = (rows && rows.body) || g.bodyArea;   // a saved identity brings its own body with its rows
+    var body = { x: area.x, y: area.y, w: area.w, h: area.h + dh };
     var plugin = state.rules && state.rules.platform.plugin, pads = plugin && plugin.visual && plugin.visual.zone && plugin.visual.zone.padEnd;
     var key = opts.presetId, ownPad = pads && Object.prototype.hasOwnProperty.call(pads, key);
     var padEnd = opts.padEnd === undefined ? ownPad ? pads[opts.type === "poster" ? "posterType" : key] : 0 : opts.padEnd;

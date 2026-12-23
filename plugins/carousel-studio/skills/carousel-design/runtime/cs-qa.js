@@ -2082,7 +2082,7 @@ const ZONE_NAMES = {
   "bottom-left": { ar: "أسفل اليسار", en: "bottom-left" },
   "bottom-right": { ar: "أسفل اليمين", en: "bottom-right" }
 };
-const CHROME_SLOTS = ["handle", "meta", "counter", "swipe", "savepill", "rail"];
+const CHROME_SLOTS = ["handle", "meta", "counter", "swipe", "savepill", "rail", "own", "product"];
 const chromeNode = (S, name) => S.el.querySelector(name === "rail" ? ".cs-rail" : '[data-slot="' + name + '"]');
 const chromeHidden = (el, S, name) => hiddenWithin(name === "rail" ? el.parentElement : el, S.el) ||
   getComputedStyle(el).display === "none" || getComputedStyle(el).visibility === "hidden";
@@ -2231,7 +2231,7 @@ function slideInfo(sr, ctx) {
     H,
     scale,
     tokens,
-    chromeRows: registry.hasPreset?.(presetId) ? registry.getPreset(presetId).chromeRows : null,
+    chromeRows: tokens?.chromeRows || (registry.hasPreset?.(presetId) ? registry.getPreset(presetId).chromeRows : null),
     heightDelta: H - (ctx.bundle?.platform?.canvases?.["ig-3x4"]?.h || 1440),
     rel(r) {
       return { x: (r.left - box.left) / scale, y: (r.top - box.top) / scale, w: r.width / scale, h: r.height / scale };
@@ -3224,7 +3224,7 @@ function gateD7(rc) {
   if (!t) return;
   const prov = t.provenance;
   if (isObj(prov) && active(rc, "D7.no-brand")) {
-    const fromBrand = Object.keys(prov).some((k) => prov[k] === "brand");
+    const fromBrand = Object.keys(prov).some((k) => prov[k] === "brand" || prov[k] === "identity");
     if (!fromBrand) emit(rc, out, "D7.no-brand", {});
   }
   if (isObj(prov) && active(rc, "D7.default-fonts") && t.type) {
@@ -3232,7 +3232,7 @@ function gateD7(rc) {
     const seen = new Set();
     [["display", "type.display.family"], ["heading", "type.heading.family"], ["body", "type.body.family"]].forEach((pair) => {
       const f = t.type[pair[0]] && t.type[pair[0]].family;
-      if (f && list.indexOf(f) >= 0 && prov[pair[1]] !== "brand" && !seen.has(f)) {
+      if (f && list.indexOf(f) >= 0 && prov[pair[1]] !== "brand" && prov[pair[1]] !== "identity" && !seen.has(f)) {
         seen.add(f);
         emit(rc, out, "D7.default-fonts", { vars: { font: f } });
       }

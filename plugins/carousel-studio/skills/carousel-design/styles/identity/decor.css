@@ -1,0 +1,177 @@
+/* identity: a creator's saved identity (CONTRACT 6.4b). Colours, fonts, corners, outline and shadow come from style.identity through the tokens;
+   this sheet only places the fixed marks, the cover's picture and the emphasis, so it holds no colour and no size of its own. */
+
+/* The marks: a full-width bar, a capsule, or two marks on the slide itself. */
+.cs-slide[data-preset="identity"] .cs-header {
+  color: var(--cs-id-mark-ink);
+}
+.cs-slide[data-preset="identity"][data-id-marks="split"] .cs-header {
+  color: var(--cs-ink);
+}
+.cs-slide[data-preset="identity"][data-id-marks="bar"] .cs-header::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset-block: calc(var(--cs-pad-top) * -1) -40px;
+  inset-inline: calc(var(--cs-header-pad-x) * -1);
+  border-block-end: var(--cs-id-rule) solid var(--cs-id-mark-ink);
+  background: var(--cs-id-mark-bg);
+}
+.cs-slide[data-preset="identity"] .cs-id-pill {
+  gap: 24px;
+  block-size: 72px;
+}
+.cs-slide[data-preset="identity"][data-id-marks="pill"] .cs-id-pill {
+  padding-inline: 32px;
+  border: var(--cs-art-outline) solid var(--cs-id-mark-ink);
+  border-radius: var(--cs-art-r-chip);
+  background: var(--cs-id-mark-bg);
+}
+.cs-slide[data-preset="identity"] :is(.cs-own, .cs-product) {
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
+  block-size: 56px;
+  font-weight: var(--cs-wght-heading);
+}
+.cs-slide[data-preset="identity"] :is(.cs-own, .cs-product) > img {
+  display: block;
+  block-size: 56px;
+  inline-size: auto;
+  max-inline-size: 248px;
+  object-fit: contain;
+}
+.cs-slide[data-preset="identity"] [data-plate] > img {
+  padding: 6px;
+  border-radius: 12px;
+}
+.cs-slide[data-preset="identity"] .cs-id-join {
+  font-weight: 400;
+}
+.cs-slide[data-preset="identity"][data-id-marks="bar"] .cs-id-join {
+  inline-size: 3px;
+  block-size: 44px;
+  background: var(--cs-id-mark-ink);
+}
+
+.cs-slide[data-preset="identity"] .cs-footer {
+  color: var(--cs-ink);
+}
+.cs-slide[data-preset="identity"] .cs-id-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
+  block-size: 100%;
+}
+.cs-slide[data-preset="identity"] .cs-id-dots > i {
+  display: block;
+  inline-size: 18px;
+  block-size: 18px;
+  border-radius: var(--cs-art-r-chip);
+  background: var(--cs-line);
+}
+.cs-slide[data-preset="identity"] .cs-id-dots > i[data-on="1"] {
+  inline-size: 60px;
+  background: var(--cs-id-em);
+}
+
+/* Emphasis: large words take the accent that reads on their ground; small ones keep the ink and gain a rule. */
+.cs-slide[data-preset="identity"] .cs-em {
+  color: inherit;
+  text-decoration: underline var(--cs-accent) .1em;
+  text-decoration-skip-ink: none;
+  text-underline-offset: .22em;
+}
+.cs-slide[data-preset="identity"] :is([data-role="hero"], [data-role="h1"], [data-role="h2"]) .cs-em {
+  color: var(--cs-id-em);
+  text-decoration: none;
+}
+
+/* The cover: the words above, one picture under them that ends at the slide's edge. */
+.cs-slide[data-preset="identity"]:is([data-variant="id-stage"], [data-variant="id-band"], [data-variant="id-frame"]) .cs-a-cover {
+  justify-content: flex-start;
+  gap: 32px;
+}
+.cs-slide[data-preset="identity"] .cs-id-subject {
+  --cs-id-foot: calc(var(--cs-body-top) + var(--cs-body-h) - var(--cs-h) - 8px);
+  position: relative;
+  z-index: 0;
+  flex: 1 1 0;
+  min-block-size: 430px;
+}
+.cs-slide[data-preset="identity"] .cs-id-subject[data-empty] {
+  min-block-size: 0;
+}
+.cs-slide[data-preset="identity"] .cs-id-subject > .cs-media-slot {
+  position: absolute;
+  overflow: visible;
+}
+.cs-slide[data-preset="identity"] .cs-id-photo {
+  inset-block: 0 var(--cs-id-foot);
+  inset-inline: 0;
+}
+.cs-slide[data-preset="identity"] .cs-id-photo:not([data-slot="presenter"]) {
+  inset-block-end: calc(var(--cs-id-foot) + 48px);
+}
+.cs-slide[data-preset="identity"] .cs-id-photo > :is(img, video, svg) {
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: contain;
+  object-position: 50% 100%;
+}
+.cs-slide[data-preset="identity"] .cs-id-object {
+  z-index: 1;
+  inset-block-start: 56px;
+  inset-inline-start: 0;
+  inline-size: 336px;
+  block-size: 336px;
+}
+.cs-slide[data-preset="identity"] .cs-id-object > :is(img, video) {
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: contain;
+}
+.cs-slide[data-preset="identity"] .cs-id-object[data-media-kind="drawing"] {
+  inline-size: 300px;
+  block-size: 300px;
+  border-radius: var(--cs-art-r-card);
+  background: var(--cs-tone-invert-bg);
+  box-shadow: var(--cs-art-shadow);
+}
+
+/* Stage: the accent panel rises behind the lower half of the picture, so its edge follows the headline. */
+.cs-slide[data-preset="identity"][data-variant="id-stage"] .cs-id-subject::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset-block: 108px var(--cs-id-foot);
+  inset-inline: calc(var(--cs-pad-x) * -1);
+  border-block-start: var(--cs-art-outline) solid var(--cs-ink);
+  background: var(--cs-tone-field-bg);
+}
+
+/* Band: the accent is the ground; a person stands on the bottom edge at the end side, the topic's object at the start. */
+.cs-slide[data-preset="identity"][data-variant="id-band"] .cs-id-subject[data-pair] > .cs-id-photo {
+  inset-inline: 300px calc(var(--cs-pad-x) * -1);
+}
+.cs-slide[data-preset="identity"][data-variant="id-stage"] .cs-id-subject[data-pair] > .cs-id-photo {
+  inset-inline: 250px calc(var(--cs-pad-x) * -.5);
+}
+.cs-slide[data-preset="identity"][data-variant="id-stage"] .cs-id-subject[data-pair] > .cs-id-object {
+  inset-block-start: 176px;
+}
+
+/* Frame: the picture fills a card in the identity's own corners. */
+.cs-slide[data-preset="identity"][data-variant="id-frame"] .cs-id-photo {
+  inset-block: 0 8px;
+  overflow: hidden;
+  box-sizing: border-box;
+  border: var(--cs-art-outline) solid var(--cs-ink);
+  border-radius: var(--cs-art-r-card);
+  background: var(--cs-tone-field-bg);
+  box-shadow: var(--cs-art-shadow);
+}
+.cs-slide[data-preset="identity"][data-variant="id-frame"] .cs-id-photo > :is(img, video) {
+  object-fit: cover;
+  object-position: 50% 30%;
+}

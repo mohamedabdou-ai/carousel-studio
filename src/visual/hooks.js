@@ -24,7 +24,7 @@ var s=c.slide,t=c.tokens,p=c.spec,v=sp(s.visual);
 if(V.free?.active(s)){if(!c.opts.frozenOk)C.freeze.visual.set(c.id,null);return;}
 if(!v)v=V.autoPreview(p,c.brand,C.registry.getPreset(t.presetId))?.[c.index];
 c.v=v||{};c.recipe=c.v.recipe||"under";c.tone=c.v.tone||"base";
-c.zone=C.registry.geometry(parseInt(t.css["--cs-h"])||1440,{inner:s.type!=="poster",presetId:t.presetId,type:s.type}).zone;
+c.zone=C.registry.geometry(parseInt(t.css["--cs-h"])||1440,{inner:s.type!=="poster",presetId:t.presetId,type:s.type,rows:t.chromeRows}).zone;
 c.box={w:c.zone.w,h:420};
 B.set(p,c.brand);var R=C.freeze.visual;if(c.opts.frozenOk){var f=R.get(c.id,p.frozen);c.box=f.anchor||c.box;
 // A frozen native fallback has neither a measured anchor nor any art labels.

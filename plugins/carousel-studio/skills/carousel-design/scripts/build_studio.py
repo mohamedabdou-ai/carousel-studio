@@ -206,13 +206,13 @@ def loads_by_default(ships, version: str | None = None) -> bool:
     return want + (0,) * (size - len(want)) <= have + (0,) * (size - len(have))
 
 
-def load_presets(root: Path, version: str | None = None):
+def load_presets(root: Path, version: str | None = None, wanted: str = ""):
     index = read_json(root / "styles" / "index.json")
     presets, decors, order = [], [], []
     every = os.environ.get("CS_ALL_PRESETS") == "1"   # tests only: also load a look held back for a later release
-    for entry in index.get("presets", []):
-        if not every and not loads_by_default(entry.get("ships", "1.0"), version):
-            continue
+    # A saved identity (CONTRACT 6.4b) is listed under "internal": it is no look to choose, so only a post that is on it carries it.
+    entries = [e for e in index.get("presets", []) if every or loads_by_default(e.get("ships", "1.0"), version)]
+    for entry in entries + [e for e in index.get("internal", []) if e["id"] == wanted]:
         directory = root / "styles" / entry["dir"]
         preset = read_json(directory / "preset.json")
         css = read_text(directory / "decor.css")
@@ -471,10 +471,10 @@ def build_page(args) -> tuple[str, dict]:
     rules = load_rules(root)
     strings_doc = load_ui_strings(root, args.credit_free)
     dialect = pick_ui_dialect(args, spec, brand, rules["locale"])
-    index, presets, decors, order = load_presets(root)
+    wanted = str(((spec or {}).get("style") or {}).get("presetId", "")).split("@")[0]
+    index, presets, decors, order = load_presets(root, wanted=wanted)
     if not presets:
         raise BuildError("E_USAGE", "styles/index.json lists no v1 presets", EX_INVALID)
-    wanted = str(((spec or {}).get("style") or {}).get("presetId", "")).split("@")[0]
     if wanted and wanted not in [p["id"] for p in presets]:
         raise BuildError("E_SCHEMA", f"style.presetId '{wanted}' is not one of the looks this build has; use one of: {', '.join(p['id'] for p in presets)}", EX_INVALID)
     font_ids = wanted_fonts(args.fonts, spec, brand, presets, order)

@@ -531,6 +531,7 @@
   }
 
   function buildChrome(cx) {
+    if (cx.tokens.identity) return CS.identity.chrome(cx, { item: chromeItem, el: el, set: set, esc: esc, html: html, asset: findAsset });
     var t = cx.tokens, ch = t.chrome || {}, brand = cx.brand, arch = cx.archetype.chrome, items = [];
     var isLast = cx.index === cx.total - 1, multi = cx.total > 1;
     var presence = t.presetId === "presence";
@@ -692,6 +693,7 @@
     root.appendChild(main);
     root.appendChild(bar.footer);
     vis("decorate",cx,root);
+    if (tokens.identity) CS.identity.decorate(root, cx);
     if (occP) CS.occasion.decorate(root, cx, occP);
 
     var local = core.registry.decorLocal(tokens.presetId, tokens.roles);

@@ -262,7 +262,7 @@
       if (art) n.appendChild(art);
       if (a["data-mark"]) { n.dataset.markTarget = a["data-mark"]; n.dataset.markId = cx.id + "-free-" + marks++; }
     }
-    tree.children.forEach(function (n) { build(n, main, cx.tokens.roles, false); });
+    tree.children.forEach(function (n) { build(n, main, cx.tokens.identity && cx.tokens.tones[cx.slide.visual?.tone] || cx.tokens.roles, false); });
     var style = document.createElement("style"); style.dataset.csFreeCss = ""; style.textContent = base(cx.id) + (scoped || ""); main.appendChild(style);
     return main;
   }

@@ -52,7 +52,8 @@
         "1.0",
         "1.1",
         "1.2",
-        "2.0"
+        "2.0",
+        "2.1"
       ],
       "description": "First plugin version that ships this preset."
     },
@@ -61,9 +62,12 @@
     },
     "capabilities": {
       "type": "object",
-      "description": "Optional layout capabilities the preset declares. presenterCover: the preset styles the presenter cover variant (the creator's photograph beside the headline).",
+      "description": "Optional layout capabilities the preset declares. presenterCover: the preset styles the presenter cover variant (the creator's photograph beside the headline). identity: the preset draws a saved identity (CONTRACT 6.4b); it styles the id-* covers, is listed under \"internal\" in styles/index.json and is never offered as a look.",
       "properties": {
         "presenterCover": {
+          "type": "boolean"
+        },
+        "identity": {
           "type": "boolean"
         }
       },

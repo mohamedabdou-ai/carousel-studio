@@ -103,6 +103,7 @@
 
   function coverSpec(spec, brand, lookup) {
     var slide = spec?.slides?.[0];
+    if (slide?.type === "cover" && /^identity@/.test(spec.style?.presetId) && CS.identity) return CS.identity.person(spec, lookup);
     if (slide?.type !== "cover" || !capable((spec.style?.presetId || brand?.visual?.presetId || "").split("@")[0])) return false;
     var tokens = core.resolve.slide(core.resolve.post(spec, brand), slide);
     if (core.resolve.variantFor(tokens, slide).variant !== "presenter") return false;

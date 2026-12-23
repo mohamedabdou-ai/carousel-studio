@@ -155,5 +155,26 @@
         "inter"
       ]
     }
+  ],
+  "internal": [
+    {
+      "id": "identity",
+      "version": "1.0",
+      "dir": "identity",
+      "name": {
+        "ar": "هويتك",
+        "en": "Your identity"
+      },
+      "bestFor": [
+        "a saved identity"
+      ],
+      "ships": "2.1",
+      "preview": null,
+      "fonts": [
+        "alexandria",
+        "ibm-plex-sans-arabic",
+        "ibm-plex-sans"
+      ]
+    }
   ]
 }

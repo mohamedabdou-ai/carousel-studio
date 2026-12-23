@@ -26,7 +26,7 @@
   };
 
   var LAYERS = {
-    preset: { ar: "الستايل", en: "the style" }, brand: { ar: "البراند", en: "the brand" }, occasion: { ar: "المناسبة", en: "the occasion" },
+    preset: { ar: "الستايل", en: "the style" }, brand: { ar: "البراند", en: "the brand" }, identity: { ar: "هويتك", en: "your identity" }, occasion: { ar: "المناسبة", en: "the occasion" },
     post: { ar: "تعديل على البوست", en: "a post override" }, slide: { ar: "تعديل على السلايد", en: "a slide override" }, floor: { ar: "حدّ الجودة", en: "a quality floor" }
   };
 
@@ -234,6 +234,11 @@
     return true;
   }
 
+  /** The saved identity a post carries (CONTRACT 6.4b): the layer between the brand and the post's own overrides. */
+  function applyIdentity(st, snap) {
+    if (st.presetId === "identity" && snap && CS.identity) CS.identity.resolve(st, snap, { assign: assign, sanitize: sanitize, note: note, paths: OVERRIDE_PATHS });
+  }
+
   function applyOverrides(st, overrides, layer) {
     if (!overrides) return;
     Object.keys(overrides).sort().forEach(function (path) {
@@ -307,9 +312,9 @@
       ["ink", "inkMuted"].forEach(function (k) {
         if (grounds.some(function (bg) { return C.contrast(tone[k], bg) < textMin; })) t.adjustments.push({ path: "tones." + name + "." + k, reason: "contrast", from: tone[k], to: tone[k], msg: M("تعذّر بلوغ حد التباين على الخلفيتين.", "The contrast floor could not be reached on both grounds.") });
       });
-      if (t.decor.highlight === "color" || a.mark !== "outline" || a.outline < 3) tone.accent = floor(tone.accent, grounds, t.decor.highlight === "color" ? textMin : 3);
+      if (!st.identity && (t.decor.highlight === "color" || a.mark !== "outline" || a.outline < 3)) tone.accent = floor(tone.accent, grounds, t.decor.highlight === "color" ? textMin : 3);
       tone.onAccent = onAccentOf(tone.accent, textMin); tone.line = C.mix(tone.ink, tone.bg, 0.82);
-      tone.support = support.map(function (s) { return a.mark === "outline" && a.outline >= 3 ? ref(s) : floor(ref(s), grounds, 3); });
+      tone.support = support.map(function (s) { return st.identity || (a.mark === "outline" && a.outline >= 3) ? ref(s) : floor(ref(s), grounds, 3); });
       tone.note = ref(colors.note || "surface");
       t.tones[name] = tone;
       ["bg", "surface", "ink", "inkMuted", "accent", "accent2", "onAccent", "line"].forEach(function (k) {
@@ -365,7 +370,7 @@
     if (inkNew !== roles.ink) { roles.ink = inkNew; prov["roles.ink"] = "floor"; }
     var mutedNew = shift("roles.inkMuted", roles.inkMuted, bgs, F.contrastBody, "roles.inkMuted", BGNAME);
     if (mutedNew !== roles.inkMuted) { roles.inkMuted = mutedNew; prov["roles.inkMuted"] = "floor"; }
-    if (st.decor.highlight === "color") {
+    if (st.decor.highlight === "color" && !st.identity) {   // an identity keeps its accent and moves only the emphasised word
       var accNew = shift("roles.accent", roles.accent, bgs, F.contrastBody, "roles.accent", BGNAME);
       if (accNew !== roles.accent) { roles.accent = accNew; prov["roles.accent"] = "floor"; if (!st.roles.accent2) roles.accent2 = accNew; }
     }
@@ -429,8 +434,10 @@
       tokens.art = ctx.visualMode === "off" ? null : clone(st.art);
       tokens.visualMode = tokens.art ? ctx.visualMode || "auto" : "off";
     }
+    if (st.identity) { tokens.identity = clone(st.identity); tokens.chromeRows = clone(st.chromeRows); }
     tokens.css = buildCss(tokens, ctx);
     if (tokens.art) resolveArt(tokens, st);
+    if (st.identity) CS.identity.finish(tokens);
     tokens.hash = core.canon.hash(core.canon.hashable(tokens));
     if (RAW) RAW.set(tokens, st);
     return tokens;
@@ -452,7 +459,7 @@
   }
 
   function buildCss(t, ctx) {
-    var g = core.registry.geometry(ctx.canvasH, { inner: ctx.inner, presetId: t.presetId });
+    var g = core.registry.geometry(ctx.canvasH, { inner: ctx.inner, presetId: t.presetId, rows: t.chromeRows });
     var css = {}, r = t.roles, d = t.derived, ty = t.type, sc = ty.scale;
     function q(f) { return '"' + f.cssFamily + '"'; }
     css["--cs-bg"] = r.bg; css["--cs-surface"] = r.surface; css["--cs-ink"] = r.ink; css["--cs-ink-muted"] = r.inkMuted; css["--cs-accent"] = r.accent; css["--cs-accent-2"] = r.accent2;
@@ -521,6 +528,7 @@
       st.notes.push({ path: "presetVersion", from: pinParts[1], to: preset.version, reason: "clamp", msg: { ar: "البوست مبني على نسخة " + pinParts[1] + " من الستايل والمثبّت " + preset.version + ".", en: "The post was built on style version " + pinParts[1] + "; version " + preset.version + " is installed." } });
     }
     applyBrand(st, brand);
+    applyIdentity(st, style.identity);
     var occ = reg.getOccasion(occId);
     if (occ && applyOccasion(st, occ)) ctx.occasionId = occ.id;
     applyOverrides(st, style.overrides, "post");
@@ -534,7 +542,7 @@
     if (!def) { try { def = core.registry.getArchetype(slide.type).defaultVariant; } catch (e) { def = "base"; } }
     // The presenter layout has its own composition. An authored anchor can still select either shared cover.
     var anchorLayer = tokens.provenance?.["layout.coverAnchor"] || "preset";
-    var anchor = slide.variant || (def === "presenter" && anchorLayer === "preset" ? def : tokens.layout.coverAnchor);
+    var anchor = slide.variant || (/^(presenter$|id-)/.test(def) && anchorLayer === "preset" ? def : tokens.layout.coverAnchor);
     if (slide.type === "cover" && (anchor === "top" || anchor === "center")) return { variant: anchor, fellBack: false, requested: slide.variant || null };
     if (slide.variant && slide.variant !== def && list.indexOf(slide.variant) < 0) return { variant: def, fellBack: true, requested: slide.variant };
     return { variant: slide.variant || def, fellBack: false, requested: slide.variant || null };
@@ -547,6 +555,7 @@
     var ctx = { dialect: tokens.dialect, digits: tokens.digits, occasionId: tokens.occasionId, visualMode: tokens.visualMode, canvasH: parseInt(tokens.css && tokens.css["--cs-h"], 10) || core.constants.CANVAS.h };
     var preset = core.registry.getPreset(tokens.presetId);
     st = stateFromPreset(preset, ctx);
+    applyIdentity(st, tokens.identity);
     ROLE_KEYS.forEach(function (k) { if (tokens.roles[k]) st.roles[k] = tokens.roles[k]; });
     return st;
   }

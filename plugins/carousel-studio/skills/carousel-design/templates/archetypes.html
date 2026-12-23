@@ -52,7 +52,7 @@
   font-family:var(--cs-font-body); font-weight:var(--cs-wght-body); font-size:var(--cs-fs-micro); line-height:1.3; color:var(--cs-ink-muted);
 }
 .cs-slide .cs-header{ inset-block-start:var(--cs-pad-top); block-size:var(--cs-header-h); align-items:center; }
-.cs-slide[data-preset="presence"] .cs-header{ inset-inline:var(--cs-header-pad-x); }
+.cs-slide:is([data-preset="presence"],[data-preset="identity"]) .cs-header{ inset-inline:var(--cs-header-pad-x); }
 .cs-slide .cs-footer{ inset-block-end:var(--cs-pad-bottom); inset-inline:calc(var(--cs-pad-x) + var(--cs-footer-pad-x, 0px)); block-size:var(--cs-footer-h); align-items:start; }
 .cs-slide .cs-header > *,
 .cs-slide .cs-footer > *{ min-inline-size:0; white-space:nowrap; grid-row:1; }
@@ -411,7 +411,7 @@
 </style>
 
 <template data-archetype="cover" data-version="1" data-default-variant="top"
-          data-variants="top center split photo number presenter" data-variant-needs="presenter=presenterCover" data-chrome="handle meta counter swipe savepill">
+          data-variants="top center split photo number presenter id-stage id-band id-frame" data-variant-needs="presenter=presenterCover id-stage=identity id-band=identity id-frame=identity" data-chrome="handle meta counter swipe savepill">
   <main class="cs-content cs-a-cover" data-layer="content">
     <div class="cs-slot cs-media-slot" data-slot="logo" data-field="logo" data-kind="logo" data-m="logo" data-optional></div><p   class="cs-slot cs-kicker"   data-slot="kicker"   data-field="kicker"   data-kind="text" data-role="small" data-max-lines="2" data-m="kicker" data-optional data-edit="text"></p>
     <h1  class="cs-slot cs-headline" data-slot="headline" data-field="headline" data-kind="text" data-role="hero"  data-max-lines="3" data-max-lines-by-variant="number:4" data-fit-widen data-m="headline" data-edit="text"></h1>

@@ -1346,7 +1346,7 @@ CS.core.format = function format(template, params) {
   function geometry(h, opts) {
     var g = platformGeometry(), base = canvasSize();
     opts = opts || {};
-    var rows = hasPreset(opts.presetId) && getPreset(opts.presetId).chromeRows;
+    var rows = opts.rows || (hasPreset(opts.presetId) && getPreset(opts.presetId).chromeRows);
     if ((opts.inner || rows) && g.inner) g = Object.assign({}, g, { bands: Object.assign({}, g.bands, g.inner.bands), bodyArea: g.inner.bodyArea });
     h = h || base.h;
     var dh = h - base.h;
@@ -1354,7 +1354,8 @@ CS.core.format = function format(template, params) {
     var bands = rows || g.bands;
     var header = { x: bands.header.x, y: bands.header.y, w: bands.header.w, h: bands.header.h };
     var footer = { x: bands.footer.x, y: bands.footer.y + dh, w: bands.footer.w, h: bands.footer.h };
-    var body = { x: g.bodyArea.x, y: g.bodyArea.y, w: g.bodyArea.w, h: g.bodyArea.h + dh };
+    var area = (rows && rows.body) || g.bodyArea;   // a saved identity brings its own body with its rows
+    var body = { x: area.x, y: area.y, w: area.w, h: area.h + dh };
     var plugin = state.rules && state.rules.platform.plugin, pads = plugin && plugin.visual && plugin.visual.zone && plugin.visual.zone.padEnd;
     var key = opts.presetId, ownPad = pads && Object.prototype.hasOwnProperty.call(pads, key);
     var padEnd = opts.padEnd === undefined ? ownPad ? pads[opts.type === "poster" ? "posterType" : key] : 0 : opts.padEnd;
@@ -1730,7 +1731,7 @@ CS.core.format = function format(template, params) {
   };
 
   var LAYERS = {
-    preset: { ar: "الستايل", en: "the style" }, brand: { ar: "البراند", en: "the brand" }, occasion: { ar: "المناسبة", en: "the occasion" },
+    preset: { ar: "الستايل", en: "the style" }, brand: { ar: "البراند", en: "the brand" }, identity: { ar: "هويتك", en: "your identity" }, occasion: { ar: "المناسبة", en: "the occasion" },
     post: { ar: "تعديل على البوست", en: "a post override" }, slide: { ar: "تعديل على السلايد", en: "a slide override" }, floor: { ar: "حدّ الجودة", en: "a quality floor" }
   };
 
@@ -1938,6 +1939,11 @@ CS.core.format = function format(template, params) {
     return true;
   }
 
+  /** The saved identity a post carries (CONTRACT 6.4b): the layer between the brand and the post's own overrides. */
+  function applyIdentity(st, snap) {
+    if (st.presetId === "identity" && snap && CS.identity) CS.identity.resolve(st, snap, { assign: assign, sanitize: sanitize, note: note, paths: OVERRIDE_PATHS });
+  }
+
   function applyOverrides(st, overrides, layer) {
     if (!overrides) return;
     Object.keys(overrides).sort().forEach(function (path) {
@@ -2011,9 +2017,9 @@ CS.core.format = function format(template, params) {
       ["ink", "inkMuted"].forEach(function (k) {
         if (grounds.some(function (bg) { return C.contrast(tone[k], bg) < textMin; })) t.adjustments.push({ path: "tones." + name + "." + k, reason: "contrast", from: tone[k], to: tone[k], msg: M("تعذّر بلوغ حد التباين على الخلفيتين.", "The contrast floor could not be reached on both grounds.") });
       });
-      if (t.decor.highlight === "color" || a.mark !== "outline" || a.outline < 3) tone.accent = floor(tone.accent, grounds, t.decor.highlight === "color" ? textMin : 3);
+      if (!st.identity && (t.decor.highlight === "color" || a.mark !== "outline" || a.outline < 3)) tone.accent = floor(tone.accent, grounds, t.decor.highlight === "color" ? textMin : 3);
       tone.onAccent = onAccentOf(tone.accent, textMin); tone.line = C.mix(tone.ink, tone.bg, 0.82);
-      tone.support = support.map(function (s) { return a.mark === "outline" && a.outline >= 3 ? ref(s) : floor(ref(s), grounds, 3); });
+      tone.support = support.map(function (s) { return st.identity || (a.mark === "outline" && a.outline >= 3) ? ref(s) : floor(ref(s), grounds, 3); });
       tone.note = ref(colors.note || "surface");
       t.tones[name] = tone;
       ["bg", "surface", "ink", "inkMuted", "accent", "accent2", "onAccent", "line"].forEach(function (k) {
@@ -2069,7 +2075,7 @@ CS.core.format = function format(template, params) {
     if (inkNew !== roles.ink) { roles.ink = inkNew; prov["roles.ink"] = "floor"; }
     var mutedNew = shift("roles.inkMuted", roles.inkMuted, bgs, F.contrastBody, "roles.inkMuted", BGNAME);
     if (mutedNew !== roles.inkMuted) { roles.inkMuted = mutedNew; prov["roles.inkMuted"] = "floor"; }
-    if (st.decor.highlight === "color") {
+    if (st.decor.highlight === "color" && !st.identity) {   // an identity keeps its accent and moves only the emphasised word
       var accNew = shift("roles.accent", roles.accent, bgs, F.contrastBody, "roles.accent", BGNAME);
       if (accNew !== roles.accent) { roles.accent = accNew; prov["roles.accent"] = "floor"; if (!st.roles.accent2) roles.accent2 = accNew; }
     }
@@ -2133,8 +2139,10 @@ CS.core.format = function format(template, params) {
       tokens.art = ctx.visualMode === "off" ? null : clone(st.art);
       tokens.visualMode = tokens.art ? ctx.visualMode || "auto" : "off";
     }
+    if (st.identity) { tokens.identity = clone(st.identity); tokens.chromeRows = clone(st.chromeRows); }
     tokens.css = buildCss(tokens, ctx);
     if (tokens.art) resolveArt(tokens, st);
+    if (st.identity) CS.identity.finish(tokens);
     tokens.hash = core.canon.hash(core.canon.hashable(tokens));
     if (RAW) RAW.set(tokens, st);
     return tokens;
@@ -2156,7 +2164,7 @@ CS.core.format = function format(template, params) {
   }
 
   function buildCss(t, ctx) {
-    var g = core.registry.geometry(ctx.canvasH, { inner: ctx.inner, presetId: t.presetId });
+    var g = core.registry.geometry(ctx.canvasH, { inner: ctx.inner, presetId: t.presetId, rows: t.chromeRows });
     var css = {}, r = t.roles, d = t.derived, ty = t.type, sc = ty.scale;
     function q(f) { return '"' + f.cssFamily + '"'; }
     css["--cs-bg"] = r.bg; css["--cs-surface"] = r.surface; css["--cs-ink"] = r.ink; css["--cs-ink-muted"] = r.inkMuted; css["--cs-accent"] = r.accent; css["--cs-accent-2"] = r.accent2;
@@ -2225,6 +2233,7 @@ CS.core.format = function format(template, params) {
       st.notes.push({ path: "presetVersion", from: pinParts[1], to: preset.version, reason: "clamp", msg: { ar: "البوست مبني على نسخة " + pinParts[1] + " من الستايل والمثبّت " + preset.version + ".", en: "The post was built on style version " + pinParts[1] + "; version " + preset.version + " is installed." } });
     }
     applyBrand(st, brand);
+    applyIdentity(st, style.identity);
     var occ = reg.getOccasion(occId);
     if (occ && applyOccasion(st, occ)) ctx.occasionId = occ.id;
     applyOverrides(st, style.overrides, "post");
@@ -2238,7 +2247,7 @@ CS.core.format = function format(template, params) {
     if (!def) { try { def = core.registry.getArchetype(slide.type).defaultVariant; } catch (e) { def = "base"; } }
     // The presenter layout has its own composition. An authored anchor can still select either shared cover.
     var anchorLayer = tokens.provenance?.["layout.coverAnchor"] || "preset";
-    var anchor = slide.variant || (def === "presenter" && anchorLayer === "preset" ? def : tokens.layout.coverAnchor);
+    var anchor = slide.variant || (/^(presenter$|id-)/.test(def) && anchorLayer === "preset" ? def : tokens.layout.coverAnchor);
     if (slide.type === "cover" && (anchor === "top" || anchor === "center")) return { variant: anchor, fellBack: false, requested: slide.variant || null };
     if (slide.variant && slide.variant !== def && list.indexOf(slide.variant) < 0) return { variant: def, fellBack: true, requested: slide.variant };
     return { variant: slide.variant || def, fellBack: false, requested: slide.variant || null };
@@ -2251,6 +2260,7 @@ CS.core.format = function format(template, params) {
     var ctx = { dialect: tokens.dialect, digits: tokens.digits, occasionId: tokens.occasionId, visualMode: tokens.visualMode, canvasH: parseInt(tokens.css && tokens.css["--cs-h"], 10) || core.constants.CANVAS.h };
     var preset = core.registry.getPreset(tokens.presetId);
     st = stateFromPreset(preset, ctx);
+    applyIdentity(st, tokens.identity);
     ROLE_KEYS.forEach(function (k) { if (tokens.roles[k]) st.roles[k] = tokens.roles[k]; });
     return st;
   }
@@ -2837,6 +2847,7 @@ CS.core.format = function format(template, params) {
   }
 
   function buildChrome(cx) {
+    if (cx.tokens.identity) return CS.identity.chrome(cx, { item: chromeItem, el: el, set: set, esc: esc, html: html, asset: findAsset });
     var t = cx.tokens, ch = t.chrome || {}, brand = cx.brand, arch = cx.archetype.chrome, items = [];
     var isLast = cx.index === cx.total - 1, multi = cx.total > 1;
     var presence = t.presetId === "presence";
@@ -2998,6 +3009,7 @@ CS.core.format = function format(template, params) {
     root.appendChild(main);
     root.appendChild(bar.footer);
     vis("decorate",cx,root);
+    if (tokens.identity) CS.identity.decorate(root, cx);
     if (occP) CS.occasion.decorate(root, cx, occP);
 
     var local = core.registry.decorLocal(tokens.presetId, tokens.roles);
@@ -3153,6 +3165,7 @@ CS.core.format = function format(template, params) {
 
   function coverSpec(spec, brand, lookup) {
     var slide = spec?.slides?.[0];
+    if (slide?.type === "cover" && /^identity@/.test(spec.style?.presetId) && CS.identity) return CS.identity.person(spec, lookup);
     if (slide?.type !== "cover" || !capable((spec.style?.presetId || brand?.visual?.presetId || "").split("@")[0])) return false;
     var tokens = core.resolve.slide(core.resolve.post(spec, brand), slide);
     if (core.resolve.variantFor(tokens, slide).variant !== "presenter") return false;
@@ -3218,7 +3231,7 @@ CS.core.format = function format(template, params) {
     var rr = slideEl.getBoundingClientRect(), ow = slideEl.offsetWidth;
     if (!ow || !rr.width) throw new CS.CSError("E_USAGE", "fit needs a slide that is laid out (attached to the page and not display:none).");
     var scale = rr.width / ow;
-    var geo = core.registry.geometry(slideEl.offsetHeight || core.constants.CANVAS.h, { presetId: tokens && tokens.presetId, inner: !!(tokens && tokens.art && ["cover", "poster"].indexOf(slideEl.getAttribute("data-type")) < 0) });
+    var geo = core.registry.geometry(slideEl.offsetHeight || core.constants.CANVAS.h, { presetId: tokens && tokens.presetId, rows: tokens && tokens.chromeRows, inner: !!(tokens && tokens.art && ["cover", "poster"].indexOf(slideEl.getAttribute("data-type")) < 0) });
     var content = slideEl.querySelector(".cs-content");
     var ctx = { slide: slideEl, tokens: tokens, left: rr.left, top: rr.top, scale: scale, geo: geo, content: content, flow: [], contentBox: null, native: false };
     try { ctx.native = !!(window.CSS && CSS.supports && CSS.supports("text-wrap", "balance")); } catch (e) { ctx.native = false; }
@@ -3931,6 +3944,7 @@ CS.core.format = function format(template, params) {
   /** Fit (or apply the frozen layout) and, for exports, break the text into physical lines. */
   function layout(el, tokens, spec, opts, frozenOk) {
     var mode = opts.mode || "export", report;
+    if (tokens.identity) CS.identity.fit(el, tokens);
     if (frozenOk && mode !== "edit") {
       core.freeze.apply(el, spec.frozen);
       report = core.fit.fitSlide(el, tokens, { frozenSizes: spec.frozen.sizes });

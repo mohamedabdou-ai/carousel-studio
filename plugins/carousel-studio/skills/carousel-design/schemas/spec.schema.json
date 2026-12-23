@@ -187,6 +187,9 @@
           "pattern": "^[A-Za-z0-9_-]{1,64}$",
           "description": "Optional local portrait in Presence's footer, on slides without a presenter."
         },
+        "identity": {
+          "$ref": "#/$defs/identity"
+        },
         "visualMode": {
           "type": "string",
           "enum": [
@@ -2074,6 +2077,341 @@
       "pattern": "^[a-z0-9][a-z0-9_-]{5,63}$",
       "description": "Long stable identifier (brand, spec, plan, occasion pack)."
     },
+    "identity": {
+      "type": "object",
+      "description": "A frozen copy of the creator's saved identity (CONTRACT 6.4b), read only when style.presetId is identity. Written by identity.py compile; a later change to the identity never changes an approved post.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]{1,47}$"
+        },
+        "rev": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "hash": {
+          "$ref": "#/$defs/hash16"
+        },
+        "tokens": {
+          "type": "object",
+          "properties": {
+            "roles": {
+              "type": "object",
+              "properties": {
+                "bg": {
+                  "type": "string",
+                  "pattern": "^#[0-9A-Fa-f]{6}$"
+                },
+                "surface": {
+                  "type": "string",
+                  "pattern": "^#[0-9A-Fa-f]{6}$"
+                },
+                "ink": {
+                  "type": "string",
+                  "pattern": "^#[0-9A-Fa-f]{6}$"
+                },
+                "inkMuted": {
+                  "type": "string",
+                  "pattern": "^#[0-9A-Fa-f]{6}$"
+                },
+                "accent": {
+                  "type": "string",
+                  "pattern": "^#[0-9A-Fa-f]{6}$"
+                },
+                "accent2": {
+                  "type": "string",
+                  "pattern": "^#[0-9A-Fa-f]{6}$"
+                }
+              },
+              "required": [
+                "bg",
+                "ink",
+                "accent"
+              ],
+              "additionalProperties": false
+            },
+            "type": {
+              "type": "object",
+              "properties": {
+                "display": {
+                  "$ref": "#/$defs/identityFont"
+                },
+                "heading": {
+                  "$ref": "#/$defs/identityFont"
+                },
+                "body": {
+                  "$ref": "#/$defs/identityFont"
+                },
+                "latin": {
+                  "$ref": "#/$defs/identityFont"
+                },
+                "scale": {
+                  "type": "object",
+                  "properties": {
+                    "hero": {
+                      "type": "array",
+                      "items": {
+                        "type": "integer",
+                        "minimum": 96,
+                        "maximum": 240
+                      },
+                      "minItems": 2,
+                      "maxItems": 2
+                    },
+                    "title": {
+                      "type": "array",
+                      "items": {
+                        "type": "integer",
+                        "minimum": 56,
+                        "maximum": 160
+                      },
+                      "minItems": 2,
+                      "maxItems": 2
+                    },
+                    "body": {
+                      "type": "array",
+                      "items": {
+                        "type": "integer",
+                        "minimum": 42,
+                        "maximum": 72
+                      },
+                      "minItems": 2,
+                      "maxItems": 2
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "display",
+                "body"
+              ],
+              "additionalProperties": false
+            },
+            "art": {
+              "type": "object",
+              "properties": {
+                "radius": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 80
+                },
+                "outline": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 8
+                },
+                "shadow": {
+                  "type": "string",
+                  "enum": [
+                    "none",
+                    "hard",
+                    "soft"
+                  ]
+                },
+                "fill": {
+                  "type": "string",
+                  "enum": [
+                    "solid",
+                    "tint"
+                  ]
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "roles",
+            "type"
+          ],
+          "additionalProperties": false
+        },
+        "chrome": {
+          "type": "object",
+          "properties": {
+            "arrangement": {
+              "type": "string",
+              "enum": [
+                "bar",
+                "pill",
+                "split"
+              ]
+            },
+            "ground": {
+              "type": "string",
+              "enum": [
+                "bg",
+                "surface",
+                "ink",
+                "accent"
+              ],
+              "description": "What the marks sit on: the bar, the capsule, or the plate a split header adds on a coloured cover."
+            },
+            "own": {
+              "type": "string",
+              "enum": [
+                "logo",
+                "logo+name",
+                "name"
+              ]
+            },
+            "name": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 40
+            },
+            "logo": {
+              "$ref": "#/$defs/shortId"
+            },
+            "handle": {
+              "type": "string",
+              "enum": [
+                "footer",
+                "none"
+              ]
+            },
+            "counter": {
+              "type": "string",
+              "enum": [
+                "dots",
+                "fraction",
+                "none"
+              ]
+            }
+          },
+          "required": [
+            "arrangement",
+            "own"
+          ],
+          "additionalProperties": false
+        },
+        "cover": {
+          "type": "object",
+          "properties": {
+            "variant": {
+              "type": "string",
+              "enum": [
+                "id-stage",
+                "id-band",
+                "id-frame"
+              ]
+            },
+            "photo": {
+              "$ref": "#/$defs/shortId"
+            },
+            "photoKind": {
+              "type": "string",
+              "enum": [
+                "person",
+                "object"
+              ]
+            },
+            "face": {
+              "type": "object",
+              "description": "Where the face is in the photo (0..1 of its box); nothing may cover it.",
+              "properties": {
+                "x": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                },
+                "y": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                },
+                "w": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                },
+                "h": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                }
+              },
+              "required": [
+                "x",
+                "y",
+                "w",
+                "h"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "variant"
+          ],
+          "additionalProperties": false
+        },
+        "product": {
+          "type": "object",
+          "description": "What this post is about; its mark sits beside the creator's.",
+          "properties": {
+            "name": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 40
+            },
+            "assetId": {
+              "$ref": "#/$defs/shortId"
+            },
+            "show": {
+              "type": "string",
+              "enum": [
+                "logo",
+                "logo+name",
+                "name"
+              ]
+            },
+            "ground": {
+              "type": "string",
+              "enum": [
+                "light",
+                "dark"
+              ]
+            }
+          },
+          "required": [
+            "name"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "id",
+        "rev",
+        "hash",
+        "tokens",
+        "chrome",
+        "cover"
+      ],
+      "additionalProperties": false
+    },
+    "identityFont": {
+      "type": "object",
+      "properties": {
+        "family": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]{1,47}$"
+        },
+        "wght": {
+          "type": "integer",
+          "minimum": 100,
+          "maximum": 900
+        },
+        "lh": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 2.2
+        }
+      },
+      "required": [
+        "family"
+      ],
+      "additionalProperties": false
+    },
     "intent": {
       "type": "string",
       "enum": [
@@ -2871,6 +3209,10 @@
         },
         "lock": {
           "type": "boolean"
+        },
+        "signature": {
+          "type": "boolean",
+          "description": "The one slide of an identity post that is designed by hand; identity.py compile leaves its free layout alone."
         },
         "relax": {
           "type": "integer",
