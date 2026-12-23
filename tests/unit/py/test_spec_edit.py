@@ -499,6 +499,24 @@ class EditorTests(unittest.TestCase):
             self.assertEqual(self.read()["slides"][1][field], spec["slides"][1][field])
         self.assertEqual(self.read()["ext"]["assetChecks"], spec["ext"]["assetChecks"])
 
+    def test_a_restyled_post_written_again_keeps_the_way_its_cover_moves(self):
+        again = ("--script", str(self.script), "--out", str(self.post), "--no-split", "--architecture", "news")
+        made = self.read()["cover"]["motion"]
+        for look in ("notebook", "swiss", "interface", "presence"):  # each of them would pick another motion for these words
+            with self.subTest(look):
+                self.edit("style", look)
+                self.parse()
+                self.assertEqual((self.read()["style"]["presetId"], self.read()["cover"]["motion"]), (look + "@1.0", made))
+        brand = self.root / "brand.json"
+        brand.write_text(json.dumps({"ext": {"coverKind": "still"}}), encoding="utf-8")
+        self.parse(*again, "--brand", str(brand))
+        self.assertEqual(self.read()["cover"]["motion"]["recipe"], "calm", "a new standing answer about the cover counts")
+        self.parse(*again)
+        self.assertEqual(self.read()["cover"]["motion"]["recipe"], "reorder", "without it the look chooses again")
+        self.script.write_text(PASTE.replace("**موعد واضح**", "**3 مواعيد واضحة**"), encoding="utf-8", newline="\n")
+        self.parse()
+        self.assertEqual(self.read()["cover"]["motion"]["recipe"], "counter", "other words choose again")
+
     def test_studio_fill_changes_survive_a_later_editor_command_and_legacy_records(self):
         record = json.loads(self.record.read_text(encoding="utf-8"))
         record.pop("fillState", None)

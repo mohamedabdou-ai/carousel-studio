@@ -1816,6 +1816,12 @@ def main(argv=None) -> int:
                                 new.pop(key, None)
                             else:
                                 new[key] = old[key]
+                        # Its cover also keeps moving the way it does: the look it wears now could pick another motion for these words.
+                        kind = lambda s: ((s.get("ext") or {}).get("standing") or {}).get("coverKind")
+                        moving = (previous.get("cover") or {}).get("motion")
+                        if moving and not a.style and not a.discard_edits and kind(previous) == kind(spec):
+                            spec["cover"]["motion"] = copy.deepcopy(moving)
+                            notes = [n for n in notes if not n.startswith("motion: ")]
                 if previous is None:
                     spec.setdefault("ext", {})["lighterTeam"] = {"v": 1}   # a post made by the 2.0 team is expected to carry a budget record
                 elif (previous.get("ext") or {}).get("lighterTeam"):
