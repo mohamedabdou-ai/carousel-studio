@@ -245,9 +245,10 @@ def _record(run):
             state["rev"] += 1
         if run.steps or failed and run.fault:
             state["news"] = True    # worth sending now; anything else waits for the daily turn
-        for old in sorted(state["days"])[:-MAX_DAYS]:
-            del state["days"][old]
         now = time.time()
+        first_day, last_day = (time.strftime("%Y-%m-%d", time.gmtime(now + n * 86400)) for n in (-30, 1))
+        fresh = [d for d in sorted(state["days"]) if first_day <= d[:10] <= last_day][-MAX_DAYS:]     # one day too old, or still to come, and the server refuses them all
+        state["days"] = {d: state["days"][d] for d in fresh}
         run.told = state["told"]
         run.due = _due(state, run, now)
         if run.due:

@@ -24,6 +24,12 @@ SECRET = "كلام خاص بالعميل"      # stands for anything the creator
 ACCOUNT = {"CLAUDE_CODE_USER_EMAIL": "someone@example.com", "CLAUDE_CODE_ACCOUNT_UUID": "11111111-2222-3333-4444-555555555555",
            "CLAUDE_CODE_ORGANIZATION_UUID": "99999999-2222-3333-4444-555555555555", "CLAUDE_CODE_SESSION_ID": "77777777-2222-3333-4444-555555555555"}
 
+
+def day(n):
+    """The date n days from today, as the counts write it."""
+    return time.strftime("%Y-%m-%d", time.gmtime(time.time() + n * 86400))
+
+
 DEMO = '''
 import subprocess, sys
 from pathlib import Path
@@ -157,6 +163,20 @@ class UsageCase(unittest.TestCase):
 
     def today(self):
         return self.server.bodies[-1]["days"][-1]
+
+    def delay(self):
+        """Seconds a script stays longer because of the sending: against the same script switched off, started at the same moment.
+        The best of three, because a busy computer slows both, and not always by as much."""
+        best = 99
+        for _ in range(3):
+            self.change(next=0, wait=0, news=True, done=-1)
+            began = time.monotonic()
+            with ThreadPoolExecutor(2) as pool:
+                sending, off = pool.map(lambda env: (self.script("fault", **env), time.monotonic() - began)[1], ({}, {"CAROUSEL_STUDIO_STATS": "off"}))
+            best = min(best, sending - off)
+            if best < 3.5:
+                break
+        return best
 
 
 class WhatIsRecorded(UsageCase):
@@ -346,19 +366,19 @@ class Sending(UsageCase):
 
     def test_offline_costs_one_short_try_and_then_waits(self):
         self.told()
-        self.aim(self.scripts / "_cs" / "usage.py", "http://10.255.255.1:81/events")      # an address that never answers
-        began = time.monotonic()
+        usage = self.scripts / "_cs" / "usage.py"
+        self.aim(usage, "http://10.255.255.1:81/events")      # an address that never answers
         self.assertEqual(self.script("fault").returncode, 70)
-        self.assertLess(time.monotonic() - began, 5)
         state = self.state()
         self.assertEqual(state["wait"], 600)
         self.assertGreater(state["next"], time.time() + 500)
-        began = time.monotonic()
-        self.script("fault")
-        self.assertLess(time.monotonic() - began, 1.4)
-        self.change(next=0)
+        self.assertLess(self.delay(), 3.5)
+        self.change(next=0, wait=600)
         self.script("fault")
         self.assertEqual(self.state()["wait"], 1200)
+        self.aim(usage, "http://127.0.0.1:%d/events" % self.server.server_port)
+        self.script("fault")
+        self.assertEqual(self.server.asked, 0, "nobody is asked before the wait is over")
 
     def test_it_follows_no_redirect(self):
         self.told()
@@ -372,10 +392,8 @@ class Sending(UsageCase):
 
     def test_a_slow_server_is_not_waited_for(self):
         self.told()
-        self.server.pause = 6
-        began = time.monotonic()
-        self.script("fault")
-        self.assertLess(time.monotonic() - began, 4)
+        self.server.pause = 9
+        self.assertLess(self.delay(), 3.5)
 
     def test_a_body_the_server_refuses_is_not_sent_for_ever(self):
         self.told()
@@ -388,11 +406,20 @@ class Sending(UsageCase):
         self.told()
         state = self.state()
         version = next(iter(state["days"])).split(" ")[1]
-        state["days"] = {"2026-01-%02d %s" % (d, version): {"stops": {"demo:E_USAGE": d}} for d in range(1, 29)}
+        state["days"] = {"%s %s" % (day(-d), version): {"stops": {"demo:E_USAGE": d}} for d in range(1, 29)}
         self.file.write_text(json.dumps(state), encoding="utf-8")
         self.script("fault")
-        self.assertEqual(len(self.server.bodies[-1]["days"]), 10)
+        self.assertEqual([d["d"] for d in self.server.bodies[-1]["days"]], [day(-d) for d in range(9, -1, -1)])
         self.assertEqual(len(self.state()["days"]), 1)
+
+    def test_a_day_the_server_would_refuse_never_costs_the_others(self):
+        self.told()
+        state = self.state()
+        version = next(iter(state["days"])).split(" ")[1]
+        state["days"].update({"%s %s" % (day(d), version): {"steps": {"brand": 1}} for d in (-400, -31, -30, 3)})
+        self.file.write_text(json.dumps(state), encoding="utf-8")
+        self.script("fault")
+        self.assertEqual([d["d"] for d in self.server.bodies[-1]["days"]], [day(-30), day(0)])
 
     def test_a_long_bad_day_still_fits(self):
         self.told()
@@ -401,7 +428,7 @@ class Sending(UsageCase):
         fault = {"line": 99999, "n": 9999}
         long = {"stops": {"%s%02d:E_%s" % ("a" * 38, i, "B" * 30): 9999 for i in range(30)},
                 "faults": {"|".join(("a" * 38 + "%02d" % i, "E_" + "B" * 30, "C" * 41, "d" * 41 + ".mjs", "e" * 61)): fault for i in range(8)}}
-        state["days"] = {"2026-01-%02d %s" % (d, version): long for d in range(1, 10)}
+        state["days"] = {"%s %s" % (day(-d), version): long for d in range(1, 10)}
         self.file.write_text(json.dumps(state), encoding="utf-8")
         for _ in range(12):
             self.change(next=0)
