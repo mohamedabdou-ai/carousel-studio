@@ -100,6 +100,8 @@ def fingerprint(spec, kind, brand=None, *, brand_hash=None, media=None):
     if kind == "script":
         payload["slides"] = [dict(_pick(s, "scriptSlide"), literals=text.free_text(s)) for s in slides]
     if kind == "design":
+        if (spec.get("style") or {}).get("identity"):   # only a post that carries one: a design approved before 2.1 keeps its fingerprint
+            payload["post"].update(_pick(spec, "designIdentity"))
         cover = next((s for s in slides if s.get("type") in ("cover", "poster")), (slides or [{}])[0])
         payload.update(slides=[_pick(s, "designSlide") for s in slides], cover=_pick(cover, "coverSlide"),
                        hasFigure=any(s.get("number", {}).get("value") for s in slides),

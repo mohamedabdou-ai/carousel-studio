@@ -39,6 +39,19 @@ test("a tool that changes the look clears only the design approval and drops the
   assert.equal(after.checkpoint, "design");
 });
 
+test("a design approved in 2.0 keeps its fingerprint, and a saved identity is part of the design only on a post that carries one", () => {
+  const spec = post();
+  assert.equal(A.fingerprint(spec, "design"), "c755c6f6b5c33e0d", "computed with the engine of 2.0.0");
+  assert.equal(A.fingerprint(spec, "script"), "6d60ea3f6dcacdc8");
+  const mine = structuredClone(spec);
+  mine.style.identity = { id: "id-1", rev: 1, hash: "0".repeat(16) };
+  const first = A.fingerprint(mine, "design");
+  assert.notEqual(first, A.fingerprint(spec, "design"));
+  mine.style.identity.rev = 2;
+  assert.notEqual(A.fingerprint(mine, "design"), first);
+  assert.equal(A.fingerprint(mine, "script"), A.fingerprint(spec, "script"));
+});
+
 test("a rewrite that changes nothing an approval covers leaves the file as it was", () => {
   const before = approved(), next = structuredClone(before);
   next.qa = { status: "pass" };

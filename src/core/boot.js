@@ -33,6 +33,7 @@
     var schemas = core.registry.readBlock(doc, "cs-schemas");
     if (schemas && typeof core.schema.register === "function") Object.keys(schemas).forEach(function (k) { core.schema.register(k, schemas[k]); });
     var data = core.registry.loadPage(doc);
+    core.publicPage = data.config.brandEmbed === "public" ? { config: data.config, brand: data.brand, id: data.spec?.id } : null;
     CS.visual?._?.reset?.();
     checkSpec(data.spec);
     if (data.brand) {

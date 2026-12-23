@@ -11,10 +11,11 @@
   "design": [
     "id", "brand.slug", "format", "canvas", "locale", "cover", "architecture", "brief.topic", "angle.title",
     "hook.family", "hook.cover", "hook.text", "ext.coverSymbol", "captionPack.firstLine",
-    "style.presetId", "style.occasionId", "style.occasionGreeting", "style.occasionMoment", "style.overrides", "style.metaLabel", "style.footerAvatarAssetId", "style.identity",
+    "style.presetId", "style.occasionId", "style.occasionGreeting", "style.occasionMoment", "style.overrides", "style.metaLabel", "style.footerAvatarAssetId",
     "style.visualMode", "style.planV", "style.world", "style.motif", "style.rail", "style.thread", "style.panorama",
     "frozen.engine", "frozen.tokensHash", "frozen.lines", "frozen.sizes", "frozen.visual"
   ],
+  "designIdentity": ["style.identity"],
   "designSlide": [
     "id", "n", "type", "variant", "ord", "kashidaWord", "overrides", "visual", "free",
     "media", "cta.kind", "cta.assetId", "items.icon", "items.hi", "items.mark", "demo.lines.kind"

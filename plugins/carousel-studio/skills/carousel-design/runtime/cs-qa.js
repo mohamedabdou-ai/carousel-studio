@@ -173,10 +173,21 @@ function isOverridableRule(R, ruleId) {
 
 function normHistory(input, spec, brand) {
   let h = input && input.history;
-  if (!h && brand && brand.hooks) h = brand.hooks.history;
+  const page = CS.core.publicPage;
+  if (!h && page && page.id === spec.id && brand === page.brand) h = page.config.history;
+  if (!h && brand && brand.hooks) {
+    h = brand.hooks.history;
+    if (Array.isArray(h)) {
+      const memory = new Map((brand.creativeMemory || []).filter(e => e.verdict !== "killed").map(e => [e.postId, e]));
+      h = h.filter(isObj).map(e => {
+        const old = memory.get(e.postId);
+        return { text: old && (!old.family || old.family === e.family) && old.hook, ...e, ...brand.ext?.hookHistory?.[e.postId] };
+      });
+    }
+  }
   if (h && !Array.isArray(h)) h = h.posts || h.history || [];
   if (!Array.isArray(h)) return [];
-  return h.filter((e) => isObj(e) && e.postId !== spec.id);
+  return h.filter((e) => isObj(e) && (!e.postId || e.postId !== spec.id));
 }
 
 /** Everything a text gate needs, computed once per run. */
@@ -1370,7 +1381,7 @@ function gateC7(ctx, out) {
     const recent = hist.slice(-param(ctx, "C7.family-repeat").window);
     if (recent.some((e) => e.family === family)) emit(ctx, out, "C7.family-repeat", { sev: varietySev, vars: { family } });
   }
-  if (active(ctx, "C7.hook-similar")) {
+  if (hist.some(e => nonEmpty(e.cover) || nonEmpty(e.text)) && active(ctx, "C7.hook-similar")) {
     const cover = coverText(ctx.spec);
     let best = 0;
     if (cover) {
@@ -4861,13 +4872,17 @@ callGate[1] = (ctx, out) => {
     const target = { slide: slide.id, el: slide.id + ".cta" };
     if (out.some(f => f.rule === "C4.intent" && f.el === target.el)) continue;
     const copy = " " + keywordWords([slide.title, slide.body, slide.cta.text].join(" ")) + " ";
-    if (active(ctx, "C4.keyword-promise", slide) && !(settings.commentAutoReply === true && keyword &&
+    // The local validator checks auto-reply setup. On a shared page check only the promise in the post.
+    const shared = CS.core.publicPage && CS.core.publicPage.brand === ctx.brand;
+    if (active(ctx, "C4.keyword-promise", slide) && !((shared || settings.commentAutoReply === true) && keyword &&
         topic.some(t => keywordStem(t) === keywordStem(keyword)) && copy.includes(" " + keyword + " ") && promise && promise !== keyword && copy.includes(" " + promise + " "))) {
       emit(ctx, out, "C4.keyword-promise", target);
     }
     const repeated = ctx.history.slice().reverse().find(h => keyword &&
       keywordWords(settings.hookHistory?.[h.postId]?.keyword || h.keyword) === keyword);
-    if (repeated && active(ctx, "C4.keyword-repeat", slide)) emit(ctx, out, "C4.keyword-repeat", { ...target, vars: { post: repeated.postId } });
+    if (repeated && active(ctx, "C4.keyword-repeat", slide)) emit(ctx, out, "C4.keyword-repeat", repeated.postId ?
+      { ...target, vars: { post: repeated.postId } } :
+      { ...target, msg: { ar: "كلمة التعليق دي اتستخدمت في بوست سابق.", en: "This comment keyword was already used on an earlier post." } });
   }
 };
 })();

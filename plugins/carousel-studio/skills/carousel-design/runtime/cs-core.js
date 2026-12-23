@@ -213,12 +213,13 @@ CS.core.format = function format(template, params) {
 
   function hex8(n) { return ("00000000" + (n >>> 0).toString(16)).slice(-8); }
 
-  function fnv1a64(s) {
-    return hashBytes(utf8Bytes(String(s)));
+  function fnv1a64(s, prefix) {
+    return hashBytes(utf8Bytes(String(s)), prefix);
   }
 
-  function hashBytes(bytes) {
-    let hi = 0xcbf29ce4, lo = 0x84222325;
+  function hashBytes(bytes, prefix) {
+    let hi = prefix ? parseInt(prefix.slice(0, 8), 16) : 0xcbf29ce4;
+    let lo = prefix ? parseInt(prefix.slice(8), 16) : 0x84222325;
     for (let i = 0; i < bytes.length; i++) {
       lo = (lo ^ bytes[i]) >>> 0;
       const loProd = lo * 0x1b3;
@@ -4514,6 +4515,7 @@ CS.core.format = function format(template, params) {
     var schemas = core.registry.readBlock(doc, "cs-schemas");
     if (schemas && typeof core.schema.register === "function") Object.keys(schemas).forEach(function (k) { core.schema.register(k, schemas[k]); });
     var data = core.registry.loadPage(doc);
+    core.publicPage = data.config.brandEmbed === "public" ? { config: data.config, brand: data.brand, id: data.spec?.id } : null;
     CS.visual?._?.reset?.();
     checkSpec(data.spec);
     if (data.brand) {

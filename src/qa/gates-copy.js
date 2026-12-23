@@ -339,7 +339,7 @@ function gateC7(ctx, out) {
     const recent = hist.slice(-param(ctx, "C7.family-repeat").window);
     if (recent.some((e) => e.family === family)) emit(ctx, out, "C7.family-repeat", { sev: varietySev, vars: { family } });
   }
-  if (active(ctx, "C7.hook-similar")) {
+  if (hist.some(e => nonEmpty(e.cover) || nonEmpty(e.text)) && active(ctx, "C7.hook-similar")) {
     const cover = coverText(ctx.spec);
     let best = 0;
     if (cover) {

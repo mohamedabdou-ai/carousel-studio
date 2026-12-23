@@ -93,8 +93,7 @@ function attachQa(ctx) {
   ctx.findingsOf = function (slideId) { return ctx.results().filter(function (r) { return r.slide === slideId; }); };
 
   ctx.runTextQa = function () {
-    var history = ctx.brand && ctx.brand.hooks ? ctx.brand.hooks.history : undefined;
-    var res = guard("qa.runText", function () { return CS.qa.runText({ spec: ctx.spec, brand: ctx.brand, history: history }); }, null);
+    var res = guard("qa.runText", function () { return CS.qa.runText({ spec: ctx.spec, brand: ctx.brand }); }, null);
     if (res) ctx.qa.text = carryOverrides(ctx.spec.qa && ctx.spec.qa.results, res);
     ctx.bus.emit("qa", { kind: "text" });
     return ctx.qa.text;

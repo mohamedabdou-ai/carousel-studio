@@ -32,12 +32,16 @@ callGate[1] = (ctx, out) => {
     const target = { slide: slide.id, el: slide.id + ".cta" };
     if (out.some(f => f.rule === "C4.intent" && f.el === target.el)) continue;
     const copy = " " + keywordWords([slide.title, slide.body, slide.cta.text].join(" ")) + " ";
-    if (active(ctx, "C4.keyword-promise", slide) && !(settings.commentAutoReply === true && keyword &&
+    // The local validator checks auto-reply setup. On a shared page check only the promise in the post.
+    const shared = CS.core.publicPage && CS.core.publicPage.brand === ctx.brand;
+    if (active(ctx, "C4.keyword-promise", slide) && !((shared || settings.commentAutoReply === true) && keyword &&
         topic.some(t => keywordStem(t) === keywordStem(keyword)) && copy.includes(" " + keyword + " ") && promise && promise !== keyword && copy.includes(" " + promise + " "))) {
       emit(ctx, out, "C4.keyword-promise", target);
     }
     const repeated = ctx.history.slice().reverse().find(h => keyword &&
       keywordWords(settings.hookHistory?.[h.postId]?.keyword || h.keyword) === keyword);
-    if (repeated && active(ctx, "C4.keyword-repeat", slide)) emit(ctx, out, "C4.keyword-repeat", { ...target, vars: { post: repeated.postId } });
+    if (repeated && active(ctx, "C4.keyword-repeat", slide)) emit(ctx, out, "C4.keyword-repeat", repeated.postId ?
+      { ...target, vars: { post: repeated.postId } } :
+      { ...target, msg: { ar: "كلمة التعليق دي اتستخدمت في بوست سابق.", en: "This comment keyword was already used on an earlier post." } });
   }
 };

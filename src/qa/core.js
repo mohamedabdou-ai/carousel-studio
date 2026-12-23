@@ -168,10 +168,21 @@ function isOverridableRule(R, ruleId) {
 
 function normHistory(input, spec, brand) {
   let h = input && input.history;
-  if (!h && brand && brand.hooks) h = brand.hooks.history;
+  const page = CS.core.publicPage;
+  if (!h && page && page.id === spec.id && brand === page.brand) h = page.config.history;
+  if (!h && brand && brand.hooks) {
+    h = brand.hooks.history;
+    if (Array.isArray(h)) {
+      const memory = new Map((brand.creativeMemory || []).filter(e => e.verdict !== "killed").map(e => [e.postId, e]));
+      h = h.filter(isObj).map(e => {
+        const old = memory.get(e.postId);
+        return { text: old && (!old.family || old.family === e.family) && old.hook, ...e, ...brand.ext?.hookHistory?.[e.postId] };
+      });
+    }
+  }
   if (h && !Array.isArray(h)) h = h.posts || h.history || [];
   if (!Array.isArray(h)) return [];
-  return h.filter((e) => isObj(e) && e.postId !== spec.id);
+  return h.filter((e) => isObj(e) && (!e.postId || e.postId !== spec.id));
 }
 
 /** Everything a text gate needs, computed once per run. */

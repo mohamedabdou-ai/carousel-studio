@@ -87,6 +87,7 @@ function attachActions(ctx) {
 
   /* ---- media assets ----------------------------------------------------------------------------------------- */
   function nextAssetId(spec) {
+    if (ctx.config.assetSource) return "a" + uid("").slice(-10);
     var used = {};
     (spec.assets || []).forEach(function (a) { used[a.id] = 1; });
     for (var i = 1; i < 100; i++) if (!used["a" + i]) return "a" + i;
@@ -194,7 +195,7 @@ function attachActions(ctx) {
       var next = setPath(spec, ["slides", i, "media"], { slot: "none", ai: false });
       if (gone) {
         var stillUsed = next.slides.some(function (s) { return s.media && s.media.assetId === gone; });
-        if (!stillUsed) {
+        if (!stillUsed && ctx.config.brandEmbed !== "public") {
           next = Object.assign({}, next, { assets: (next.assets || []).filter(function (a) { return a.id !== gone; }) });
           next = withAssetCheck(next, gone, null);
         }
