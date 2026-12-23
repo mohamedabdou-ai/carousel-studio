@@ -156,6 +156,7 @@ class Semantics(unittest.TestCase):
         self.assertEqual(icons.concepts("ميتقراش", "eg")[0]["id"], "reading", "ma + verb + sh is read through")
 
     def test_coffee_beans_are_not_milk(self) -> None:
+        icons.use()  # the shipped words
         self.assertEqual(icons.concepts("البن عندك فقد ريحته", "eg")[0]["id"], "coffee")
         self.assertEqual(icons.concepts("كوباية لبن قبل النوم", "eg")[0]["id"], "milk-dairy")
 
