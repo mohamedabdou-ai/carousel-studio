@@ -296,6 +296,7 @@ export default {
             const el = deck.slides[0].el, tl = CS.motion.build(el, { recipe }), again = CS.motion.build(el, { recipe });
             const json = JSON.stringify(tl), T = tl.times;
             out.push({ fx, recipe, problems: CS.motion.validate(el, tl), deterministic: json === JSON.stringify(again), roundTrip: JSON.stringify(JSON.parse(json)) === json,
+              wipeOut: tl.tracks.filter((x) => /^em-\d/.test(x.id)).map((x) => (x.rest && x.rest.clipInset || [0, 0, 0, 0]).join()),
               frames: tl.frames, duration: tl.duration, times: T, tracks: tl.tracks.length, v: tl.v, firstEntrance: Math.min(...tl.tracks.filter((x) => x.from && (x.from.opacity === 0 || /^curtain-|^zoom-camera$/.test(x.id))).map((x) => x.t0)),
               ends: Math.max(...tl.tracks.map((x) => x.t1 + (x.then || []).reduce((s, y) => s + y.dt, 0))), keys: Array.from(new Set(tl.tracks.flatMap((x) => [x.from, x.to, x.rest].filter(Boolean).flatMap(Object.keys)))), size: json.length });
             deck.dispose();
@@ -307,6 +308,7 @@ export default {
           const id = `${x.fx}/${x.recipe}`;
           t.eq(x.problems, [], id + " validate()"); t.ok(x.deterministic, id + " is deterministic"); t.ok(x.roundTrip, id + " survives JSON");
           t.eq([x.v, x.frames, x.duration], [1, 180, 6], id + " header"); t.eq(x.times, { holdIn: 0.4, resetEnd: 0.75, settleBy: 5.6 }, id + " times");
+          t.ok(x.wipeOut.every((c) => c === "-20,0,-20,0"), id + " the marked words leave with room for their tails (ق ج ي), never cut flat");
           t.near(x.firstEntrance, 0.75, 0.002, id + " the first piece enters exactly when the break-apart ends (no dead air)");
           t.lte(x.ends, 5.6 + 0.0005, id + " everything is settled by 5.6 s"); t.ok(x.keys.every((k) => allowed.includes(k)), id + " only whitelisted properties: " + x.keys);
           t.lte(x.size, 60000, id + " timeline stays small");

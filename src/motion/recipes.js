@@ -93,7 +93,8 @@ function pEmphasisWipe(ctx, P, at, dur, keepWords, except) {
     }
     P.add("em-" + i, ctx.sel(m), {
       at: at, dur: dur, ease: "in-out-cubic",
-      from: { clipInset: ctx.rtl ? [-20, 0, -20, 100] : [-20, 100, -20, 0] }, to: { clipInset: [-20, 0, -20, 0] }
+      from: { clipInset: ctx.rtl ? [-20, 0, -20, 100] : [-20, 100, -20, 0] }, to: { clipInset: [-20, 0, -20, 0] },
+      rest: { clipInset: [-20, 0, -20, 0] }                             // the way out starts with the same room above and below, so a tail such as ق is never cut
     });
   });
   return marks.length ? at + dur : at;
