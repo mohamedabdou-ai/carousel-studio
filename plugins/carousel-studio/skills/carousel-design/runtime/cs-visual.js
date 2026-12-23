@@ -1928,7 +1928,7 @@ CS.visual._.register("settle",settle)})();
         var row = K.set(K.el("span", "cs-id-dots"), { "aria-hidden": "true" });
         for (var j = 0; j < cx.total; j++) row.appendChild(K.set(K.el("i"), { "data-on": j === cx.index ? 1 : 0 }));
         n.appendChild(row);
-      } else n.innerHTML = '<bdi dir="ltr" class="cs-ltr" data-run="number">' + K.esc(conv(cx.index + 1) + " / " + conv(cx.total)) + "</bdi>";
+      } else n.innerHTML = '<bdi dir="ltr" class="' + (cx.digits === "arabic-indic" ? "cs-num" : "cs-ltr") + '" data-run="number">' + K.esc(conv(cx.index + 1) + " / " + conv(cx.total)) + "</bdi>";
       footer.appendChild(n);
     }
     return { header: header, footer: footer };
