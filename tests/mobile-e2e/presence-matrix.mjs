@@ -99,7 +99,8 @@ export async function runPresenceMatrix(page, showcase, { variants, surfaces, sh
           const c = group[i], d = el.dataset;
           const read = { key: c.key, id: c.id, type: d.type, variant: d.variant, direction: el.dir, tone: d.tone || null,
             person: !!el.querySelector("[data-presenter-pose] img"), texture: d.texture || "none", highlight: d.hl, counter: el.querySelector(".cs-counter")?.textContent || "" };
-          if (read.type !== c.type || read.variant !== c.variant || read.direction !== (spec.locale.dialect === "en" ? "ltr" : "rtl"))
+          const shown = c.variant === "ghost-number" && d.anchorKind ? "base" : c.variant;   // a drawing takes the place of the faint number (2.1)
+          if (read.type !== c.type || read.variant !== shown || read.direction !== (spec.locale.dialect === "en" ? "ltr" : "rtl"))
             throw new Error("Wrong rendered layout: " + JSON.stringify({ expected: c, actual: read }));
           if (read.texture !== c.texture || read.highlight !== c.highlight || (surfaces && d.tone && read.tone !== c.tone))
             throw new Error("Wrong rendered surface: " + JSON.stringify({ expected: c, actual: read }));
