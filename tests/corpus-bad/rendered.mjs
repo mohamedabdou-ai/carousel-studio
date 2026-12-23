@@ -213,6 +213,61 @@ const isSev = (f, ...s) => s.includes(f.sev);
 const label = (f) => `${f.rule}${f.slide ? "@" + f.slide : ""}`;
 const sum = (into, add) => { for (const [k, v] of Object.entries(add)) into[k] = (into[k] || 0) + v; return into; };
 
+// Compare actual glyph positions. Source offsets distinguish mirrored punctuation from glyph shapes.
+export async function checkBidi(page) {
+  const cases = readJson(path.join(ROOT, "tests/fixtures/bidi-strings.json")).visualCases;
+  return page.evaluate(async cases => {
+    const failures = [], dialects = ["eg", "gulf", "levant", "msa-white", "en"];
+    for (const dialect of dialects) {
+      const slide = { id: "s02", n: 2, type: "item", title: "دليل", body: "مثال" };
+      const spec = { style: { presetId: "creator@1.0" }, locale: { dialect, digits: "western" }, slides: [slide] };
+      const tokens = CS.core.resolve.slide(CS.core.resolve.post(spec, null), slide);
+      const cx = CS.core.compose.context(spec, slide, tokens, null, {});
+      const el = CS.core.compose.slide(spec, slide, tokens, null, { mode: "export" });
+      document.body.append(el);
+      const slot = document.createElement("div");
+      slot.style.cssText = "font:36px/1.6 var(--cs-font-body,Arial);white-space:normal;width:1000px";
+      el.append(slot);
+      function box(piece) {
+        const start = slot.textContent.indexOf(piece);
+        if (start < 0) throw new Error("Missing " + piece + " in " + slot.textContent);
+        const walker = document.createTreeWalker(slot, NodeFilter.SHOW_TEXT), range = document.createRange();
+        let n, pos = 0;
+        while ((n = walker.nextNode())) {
+          if (start >= pos && start < pos + n.length) range.setStart(n, start - pos);
+          if (start + piece.length <= pos + n.length) { range.setEnd(n, start + piece.length - pos); break; }
+          pos += n.length;
+        }
+        return range.getBoundingClientRect();
+      }
+      for (const c of cases) {
+        slot.style.width = "1000px";
+        slot.innerHTML = CS.core.compose.html(c.text, cx);
+        await document.fonts.ready;
+        const expected = c[cx.dir].split(" "), rects = expected.map(box);
+        const issue = why => failures.push(dialect + " " + c.text + " " + why);
+        if (slot.textContent !== c.text) issue("copy changed");
+        if (rects.some((r, i) => r.width <= 0 || i && r.left < rects[i - 1].right - 1))
+          issue("left to right: " + [...expected].sort((a, b) => box(a).left - box(b).left).join(" "));
+        const name = c.text.split(" ").find(w => w.includes("\u00a0"));
+        if (!name) continue;
+        const parts = name.split("\u00a0");
+        const width = box(parts.at(-1)).right - box(parts[0]).left;
+        slot.style.width = Math.ceil(width + 2) + "px";
+        const fitted = parts.map(box);
+        if (fitted.some((r, i) => Math.abs(r.top - fitted[0].top) > r.height / 2 || i && r.left < fitted[i - 1].right - 1))
+          issue("NBSP name broke or reversed despite fitting");
+        slot.style.width = Math.ceil(Math.max(...fitted.map(r => r.width)) + 3) + "px";
+        const bounds = slot.getBoundingClientRect();
+        if (parts.map(box).some(r => r.left < bounds.left - 1 || r.right > bounds.right + 1))
+          issue("oversize name overflowed instead of wrapping");
+      }
+      el.remove();
+    }
+    return { failures, count: cases.length * dialects.length };
+  }, cases);
+}
+
 /** The whole rendered corpus. Returns { problems, lines, executed } and never throws for a corpus failure. */
 export async function runRenderedCorpus({ only = null, png = null, floor = false, shape = true } = {}) {
   const problems = [], lines = [], executed = {};
@@ -220,6 +275,11 @@ export async function runRenderedCorpus({ only = null, png = null, floor = false
   if (shape) problems.push(...checkCorpusShape(rendered, slice));   // run.mjs checks this itself and passes shape: false
   const { page, browser, errors, close } = await openPage({ floor });
   try {
+    if (!only) {
+      const bidi = await checkBidi(page);
+      problems.push(...bidi.failures);
+      lines.push("Bidi geometry: " + bidi.count + " cases, " + bidi.failures.length + " failures");
+    }
     if (png) fs.mkdirSync(png, { recursive: true });
     const brandOf = (d) => (d.brand ? readJson(path.join(ROOT, d.brand)) : null);
     const specOf = async (d, extra = []) => page.evaluate(({ base, patch }) => __q7a.patch(base, patch), { base: resolveRef(d.base), patch: [...d.patch, ...extra] });

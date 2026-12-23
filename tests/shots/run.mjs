@@ -65,6 +65,117 @@ const qa = (dir, out) => {
 };
 const rules = q => q.report.results.filter(f => f.sev && /^(SS1|A1)\./.test(f.rule)).map(f => `${f.sev} ${f.rule}`);
 
+test("shot edits after registration and placement", { timeout: 480000 }, async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cs-shot-edits-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  makePost(dir);
+  const file = path.join(dir, "spec.json"), image = path.join(dir, "control.png");
+  const browser = await chromium.launch(CHROME ? { executablePath: CHROME } : {});
+  try {
+    const page = await browser.newPage({ viewport: { width: 800, height: 600 }, offline: true });
+    // This dark control crosses row 54 and touches the top. Snapping used to undo the trim.
+    await page.setContent('<body style="margin:0"><div style="width:180px;height:80px;background:#111"></div></body>');
+    await page.screenshot({ path: image });
+    await page.setContent('<body style="margin:0;border-left:96px solid #123;height:600px;padding-left:20px;font:24px/80px Arial,sans-serif">Manage notifications<br>Display preferences<br>Privacy settings<br>Change password</body>');
+    await page.screenshot({ path: path.join(dir, "sidebar.png") });
+  } finally { await browser.close(); }
+  shot(dir, ["register", "--file", image, "--step", "1", "--source", "creator", "--text-px", "32"]);
+  shot(dir, ["register", "--file", path.join(dir, "sidebar.png"), "--step", "2", "--source", "creator"]);
+  const base = read(file), original = path.join(dir, base.assets[0].shot.original.file);
+
+  await t.test("a solid sidebar does not hide the text rows from the measurement", () => {
+    const s = base.assets[1].shot;
+    assert.equal(s.textPxFrom, "measured");
+    assert.ok(s.textPx >= 16 && s.textPx <= 26, `24px UI font measured at ${s.textPx}`);
+  });
+
+  await t.test("explicit pixel and relative edges stay put, even through ink", () => {
+    for (const args of [["--rect", "0,54,800,546"], ["--region", "0,0.09,1,0.91"], ["--rect", "0,54,800,546", "--ratio", "4:3"]]) {
+      const crop = shot(dir, ["crop", "--asset", "shot-1", ...args]);
+      assert.deepEqual(crop.view, { x: 0, y: 54, w: 800, h: 546 });
+      assert.equal(read(file).assets[0].height, 546);
+      if (args.includes("--ratio")) assert.match(crop.messages.join(" "), /--ratio لوحدها/);
+    }
+  });
+
+  await t.test("automatic edges report the exact movement from the suggested crop", () => {
+    write(file, base);
+    // The centred 8:5 proposal starts at y=50. Only the top crosses the control.
+    const crop = shot(dir, ["crop", "--asset", "shot-1", "--ratio", "8:5"]);
+    assert.equal(crop.view.y, 0);
+    assert.deepEqual(crop.edgeMoves, { top: -50 });
+    assert.match(crop.messages.join(" "), /العليا.*50 بكسل/);
+  });
+
+  await t.test("a stated or estimated text height can be corrected without touching pixels", () => {
+    write(file, base);
+    for (const a of base.assets) {
+      shot(dir, ["crop", "--asset", a.id, "--text-px", "27"]);
+      const saved = read(file).assets.find(x => x.id === a.id);
+      assert.equal(saved.shot.textPx, 27);
+      assert.equal(saved.shot.textPxFrom, "stated");
+      assert.equal(saved.ref, a.ref);
+      assert.deepEqual(saved.shot.steps, a.shot.steps);
+    }
+    for (const n of ["0", "401", "NaN", "Infinity"]) shot(dir, ["crop", "--asset", "shot-1", "--text-px", n], 64);
+    const crop = shot(dir, ["crop", "--asset", "shot-1", "--text-px", "35", "--rect", "0,90,800,500"]);
+    assert.equal(crop.view.h, 500);
+    assert.equal(read(file).assets[0].shot.textPx, 35);
+  });
+
+  await t.test("only the picture now on a slide is laid out again after a crop, including older posts", () => {
+    write(file, base);
+    shot(dir, ["place", "--asset", "shot-1", "--slide", "s02"], [0, 1]);
+    const first = read(file);
+    const plain = shot(dir, ["crop", "--asset", "shot-1", "--rect", "0,90,800,500"]);
+    assert.equal(plain.placed[0].slideId, "s02");
+    assert.match(read(file).slides[1].free.css, /\.f-shot\{aspect-ratio:1\.6\}/);
+    shot(dir, ["place", "--asset", "shot-2", "--slide", "s02"], [0, 1]);
+    const swapped = read(file);
+    shot(dir, ["remove", "shot-2"], 75);
+    // 2.0 left the first picture's layout behind when a different one took its place.
+    const legacy = structuredClone(swapped);
+    legacy.assets[0].shot.layout = first.assets[0].shot.layout;
+    write(file, legacy);
+    const crop = shot(dir, ["crop", "--asset", "shot-2", "--rect", "0,90,800,400"]);
+    assert.equal(crop.placed[0].measured.pictures, 1);
+    const after = read(file);
+    assert.match(after.slides[1].free.html, /data-picture="shot-2"/);
+    assert.match(after.slides[1].free.css, /\.f-shot\{aspect-ratio:2\}/);
+    assert.equal(after.assets[1].height, 400);
+    assert.equal(after.assets[0].shot.layout, undefined);
+    assert.equal(swapped.assets[0].shot.layout, undefined);
+  });
+
+  await t.test("remove refuses active bindings and keeps the unused original", () => {
+    const id = "shot-1";
+    for (const bind of [
+      s => { s.slides[1].media = { slot: "screenshot", assetId: id }; },
+      s => { s.slides[1].media = { slot: "photo", backdropAssetId: id }; },
+      s => { s.slides[1].cta = { kind: "save", text: "احفظ", assetId: id }; },
+      s => { s.slides[1].free = { html: '<div data-picture = "shot-1"></div>', css: "" }; },
+      s => { s.cover.motion.plateAssetId = id; },
+      s => { s.cover.presenter = { assetId: id }; },
+      s => { s.cover.logo = { assetId: id }; },
+      s => { s.style.footerAvatarAssetId = id; },
+      s => { s.assets[1].shot.zoomOf = id; },
+      s => { s.assets[1].shot.callouts = [{ id: "c1", kind: "zoom", zoom: { asset: id } }]; }
+    ]) {
+      const spec = structuredClone(base); bind(spec); write(file, spec);
+      const refused = shot(dir, ["remove", id], 75);
+      assert.match(refused.error.message, /shot-1/);
+      assert.deepEqual(read(file), spec);
+    }
+    const unused = structuredClone(base);
+    unused.slides[1].title = id; // a word in the copy is not an asset binding
+    write(file, unused);
+    shot(dir, ["remove", id]);
+    assert.deepEqual(read(file).assets.map(a => a.id), ["shot-2"]);
+    assert.ok(fs.readFileSync(original).equals(fs.readFileSync(image)));
+    shot(dir, ["remove", id], 66);
+  });
+});
+
 test("screenshots: register, prepare, callouts, place, the gates, and what a restyle keeps", { timeout: 1500000 }, async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cs-shots-test-"));
   try {
@@ -168,12 +279,12 @@ test("screenshots: register, prepare, callouts, place, the gates, and what a res
     // a picture is never cut: in every look the frame has the picture's own ratio (contain, not cover), which place checks on the finished layout
     assert.deepEqual(shot(dir, ["place", "--slide", "s02", "--asset", "shot-1"]).cutLooks, [], "no look draws the picture cut");
 
-    // 7. a crop edge never runs through a line of text: it moves to the gap, and --exact keeps the rectangle as given
+    // 7. an explicit edge through text is respected, with or without the legacy --exact flag
     shot(dir, ["register", "--file", A, "--step", "1", "--source", "creator", "--text-px", "34", "--id", "shot-cut"]);
     const cut = shot(dir, ["crop", "--asset", "shot-cut", "--rect", `0,${lineY},1280,500`]);
-    assert.ok(cut.messages.some(m => /حرّكنا حافة القص/.test(m)), "the output says the edge moved: " + cut.messages.join(" | "));
+    assert.equal(cut.view.y, lineY);
     const rectCut = read(path.join(dir, "spec.json")).assets.find(a => a.id === "shot-cut").shot.steps.find(x => x.op === "crop").rect;
-    assert.notEqual(rectCut.y, lineY, "the top edge moved off the line it cut");
+    assert.equal(rectCut.y, lineY, "an explicit edge stays where the user set it");
     shot(dir, ["crop", "--asset", "shot-cut", "--rect", `0,${lineY},1280,500`, "--exact"]);
     assert.equal(read(path.join(dir, "spec.json")).assets.find(a => a.id === "shot-cut").shot.steps.find(x => x.op === "crop").rect.y, lineY, "--exact keeps the rectangle");
     shot(dir, ["crop", "--asset", "shot-cut", "--reset"]);

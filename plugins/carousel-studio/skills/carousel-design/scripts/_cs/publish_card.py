@@ -1,11 +1,11 @@
-"""The pre-publish card and the reasons it is refused (CONTRACT 8.10). Built only from ``publish/handoff.json``; at the moment it is shown
+"""The pre-publish card and the reasons it is refused (CONTRACT 8.10). Built from the handoff plus live creator confirmations; at the moment it is shown
 everything on it is compared with its source again. Every refusal is a plain sentence for the creator with its next step."""
 from __future__ import annotations
 
 from datetime import datetime
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from . import CSError
+from . import CSError, claims, qa
 from .text import format_number
 from .publish import (approval_problems, blocking_claims, count_chars, explain, handoff_differs, handoff_problem, kit_state, load_handoff, recheck_kit, route_line, say,
                       _mb, _num, _digits)
@@ -57,7 +57,7 @@ def refusals(post_dir, spec: dict, brand, dialect: str, now=None) -> list[dict]:
 
 
 def render_card(handoff: dict, dialect: str, spec=None) -> dict:
-    """The card, built only from ``handoff.json``. One message, compact: the slide list and the per-file alt text are counts, rows with nothing
+    """The card, built from the handoff and current claim decisions. One message, compact: the slide list and the per-file alt text are counts, rows with nothing
     to show are left out, the caption is shown in full unless it passes CARD_CAPTION_SHOWN characters, and then the cut is marked and the full
     count given. Nothing on it is an internal code: no revision number, no hash."""
     L = lambda key, **v: say("labels", key, dialect, **v)
@@ -126,6 +126,16 @@ def render_card(handoff: dict, dialect: str, spec=None) -> dict:
     if aside:
         items = ("، " if arabic else ", ").join(("«%s»" if arabic else "\"%s\"") % a["text"] for a in aside[:3])
         tail.append(L("quietClaims", items=items))
+    # A confirmation can come after the handoff was built. Show the claim from the current post, never the creator's private reply.
+    rows = [c for c in (spec or {}).get("claims") or [] if isinstance(c, dict)]
+    confirmed = [c for c in rows if qa.creator_attested(c)]
+    if confirmed:
+        fields = claims.present_texts(spec, lines=True)
+        live = [c["text"] for c in confirmed if " ".join(c["text"].split()) in
+                qa.live_attestations(rows, c["where"], fields.get(c["where"], ""))]
+        if live:
+            items = ("، " if arabic else ", ").join(("«%s»" if arabic else "\"%s\"") % t for t in live[:3])
+            tail.append(L("creatorClaims", items=items))
     never = (route or {}).get("never") or []
     if never:
         tail.append(L("never", list=("؛ " if arabic else "; ").join(never)))        # his own words, under his own label

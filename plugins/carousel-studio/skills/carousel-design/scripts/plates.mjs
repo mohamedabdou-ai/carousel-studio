@@ -6,7 +6,7 @@
  *   [--prompt-id ID --tool REF --text-checked-at ISO] (embed without a manifest record)
  *   [--layout-type proof --variant screenshot --slot screenshot]
  * node plates.mjs pose --source PHOTO --out FILE.webp [--edge right|left] [--max-side PX]
- * node plates.mjs shot list|register|crop|cover|scale|callout|place|check --dir POST ...   real screenshots (shots.mjs, plates.md "Screenshots")
+ * node plates.mjs shot --help   real screenshots (shots.mjs, plates.md "Screenshots")
  * Shared options: --spec FILE --chromium PATH --headed --timeout MS.
  * JSON goes only to stdout; progress and cs-error messages go to stderr.
  */
@@ -21,7 +21,7 @@ import { EXIT, LaneError, launchChromium, buildStudioPage, serveDirectory, prese
 import { readPlanSource, savePlanSpec } from "./plan.mjs";
 import { validateManifest, refCap, makeAsset, attachPlate, plateFindings } from "./plates-lib.mjs";
 import { measureSlots, fitImage, preparePose } from "./plates-browser.mjs";
-import { runShot, shotText } from "./shots.mjs";
+import { runShot, shotText, USAGE as SHOT_USAGE } from "./shots.mjs";
 
 const SK = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const COMMANDS = ["slots", "fit", "embed", "apply", "restyle", "check", "pose"];
@@ -203,7 +203,8 @@ async function pictureSlots(page, spec, brand, rows) {
 }
 
 export async function runPlates(argv, { log = m => process.stderr.write(m + "\n") } = {}) {
-  // Real screenshots of a tool on how-to slides: node plates.mjs shot list|register|crop|cover|scale|callout|place|check
+  // Real screenshots of a tool on how-to slides.
+  if (argv[0] === "shot" && ["--help", "-h"].includes(argv[1])) return { code: 0, help: SHOT_USAGE };
   if (argv[0] === "shot") return runShot(argv.slice(1), { log });
   const o = parseArgs(argv);
   if (o.help) return { code: 0, help: USAGE };

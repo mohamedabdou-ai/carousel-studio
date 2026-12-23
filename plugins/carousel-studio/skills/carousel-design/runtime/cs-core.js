@@ -2355,7 +2355,8 @@ CS.core.format = function format(template, params) {
   
   function prep(value, cx) {
     var s = T().normalize(value == null ? "" : value);
-    s = s.replace(/[\u00A0\u2009\u202F]/g, " ")
+    // Preserve the writer's glue inside Latin names and versions. Other spacing follows the house rules.
+    s = s.replace(/(?<![A-Za-zÀ-ɏ0-9])\u00A0|\u00A0(?![A-Za-zÀ-ɏ0-9])|[\u2009\u202F]/g, " ")
     .replace(/[\u00AD\u061C\u200B\u200E\u200F\u202A-\u202E\u2060\u2066-\u2069\uFEFF]/g, "")
     .replace(/[\p{Cc}\p{Cn}\p{Cs}]/gu, function (ch) { return /[\t\n\r]/.test(ch) ? ch : ""; });
     s = s.replace(/\.{3,}/g, "…");
@@ -2371,7 +2372,9 @@ CS.core.format = function format(template, params) {
     var opts = { digits: cx.digits, lang: cx.lang, markup: o.markup !== false, wordSpans: o.words !== false };
     if (o.kashidaWord) { opts.kashidaWord = o.kashidaWord; opts.allowKashida = !!cx.tokens.decor.kashida.allowed; }
     var text = prep(value, cx);
-    return cx.lang === "ar" ? mixed(text, opts) : T().toHTML(text, opts);
+    var body = cx.lang === "ar" ? mixed(text, opts) : T().toHTML(text, opts);
+    // Emergency breaks only when the whole name exceeds the line.
+    return text.includes("\u00a0") ? '<span style="overflow-wrap:anywhere">' + body + '</span>' : body;
   }
   var CLITIC = new RegExp("^([" + AR_CH + "\\u200C\\u200D]+)(?=[\"'«“]*[A-Za-zÀ-ɏ0-9\\u0660-\\u0669@#%٪$€£])");
   var SENTENCE_END = /[.،؛؟:;!?—&…]$/;
@@ -2460,16 +2463,21 @@ CS.core.format = function format(template, params) {
         var latinSemi = /[A-Za-z0-9];$/.test(end.text) && ltr(next) && next.kind === "latin";
         if (SENTENCE_END.test(end.text) && !latinSemi || /["»”]$/.test(end.text)) break;
         if (ltr(next) && next.kind === "latin") { run.push(next); j++; continue; }
-        if (next.text === "&" && words[j + 2] && ltr(words[j + 2]) && words[j + 2].kind === "latin" && !/[\n\r]/.test(words[j + 2].sep)) {
+        if ((next.text === "&" || next.text === "/") && words[j + 2] && ltr(words[j + 2]) && words[j + 2].kind === "latin" && !/[\n\r]/.test(words[j + 2].sep)) {
           run.push(next, words[j + 2]); j += 2; continue;
         }
         // Product versions and model integers keep their name/number order in one binding.
-        if (next.kind === "number" && VERSION.test(T().digits.convert(next.text, "western").replace(RUN_TAIL, ""))) {
-          run.push(next); j++; version = true;
+        if (next.kind === "number" && VERSION.test(T().digits.convert(next.text, "western").replace(RUN_TAIL, "").replace(/\)$/, ""))) {
+          run.push(next); j++;
+          if (next.sep === "\u00a0" || words[j + 1]?.sep === "\u00a0") continue;
+          version = true;
         }
         break;
       }
       var end = run[run.length - 1], punctuation = RUN_TAIL.exec(end.text), tail = null;
+      // A closing bracket belongs to the surrounding Arabic phrase if its opener is outside this run.
+      if (/\)[.,،؛؟:;!?—&…]*$/.test(end.text) && !run.some(part => part.text.includes("(")))
+        punctuation = /\)[.,،؛؟:;!?—&…]*$/.exec(end.text);
       if (punctuation) {
         var count = punctuation[0].length;
         run[run.length - 1] = { ...end, text: end.text.slice(0, -count), end: end.end - count };

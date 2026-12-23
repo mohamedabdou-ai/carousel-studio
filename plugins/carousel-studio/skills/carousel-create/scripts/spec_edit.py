@@ -344,7 +344,7 @@ def claim_command(args, spec):
                 row["caveat"] = args.caveat
             notes.append("sourced %s as %s" % (row["id"], args.type))
         elif action in ("attest", "dismiss") and args.creator:
-            if not args.words:
+            if not (args.words or "").strip():
                 usage("the creator's own words are needed: --creator --words \"what he typed\"")
             rows = [csclaims.parse_ref(spec, args.ref)] if args.ref else [
                 c for c in spec["claims"] if c.get("introducedBy") == "creator-script" and c.get("status") == "not-checked"
@@ -743,7 +743,7 @@ def main(argv=None):
                 notes = lane.replay_edits(spec, record, managed)
                 lane.bind_all(spec)
                 lane.bump(spec, previous, brand, spec_path.parent)
-                csclaims.refresh(spec, "team")
+                csclaims.refresh(spec, "team", previous)
                 keep = lane.recorded_keeps(record, spec)
                 rep = lane.check_spec(spec, brand, keep, legacy=True)
                 lane.saved_keep_marks(spec, rep, record)

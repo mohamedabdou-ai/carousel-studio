@@ -2,7 +2,8 @@
 /* Real screenshots on how-to slides. Reached as `node plates.mjs shot <command>` or directly as `node shots.mjs <command>`.
  *   list      --dir POST                                  the shot list the art director wrote (shots/shot-list.json) and what is registered
  *   register  --dir POST --file IMG --step N --source creator|captured [--page URL] [--text-px N] [--id ID] [--alt TEXT]
- *   crop      --dir POST --asset ID (--rect x,y,w,h | --region x,y,w,h | --reset) [--ratio W:H]
+ *   crop      --dir POST --asset ID [--rect x,y,w,h | --region x,y,w,h | --ratio W:H | --reset] [--text-px N]
+ *   remove ID --dir POST                                  unregister an unused shot, keeping its original
  *   cover     --dir POST --asset ID (--rect x,y,w,h | --clear)   the block takes the look's ink
  *   scale     --dir POST --asset ID --width PX [--max-upscale N]
  *   callout   --dir POST --asset ID add|move|remove --id c1 [--rect x,y,w,h] [--kind box|arrow|zoom] [--n N] [--label TEXT]
@@ -25,10 +26,10 @@ import { refCap } from "./plates-lib.mjs";
 import * as L from "./shots-lib.mjs";
 
 const SK = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const COMMANDS = ["list", "register", "crop", "cover", "scale", "callout", "place", "replace", "check"];
+const COMMANDS = ["list", "register", "crop", "remove", "cover", "scale", "callout", "place", "replace", "check"];
 const FLAGS = new Set(["reset", "clear", "headed", "replace", "fit", "exact"]);
 const VALUE = ["dir", "spec", "brand", "file", "step", "source", "page", "text-px", "id", "alt", "asset", "rect", "region", "ratio", "width", "max-upscale", "kind", "n", "label", "slide", "with", "recipe", "format", "timeout", "chromium"];
-export const USAGE = "usage: node plates.mjs shot list|register|crop|cover|scale|callout|place|check --dir POST ...  (see plates.md, section Screenshots)";
+export const USAGE = `usage: node plates.mjs shot ${COMMANDS.join("|")} --dir POST ...  (see plates.md, section Screenshots)\n       node plates.mjs shot crop --dir POST --asset ID [--rect x,y,w,h | --region x,y,w,h | --ratio W:H | --reset] [--text-px N]\n       node plates.mjs shot remove ID --dir POST`;
 // every message is Arabic first and English after it (the repo's pattern); a message already written in both is left alone
 const lead = code => code === EXIT.USAGE ? "استخدام غلط: " : code === 75 ? "تعارض: " : code === EXIT.NOINPUT ? "ملف أو سجل ناقص: " : "مشكلة في اللقطة: ";
 const fail = (msg, code = EXIT.BLOCK) => { throw new LaneError(code === EXIT.USAGE ? "E_USAGE" : "E_SCHEMA", /[؀-ۿ]/.test(msg) ? msg : lead(code) + msg, code); };
@@ -40,8 +41,10 @@ export function parseShotArgs(argv) {
   if (o.command === "callout") { o.action = argv[1]; i = 2; if (!["add", "move", "remove"].includes(o.action)) fail("callout needs add, move or remove", EXIT.USAGE); }
   for (; i < argv.length; i++) {
     const a = argv[i];
+    if (o.command === "remove" && !a.startsWith("--") && !o.asset) { o.asset = a; continue; }
     if (!a.startsWith("--")) fail("خيار مش معروف: " + a + " (unknown argument)", EXIT.USAGE);
     const name = a.slice(2);
+    if (o.command === "remove" && name === "asset" && o.asset) fail("حدّد لقطة واحدة للحذف (remove takes one id)", EXIT.USAGE);
     if (FLAGS.has(name)) { o[name] = true; continue; }
     if (!VALUE.includes(name)) fail("خيار مش معروف: " + a + " (unknown argument)", EXIT.USAGE);
     const v = argv[++i];
@@ -127,8 +130,13 @@ async function prepare(page, ref, steps, cap) {
         const lum = new Uint8Array(w);
         for (let x = 0; x < w; x++) lum[x] = (d[(y * w + x) * 4] * 0.2126 + d[(y * w + x) * 4 + 1] * 0.7152 + d[(y * w + x) * 4 + 2] * 0.0722) | 0;
         const sorted = Array.from(lum).sort((a, b) => a - b), med = sorted[w >> 1];
-        let ink = 0; for (let x = 0; x < w; x++) if (Math.abs(lum[x] - med) > 70) ink++;
-        if (ink >= 3 && ink < w * 0.45) run++; else { if (run) out.push(run); run = 0; }
+        // Solid sidebars would join every row into one run. Ignore foreground touching
+        // the outer edges, but keep small dots and descenders inside the row.
+        let left = 0, right = w - 1;
+        while (left < w && Math.abs(lum[left] - med) > 70) left++;
+        while (right > left && Math.abs(lum[right] - med) > 70) right--;
+        let ink = 0; for (let x = left; x <= right; x++) if (Math.abs(lum[x] - med) > 70) ink++;
+        if (ink >= 2 && ink < w * 0.45) run++; else { if (run) out.push(run); run = 0; }
       }
       if (run) out.push(run);
       return out;
@@ -168,8 +176,7 @@ async function lumaGrid(page, ref) {
   }, ref);
 }
 
-/** One 0/1 per row of a picture: 1 when the row carries ink (text, an icon) without being a rule across the picture. The same projection that
- * `prepare` uses to measure the smallest text; here it tells where a crop would cut a line. */
+/** Crop proposals protect controls too, including ones touching a picture edge. */
 async function inkRows(page, ref) {
   return page.evaluate(async ref => {
     const im = new Image(); im.src = ref; await im.decode();
@@ -203,11 +210,26 @@ async function inkCols(page, ref, y, h) {
 }
 
 /** A crop rectangle with every edge moved off any line of text or control: the top and bottom to the nearest gap between lines, then the
- * left and right to the nearest clear column of the rows that remain (the ratio kept when one is wanted). Returns {rect, moved, clean}. */
+ * left and right to the nearest clear column of the rows that remain (the ratio kept when one is wanted). Returns {rect, clean}. */
 async function snapCrop(page, p, a, rect, ratio) {
   const ref = originalFile(p, a.shot).ref, rows = L.snapRect(rect, await inkRows(page, ref), { ratio, original: a.shot.original });
+  if (!L.validRect(rows.rect, a.shot.original)) return { rect, clean: false };
   const cols = L.snapColumns(rows.rect, await inkCols(page, ref, rows.rect.y, rows.rect.h), { ratio, original: a.shot.original });
-  return { rect: cols.rect, moved: rows.moved || cols.moved, clean: rows.clean && cols.clean };
+  return { rect: cols.rect, clean: rows.clean && cols.clean };
+}
+
+/** Signed edge displacements in original pixels, positive toward the bottom/right. */
+function reportEdges(id, from, to, messages) {
+  const dx = to.x - from.x, dy = to.y - from.y, moves = {};
+  for (const [edge, label, delta, negative, positive] of [
+    ["top", "العليا", dy, "لفوق", "لتحت"], ["bottom", "السفلى", dy + to.h - from.h, "لفوق", "لتحت"],
+    ["left", "الشمال", dx, "للشمال", "لليمين"], ["right", "اليمين", dx + to.w - from.w, "للشمال", "لليمين"]
+  ]) {
+    if (!delta) continue;
+    moves[edge] = delta;
+    messages.push(`حرّكنا حافة القص ${label} في ${id} ${Math.abs(delta)} بكسل ${delta < 0 ? negative : positive}.`);
+  }
+  return moves;
 }
 
 async function imageSize(page, ref) {
@@ -282,6 +304,25 @@ function note(...lines) { return lines.filter(Boolean); }
 
 function requireAsset(p, o) { if (!o.asset) fail("--asset ناقص (--asset is required)", EXIT.USAGE); return assetOf(p.spec, o.asset); }
 
+function setTextPx(shot, value) {
+  const n = Number(value);
+  if (!(n >= 1 && n <= 400)) fail("--text-px هو ارتفاع أصغر نص في الأصل، من 1 لـ400 بكسل (expected 1 to 400 pixels)", EXIT.USAGE);
+  shot.textPx = n;
+  shot.textPxFrom = "stated";
+}
+
+function doRemove(o, p) {
+  const a = requireAsset(p, o), id = a.id, spec = p.spec;
+  const slide = spec.slides.find(s => [s.media?.assetId, s.media?.backdropAssetId, s.cta?.assetId].includes(id) || L.picturesOf(s.free?.html).includes(id));
+  const linked = spec.assets.find(x => x.shot?.zoomOf === id || x.shot?.callouts?.some(c => c.zoom?.asset === id));
+  const where = slide ? `الشريحة ${slide.n}` :
+    [spec.cover?.motion?.plateAssetId, spec.cover?.presenter?.assetId, spec.cover?.logo?.assetId].includes(id) ? "الغلاف" :
+    spec.style?.footerAvatarAssetId === id ? "صورة التذييل في الستايل" : linked ? `تكبير اللقطة ${linked.id}` : null;
+  if (where) fail(`اللقطة ${id} لسه مستخدمة في ${where}. شيلها من هناك الأول. (Screenshot is still in use.)`, 75);
+  spec.assets = spec.assets.filter(x => x !== a);
+  return { changed: true, assetId: id, messages: [`شِلنا اللقطة ${id} من البوست. الأصل محفوظ في ${a.shot.original.file}.`] };
+}
+
 async function rebuildPicture(page, p, a, cap) {
   const orig = originalFile(p, a.shot), steps = a.shot.steps;
   const out = await prepare(page, orig.ref, steps, cap);
@@ -314,7 +355,7 @@ async function doRegister(o, p, log) {
     const size = await imageSize(page, ref);
     if (size.width > 16384 || size.height > 16384) fail("the picture is larger than 16384 px a side");
     const shot = { v: 1, kind: "screenshot", step, source: { by: o.source, ...(o.page ? { page: o.page } : {}) }, original: { file: rel, sha256: L.sha256(bytes), width: size.width, height: size.height }, steps: [], callouts: [] };
-    if (o.textPx) { shot.textPx = Number(o.textPx); shot.textPxFrom = "stated"; if (!(shot.textPx > 0)) fail("--text-px هو ارتفاع أصغر نص بالبكسل (the height of the smallest text, in pixels of the original)", EXIT.USAGE); }
+    if (o.textPx !== undefined) setTextPx(shot, o.textPx);
     else { shot.textPx = Math.max(1, Math.round(size.height * L.TEXT_RATIO)); shot.textPxFrom = "assumed"; }
     if (row) shot.listed = { ...(row.page ? { page: row.page } : {}), screen: row.screen, control: row.control, ...(row.hide?.length ? { hide: row.hide } : {}) };
     const a = { id, kind: "image", ref, mime: MIME[ext], width: size.width, height: size.height, bytes: bytes.length, aiGenerated: false, mirror: "never", tool: "screenshot", ...(o.alt ? { alt: o.alt } : {}), shot };
@@ -329,7 +370,7 @@ async function doRegister(o, p, log) {
   atomicWrite(dest, bytes);
   (p.spec.assets ||= []).push(result);
   const msgs = note(`سجّلنا اللقطة ${id} للخطوة ${step} (${result.shot.original.width} × ${result.shot.original.height}). الملف الأصلي اتحفظ في ${rel}.`,
-    result.shot.textPxFrom !== "stated" ? `أصغر نص في اللقطة اتقاس من البكسلات: ${result.shot.textPx} بكسل. لو تعرف الرقم الحقيقي، سجّله بـ --text-px.` : null,
+    result.shot.textPxFrom !== "stated" ? `ارتفاع أصغر نص في اللقطة ${result.shot.textPx} بكسل ${result.shot.textPxFrom === "assumed" ? "بالتقدير" : "حسب القياس"}. لو تعرف الرقم الحقيقي، عدّله بالأمر shot crop --asset ${id} --text-px N.` : null,
     row?.page && o.page && !L.samePage(row.page, o.page) ? `ملحوظة: الصفحة (${o.page}) غير الصفحة المكتوبة في قايمة اللقطات (${row.page}).` : null,
     "بص على اللقطة بنفسك: لو فيها إيميل أو اسم أو مفتاح، غطّيه بالأمر cover قبل ما تكمل.");
   return { changed: true, assetId: id, ratio: result.width / result.height, messages: msgs, noteCodes: row?.page && o.page && !L.samePage(row.page, o.page) ? ["page-differs"] : [] };
@@ -337,24 +378,42 @@ async function doRegister(o, p, log) {
 
 async function doCrop(o, p) {
   const a = requireAsset(p, o), shot = a.shot, before = L.view(shot), cap = refCap(p.runtime.schema), said = [];
+  let edgeMoves = {};
+  if (o.textPx !== undefined) {
+    setTextPx(shot, o.textPx);
+    said.push(`سجّلنا ارتفاع أصغر نص في ${a.id} على إنه ${shot.textPx} بكسل في الأصل.`);
+  }
+  const explicit = o.rect || o.region;
+  if (!explicit && !o.ratio && !o.reset) {
+    if (o.textPx === undefined) fail("حدّد القص أو ارتفاع أصغر نص (crop needs --rect, --region, --ratio, --reset or --text-px)", EXIT.USAGE);
+    return { changed: true, assetId: a.id, textPx: shot.textPx, view: before, messages: said };
+  }
   if (o.reset) shot.steps = L.dropSteps(shot.steps, "crop");
   else {
-    let rect = o.rect ? L.parseRect(o.rect) : o.region ? (r => ({ x: r.x * shot.original.width, y: r.y * shot.original.height, w: r.w * shot.original.width, h: r.h * shot.original.height }))(L.parseRect(o.region)) : fail("crop needs --rect, --region or --reset", EXIT.USAGE);
+    let rect = explicit ? L.parseRect(explicit) : before;
+    if (o.region && !o.rect) rect = { x: rect.x * shot.original.width, y: rect.y * shot.original.height, w: rect.w * shot.original.width, h: rect.h * shot.original.height };
     let ratio = null;
-    if (o.ratio) { const [w, h] = o.ratio.split(":").map(Number); if (!(w > 0 && h > 0)) fail("--ratio is W:H", EXIT.USAGE); ratio = w / h; rect = L.withRatio(rect, ratio, shot.original); }
-    rect = { x: Math.round(rect.x), y: Math.round(rect.y), w: Math.round(rect.w), h: Math.round(rect.h) };
+    if (o.ratio) {
+      const parts = o.ratio.split(":").map(Number);
+      if (parts.length !== 2 || !parts.every(n => Number.isFinite(n) && n > 0)) fail("--ratio is W:H", EXIT.USAGE);
+      ratio = parts[0] / parts[1];
+      if (explicit) said.push("ثبّتنا الحواف اللي حدّدتها. لو عايز اقتراح قصّ بنسبة معيّنة، استخدم --ratio لوحدها.");
+      else rect = L.withRatio(rect, ratio, shot.original);
+    }
+    const x = Math.round(rect.x), y = Math.round(rect.y);
+    rect = { x, y, w: Math.round(rect.x + rect.w) - x, h: Math.round(rect.y + rect.h) - y };
     if (!L.validRect(rect, shot.original)) fail("the crop leaves the original (" + shot.original.width + " × " + shot.original.height + ")", EXIT.USAGE);
-    if (!o.exact) {
-      // a crop edge never runs through a line of text or a control: it moves to the nearest gap (--exact keeps the rectangle as given)
+    if (!explicit && !o.exact) {
       const snapped = await withPage(o, page => snapCrop(page, p, a, rect, ratio));
-      if (snapped.moved && L.validRect(snapped.rect, shot.original)) { rect = snapped.rect; said.push("حرّكنا حافة القص لأقرب فاصل عشان ماتقطعش سطر كلام أو عنصر."); }
+      edgeMoves = reportEdges(a.id, rect, snapped.rect, said);
+      rect = snapped.rect;
       if (!snapped.clean) said.push("حافة القص لسه بتقطع سطر كلام ومفيش فاصل قريب: وسّع القص أو قرّبه من الصف التاني (crop edge still cuts a line of text).");
     }
     shot.steps = L.setStep(shot.steps, { op: "crop", rect });
   }
   await withPage(o, page => rebuildPicture(page, p, a, cap));
   const lost = L.flagged(shot), now = L.view(shot);
-  return { changed: true, assetId: a.id, ratio: a.width / a.height, view: now, flagged: lost, previous: before,
+  return { changed: true, assetId: a.id, ratio: a.width / a.height, view: now, flagged: lost, previous: before, edgeMoves,
     messages: note(`القص بقى ${now.w} × ${now.h} من الأصل.`, ...said, lost.length ? `التعليقات ${lost.join("، ")} بقت خارج الصورة بعد القص: حرّكها أو وسّع القص.` : null) };
 }
 
@@ -423,7 +482,10 @@ async function doCallout(o, p) {
     let grown = L.withRatio({ x: px.x - m, y: px.y - m, w: px.w + 2 * m, h: px.h + 2 * m }, ratio, shot.original);
     // the close-up's edges move off any line of text, as long as the target stays inside
     const cut = (await withPage(o, page => snapCrop(page, p, a, grown, ratio))).rect;
-    if (cut.x <= px.x && cut.y <= px.y && cut.x + cut.w >= px.x + px.w && cut.y + cut.h >= px.y + px.h) grown = cut;
+    if (cut.x <= px.x && cut.y <= px.y && cut.x + cut.w >= px.x + px.w && cut.y + cut.h >= px.y + px.h) {
+      reportEdges(zid, grown, cut, msgs);
+      grown = cut;
+    }
     let z = p.spec.assets.find(x => x.id === zid);
     if (!z) { z = { id: zid, kind: "image", ref: a.ref, mime: a.mime, width: 1, height: 1, aiGenerated: false, mirror: "never", tool: "screenshot", shot: { ...structuredClone({ v: 1, kind: "screenshot", source: shot.source, original: shot.original, textPx: shot.textPx, textPxFrom: shot.textPxFrom }), step: shot.step, zoomOf: a.id, steps: [], callouts: [] } }; p.spec.assets.push(z); }
     z.shot.steps = [...shot.steps.filter(s => s.op === "cover"), { op: "crop", rect: grown }];
@@ -452,6 +514,7 @@ async function placeSlide(o, p, session, slideId, recipe, assetIds, log) {
   if (slide.type === "cover" || slide.type === "poster") fail("الغلاف مايشيلش لقطة، استخدم شريحة داخلية (a cover cannot hold a screenshot layout; use an inner slide)");
   if (slide.free && !/class="f-shot/.test(slide.free.html || "") && !o.replace) fail(`slide ${slideId} already has a layout that is not a screenshot layout; add --replace to lay it out again from its fields`, 75);
   const assets = assetIds.map(id => assetOf(p.spec, id)), map = byId(p.spec), rtl = rtlOf(p.spec);
+  if (!["step", "zoom", "pair"].includes(recipe) || (recipe !== "pair" && assets.length !== 1)) fail("استخدم صورة واحدة أو اختار pair لصورتين (step and zoom take one picture, pair takes two)", EXIT.USAGE);
   if (recipe === "zoom" && !map[assets[0].shot.zoomOf]) fail("the zoom recipe needs a picture cut with callout --kind zoom (its parent is shown as the locator)");
   if (recipe === "pair" && assets.length !== 2) fail("the pair recipe needs two pictures: --asset before --with after");
   // words a person edited in the Studio stay: the layout's own labels win over the record's
@@ -504,6 +567,8 @@ async function placeSlide(o, p, session, slideId, recipe, assetIds, log) {
   }
   if (Buffer.byteLength(free.html) > 12000 || Buffer.byteLength(free.css) > 6000) fail(`the layout is too big for a free slide (html ${Buffer.byteLength(free.html)} of 12000, css ${Buffer.byteLength(free.css)} of 6000): fewer callouts`);
   p.spec.slides.find(s => s.id === slideId).free = free;
+  // A new placement displaces the previous pictures. Keeping their layout would claim extra frames on the next edit.
+  for (const a of p.spec.assets) if (a.shot?.layout?.slide === slideId && !assetIds.includes(a.id)) delete a.shot.layout;
   const lookIds = Object.keys(seen);
   assets.forEach((a, i) => {
     a.shot.layout = { recipe, slide: slideId, ...(recipe === "pair" ? { role: i ? "after" : "before" } : {}), fit: Object.fromEntries(lookIds.map(l => [l, seen[l][i]?.w ?? 0])) };
@@ -552,6 +617,7 @@ async function doPlace(o, p, log) {
           const a = assetOf(p.spec, x.id), v = L.view(a.shot), want = L.withRatio(v, x.ideal, a.shot.original);
           if (Math.abs(want.w * want.h - v.w * v.h) < 4) continue;
           const snapped = await snapCrop(page, p, a, want, x.ideal);
+          reportEdges(a.id, want, snapped.rect, notes);
           a.shot.steps = L.setStep(a.shot.steps, { op: "crop", rect: snapped.rect });
           if (!snapped.clean) notes.push(`حافة القص في ${a.id} لسه بتقطع سطر كلام ومفيش فاصل قريب: قُص بنفسك قبل الصف اللي بيتقطع (crop edge still cuts a line of text).`);
           await rebuildPicture(page, p, a, cap); cut.push(a);
@@ -567,16 +633,10 @@ async function doPlace(o, p, log) {
   } finally { if (session) await session.close(); fs.rmSync(work, { recursive: true, force: true }); }
 }
 
-/** The slide that shows an asset: its own layout, its zoom parent's, or the layout of the picture it is an inset of. */
-function slideOf(spec, id) {
-  const all = spec.assets || [], a = all.find(x => x.id === id);
-  const holder = a?.shot?.layout ? a : all.find(x => x.shot?.layout && (x.shot.zoomOf === id || x.shot.callouts.some(c => c.zoom?.asset === id)));
-  return holder?.shot.layout.slide || null;
-}
-
 /** After a change to a picture, every slide that shows it is laid out again, so a re-crop moves the callouts with the picture. */
 async function replaceAfter(o, p, ids, log) {
-  const slides = [...new Set(ids.map(id => slideOf(p.spec, id)).filter(Boolean))].filter(id => p.spec.slides.find(s => s.id === id)?.free);
+  // A 2.0 post can have stale shot.layout records from replaced pictures. The drawn frames give the actual ids and pair order.
+  const slides = p.spec.slides.filter(s => /class="f-shot/.test(s.free?.html) && L.picturesOf(s.free.html).some(id => ids.includes(id)));
   if (!slides.length) return [];
   const work = fs.mkdtempSync(path.join(os.tmpdir(), "cs-shots-"));
   let session; const done = [];
@@ -584,9 +644,10 @@ async function replaceAfter(o, p, ids, log) {
     session = await openStudio(o, p, p.spec, work, log);
     const pre = await presenterInputs(session.page, p.spec, p.brand);
     p.brand = pre.brand ?? p.brand;
-    for (const slideId of slides) {
-      const held = (p.spec.assets || []).filter(x => x.shot?.layout?.slide === slideId).sort((x, y) => (x.shot.layout.role === "after") - (y.shot.layout.role === "after"));
-      done.push(await placeSlide(o, p, session, slideId, held[0].shot.layout.recipe, held.map(x => x.id), log));
+    for (const slide of slides) {
+      const held = L.picturesOf(slide.free.html, true);
+      const recipe = held.length === 2 ? "pair" : /class="f-loc /.test(slide.free.html) ? "zoom" : "step";
+      done.push(await placeSlide(o, p, session, slide.id, recipe, held, log));
     }
   } finally { if (session) await session.close(); fs.rmSync(work, { recursive: true, force: true }); }
   return done;
@@ -630,12 +691,12 @@ export async function runShot(argv, { log = m => process.stderr.write(m + "\n") 
   if (Number(process.versions.node.split(".")[0]) < 22) throw new LaneError("E_NO_CAPABILITY", "Node.js 22 or newer is required", EXIT.INTERNAL);
   process.env.PYTHONIOENCODING ||= "utf-8";
   const p = post(o);
-  const run = { list: doList, register: doRegister, crop: doCrop, cover: doCover, scale: doScale, callout: doCallout, place: doPlace, replace: doReplace, check: doCheck }[o.command];
+  const run = { list: doList, register: doRegister, crop: doCrop, remove: doRemove, cover: doCover, scale: doScale, callout: doCallout, place: doPlace, replace: doReplace, check: doCheck }[o.command];
   let result = await run(o, p, log);
-  if (result.changed && !["place", "replace"].includes(o.command)) {
+  if (result.changed && !["place", "replace", "remove", "register"].includes(o.command)) {
     // every slide that shows a changed picture is laid out again with it
     const touched = [result.assetId, ...(p.spec.assets || []).filter(a => a.shot?.zoomOf === result.assetId).map(a => a.id)];
-    const again = o.command === "register" ? [] : await replaceAfter(o, p, touched, log);
+    const again = await replaceAfter(o, p, touched, log);
     if (again.length) result.placed = again;
   }
   if (result.changed) {

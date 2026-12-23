@@ -252,6 +252,8 @@ test("D6: lone word, rows, headline width, families and Latin matching", opts, (
   assert.ok(has("lone-word", "D6.lone-word", "s01.body"));
   assert.ok(has("rows", "D6.rows"));
   assert.ok(has("headline-width", "D6.headline-width", "s01.headline"));
+  assert.equal(has("headline-852", "D6.headline-width"), false, "a fitted full-width headline is valid");
+  assert.ok(has("headline-1030", "D6.headline-width", "s01.headline"), "real overflow still warns");
   assert.ok(has("families", "D6.families"));
   assert.ok(has("latin-match", "D6.latin-match", "s01.body"));
   assert.equal(sev("lone-word", "D6.lone-word"), "FIX");

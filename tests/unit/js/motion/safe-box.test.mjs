@@ -18,8 +18,9 @@ export const TOLERANCE = 1;                 // px: rounding of the browser's lay
 //  * split: its two halves (the words of the headline, nothing else) slide in from beyond the slide edge at full opacity: the story of the recipe since 1.0. They are cut by the slide edge
 //    and by the 4:5 crop only inside the window FROM..UNTIL (measured: first and last offending frame, 0.87 s to 1.67 s), by at most `px` on that look (the measured worst, rounded up to the next pixel).
 //    A look that is not listed, a recipe that is not listed, another kind of element, an earlier start, a later end or a bigger number is a failure.
+// Interface split peaks at 353.796 px here on Windows and 354.6 px on Linux. Only this entrance is rounded up.
 export const PINS = {
-  split: { rules: ["slide", "crop"], from: 0.8, until: 1.7, who: ["headline-word"], px: { creator: 428, poster: 404, notebook: 270, heritage: 417, interface: 354, swiss: 274, presence: 308 } }
+  split: { rules: ["slide", "crop"], from: 0.8, until: 1.7, who: ["headline-word"], px: { creator: 428, poster: 404, notebook: 270, heritage: 417, interface: 355, swiss: 274, presence: 308 } }
 };
 
 const skill = path.join(process.cwd(), "plugins/carousel-studio/skills/carousel-design");
@@ -112,6 +113,8 @@ export default {
         const res = (over = {}) => ({ worst: { slide: 300, crop: 300 }, span: { slide: [0.87, 1.4], crop: [0.87, 1.4] }, who: { slide: ["headline-word"], crop: ["headline-word"] }, hits: [], restHits: [], ...over });
         const run = (id, look, r) => judge([{ key: id + "/" + look, id, look, res: r }]).bad;
         t.eq(run("split", "creator", res()), [], "the measured case passes");
+        t.eq(run("split", "interface", res({ worst: { slide: 354.6, crop: 354.6 } })), [], "the Linux split entrance fits its measured pin");
+        t.eq(run("split", "interface", res({ worst: { slide: 355.1, crop: 355.1 } })).length, 2, "both bounds catch even a fraction beyond the rounded pin");
         t.eq(run("split", "creator", res({ worst: { slide: 428, crop: 428 } })), [], "exactly the pin passes");
         t.ok(run("split", "creator", res({ worst: { slide: 429, crop: 300 } })).length === 1, "one pixel over the pin fails (slide)");
         t.ok(run("split", "poster", res({ worst: { slide: 300, crop: 405 } })).length === 1, "poster's pin is its own 404 px: one pixel over fails (crop)");

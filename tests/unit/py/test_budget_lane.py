@@ -28,6 +28,22 @@ class BudgetLaneTests(unittest.TestCase):
             rc = self.budget.main(["--post", str(self.post), "--lane", lane, *args])
         return rc, output.getvalue()
 
+    def test_director_second_look_names_the_flag_only_while_available(self):
+        dispatch = ("dispatch", "cs-creative-director")
+        self.assertEqual(self.cli("guided", "round", "review")[0], 0)
+        self.assertEqual(self.cli("guided", *dispatch)[0], 0)
+        before = self.record.read_bytes()
+        code, message = self.cli("guided", *dispatch)
+        self.assertEqual(code, 3)
+        self.assertIn("--resume", message)
+        self.assertIn("REVISE", message)
+        self.assertNotIn("Stop adding work", message)
+        self.assertEqual(self.record.read_bytes(), before)
+        self.assertEqual(self.cli("guided", *dispatch, "--resume")[0], 0)
+        code, message = self.cli("guided", *dispatch)
+        self.assertEqual(code, 3)
+        self.assertNotIn("--resume", message)
+
     def test_another_lane_flag_cannot_reopen_a_full_ready_budget(self):
         self.assertEqual(self.cli("ready", "round", "design")[0], 0)
         self.assertEqual(self.cli("ready", "round", "review")[0], 0)

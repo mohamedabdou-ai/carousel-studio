@@ -1823,7 +1823,7 @@ def main(argv=None) -> int:
             # Whatever the tools wrote after the creator's own words is the team's; a decision already taken on a claim stays.
             if previous is not None and "claims" not in previous:
                 csclaims.seed(previous)  # a post made before the claims record: its words were already there
-            csclaims.refresh(spec, "team")
+            csclaims.refresh(spec, "team", previous)
             csclaims.carry_review(spec, previous)
             if (previous or {}).get("ext", {}).get("claimsPresented") is not None:
                 spec.setdefault("ext", {})["claimsPresented"] = previous["ext"]["claimsPresented"]

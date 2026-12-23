@@ -1074,7 +1074,11 @@ function gateD6(rc) {
         const share = Math.max.apply(null, lines.map((l) => l.width)) / p.contentWidth;
         const lo = S.tokens.layout.headlineWidth[0];
         const hi = S.tokens.layout.headlineWidth[1];
-        if (share < lo - p.tolerance || share > hi + p.tolerance) {
+        // Fit may widen a headline past the preset's preferred measure. Judge actual slide coordinates.
+        const safe = rc.geometry.safeBox;
+        const overflow = safe ? lines.some(l => l.rects.some(r => r.x < safe.x - 1 || r.x + r.w > safe.x + safe.w + 1))
+          : share > 1 + 1 / p.contentWidth;
+        if (share < lo - p.tolerance || overflow) {
           emit(rc, out, "D6.headline-width", {
             slide: S.id,
             el: S.id + ".headline",

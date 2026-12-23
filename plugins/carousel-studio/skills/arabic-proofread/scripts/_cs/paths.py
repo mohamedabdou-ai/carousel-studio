@@ -58,6 +58,14 @@ def workspace_dir(env: dict | None = None) -> Path:
     return default
 
 
+def post_workspace(spec_path) -> Path:
+    """Prefer the workspace containing this post. A loose spec uses the normal workspace lookup."""
+    for folder in Path(spec_path).resolve().parents:
+        if (folder / "brands").is_dir():
+            return folder
+    return workspace_dir()
+
+
 def remember_workspace(root) -> None:
     """Record ``root`` as the brands folder for sessions started elsewhere. Skipped for the default folder, a temporary folder
     (tests) and when ``$CS_WORKSPACE`` is set; never fails the command that called it."""

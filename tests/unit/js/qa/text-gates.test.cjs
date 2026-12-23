@@ -603,6 +603,42 @@ test("SRC1: numbers with units need a source", () => {
   assert.ok(ids(run(spec)).includes("SRC1.unverified"));
 });
 
+test("SRC1: only the attested figure in its current sentence escapes a linked-source mismatch", () => {
+  const spec = cleanSpec();
+  spec.sources = [{ id: "src1", kind: "file", ref: "old.pdf", excerpt: "9 أيام", verified: false }];
+  const s = slide(spec, "s03");
+  s.sourceIds = ["src1"];
+  s.body = "الشحن خلال 5 أيام. التوصيل خلال 5 ساعات. الخصم 42%.";
+  const own = { id: "clm-00000001", where: "s03.body", text: "الشحن خلال 5 أيام.", kind: "number",
+    introducedBy: "team", status: "creator-word", review: "confirmed", decidedBy: "creator", creatorWords: "أؤكد، وعلى مسؤوليتي" };
+  spec.claims = [own];
+  const mismatches = () => find(run(spec), "SRC1.mismatch").map((r) => r.msg.ar);
+  assert.equal(mismatches().length, 2);
+  assert.match(mismatches()[0], /5 ساعات/);
+  assert.match(mismatches()[1], /42%/);
+  assert.ok(ids(run(spec)).includes("SRC1.unverified"));
+  s.body = own.text;
+  assert.deepEqual(mismatches(), []);
+  for (const change of [{ where: "s04.body" }, { where: "s03.title" }, { text: "الشحن خلال 5 ساعات." },
+    { creatorWords: "   " }, { decidedBy: "team" }, { review: "dismissed" }, { status: "official" }]) {
+    spec.claims = [{ ...own, ...change }];
+    assert.equal(mismatches().length, 1, JSON.stringify(change));
+  }
+  spec.claims = [own];
+  s.body = "الحد الأقصى " + own.text;
+  assert.equal(mismatches().length, 1, "a stale sentence that is now a substring cannot clear a changed claim");
+  s.body = "خصم 37% على الشحن و42% على التغليف.";
+  spec.claims = [{ ...own, text: s.body }];
+  assert.equal(mismatches().length, 2, "the sentence alone is ambiguous");
+  spec.claims.push({ ...own, id: "clm-00000002", text: "37%" });
+  assert.equal(mismatches().length, 1);
+  assert.match(mismatches()[0], /42%/);
+  s.body = "خصم 37% على الشحن\nخصم 42% على التغليف";
+  spec.claims = [{ ...own, text: "خصم 37% على الشحن" }];
+  assert.equal(mismatches().length, 1);
+  assert.match(mismatches()[0], /42%/);
+});
+
 test("SRC1: a stat slide always needs a source and Arabic-Indic digits match Western ones", () => {
   const spec = cleanSpec();
   const s = slide(spec, "s03");

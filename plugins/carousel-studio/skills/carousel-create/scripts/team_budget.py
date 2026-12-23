@@ -232,6 +232,9 @@ def main(argv=None) -> int:
                 elif args.command == "dispatch":
                     why = check_dispatch(budget, args.lane, record, args.role, args.resume)
                     if why:
+                        if (args.role == "cs-creative-director" and not args.resume
+                                and check_dispatch(budget, args.lane, record, args.role, True) is None):
+                            return refuse("Use --resume for a same-round re-check by %s after REVISE" % args.role, stop=False)
                         return refuse(why)
                     carried = len(post_notes(post))
                     record["dispatches"].append({"role": args.role, "round": current_round(record), "resume": bool(args.resume), "at": stamp(), "carried": carried})

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from collections import Counter
 from functools import lru_cache
 
 from . import canon, qa, rules
@@ -21,7 +22,7 @@ REASONS = {"name": "a version or product name", "count": "a count of items on th
 _DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹", "01234567890123456789")
 _RIGHTS_NUM = re.compile(r"\b(?:more|less|fewer|higher|lower|greater)\s+than\s+\d|(?:أكتر|اكتر|أكثر|اكثر|أقل|اقل)\s+من\s+\d|\b\w+er\s+than\b|(?:أفضل|افضل|أحسن|احسن)\s+من", re.I)
 _NAMED = re.compile(r"\b[A-Z][A-Za-z]+|^[^؀-ۿ]*$")   # a Latin name, or a sentence with no Arabic in it
-_SPLIT = re.compile(r"(?<=[.!?؟۔…])\s+|\n+")
+_SPLIT = qa.CLAIM_BREAK
 
 
 @lru_cache(maxsize=1)
@@ -124,7 +125,7 @@ def candidates(spec: dict) -> list[dict]:
     """Proposed claims: [{where, text, kind}] in reading order, one per sentence."""
     found, seen, env = [], set(), numeric_env(spec)
     for f in _fields(spec):
-        for sentence in _SPLIT.split(qa.strip(f["text"]).strip()):
+        for sentence in _SPLIT.split(qa.claim_text(f["text"]).strip()):
             sentence = sentence.strip()
             if not sentence:
                 continue
@@ -136,45 +137,99 @@ def candidates(spec: dict) -> list[dict]:
     return found
 
 
-def present_texts(spec: dict) -> dict:
+def present_texts(spec: dict, *, lines=False) -> dict:
     """{where: whole plain text of that field}, to test that a claim still stands where it was found."""
+    if lines:
+        return {f["key"]: qa.claim_text(f["text"]) for f in _fields(spec)}
     return {f["key"]: " ".join(qa.strip(f["text"]).split()) for f in _fields(spec)}
 
 
-def refresh(spec: dict, origin: str) -> None:
+_LEAD_IN = re.compile(r"^(?:باختصار|ببساطة|الخلاصة|in short|simply put|in other words)\s*[،,:]\s+", re.I)
+
+
+def _figure_key(row: dict):
+    """Keep the whole proposition, including signs, ratios, units, subjects and qualifiers. Only presentation may vary."""
+    text = unicodedata.normalize("NFC", row["text"]).translate(_DIGITS)
+    if not re.search("[0-9]", text) and not _has(_tokens(text), "numbers"):
+        return None
+    text = _LEAD_IN.sub("", " ".join(text.split())).rstrip(".!۔")
+    text = re.sub(r"\s*[%٪]", "%", text.replace("٫", "."))
+    return row["where"], row["kind"], text
+
+
+def _figure_context(spec: dict) -> dict:
+    """The material behind SRC1's links, and the surrounding copy that identifies a standalone stat."""
+    sources = {s["id"]: s for s in spec.get("sources") or [] if isinstance(s, dict)}
+    result = {}
+    for slide in spec.get("slides") or []:
+        ids = list(slide.get("sourceIds") or [])
+        if (slide.get("number") or {}).get("sourceId"):
+            ids.append(slide["number"]["sourceId"])
+        linked = {i: sources.get(i) for i in ids}
+        fields = [f for f in qa.slide_fields(slide) if f["field"] not in ("number", "bridge")]
+        copy = {f["key"]: " ".join(qa.strip(f["text"]).split()) for f in fields}
+        labels = {f["key"]: copy[f["key"]] for f in fields if f["field"] in ("title", "headline", "kicker", "sub")}
+        for where in copy:
+            result[where] = linked, {k: v for k, v in labels.items() if k != where}
+        if slide.get("number"):
+            result[slide["id"] + ".number"] = linked, copy
+    return result
+
+
+def _containers(field: str, words: str) -> list[str]:
+    """Never let a manual figure span survive solely because it occurs in a different sentence."""
+    return [s for s in (" ".join(t.split()) for t in _SPLIT.split(field)) if words in s]
+
+
+def _restore(spec: dict, old: list, previous: dict | None) -> None:
+    """Restore only one-to-one matches in the same field. Keep the new sentence's identity and authorship on edits."""
+    if not old:
+        return
+    now = present_texts(spec, lines=True)
+    prior = present_texts(previous, lines=True) if previous is not None else {}
+    rows = {c["id"]: c for c in spec["claims"]}
+    old_ids = {c["id"] for c in old}
+    before = _figure_context(previous) if previous is not None else {}
+    after = _figure_context(spec) if previous is not None else {}
+    counts = Counter(_figure_key(c) for c in old)
+    forms = Counter(_figure_key(c) for c in rows.values())
+    by_form = {_figure_key(c): c for c in rows.values()}
+    for c in old:
+        where, key = c["where"], _figure_key(c)
+        words = " ".join(c["text"].split())
+        if key and c.get("decidedBy") and before.get(where) != after.get(where):
+            continue
+        row = rows.get(c["id"])
+        if row and row["where"] == where and " ".join(row["text"].split()) == words:
+            row.update({k: v for k, v in c.items() if k not in ("where", "text")})
+        elif key and counts[key] == forms[key] == 1 and c.get("decidedBy") and c.get("reason") != "legacy":
+            by_form[key].update({k: v for k, v in c.items() if k not in ("id", "where", "text", "kind", "introducedBy")})
+        elif words in " ".join(now.get(where, "").split()):
+            # A manual span may live inside an unchanged sentence. A previous whole claim becoming a substring of
+            # a newly qualified one ("up to 37%") must never answer for the new words.
+            if key and previous is not None and _containers(prior.get(where, ""), words) != _containers(now[where], words):
+                continue
+            if key and any(r["where"] == where and r["id"] not in old_ids and words in " ".join(r["text"].split())
+                           for r in rows.values()):
+                continue
+            spec["claims"].append(dict(c))
+
+
+def refresh(spec: dict, origin: str, previous: dict | None = None) -> None:
     """Keep the record in line with the text: reviewed claims stay, new sentences are proposed, gone ones leave.
 
     ``origin`` says who wrote what is new: ``creator-script`` for the creator's own words at import,
     ``team`` for anything written or changed by a tool after that."""
-    old = {c.get("id"): c for c in spec.get("claims") or [] if isinstance(c, dict)}
-    now = present_texts(spec)
-    keep, listed = [], set()
-    for c in old.values():
-        if c.get("where") in now and " ".join(str(c.get("text", "")).split()) in now[c["where"]]:
-            keep.append(c)
-            listed.add(c["id"])
-    for cand in candidates(spec):
-        cid = claim_id(cand["where"], cand["text"])
-        if cid in listed:
-            continue
-        keep.append({"id": cid, "where": cand["where"], "text": cand["text"], "kind": cand["kind"],
-                     "introducedBy": origin, "review": "proposed", "status": "not-checked"})
-        listed.add(cid)
-    spec["claims"] = keep
+    old = [c for c in spec.get("claims") or [] if isinstance(c, dict)]
+    spec["claims"] = [{"id": claim_id(c["where"], c["text"]), **c, "introducedBy": origin,
+                       "review": "proposed", "status": "not-checked"} for c in candidates(spec)]
+    _restore(spec, old, previous)
 
 
 def carry_review(spec: dict, previous: dict | None) -> None:
-    """After a rebuild: a claim with the same place and words keeps what was decided about it, and a claim a person
-    added by hand stays while its words are still there."""
+    """Rebuilding and editing use the same decision and source matching rules."""
     before = [c for c in (previous or {}).get("claims") or [] if isinstance(c, dict) and c.get("id")]
-    now = present_texts(spec)
-    rows = {c.get("id"): c for c in spec.get("claims") or [] if isinstance(c, dict)}
-    for old in before:
-        row = rows.get(old["id"])
-        if row:
-            row.update({k: v for k, v in old.items() if k not in ("where", "text")})
-        elif old.get("where") in now and " ".join(str(old.get("text", "")).split()) in now[old["where"]]:
-            spec.setdefault("claims", []).append(dict(old))
+    _restore(spec, before, previous)
 
 
 def parse_ref(spec: dict, ref: str) -> dict:

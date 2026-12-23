@@ -1034,6 +1034,29 @@ def source_material(x: dict) -> str:
 
 
 _CHECKED_CLAIM = ("official", "third-party", "creator-word")
+CLAIM_BREAK = re.compile(r"(?<=[.!?؟۔…])\s+|\n+")
+
+
+def claim_text(text: str) -> str:
+    """Strip markup without losing the line breaks separating claims."""
+    return cstext.parse_markup(text)["plain"]
+
+
+def creator_attested(c: dict) -> bool:
+    return (c.get("status") == "creator-word" and c.get("review") == "confirmed" and c.get("decidedBy") == "creator"
+            and non_empty(c.get("creatorWords")))
+
+
+def live_attestations(rows: list, el: str, text: str) -> set:
+    """A current complete sentence, or a unique manual span inside a still-recorded sentence at that location."""
+    local = [c for c in rows if c.get("where") == el]
+    words = {" ".join(c.get("text", "").split()) for c in local if creator_attested(c)}
+    if not words:
+        return set()
+    plain = " ".join(text.split())
+    sentences = {" ".join(s.split()) for s in CLAIM_BREAK.split(text)}
+    recorded = sentences.intersection(" ".join(c.get("text", "").split()) for c in local)
+    return {w for w in words if w in sentences or (plain.count(w) == 1 and any(w in s for s in recorded))}
 
 
 def _claim_settled(c: dict) -> bool:
@@ -1110,6 +1133,7 @@ def gate_src1(ctx: Ctx, out: list) -> None:
     records = ctx.spec.get("claims")
     aware = isinstance(records, list)
     rows = [c for c in records if is_obj(c)] if aware else []
+    attested_fields = {c.get("where") for c in rows if creator_attested(c)}
 
     def covered(el, value):
         return any(c.get("where") == el and value in numbers_in(c.get("text", "")) for c in rows)
@@ -1132,12 +1156,22 @@ def gate_src1(ctx: Ctx, out: list) -> None:
         sid = s.get("id")
         claims = []
         if is_obj(s.get("number")) and non_empty(s["number"].get("value")):
-            claims.append({"text": number_text(s), "value": norm_number(s["number"]["value"]), "el": f"{sid}.number"})
+            el, text = f"{sid}.number", number_text(s)
+            plain = " ".join(strip(text).split())
+            claims.append({"text": text, "value": norm_number(s["number"]["value"]), "el": el,
+                           "vouched": plain in live_attestations(rows, el, plain)})
         for f in slide_fields(s):
             if f["field"] in ("number", "sides.label"):
                 continue
-            for c in find_claims(strip(f["text"]), P, idx, labels):
-                claims.append({"text": c["text"], "value": c["value"], "el": f["key"]})
+            el, text = f["key"], claim_text(f["text"]) if f["key"] in attested_fields else strip(f["text"])
+            vouched = live_attestations(rows, el, text) if el in attested_fields else set()
+            for sentence in CLAIM_BREAK.split(text) if vouched else [text]:
+                figures = find_claims(sentence, P, idx, labels)
+                # Never let a stale substring, another unit, or one decision on an ambiguous sentence vouch for a figure.
+                own = len(figures) == 1 and " ".join(sentence.split()) in vouched
+                for c in figures:
+                    specific = c["text"] in vouched and " ".join(text.split()).count(c["text"]) == 1
+                    claims.append({"text": c["text"], "value": c["value"], "el": el, "vouched": own or specific})
         if not claims:
             continue
         ids = list(s.get("sourceIds") or []) + ([s["number"]["sourceId"]] if is_obj(s.get("number")) and s["number"].get("sourceId") else [])
@@ -1158,7 +1192,7 @@ def gate_src1(ctx: Ctx, out: list) -> None:
                     reported.add("u" + str(x.get("id")))
                     emit(ctx, out, "SRC1.unverified", **base)
             readable = [n for n in (numbers_in(source_material(x)) for x in linked if x.get("kind") != "calc") if n]
-            if readable and not any(c["value"] in n for n in readable) and "x" + c["value"] not in reported and ctx.active("SRC1.mismatch"):
+            if not c["vouched"] and readable and not any(c["value"] in n for n in readable) and "x" + c["value"] not in reported and ctx.active("SRC1.mismatch"):
                 reported.add("x" + c["value"])
                 emit(ctx, out, "SRC1.mismatch", **base)
     for f in caption_fields(ctx.spec, False):

@@ -141,15 +141,25 @@
       c + "=\"me\"]{align-self:flex-end;background:var(--cs-accent);color:var(--cs-on-accent)}" +
       c + "=\"them\"]{align-self:flex-start}";
   }
-  function css(input, id) {
-    var d = contract(), s = String(input || ""), out = [], pos = 0;
-    function bad(message) { fail(message || "Invalid or unsafe free.css", "E_FREE_CSS"); }
-    function propertyError(p) {
-      var sides = { left: "inline-start", right: "inline-end", top: "block-start", bottom: "block-end" }, m = /^(?:(border|padding|margin)-)?(left|right|top|bottom)$/.exec(p);
-      var names = m ? [(m[1] || "inset") + "-" + sides[m[2]]] : /^(inset-inline|inset-block)$/.test(p) ? [p + "-start", p + "-end"] : [];
-      return "Property " + p + " is not allowed. " + (names.length ? "Use " + names.filter(n => d.css.properties.includes(n)).join(" and ") + "." : "Use the logical properties listed in free-design.md.");
+  function css(input, id, lineOffset = 0) {
+    var d = contract(), s = String(input || ""), out = [], pos = 0, at = 0, rule = "", prop = "";
+    function bad(message) {
+      var line = lineOffset + s.slice(0, at).split(/\r\n?|\n/).length;
+      var where = id + " free.css line " + line + (rule ? ", rule " + rule.replace(/\s+/g, " ") : "");
+      if (!message && prop) {
+        var hints = d.css.valueHints || {};
+        message = "Invalid value for " + prop + ". " + (Object.hasOwn(hints, prop) ? hints[prop] : "Remove this declaration or use a supported value from free-design.md.");
+      }
+      fail(where + ": " + (message || "Invalid or unsafe free.css"), "E_FREE_CSS");
     }
-    if (bytes(s) > d.css.maxBytes || /[\\@<>\u0000-\u0008\u000b\u000e-\u001f]|\/\*|\*\/|!\s*important/i.test(s)) bad();
+    function propertyError(p) {
+      var key = p.toLowerCase(), hints = d.css.propertyHints || {};
+      var sides = { left: "inline-start", right: "inline-end", top: "block-start", bottom: "block-end" }, m = /^(?:(border|padding|margin)-)?(left|right|top|bottom)$/.exec(key);
+      var names = m ? [(m[1] || "inset") + "-" + sides[m[2]]] : /^(inset-inline|inset-block)$/.test(key) ? [key + "-start", key + "-end"] : [key];
+      var accepted = names.filter(n => d.css.properties.includes(n));
+      return "Property " + p + " is not allowed. " + (Object.hasOwn(hints, key) ? hints[key] : accepted.length ? "Use " + accepted.join(" and ") + "." : "Remove this declaration or choose a property from free-design.md.");
+    }
+    if (bytes(s) > d.css.maxBytes || /[\\@<>\u0000-\u0008\u000b\u000e-\u001f]|\/\*|\*\//.test(s)) bad();
     if (!/^[a-zA-Z0-9_-]+$/.test(id)) bad();
     var prefix = '.cs-slide[data-cs-slide="' + id + '"] .cs-free';
     function selector(x) {
@@ -175,12 +185,18 @@
     }
     while (pos < s.length) {
       if (!s.slice(pos).trim()) break;
+      at = pos + s.slice(pos).search(/\S/); rule = prop = "";
       var open = s.indexOf("{", pos), end = s.indexOf("}", open); if (open < 0 || end < 0) bad();
-      var selectors = split(s.slice(pos, open), ",").map(selector), body = s.slice(open + 1, end), decls = [];
+      rule = s.slice(pos, open).trim();
+      var selectors = split(rule, ",").map(selector), body = s.slice(open + 1, end), decls = [], next = open + 1;
       if (/[{}]/.test(body)) bad();
       split(body, ";").forEach(function (decl) {
-        if (!decl.trim()) return; var colon = decl.indexOf(":"), p = decl.slice(0, colon).trim(), v = decl.slice(colon + 1).trim();
+        var start = next; next += decl.length + 1;
+        if (!decl.trim()) return;
+        at = start + decl.search(/\S/);
+        var colon = decl.indexOf(":"), p = prop = decl.slice(0, colon < 0 ? decl.length : colon).trim(), v = decl.slice(colon + 1).trim();
         if (!d.css.properties.includes(p)) bad(propertyError(p));
+        if (/!\s*important/i.test(v)) bad("Remove !important from " + p + ".");
         if (colon < 0 || !v || /!/.test(v)) bad();
         var low = v.toLowerCase().replace(/\s+/g, " ");
         if (d.css.forbiddenValues.some(function (x) { return low.includes(x); }) || /(?:url|expression|image-set|element)\s*\(|javascript\s*:/.test(low)) bad();
@@ -188,7 +204,7 @@
         if (p === "content" && !/^(?:"[^"\n]*"|'[^'\n]*')$/.test(v)) bad();
         var funcs = [...v.matchAll(/([a-zA-Z][a-zA-Z0-9-]*)\s*\(/g)].map(function (m) { return m[1]; });
         if (funcs.some(function (f) { return !/^(var|calc|min|max|clamp|repeat|minmax|rgb|rgba|hsl|hsla|linear-gradient|rotate|scale|scaleX|scaleY|translate|translateX|translateY)$/.test(f); })) bad();
-        if (/var\(\s*(?!--cs-[a-z0-9-]+\s*\))/.test(v)) bad();
+        if (/var\(\s*(?!--cs-[a-z0-9-]+\s*\))/.test(v)) bad("Use a preset variable for " + p + ", such as var(--cs-ink).");
         if (p === "transform" && (funcs.some(function (f) { return !/^(rotate|scale|scaleX|scaleY|translate|translateX|translateY|var|calc)$/.test(f); }) || !/^(none|(?:rotate|scale|translate)[XY]?\()/.test(v))) bad();
         if ((p === "background" || p === "background-color") && /gradient/.test(low) && (p !== "background" || !/^linear-gradient\(\s*[+-]?(?:\d+(?:\.\d*)?|\.\d+)deg\s*,/.test(v))) bad();
         split(v, "\u0000"); decls.push(p + ":" + v);
@@ -205,10 +221,19 @@
     var size = Math.min(72, Math.max(36, U.h * .6));
     return A.place(m, { x: U.x - size * .7, y: U.y - size * .4, w: size, h: size }, ctx, o);
   }
-  function markColor(r, node, cx, underline) {
+  function markColor(r, node, cx, underline, outside) {
     var st = getComputedStyle(node), base = cx?.tokens?.roles || {}, tk = {};
     ["bg", "surface", "ink", "accent", "accent2"].forEach(function (k) { tk[k] = st.getPropertyValue("--cs-" + (k === "accent2" ? "accent-2" : k)).trim() || base[k]; });
     r.c = CS.art.marks.color(tk, underline ? "ink" : "accent");
+    // A chip can paint its own background without changing any tone variable.
+    // Arrows below and rings around a chip sit on the parent panel.
+    var C = CS.core.color, ground = tk.bg;
+    for (var el = outside || r.id.startsWith("arrow-") ? node.parentElement : node; el; el = el.parentElement) {
+      var rgb = /^rgb\((\d+), (\d+), (\d+)\)$/.exec(getComputedStyle(el).backgroundColor);
+      if (rgb) { ground = C.toHex({ r: +rgb[1], g: +rgb[2], b: +rgb[3] }); break; }
+      if (el.classList.contains("cs-slide")) break;
+    }
+    if (outside || C.contrast(r.c, ground) < 3) r.c = C.onColor(ground);
   }
   function tone(n, tk, base) {
     // A local panel has one ground. A brand can make the preset's two-ground ink unattainable;

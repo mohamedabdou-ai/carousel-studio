@@ -237,6 +237,27 @@
       "text-decoration-thickness",
       "text-underline-offset"
     ],
+    "propertyHints": {
+      "direction": "Use the dir attribute on the HTML element, for example dir=\"rtl\" or dir=\"ltr\".",
+      "unicode-bidi": "Wrap the text in a bdi element with the dir attribute.",
+      "letter-spacing": "Remove it. In Arabic, letter-spacing is never used because the letters must stay joined.",
+      "word-spacing": "Remove it. Extra word-spacing is never used on Arabic text.",
+      "font-style": "Use font-weight for emphasis. In Arabic, italic and oblique are never used.",
+      "font": "The font shorthand is refused. Use font-size, font-weight and a preset font-family.",
+      "opacity": "Changing opacity on text is refused. Use a colour token such as var(--cs-ink-muted).",
+      "text-align-last": "Use text-align: start. In Arabic, justify is never used.",
+      "text-justify": "Use text-align: start. In Arabic, justify is never used.",
+      "background-image": "Use background for a colour or linear gradient, or an empty div with data-picture for an image."
+    },
+    "valueHints": {
+      "font-family": "Choose a single preset font, such as var(--cs-font-body).",
+      "text-align": "Use text-align: start or center.",
+      "position": "Use relative or absolute positioning.",
+      "content": "Use one quoted string on ::before or ::after.",
+      "transform": "Use rotate, scale or translate.",
+      "background": "Use a colour or linear-gradient(135deg, red, blue).",
+      "background-color": "Use a colour such as var(--cs-bg)."
+    },
     "forbiddenValues": [
       "url(",
       "expression(",

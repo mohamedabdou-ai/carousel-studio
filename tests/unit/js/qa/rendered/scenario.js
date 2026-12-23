@@ -352,6 +352,11 @@
   var narrow = makeSlide("s01", "cover", { headHtml: w(["أدوات"]) });
   await runCase("headline-width", [narrow], tokens({ layout: { headlineWidth: [0.65, 0.85] } }));
 
+  for (var width of [852, 1030]) {
+    var full = makeSlide("s01", "cover", { headHtml: '<span class="w" style="display:inline-block;width:' + width + 'px">عنوان</span>' });
+    await runCase("headline-" + width, [full], tokens({ layout: { headlineWidth: [0.65, 0.85] } }));
+  }
+
   var families = makeSlide("s01", "item", {
     bodyHtml: '<span class="w" style="font-family:Tahoma">أول</span> <span class="w" style="font-family:Arial">ثان</span> <span class="w" style="font-family:Georgia">ثالث</span>'
   });

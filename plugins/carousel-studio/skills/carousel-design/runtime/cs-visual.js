@@ -1218,11 +1218,11 @@ V.begin(c);return(c.v.anchor&&build(c,true)?.labels?.find(x=>x.index===+m[2])?.t
  * Frozen marks replay without measuring. Free placement helpers live in free.js. */
 (function(){
 var Z=Math,D=Z.PI/180;
-function rects(els,sl,bb){   // {a: degrees,x,y,w,h}: one target, a rotated ancestor undone
+function rects(els,sl,bb,whole){   // {a: degrees,x,y,w,h}: one target, a rotated ancestor undone
 var m=new DOMMatrix,ws=[],U={x:1e9,y:1e9,w:-1e9,h:-1e9},n,s,a,c,d;
 for(n=els[0];n&&n!==sl;n=n.parentElement){s=getComputedStyle(n);if(s.transform!=="none"&&s.display!=="inline")m=new DOMMatrix(s.transform).multiply(m)}
 a=Z.atan2(m.b,m.a);c=Z.cos(a);s=Z.sin(a);d=c*c-s*s;
-els.forEach(function(e){var w=e.querySelectorAll(".w");ws.push.apply(ws,w.length?w:[e])});
+els.forEach(function(e){var w=whole?[]:e.querySelectorAll(".w");ws.push.apply(ws,w.length?w:[e])});
 ws.forEach(function(e){
 var r=bb(e),x=r.x+r.w/2,y=r.y+r.h/2,u=x*c+y*s,v=y*c-x*s,W=r.w,H=r.h;
 if(d>.5){W=(r.w*Z.abs(c)-r.h*Z.abs(s))/d;H=(r.h*Z.abs(c)-r.w*Z.abs(s))/d}
@@ -1242,18 +1242,32 @@ if(g)g.e.push(e);else gs.push({v:v,e:[e]})});
 gs.forEach(function(g,gi){
 var U=rects(g.e,sl,bb),c=Z.cos(U.a*D),s=Z.sin(U.a*D);
 g.v.split(/[\s,]+/).forEach(function(tk,ti){
-var free=sl.dataset.free==="1";if(free&&tk==="scribble")tk="strike-scribble";
-var seed=id+"|m"+gi+"."+ti,fam=tk.split("-")[0],m=A.pick(L,tk,seed,art),f=m&&A.allow(art,m),u=fam==="underline",r,p,q,a,b,x,y,h,e=Z.min(U.w*.1,24)+8;
+// A free mark is an explicit author choice. The preset's family filter governs automatic marks only.
+var free=sl.dataset.free==="1",hand=free?{doodle:art.doodle}:art;
+if(free&&tk==="scribble")tk="strike-scribble";
+if(free&&tk==="strike")tk="strike-line";
+var seed=id+"|m"+gi+"."+ti,fam=tk.split("-")[0],m=A.pick(L,tk,seed,hand),f=m&&A.allow(hand,m,free&&fam==="circle"?"line":null),u=fam==="underline",r,p,q,a,b,x,y,h,e=Z.min(U.w*.1,24)+8;
 var o={form:f,rtl:ctx.rtl,seed:seed,deck:cx&&cx.spec&&cx.spec.id,rot:U.a,color:u?"ink":"accent"};
 if(!f||!(U.w>0)||!/^(circle|underline|strike|arrow)$/.test(fam)&&!(free&&/^(sparkle|tick)$/.test(fam)))return;
-if(free&&/^(sparkle|tick|arrow)$/.test(fam))r=CS.visual.free.markExtra(A,m,U,ctx,o,tk);
-else if(fam==="circle")r=A.place(m,{x:U.x-e,y:U.y-U.h*.12-8,w:U.w+2*e,h:U.h*1.24+16},ctx,o);
+var outside=false;
+if(free&&fam==="circle"&&getComputedStyle(g.e[0]).backgroundColor!=="rgba(0, 0, 0, 0)"){
+  // Encircle a painted chip, but keep the ring on the words of a large panel.
+  var chip=rects(g.e,sl,bb,true);
+  if(chip.w<=U.w+2*U.h&&chip.h<=2*U.h){
+    outside=true;
+    m=A.pick(L,"circle-scribble",seed,hand)||m;
+    var dx=chip.w*.14+10,dy=chip.h*.16+10;
+    r=A.place(m,{x:chip.x-dx,y:chip.y-dy,w:chip.w+2*dx,h:chip.h+2*dy},ctx,o);
+  }
+}
+if(!r&&free&&/^(sparkle|tick|arrow)$/.test(fam))r=CS.visual.free.markExtra(A,m,U,ctx,o,tk);
+else if(fam==="circle")r=r||A.place(m,{x:U.x-e,y:U.y-U.h*.12-8,w:U.w+2*e,h:U.h*1.24+16},ctx,o);
 else if(fam!=="arrow"){h=Z.max(m.id==="underline-double"?30:18,U.h*.26);r=A.place(m,{x:U.x+(u?U.w*.04:-6),y:U.y+U.h*(u?.84:.44)-h/2,w:u?U.w*.92:U.w+12,h:m.id==="strike-scribble"?U.h*.7:h},ctx,o)}
 else if(an){
 p=[(U.x+U.w/2)*c-(U.y+U.h/2)*s,(U.x+U.w/2)*s+(U.y+U.h/2)*c];b=bb(an);q=[b.x+b.w/2,b.y+b.h/2];
 a=edge(p,U,q);b=edge(q,b,p);x=Z.abs(b[0]-a[0]);y=Z.abs(b[1]-a[1]);
 if(Z.hypot(x,y)>60)r=A.place(A.pick(L,x<y*.3?"arrow-down":y<x*.3?"arrow-hook":tk,seed,art)||m,{from:a,to:b},ctx,Object.assign(o,{rot:0,bow:b[0]<a[0]}))}
-if(r){if(free)CS.visual.free.markColor(r,g.e[0],cx,u);out.push(r)}})});
+if(r){if(free)CS.visual.free.markColor(r,g.e[0],cx,u,outside);out.push(r)}})});
 return out}
 function settle(sl,cx){
 var A=CS.art&&CS.art.marks,C=CS.core,F=C&&C.freeze&&C.freeze.visual,id=sl.getAttribute("data-cs-slide")||cx&&cx.id||"",ms=F&&F.get(id).marks,z=cx&&cx.zone,T=cx&&cx.tokens||{},old=sl.querySelector(":scope>svg.cs-marks"),d=0,r,W,H;
@@ -1413,15 +1427,25 @@ CS.visual._.register("settle",settle)})();
       c + "=\"me\"]{align-self:flex-end;background:var(--cs-accent);color:var(--cs-on-accent)}" +
       c + "=\"them\"]{align-self:flex-start}";
   }
-  function css(input, id) {
-    var d = contract(), s = String(input || ""), out = [], pos = 0;
-    function bad(message) { fail(message || "Invalid or unsafe free.css", "E_FREE_CSS"); }
-    function propertyError(p) {
-      var sides = { left: "inline-start", right: "inline-end", top: "block-start", bottom: "block-end" }, m = /^(?:(border|padding|margin)-)?(left|right|top|bottom)$/.exec(p);
-      var names = m ? [(m[1] || "inset") + "-" + sides[m[2]]] : /^(inset-inline|inset-block)$/.test(p) ? [p + "-start", p + "-end"] : [];
-      return "Property " + p + " is not allowed. " + (names.length ? "Use " + names.filter(n => d.css.properties.includes(n)).join(" and ") + "." : "Use the logical properties listed in free-design.md.");
+  function css(input, id, lineOffset = 0) {
+    var d = contract(), s = String(input || ""), out = [], pos = 0, at = 0, rule = "", prop = "";
+    function bad(message) {
+      var line = lineOffset + s.slice(0, at).split(/\r\n?|\n/).length;
+      var where = id + " free.css line " + line + (rule ? ", rule " + rule.replace(/\s+/g, " ") : "");
+      if (!message && prop) {
+        var hints = d.css.valueHints || {};
+        message = "Invalid value for " + prop + ". " + (Object.hasOwn(hints, prop) ? hints[prop] : "Remove this declaration or use a supported value from free-design.md.");
+      }
+      fail(where + ": " + (message || "Invalid or unsafe free.css"), "E_FREE_CSS");
     }
-    if (bytes(s) > d.css.maxBytes || /[\\@<>\u0000-\u0008\u000b\u000e-\u001f]|\/\*|\*\/|!\s*important/i.test(s)) bad();
+    function propertyError(p) {
+      var key = p.toLowerCase(), hints = d.css.propertyHints || {};
+      var sides = { left: "inline-start", right: "inline-end", top: "block-start", bottom: "block-end" }, m = /^(?:(border|padding|margin)-)?(left|right|top|bottom)$/.exec(key);
+      var names = m ? [(m[1] || "inset") + "-" + sides[m[2]]] : /^(inset-inline|inset-block)$/.test(key) ? [key + "-start", key + "-end"] : [key];
+      var accepted = names.filter(n => d.css.properties.includes(n));
+      return "Property " + p + " is not allowed. " + (Object.hasOwn(hints, key) ? hints[key] : accepted.length ? "Use " + accepted.join(" and ") + "." : "Remove this declaration or choose a property from free-design.md.");
+    }
+    if (bytes(s) > d.css.maxBytes || /[\\@<>\u0000-\u0008\u000b\u000e-\u001f]|\/\*|\*\//.test(s)) bad();
     if (!/^[a-zA-Z0-9_-]+$/.test(id)) bad();
     var prefix = '.cs-slide[data-cs-slide="' + id + '"] .cs-free';
     function selector(x) {
@@ -1447,12 +1471,18 @@ CS.visual._.register("settle",settle)})();
     }
     while (pos < s.length) {
       if (!s.slice(pos).trim()) break;
+      at = pos + s.slice(pos).search(/\S/); rule = prop = "";
       var open = s.indexOf("{", pos), end = s.indexOf("}", open); if (open < 0 || end < 0) bad();
-      var selectors = split(s.slice(pos, open), ",").map(selector), body = s.slice(open + 1, end), decls = [];
+      rule = s.slice(pos, open).trim();
+      var selectors = split(rule, ",").map(selector), body = s.slice(open + 1, end), decls = [], next = open + 1;
       if (/[{}]/.test(body)) bad();
       split(body, ";").forEach(function (decl) {
-        if (!decl.trim()) return; var colon = decl.indexOf(":"), p = decl.slice(0, colon).trim(), v = decl.slice(colon + 1).trim();
+        var start = next; next += decl.length + 1;
+        if (!decl.trim()) return;
+        at = start + decl.search(/\S/);
+        var colon = decl.indexOf(":"), p = prop = decl.slice(0, colon < 0 ? decl.length : colon).trim(), v = decl.slice(colon + 1).trim();
         if (!d.css.properties.includes(p)) bad(propertyError(p));
+        if (/!\s*important/i.test(v)) bad("Remove !important from " + p + ".");
         if (colon < 0 || !v || /!/.test(v)) bad();
         var low = v.toLowerCase().replace(/\s+/g, " ");
         if (d.css.forbiddenValues.some(function (x) { return low.includes(x); }) || /(?:url|expression|image-set|element)\s*\(|javascript\s*:/.test(low)) bad();
@@ -1460,7 +1490,7 @@ CS.visual._.register("settle",settle)})();
         if (p === "content" && !/^(?:"[^"\n]*"|'[^'\n]*')$/.test(v)) bad();
         var funcs = [...v.matchAll(/([a-zA-Z][a-zA-Z0-9-]*)\s*\(/g)].map(function (m) { return m[1]; });
         if (funcs.some(function (f) { return !/^(var|calc|min|max|clamp|repeat|minmax|rgb|rgba|hsl|hsla|linear-gradient|rotate|scale|scaleX|scaleY|translate|translateX|translateY)$/.test(f); })) bad();
-        if (/var\(\s*(?!--cs-[a-z0-9-]+\s*\))/.test(v)) bad();
+        if (/var\(\s*(?!--cs-[a-z0-9-]+\s*\))/.test(v)) bad("Use a preset variable for " + p + ", such as var(--cs-ink).");
         if (p === "transform" && (funcs.some(function (f) { return !/^(rotate|scale|scaleX|scaleY|translate|translateX|translateY|var|calc)$/.test(f); }) || !/^(none|(?:rotate|scale|translate)[XY]?\()/.test(v))) bad();
         if ((p === "background" || p === "background-color") && /gradient/.test(low) && (p !== "background" || !/^linear-gradient\(\s*[+-]?(?:\d+(?:\.\d*)?|\.\d+)deg\s*,/.test(v))) bad();
         split(v, "\u0000"); decls.push(p + ":" + v);
@@ -1477,10 +1507,19 @@ CS.visual._.register("settle",settle)})();
     var size = Math.min(72, Math.max(36, U.h * .6));
     return A.place(m, { x: U.x - size * .7, y: U.y - size * .4, w: size, h: size }, ctx, o);
   }
-  function markColor(r, node, cx, underline) {
+  function markColor(r, node, cx, underline, outside) {
     var st = getComputedStyle(node), base = cx?.tokens?.roles || {}, tk = {};
     ["bg", "surface", "ink", "accent", "accent2"].forEach(function (k) { tk[k] = st.getPropertyValue("--cs-" + (k === "accent2" ? "accent-2" : k)).trim() || base[k]; });
     r.c = CS.art.marks.color(tk, underline ? "ink" : "accent");
+    // A chip can paint its own background without changing any tone variable.
+    // Arrows below and rings around a chip sit on the parent panel.
+    var C = CS.core.color, ground = tk.bg;
+    for (var el = outside || r.id.startsWith("arrow-") ? node.parentElement : node; el; el = el.parentElement) {
+      var rgb = /^rgb\((\d+), (\d+), (\d+)\)$/.exec(getComputedStyle(el).backgroundColor);
+      if (rgb) { ground = C.toHex({ r: +rgb[1], g: +rgb[2], b: +rgb[3] }); break; }
+      if (el.classList.contains("cs-slide")) break;
+    }
+    if (outside || C.contrast(r.c, ground) < 3) r.c = C.onColor(ground);
   }
   function tone(n, tk, base) {
     // A local panel has one ground. A brand can make the preset's two-ground ink unattainable;

@@ -1404,7 +1404,7 @@ def build_parser():
     memory_fields = schema.load_schema("brand")["properties"]["creativeMemory"]["items"]["properties"]
     memory_help = "; ".join(field + ": " + ", ".join(memory_fields[field]["enum"]) for field in ("move", "verdict"))
     remember = add("remember", cmd_remember, slug, (("--json",), {"help": "entry as a JSON object; " + memory_help}), (("--file",), {"help": "file holding the same entry object"}))
-    remember.add_argument("--spec", help="atomically record the approved hook with this memory entry")
+    remember.add_argument("--spec", help="record the approved hook with this entry in the post's workspace unless --dir is given")
     remember.add_argument("--approved", action="store_true", help="the creator explicitly approved this exact design")
     remember.description = "Remember a post. Allowed values: " + memory_help + "."
     add("record-hook", cmd_record_hook, slug, (("--spec",), {"required": True}),
@@ -1440,6 +1440,8 @@ def main(argv=None):
         sys.stderr.write("cs-error: E_USAGE: %s needs --slug\n" % args.cmd)
         return EXIT_USAGE
     try:
+        if args.cmd == "remember" and args.spec and not args.dir:
+            args.dir = paths.post_workspace(args.spec)  # resolve once, before locking the brand we will update
         writes_existing = ("set", "save-section", "migrate", "approve", "remember", "answer", "record-hook", "backfill-hooks", "learn-hooks",
                            "pose-add", "pose-remove", "pose-frequency", "look-save", "look-clear")
         if args.cmd in writes_existing:
