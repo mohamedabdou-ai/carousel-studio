@@ -115,7 +115,7 @@ jobs:
   browser:
     name: Browser tests
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60  # every suite runs to its end now, about 40 minutes in all
     steps:
       # The whole history: tests/oldpost renders an old post with the engine of an earlier commit and compares the bytes on this runner.
       - uses: actions/checkout@v4
