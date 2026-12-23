@@ -24,7 +24,7 @@ function FirstRunHint(ctx) {
     h("h2", { class: "ui-h3", id: headId }, t("hint.title")),
     h("button", { type: "button", class: "ui-btn ui-btn--icon ui-btn--ghost", "aria-label": t("common.close"), onclick: close }, icon("x"))));
   el.appendChild(h("ol", { class: "ui-firstrun-steps" }, steps.map(function (s, i) {
-    return h("li", {}, h("span", { class: "ui-firstrun-n", "aria-hidden": "true", dir: "ltr" }, String(i + 1)), h("span", { html: bidi(t(s)) }));
+    return h("li", {}, h("span", { class: "ui-firstrun-n", "aria-hidden": "true", dir: "ltr" }, U.uiNumber(i + 1)), h("span", { html: bidi(t(s)) }));
   })));
   el.appendChild(h("button", { type: "button", class: "ui-btn ui-btn--secondary", dataset: { csAction: "dismiss-hint" }, onclick: close }, t("hint.done")));
   return el;

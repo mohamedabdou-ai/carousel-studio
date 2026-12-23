@@ -75,6 +75,9 @@ function mountStudio(root, data, opts) {
   setUiDialect(initialUiDialect(data));
 
   var ctx = createCtx(root, data, opts);
+  var demo = data.config && data.config.identityDemo === true;
+  ctx.identityDemo = demo;
+  setUiDigits(ctx.spec.locale && ctx.spec.locale.digits);
   ctx.startedAt = startedAt;
   var current = null;
   var built = {};
@@ -129,8 +132,8 @@ function mountStudio(root, data, opts) {
     return h("header", { class: "ui-top" },
       h("div", { class: "ui-top-in" },
         h("div", { class: "ui-wordmark" }, markSvg(), h("span", { class: "ui-wordmark-text" }, t("app.name"))),
-        h("div", { class: "ui-doc" }, chrome.title, chrome.state),
-        h("div", { class: "ui-top-actions" }, chrome.undo, chrome.redo, chrome.qa, chrome.save, chrome.menu)),
+        h("div", { class: "ui-doc" }, chrome.title, demo ? null : chrome.state),
+        h("div", { class: "ui-top-actions" }, chrome.undo, chrome.redo, demo ? null : chrome.qa, demo ? null : chrome.save, chrome.menu)),
       h("div", { class: "ui-toasts", "aria-live": "polite" }));
   }
 
@@ -165,9 +168,11 @@ function mountStudio(root, data, opts) {
   }
 
   function paintTop() {
-    var topic = (ctx.spec.brief && ctx.spec.brief.topic) || (ctx.brand && ctx.brand.name) || t("app.name");
+    setUiDigits(ctx.spec.locale && ctx.spec.locale.digits);
+    var topic = postTitle(ctx.spec) || (ctx.brand && ctx.brand.name) || t("app.name");
     chrome.title.textContent = topic;   // plain text: its own first strong letter sets its direction, so a long title is cut at its end
     chrome.title.title = topic;
+    document.title = topic;
     var localTime = ctx.deviceSavedAt();
     var unsaved = pendingInput || (ctx.dirty && !localTime);
     var time = localTime || (ctx.spec.meta && ctx.spec.meta.updatedBy === "studio" && ctx.spec.meta.updatedAt);
@@ -184,7 +189,7 @@ function mountStudio(root, data, opts) {
     }
     chrome.state.dataset.tone = mark.tone;
     chrome.state.classList.toggle("is-dirty", unsaved || !ctx.draftDurable);
-    chrome.notice.hidden = noticeDismissed || (ctx.caps.publish !== false && ctx.writer);
+    chrome.notice.hidden = demo || noticeDismissed || (ctx.caps.publish !== false && ctx.writer);
     chrome.undo.disabled = !ctx.canUndo();
     chrome.redo.disabled = !ctx.canRedo();
     var sum = ctx.summary(), counts = sum.counts;
@@ -194,8 +199,8 @@ function mountStudio(root, data, opts) {
     chrome.qa.appendChild(h("span", { class: "ui-qa-label" }, t("nav.check")));
     // The chip and rail count every open item, the same number as the banner and the chips on the Check screen.
     var count = counts.block + counts.fix + counts.note;   // the one count: the banner, the chips and this badge all show the total
-    if (count) chrome.qa.appendChild(h("span", { class: "ui-qa-count" }, String(count)));
-    chrome.qa.title = t("top.qa.open") + (count ? " · " + count : "");
+    if (count) chrome.qa.appendChild(h("span", { class: "ui-qa-count" }, uiNumber(count)));
+    chrome.qa.title = t("top.qa.open") + (count ? " · " + uiNumber(count) : "");
     chrome.qa.setAttribute("aria-label", chrome.qa.title);
     clear(chrome.save);
     chrome.save.appendChild(ctx.busy.save ? h("span", { class: "ui-spinner", "aria-hidden": "true" }) : icon("save"));
@@ -219,7 +224,7 @@ function mountStudio(root, data, opts) {
       chrome.navBtns[id] = b;
       return b;
     }
-    var all = SCREENS.filter(function (s) { return s.id !== "about"; }).map(function (s) { return navBtn(s.id); });
+    var all = SCREENS.filter(function (s) { return s.id !== "about" && (!demo || ["design", "preview"].includes(s.id)); }).map(function (s) { return navBtn(s.id); });
     chrome.next = h("button", { type: "button", class: "ui-nav-btn ui-next", onclick: function () {
       ctx.flushActiveField();
       if (ctx.screen === "script" && !(ctx.spec.approvals && ctx.spec.approvals.script)) ctx.approve("script");
@@ -243,7 +248,7 @@ function mountStudio(root, data, opts) {
   }
 
   function paintNext() {
-    var next = NEXT_SCREEN[ctx.screen];
+    var next = demo && ctx.screen !== "design" ? null : NEXT_SCREEN[ctx.screen];
     var approve = ctx.screen === "script" && !(ctx.spec.approvals && ctx.spec.approvals.script);
     chrome.next.hidden = !next;
     if (!next) return;
@@ -264,7 +269,7 @@ function mountStudio(root, data, opts) {
       b.className = "ui-nav-badge" + (kind ? " ui-nav-badge--" + kind : "");
     }
     var open = sum.counts.block + sum.counts.fix + sum.counts.note;
-    badge("check", open ? String(open) : "", sum.counts.block ? "bad" : "warn");
+    badge("check", open ? uiNumber(open) : "", sum.counts.block ? "bad" : "warn");
     badge("script", ctx.spec.approvals && ctx.spec.approvals.script ? "✓" : "", "ok");
     badge("design", designApproval(ctx).ok ? "✓" : "", "ok");
   }
@@ -306,7 +311,7 @@ function mountStudio(root, data, opts) {
     var topEl = buildTop();
     chrome.foot = h("footer", { class: "ui-foot" }, chrome.credit || null);
     chrome.main = h("main", { class: "ui-main", id: "ui-main", tabindex: "-1" }, chrome.notice, chrome.foot);
-    var hint = CS.ui._.firstRunHint ? CS.ui._.firstRunHint(ctx) : null;
+    var hint = !demo && CS.ui._.firstRunHint ? CS.ui._.firstRunHint(ctx) : null;
     if (hint) chrome.main.insertBefore(hint, chrome.notice.nextSibling);
     var layer = h("div", { class: "ui-layer" });
     root.appendChild(h("a", { class: "ui-skip", href: "#ui-main", onclick: function (e) { e.preventDefault(); chrome.main.focus(); } }, t("a11y.skip")));
@@ -372,7 +377,7 @@ function mountStudio(root, data, opts) {
   disposers.push(CS.ui._.watchKeyboard ? CS.ui._.watchKeyboard(root) : function () {});
   buildShell();
   var cfgView = data.config && data.config.view;
-  var firstScreen = cfgView === "design" ? "design" : "script";
+  var firstScreen = demo || cfgView === "design" ? "design" : "script";
   ctx.screen = firstScreen;
   ctx.view = firstScreen === "script" ? "script" : "design";
   showScreen(firstScreen);

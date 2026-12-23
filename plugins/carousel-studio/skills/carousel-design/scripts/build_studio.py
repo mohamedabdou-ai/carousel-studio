@@ -529,11 +529,23 @@ def build_page(args) -> tuple[str, dict]:
     rules = load_rules(root)
     public = {}
     if not home:
-        from _cs import approval, canon
+        from _cs import approval, canon, publish
         original = list(spec.get("assets", []))
         public = {"brandEmbed": "public", "brandHash": canon.hash16(canon.brand_snapshot(brand)) if brand else None,
                   "designBrandHash": approval.brand_key(brand),
                   "history": repeat_history(brand, spec, rules["platform"].get("plugin", {}).get("history", {}))}
+        if publish.still_cover(spec, brand):
+            public["stillCover"] = True
+        # Present the checked descriptions separately. Editing captionPack would invalidate approval.
+        post = Path(args.spec).parent
+        alt = post / publish.ALT_FINAL
+        if brand and alt.is_file() and _cs_paths.inside(post, alt) and _cs_paths.inside(post, post / "kit" / publish.MANIFEST):
+            manifest = publish.load_manifest(post)
+            if manifest and manifest.get("status") == "current" and manifest.get("verdict") == "green":
+                fps = publish.fingerprints(spec, brand, post)
+                if manifest["fingerprints"] == {k: fps[k] for k in ("script", "design")} and publish.alt_state(post, spec, fps) == "ok":
+                    record = publish.load_alt(post)
+                    public["finalAlt"] = {"whole": record["whole"], "slides": publish.alt_lines(record)}
     if not home and ((brand or {}).get("visual") or {}).get("presenter"):
         from presenter_assets import materialize
         try:
@@ -547,6 +559,8 @@ def build_page(args) -> tuple[str, dict]:
         except (OSError, ValueError, subprocess.SubprocessError) as exc:
             raise BuildError("E_SCHEMA", "Could not select this post's presenter photos. Check Node and the Presence look.", EX_INVALID) from exc
         public["pageBrandHash"] = approval.brand_key(brand)
+        if (spec.get("ext") or {}).get("identityDemo") is True:
+            public["identityDemo"] = True
         project_spec(spec, brand, original, Path(args.spec).parent, public, warnings)
     strings_doc = load_ui_strings(root, args.credit_free)
     dialect = pick_ui_dialect(args, spec, brand, rules["locale"])
@@ -665,7 +679,7 @@ def build_page(args) -> tuple[str, dict]:
         names = ", ".join(f"{name} ({n/1024:.0f} KiB)" for name, n in heavy)
         warnings.append(f"The page is {size / MIB:.1f} MiB (target 8 MiB)." + (f" Largest pictures: {names}." if names else ""))
     info = {
-        "bytesByPart": parts,
+        "bytesByPart": parts, "uiDialect": dialect,
         "view": config["view"], "rev": (spec or {}).get("rev"), "fonts": used_fonts, "presets": config["presets"], "buildId": config["buildId"],
         "capabilities": capabilities, "chunks": [name for name, _ in chunks], "dataBlocks": [block_id for block_id, _ in data_blocks],
         "primitivesBytes": len(primitives.encode("utf-8")) if primitives else 0, "warnings": warnings,
@@ -735,7 +749,8 @@ def main(argv=None) -> int:
     if args.format == "json":
         print(json.dumps(result, ensure_ascii=False))
     else:
-        print(f"تم بناء الصفحة: {out} ({size / MIB:.1f} MiB)")
+        label = "Page built" if info["uiDialect"] == "en" else "تم بناء الصفحة"
+        print(f"{label}: {out} ({size / MIB:.1f} MiB)")
         print(f"view={info['view']} rev={info['rev']} fonts={len(info['fonts'])} presets={len(info['presets'])} chunks={len(info['chunks'])} build={info['buildId']}")
         print("publish with capabilities: " + json.dumps(info["capabilities"]))
     return EX_OK

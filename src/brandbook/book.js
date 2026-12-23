@@ -102,13 +102,19 @@ function secLocale(brand) {
   var rules = U.guard("rules", function () { return CS.core.registry.rules(); }, null);
   var cueLabels = rules && rules.locale && rules.locale.swipeCue && rules.locale.swipeCue.labels && rules.locale.swipeCue.labels[l.swipeCue];
   var cueText = cueLabels ? (cueLabels[l.dialect] || cueLabels["msa-white"] || cueLabels.en) : U.t("bb.cue." + l.swipeCue);
+  var reason = l.digitsReason || "";
+  var evidence = rules && rules.locale && rules.locale.digits && rules.locale.digits.evidence;
+  if (evidence && (Object.values(evidence).includes(reason) || /أغلفة الكاروسيل العربي|غلاف كاروسيل عربي ناجح/.test(reason))) {
+    reason = l.digits === "western" ? evidence[U.dialect()] : "";
+  }
+  if (l.dialect === "en" || U.uiLang() === "en" && /[ء-ي]/.test(reason)) reason = "";
   return bbSection("locale", U.t("bb.locale"), U.t("bb.n", { n: 2 }), [
     U.h("dl", { class: "bb-facts" },
       bbFact(U.t("bb.dialect"), U.dialectLabel(l.dialect) + (l.subVariety ? " · " + l.subVariety : "")),
       /* Gulf and Levantine chrome is white MSA until a native speaker has reviewed it; say so where the dialect is shown */
       l.uiDialect === "gulf" || l.uiDialect === "levant" ? bbFact(U.t("bb.uidialect"), U.dialectLabel(l.uiDialect) + " — " + U.t("bb.uidialect.white")) : null,
-      bbFact(U.t("bb.register"), U.t("bb.register." + l.register)),
-      bbFact(U.t("bb.digits"), U.t("digits." + l.digits) + (l.digitsReason ? " — " + l.digitsReason : "")),
+      l.dialect === "en" ? null : bbFact(U.t("bb.register"), U.t("bb.register." + l.register)),
+      bbFact(U.t("bb.digits"), U.t("digits." + l.digits) + (reason ? " — " + reason : "")),
       bbFact(U.t("bb.swipe"), cueText + " — " + U.t("cue.reason." + l.swipeCue)),
       bbFact(U.t("bb.applang"), U.t("applang." + l.appLanguage)),
       bbFact(U.t("bb.countries"), (l.countries || []).map(bbCountry).join(" · "))),
@@ -120,7 +126,7 @@ function toneBars(tone) {
   return U.h("div", { class: "bb-tone" }, TONE_AXES.map(function (a) {
     var v = tone && tone[a[0]];
     var dots = [1, 2, 3, 4, 5].map(function (i) { return U.h("span", { class: "bb-dot" + (v === i ? " is-on" : "") }); });
-    return U.h("div", { class: "bb-tone-row" }, U.h("span", {}, U.t(a[1])), U.h("span", { class: "bb-dots", dir: "ltr", role: "img", "aria-label": v ? v + "/5" : "" }, dots), U.h("span", {}, U.t(a[2])));
+    return U.h("div", { class: "bb-tone-row" }, U.h("span", {}, U.t(a[1])), U.h("span", { class: "bb-dots", dir: "ltr", role: "img", "aria-label": v ? U.uiNumber(v + "/5") : "" }, dots), U.h("span", {}, U.t(a[2])));
   }));
 }
 
@@ -199,7 +205,7 @@ function fixedLook(brand, state) {
     }, function () { host.frame.classList.replace("is-loading", "is-failed"); });
   });
   return h("div", { class: "bb-block bb-fixed", style: { gap: "14px", marginBlockEnd: "24px", overflowWrap: "anywhere" } },
-    h("h3", { class: "bb-h3", style: { fontSize: "19px", color: "var(--bb-ink)" } }, t("bb.fixed"), doc.name === t("bb.fixed") ? null : h("bdi", {}, " · " + doc.name)),
+    h("h3", { class: "bb-h3", style: { fontSize: "19px", color: "var(--bb-ink)" } }, h("bdi", {}, doc.name)),
     marks, pages, h("p", { class: "bb-muted", style: { margin: "0", fontSize: "15px" } }, t("bb.fixed.change")));
 }
 
@@ -216,12 +222,12 @@ function secVisual(brand, theme, state) {
     U.h("tbody", {}, pairs.map(function (p) {
       var r = bbContrast(p[2], p[3]);
       var grade = r === null ? "" : r >= 7 ? "AAA" : r >= 4.5 ? "AA" : r >= 3 ? "AA-large" : "fail";
-      return U.h("tr", {}, U.h("td", {}, U.h("span", { class: "bb-pairchip", style: { background: p[3], color: p[2] } }, "Aa أب"), " " + U.t("bb.role." + p[0]) + " / " + U.t("bb.role." + p[1])),
-        U.h("td", { dir: "ltr" }, r === null ? "–" : (Math.round(r * 10) / 10) + ":1"), U.h("td", {}, U.h("span", { class: "bb-grade bb-grade--" + (grade === "fail" ? "bad" : grade === "AA-large" ? "warn" : "ok") }, grade === "fail" ? U.t("bb.fail") : grade)));
+      return U.h("tr", {}, U.h("td", {}, U.h("span", { class: "bb-pairchip", style: { background: p[3], color: p[2] } }, U.uiLang() === "en" ? "Aa" : "أب"), " " + U.t("bb.role." + p[0]) + " / " + U.t("bb.role." + p[1])),
+        U.h("td", { dir: "ltr" }, r === null ? "–" : U.uiNumber((Math.round(r * 10) / 10) + ":1")), U.h("td", {}, U.h("span", { class: "bb-grade bb-grade--" + (grade === "fail" ? "bad" : grade === "AA-large" ? "warn" : "ok") }, grade === "fail" ? U.t("bb.fail") : grade)));
     })));
   var fonts = document.getElementById("cs-identity") ? null : bbFontPicker(brand, theme, state);   // a saved look carries its own fonts
   return bbSection("visual", U.t("bb.visual"), U.t("bb.n", { n: 4 }), [
-    fixedLook(brand, state),
+    document.getElementById("cs-identity") ? null : fixedLook(brand, state),
     U.h("div", { class: "bb-cols bb-cols--2" },
       U.h("div", { class: "bb-block" }, U.h("h3", { class: "bb-h3" }, U.t("bb.palette")), swatches),
       U.h("div", { class: "bb-block" }, U.h("h3", { class: "bb-h3" }, U.t("bb.contrast")), matrix)),
@@ -282,7 +288,7 @@ function bbDemoSpec(brand, presetId, hook) {
 }
 
 function secPreset(brand, theme, state) {
-  if (document.getElementById("cs-identity")) return null;   // the posts wear the saved look, shown above
+  if (document.getElementById("cs-identity")) return bbSection("preset", t("bb.fixed"), t("bb.n", { n: 5 }), [fixedLook(brand, state)]);
   var v = brand.visual || {};
   var presetId = v.presetId || CS.core.DEFAULT_PRESET;
   var alts = (v.presetAlternates || []).slice(0, 2);
@@ -330,11 +336,11 @@ function secStrategy(brand, n) {
   return bbSection("strategy", U.t("bb.strategy"), U.t("bb.n", { n: n }), [
     pillars.length ? U.h("div", { class: "bb-block" }, U.h("h3", { class: "bb-h3" }, U.t("bb.pillars")),
       U.h("div", { class: "bb-bars" }, pillars.map(function (p) {
-        return U.h("div", { class: "bb-bar-row" }, U.h("span", {}, p.name), U.h("span", { class: "bb-bar", dir: "ltr" }, U.h("span", { style: { width: Math.round((p.share || 0) * 100) + "%" } })), U.h("b", { dir: "ltr" }, Math.round((p.share || 0) * 100) + "%"));
+        return U.h("div", { class: "bb-bar-row" }, U.h("span", {}, p.name), U.h("span", { class: "bb-bar", dir: "ltr" }, U.h("span", { style: { width: Math.round((p.share || 0) * 100) + "%" } })), U.h("b", { dir: "ltr" }, U.uiNumber(Math.round((p.share || 0) * 100)) + "%"));
       }))) : null,
     Object.keys(mix).length ? U.h("div", { class: "bb-block" }, U.h("h3", { class: "bb-h3" }, U.t("bb.mix")),
       U.h("div", { class: "bb-stack", dir: "ltr", role: "img", "aria-label": U.t("bb.mix") }, INTENT_KEYS.filter(function (k) { return mix[k]; }).map(function (k, i) {
-        return U.h("span", { class: "bb-stack-seg bb-stack-seg--" + i, style: { flexGrow: mix[k] } }, Math.round(mix[k] * 100) + "%");
+        return U.h("span", { class: "bb-stack-seg bb-stack-seg--" + i, style: { flexGrow: mix[k] } }, U.uiNumber(Math.round(mix[k] * 100)) + "%");
       })),
       U.h("p", { class: "bb-chips" }, INTENT_KEYS.filter(function (k) { return mix[k]; }).map(function (k, i) { return U.h("span", { class: "bb-chip bb-chip--k" + i }, U.t("intent." + k)); }))) : null,
     U.h("dl", { class: "bb-facts" },
@@ -357,7 +363,7 @@ function mountBook(root, brand, opts) {
   bbApplyTheme(el, theme);
   el.appendChild(secCover(current, theme));
   var ready = secPreset(current, theme, state);
-  [secIdentity(current), secLocale(current), secVoice(current), secVisual(current, theme, state), ready, secStrategy(current, ready ? 6 : 5)].forEach(function (s) { if (s) el.appendChild(s); });
+  [secIdentity(current), secLocale(current), secVoice(current), secVisual(current, theme, state), ready, secStrategy(current, 6)].forEach(function (s) { if (s) el.appendChild(s); });
   el.appendChild(U.h("footer", { class: "bb-foot" }, current.approvedAt ? U.t("bb.approved", { v: current.version, date: U.fmtDate(current.approvedAt, U.uiLang()) }) : U.t("bb.draft")));
   root.appendChild(el);
   return {

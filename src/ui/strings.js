@@ -5,6 +5,13 @@ var UI_DIALECTS = ["eg", "gulf", "levant", "msa-white", "en"];
 var slideLimitStrings = { "slide.limit": { "msa-white": "الحد الأقصى {max} شرائح بما فيها الغلاف. احذف شريحة قبل الإضافة أو النسخ أو التقسيم.", "en": "A carousel allows {max} slides including the cover. Remove a slide before adding, duplicating or splitting." } };
 var uiStrings = {};
 var uiDialect = "msa-white";
+var uiDigits = "western";
+function setUiDigits(system) { uiDigits = system || "western"; }
+function uiNumber(n) { return CS.core.text.digits.convert(String(n), uiDigits); }
+function postTitle(spec) {
+  var cover = spec.slides && spec.slides[0];
+  return String((cover && cover.headline) || (spec.brief && spec.brief.topic) || "").replace(/==/g, "").replace(/\s+/g, " ").trim();
+}
 
 function loadUiStrings(doc) {
   ["cs-ui-strings", "cs-ui-strings-visual"].forEach(function (id) {
@@ -29,7 +36,7 @@ function mergeUiStrings(strings) {
 
 function fillTemplate(template, params) {
   if (!params) return template;
-  return String(template).replace(/\{([A-Za-z0-9_]+)\}/g, function (m, k) { return params[k] === undefined || params[k] === null ? m : String(params[k]); });
+  return String(template).replace(/\{([A-Za-z0-9_]+)\}/g, function (m, k) { return params[k] === undefined || params[k] === null ? m : typeof params[k] === "number" ? uiNumber(params[k]) : String(params[k]); });
 }
 
 /** The plural category of a count (CLDR): Arabic has zero, one, two, few (3-10), many (11-99) and other; English has one and other. */

@@ -222,11 +222,11 @@ def build(seed, mood_name, mode, index):
     }
 
 
-def render_text(palettes):
+def render_text(palettes, dialect=None):
     lines = []
     for p in palettes:
         r, c = p["roles"], p["contrast"]
-        lines.append("%s (%s)  %s" % (p["name"], MODE_LABEL[p["mode"]][1], p["label"]["ar"]))
+        lines.append("%s (%s)  %s" % (p["name"], MODE_LABEL[p["mode"]][1], p["label"]["en" if dialect == "en" else "ar"]))
         lines.append("  bg %s  surface %s  ink %s  inkMuted %s  accent %s  accent2 %s"
                      % (r["bg"], r["surface"], r["ink"], r["inkMuted"], r["accent"], r["accent2"]))
         lines.append("  ink/bg %s  muted/bg %s  onAccent %s (%s)  accent/bg %s"
@@ -236,6 +236,7 @@ def render_text(palettes):
 
 def main(argv=None):
     ap = Parser(prog="palette.py", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--dialect", choices=("eg", "gulf", "levant", "msa-white", "en"))
     ap.add_argument("--seed", required=True, help="brand colour, #RRGGBB")
     ap.add_argument("--mood", choices=sorted(MOODS), help="default: chosen from the seed's hue and chroma")
     ap.add_argument("--bg", choices=("light", "dark", "auto"), default="auto")
@@ -258,7 +259,7 @@ def main(argv=None):
     if args.format == "json":
         print(json.dumps(palettes, ensure_ascii=False))
     else:
-        print(render_text(palettes))
+        print(render_text(palettes, args.dialect))
     return 0
 
 

@@ -289,14 +289,14 @@ function sidesEditor(ctx, slide) {
   var wrap = h("div", { class: "ui-field ui-field--group" }, h("div", { class: "ui-field-head" }, h("span", { class: "ui-label" }, t("field.sides"))));
   (slide.sides || [{ text: "" }, { text: "" }]).forEach(function (side, i) {
     var label = h("input", {
-      class: "ui-input", type: "text", maxlength: 40, dataset: { field: "sides.label", index: i }, placeholder: t("field.side-label"), "aria-label": t("field.side-label") + " " + (i + 1),
+      class: "ui-input", type: "text", maxlength: 40, dataset: { field: "sides.label", index: i }, placeholder: t("field.side-label"), "aria-label": t("field.side-label") + " " + uiNumber(i + 1),
       onchange: function () { commitSide(i, { label: cleanText(label.value) || undefined }); }
     });
     label.value = side.label || "";
     wrap.appendChild(h("div", { class: "ui-side-edit" },
       label,
       textEditor(ctx, {
-        label: t("field.side-text") + " " + (i + 1), field: "sides", index: i, max: 240, rows: 2,
+        label: t("field.side-text") + " " + uiNumber(i + 1), field: "sides", index: i, max: 240, rows: 2,
         getValue: function () { return (((ctx.slide(id) || {}).sides || [])[i] || {}).text; },
         commit: function (v) { commitSide(i, { text: v }); }
       })));
@@ -323,7 +323,7 @@ function bulletsEditor(ctx, slide) {
     cur.forEach(function (b, i) {
       wrap.appendChild(h("div", { class: "ui-bullet-edit" },
         textEditor(ctx, {
-          label: t("field.bullet") + " " + (i + 1), field: "bullets", index: i, max: 200, rows: 1,
+          label: t("field.bullet") + " " + uiNumber(i + 1), field: "bullets", index: i, max: 200, rows: 1,
           getValue: function () { return ((ctx.slide(id) || {}).bullets || [])[i]; },
           commit: function (v) {
             var list = ((ctx.slide(id) || {}).bullets || []).slice();

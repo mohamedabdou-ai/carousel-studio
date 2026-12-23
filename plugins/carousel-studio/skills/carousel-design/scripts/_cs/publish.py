@@ -64,7 +64,9 @@ def platform() -> dict:
 
 def dialect_of(spec=None, brand=None, explicit=None) -> str:
     """The dialect the creator reads: the one asked for, else the brand's app dialect, else the post's."""
-    for candidate in (explicit, ((brand or {}).get("locale") or {}).get("uiDialect"), ((spec or {}).get("locale") or {}).get("dialect")):
+    for candidate in (explicit, ((brand or {}).get("locale") or {}).get("uiDialect"),
+                      ((spec or {}).get("locale") or {}).get("uiDialect"), ((spec or {}).get("locale") or {}).get("dialect"),
+                      ((brand or {}).get("locale") or {}).get("dialect")):
         if candidate in DIALECTS:
             return candidate
     return "msa-white"
@@ -180,6 +182,12 @@ def jpeg_info(data: bytes):
 
 # ------------------------------------------------------------------------------------------------ what a kit must hold
 
+def still_cover(spec, brand):
+    ext = spec.get("ext") or {}
+    choice = ext.get("coverKind") or (ext.get("standing") or {}).get("coverKind") or (brand.get("ext") or {}).get("coverKind")
+    return choice == "still"
+
+
 def expects_video(spec: dict, video: str = "internal") -> bool:
     """Twin of ``wantsCoverVideo`` in render.mjs: the spec decides, the flag only narrows."""
     motion = (spec.get("cover") or {}).get("motion")
@@ -251,17 +259,55 @@ def _check(cid: str, state: str, **params) -> dict:
     return {"id": cid, "state": state, "params": params}
 
 
-def alt_state(post_dir, spec: dict, fps: dict) -> str:
-    """``ok``, ``missing`` (never written) or ``stale`` (written for another script or design, or for another count of slides)."""
-    file = post_paths(post_dir)["alt"]
-    if not file.is_file():
-        return "missing"
+def picture_keys(spec, manifest):
+    """Bind each description to every exported rendition of its slide, including a moving cover."""
+    if not manifest or not manifest.get("variants"):
+        return {}
+    ids = [slide.get("id") for slide in spec["slides"]]
+    groups = {key: {} for key in ids}
+    for row in expected_names(spec, manifest["variants"], manifest.get("video")):
+        digest = manifest["files"].get(row["path"], {}).get("sha256")
+        groups[ids[row["slide"]]][row["variant"] + "/" + row["kind"]] = digest
+    return {key: group for key, group in groups.items() if group and all(group.values())}
+
+
+def prior_alt(post_dir, spec):
     try:
-        record = read_json(file)
+        record = load_alt(post_dir)
     except (ValueError, OSError):
+        return {}
+    if not isinstance(record, dict) or record.get("specId") != spec.get("id"):
+        return {}
+    rows = record.get("slides")
+    if not isinstance(rows, list) or not all(isinstance(r, dict) and isinstance(r.get("id"), str) for r in rows):
+        return {}
+    return record
+
+
+def valid_description(value):
+    return isinstance(value, str) and bool(value.strip()) and count_chars(value) <= platform()["platform"]["altText"]["maxCharsApi"]
+
+
+def review_alt(spec, manifest, record):
+    """Only exact image matches carry automatically. A previous description is just a suggestion otherwise."""
+    keys = picture_keys(spec, manifest)
+    prior = {r["id"]: r.get("alt") for r in record.get("slides", []) if valid_description(r.get("alt"))}
+    saved = record.get("pictures") or {}
+    kept = {k: prior[k] for k in keys if k in prior and keys[k] == saved.get(k)}
+    needed = [s["id"] for s in spec["slides"] if s["id"] not in kept]
+    return kept, prior, needed
+
+
+def alt_state(post_dir, spec: dict, fps: dict) -> str:
+    record = prior_alt(post_dir, spec)
+    if not record:
         return "missing"
     fresh = (record.get("scriptFingerprint") == fps["script"] and record.get("designFingerprint") == fps["design"]
-             and record.get("specId") == spec.get("id") and len(record.get("slides") or []) == len(spec.get("slides") or []))
+             and valid_description(record.get("whole"))
+             and [r["id"] for r in record["slides"]] == [s.get("id") for s in spec["slides"]]
+             and all(valid_description(r.get("alt")) for r in record["slides"]))
+    if fresh and "pictures" in record:
+        fresh = not review_alt(spec, load_manifest(post_dir), record)[2]
     return "ok" if fresh else "stale"
 
 
@@ -522,8 +568,12 @@ def seal(post_dir, spec: dict, brand, staging, written, *, variants=("3x4", "4x5
     The kit takes its place even when it is red: the older one is in the archive and a red kit is never handed over."""
     pp, staging = post_paths(post_dir), Path(staging)
     fps = fps or fingerprints(spec, brand, post_dir)
-    if alt_state(post_dir, spec, fps) == "ok":                  # the same design and words as the last export: its alt text still stands
-        apply_final_alt(staging, spec, load_alt(post_dir))
+    previous = prior_alt(post_dir, spec)
+    if previous and "pictures" not in previous:
+        # Upgrade an existing final record only with a manifest from the very same revision.
+        old = load_manifest(post_dir)
+        if old and old.get("fingerprints") == {k: previous.get(k + "Fingerprint") for k in ("script", "design")}:
+            previous["pictures"] = picture_keys({"slides": previous["slides"], "format": spec.get("format")}, old)
     checks, files = run_checks(staging, spec, variants=list(variants), video=video, formats=list(formats), written=written, post_dir=post_dir,
                                fps=fps, spec_file=spec_file, video_gate=video_gate)
     legacy = archive_legacy(post_dir)
@@ -532,10 +582,23 @@ def seal(post_dir, spec: dict, brand, staging, written, *, variants=("3x4", "4x5
                 "variants": list(variants), "video": bool(video), "formats": list(formats), "exportedAt": now or now_iso(),
                 "verdict": verdict_of(checks), "checks": checks, "summary": _summary(spec, files, checks, staging, video),
                 "files": files, "legacyArchived": legacy}
+    kept, _, needed = review_alt(spec, manifest, previous)
+    carried = bool(previous) and not needed and valid_description(previous.get("whole"))
+    if carried:
+        previous.update(scriptFingerprint=fps["script"], designFingerprint=fps["design"],
+                        slides=[{"id": s["id"], "alt": kept[s["id"]]} for s in spec["slides"]])
+        apply_final_alt(staging, spec, previous)
+        refresh_files(staging, manifest, ("alt-text.txt", "alt-text-post.txt", "%s-kit.zip" % spec.get("id")))
+    if previous:
+        checks[:] = [c for c in checks if not c["id"].startswith("alt")]
+        checks.append(_check("alt", "ok") if carried else _check("alt-stale", "pending"))
+        manifest.update(verdict=verdict_of(checks), summary=_summary(spec, files, checks, staging, video))
     save_manifest(staging, manifest)
     archive_current(post_dir, spec.get("rev"))
     pp["archive"].mkdir(parents=True, exist_ok=True)
     os.replace(str(staging), str(pp["kit"]))
+    if previous and "pictures" in previous:
+        paths.write_json(pp["alt"], previous)
     return manifest
 
 
@@ -634,11 +697,14 @@ def alt_brief(post_dir, spec: dict, brand) -> dict:
     source_slides = spec.get("slides")
     if not isinstance(source_slides, list):
         raise CSError("E_SCHEMA", "the spec needs a list of slides for the alt brief")
+    for i, slide in enumerate(source_slides):
+        if not isinstance(slide, dict) or not isinstance(slide.get("id"), str):
+            raise CSError("E_SCHEMA", "slide %d must be an object with an id" % (i + 1))
     from . import qa
     slides = []
+    record = prior_alt(post_dir, spec)
+    kept, prior, needed = review_alt(spec, manifest, record)
     for i, slide in enumerate(source_slides):
-        if not isinstance(slide, dict):
-            raise CSError("E_SCHEMA", "slide %d must be an object" % (i + 1))
         stem = "post" if spec.get("format") == "single" else ("01-cover" if i == 0 else "%02d" % (i + 1))
         image = "3x4/%s.png" % stem
         try:
@@ -646,13 +712,38 @@ def alt_brief(post_dir, spec: dict, brand) -> dict:
         except (TypeError, AttributeError, ValueError) as exc:
             raise CSError("E_SCHEMA", "cannot read the words on slide %d; check its text fields in spec.json" % (i + 1)) from exc
         slides.append({"id": slide.get("id"), "type": slide.get("type"), "image": str(pp["kit"] / image),
+                       "finalAlt": kept.get(slide.get("id")), "previousAlt": prior.get(slide.get("id")),
                        "words": words, "draftAlt": drafts[i] if i < len(drafts) else None})
     references = paths.skill_root() / "references"
     rules = "alt-text.md" if (references / "alt-text.md").is_file() else "publish-flow.md"
     return {"specId": spec.get("id"), "dialect": locale.get("dialect"), "coverVideo": bool(manifest.get("video")), "slides": slides,
-            "wholePostDraft": None, "rules": str(references / rules),
-            "guidance": "Open each exported image. Write in white MSA, quote the slide's words in reading order and describe what the visual shows. "
+            "needsAlt": needed, "previousWhole": record.get("whole"), "wholePostDraft": None, "rules": str(references / rules),
+            "guidance": "Open each changed image. Use the post language, quote the slide's words in reading order and describe what the visual shows. "
                         "Aim for 300 characters each (hard limit 1000), plus one description of the whole post."}
+
+
+def update_alt(post_dir, spec, brand, data, confirm=()):
+    """Merge only reviewed slide ids with descriptions verified against the current pictures."""
+    if not isinstance(data, dict) or not isinstance(data.get("slides"), dict):
+        if confirm:
+            raise CSError("E_SCHEMA", "use --confirm with slide ids, not a complete list")
+        return record_alt(post_dir, spec, brand, data)
+    state = kit_state(post_dir, spec, brand)
+    if state["state"] not in ("pending", "current"):
+        raise CSError("E_CONFLICT", "export a valid kit before updating descriptions")
+    record = prior_alt(post_dir, spec)
+    kept, old, needed = review_alt(spec, state["manifest"], record)
+    edits = data["slides"]
+    ids = [s["id"] for s in spec["slides"]]
+    for sid in confirm:
+        if sid not in needed or sid not in old or sid in edits:
+            raise CSError("E_SCHEMA", "no pending previous description to confirm for " + sid)
+        kept[sid] = old[sid]
+    if not set(edits).issubset(ids):
+        raise CSError("E_SCHEMA", "unknown slide id in descriptions")
+    kept.update(edits)
+    return record_alt(post_dir, spec, brand, {"slides": [kept.get(sid) for sid in ids],
+                                              "whole": data.get("whole", record.get("whole"))})
 
 
 def record_alt(post_dir, spec: dict, brand, data: dict, *, now=None) -> dict:
@@ -674,8 +765,10 @@ def record_alt(post_dir, spec: dict, brand, data: dict, *, now=None) -> dict:
     ids = [s.get("id") for s in spec.get("slides") or []]
     record = {"altVersion": 1, "specId": spec.get("id"), "scriptFingerprint": fps["script"], "designFingerprint": fps["design"],
               "at": now or now_iso(), "slides": [{"id": i, "alt": a} for i, a in zip(ids, cleaned)], "whole": whole}
-    paths.write_json(post_paths(post_dir)["alt"], record)
     manifest = load_manifest(post_dir)
+    if manifest and manifest.get("fingerprints") == {"script": fps["script"], "design": fps["design"]}:
+        record["pictures"] = picture_keys(spec, manifest)
+    paths.write_json(post_paths(post_dir)["alt"], record)
     if manifest and manifest.get("status") == "current" and (manifest.get("fingerprints") or {}) == {"script": fps["script"], "design": fps["design"]}:
         kit = post_paths(post_dir)["kit"]
         apply_final_alt(kit, spec, record)
@@ -980,7 +1073,6 @@ def render_card(handoff: dict, dialect: str, spec=None, *, for_approval=False) -
     to show are left out, the caption is shown in full unless it passes CARD_CAPTION_SHOWN characters, and then the cut is marked and the full
     count given. Nothing on it is an internal code: no revision number, no hash."""
     from . import claims, qa
-    from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
     L = lambda key, **v: say("labels", key, dialect, **v)
     spec_like = {"locale": {"digits": _digits(spec)}}
     num = lambda v: _num(v, spec_like)
@@ -1005,43 +1097,31 @@ def render_card(handoff: dict, dialect: str, spec=None, *, for_approval=False) -
     if cut:
         body = body[:CARD_CAPTION_SHOWN].rsplit(" ", 1)[0].rstrip() + "\n" + L("captionCut", shown=num(CARD_CAPTION_SHOWN), chars=num(caption["chars"]))
     total = sum(f["bytes"] for f in files)
-    lines = [L("title"), "", L("platformAccount", platform=platform_line, account=account),
-             L("routeLine", route=route_line(route, dialect), staging=staging)]
-    if single:
+    lines = [] if for_approval else [L("title"), ""]
+    lines += [L("platformAccount", platform=platform_line, account=account),
+              L("routeLine", route=route_line(route, dialect), staging=staging)]
+    if single and not for_approval:
         lines.append(L("filesLineSingle", w=num(files[0]["width"]), h=num(files[0]["height"]), mb=_mb(total, spec_like, dialect), unit=unit))
-    else:
+    elif not for_approval:
         lines.append(L("filesLine", n=num(len(files)), first=L("firstVideo") if video else L("firstImage"), w=num(files[-1]["width"]), h=num(files[-1]["height"]),
                        mb=_mb(total, spec_like, dialect), unit=unit))
-    lines += ["", "%s:" % L("caption", chars=num(caption["chars"])), body, ""]
+    lines += ["%s:" % L("caption", chars=num(caption["chars"])), body]
     if tags:
         lines.append("%s: %s" % (L("hashtags", n=num(len(tags))), " ".join(tags)))
     if handoff.get("firstComment"):
         lines.append("%s: «%s»" % (L("firstComment"), handoff["firstComment"]["text"]))
     if handoff.get("commentKeyword"):
         lines.append("%s: «%s»" % (L("commentKeyword"), handoff["commentKeyword"]))
-    whole = handoff["altText"]["whole"]
-    shown = whole if count_chars(whole) <= CARD_ALT_SHOWN else whole[:CARD_ALT_SHOWN].rsplit(" ", 1)[0].rstrip("،, ") + "…"
-    lines.append("%s: %s" % (L("alt"), L("altValue", chars=num(count_chars(whole)), whole=shown)))
+    if for_approval:
+        lines.append(L("altReady"))
+    else:
+        whole = handoff["altText"]["whole"]
+        shown = whole if count_chars(whole) <= CARD_ALT_SHOWN else whole[:CARD_ALT_SHOWN].rsplit(" ", 1)[0].rstrip("،, ") + "…"
+        lines.append("%s: %s" % (L("alt"), L("altValue", chars=num(count_chars(whole)), whole=shown)))
     schedule = handoff.get("schedule") or {"mode": "now"}
-    when = L("whenNow") if schedule["mode"] == "now" else L("whenAt", at=schedule["at"], tz=schedule["timezone"])
-    stamp = handoff["kit"]["exportedAt"]
-    try:
-        exported_at = datetime.fromisoformat(stamp)
-        if exported_at.tzinfo is None:
-            raise ValueError("missing offset")
-        export_zone = None  # with no schedule, use the device's local zone at the export instant
-        if schedule["mode"] == "scheduled":
-            try:
-                export_zone = ZoneInfo(schedule["timezone"])
-            except ZoneInfoNotFoundError:
-                # Some standalone Python installs have no regional time-zone database.
-                export_zone = datetime.fromisoformat(schedule["at"]).tzinfo
-                if export_zone is None:
-                    raise ValueError("scheduled time is missing its offset")
-        exported = exported_at.astimezone(export_zone).isoformat(sep=" ", timespec="minutes")
-    except (TypeError, ValueError, OverflowError) as exc:
-        raise CSError("E_SCHEMA", "the handoff's kit.exportedAt needs a date, time and UTC offset; rebuild the handoff") from exc
-    lines.append(L("whenLine", when=when, exported=text.format_number(exported, _digits(spec))))
+    if not for_approval or schedule["mode"] != "now":
+        when = L("whenNow") if schedule["mode"] == "now" else L("whenAt", at=schedule["at"], tz=schedule["timezone"])
+        lines.append(L("whenLine", when=when))
     aside = handoff.get("claimsSetAside") or []
     tail = []
     if aside:
@@ -1065,7 +1145,7 @@ def render_card(handoff: dict, dialect: str, spec=None, *, for_approval=False) -
         ask += "Manual"
     elif for_approval and route.get("staging"):
         ask = "approveDraft"
-    lines += [""] + tail + [L(ask)]
+    lines += tail + [L(ask)]
     return {"text": "\n".join(lines), "captionChars": caption["chars"], "truncated": cut}
 
 

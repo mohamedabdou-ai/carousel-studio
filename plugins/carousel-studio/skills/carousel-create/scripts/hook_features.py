@@ -86,7 +86,7 @@ def build_parser():
     p.add_argument("--preset", help="only offer covers that fit this preset")
     p.add_argument("--judge", help="with --batch: JSON {id: J} to add the judge's points to the ranking")
     p.add_argument("--format", choices=("json", "text"), default="json", help="output format (default: json)")
-    p.add_argument("--lang", choices=("ar", "en"), default="ar", help="language of the reasons in text output (default: ar)")
+    p.add_argument("--lang", choices=("ar", "en"), help="language of text reasons (default: the post language)")
     return p
 
 
@@ -1020,6 +1020,7 @@ def render_text(payload, lang, batch):
 def main(argv=None):
     args = build_parser().parse_args(argv)
     ctx = Context(args)
+    args.lang = args.lang or ("en" if args.dialect == "en" else "ar")
     defaults = {"dialect": args.dialect, "role": args.role, "family": args.family, "intent": args.intent, "awareness": args.awareness}
     if args.catalog:
         catalog = ctx.by_source["en" if args.dialect == "en" else "ar"]

@@ -16,26 +16,21 @@ paths.ensure_utf8_stdio()
 
 # These lines are chat copy. The creator's caption and the publishing card are copied verbatim.
 LINES = {
-    "eg": dict(ready="جهزت لك {n} سلايدات", moving="وغلاف متحرك", alt="عنوانين تانيين للغلاف لو حبيت:", source="مصدر", own="كلامك",
-               left="شلت من البوست", look="ده شكل اقترحته ليك. عاجبك؟ قول: ثبّت الشكل ده",
-               note="خد بالك", link="شوف البوست في الاستوديو", caption="الكابشن",
-               send="ولو عايز تغيّر حاجة، قولي.", save="احفظ الملفات من الاستوديو، أو قولي عايز تغيّر إيه."),
-    "gulf": dict(ready="جهزت لك {n} سلايدات", moving="وغلاف متحرك", alt="هذي عنوانين للغلاف إذا حبيت تغيّر:", source="مصدر", own="كلامك",
-                 left="شلت من المنشور", look="اقترحت لك هالشكل. عجبك؟ قل «ثبّت هالشكل».",
-                 note="انتبه", link="شوف المنشور في الاستوديو", caption="الكابشن",
-                 send="وإذا تبي تعدّل شي، قل لي.", save="احفظ الملفات من الاستوديو، أو قل لي وش تبي تغيّر."),
-    "levant": dict(ready="جهزتلك {n} سلايدات", moving="وغلاف متحرك", alt="وهدول عنوانين تانين للغلاف إذا بتحب:", source="مصدر", own="كلامك",
-                   left="شلت من البوست", look="اقترحتلك هالشكل. عجبك؟ قول «ثبّت هالشكل».",
-                   note="دير بالك", link="شوف البوست بالاستوديو", caption="الكابشن",
-                   send="وإذا بدك تغيّر شي، خبرني.", save="نزّل الملفات من الاستوديو، أو خبرني شو بدك تغيّر."),
-    "msa-white": dict(ready="جهزت لك {n} شرائح", moving="وغلافًا متحركًا", alt="عنوانان آخران للغلاف إن أحببت:", source="مصدر", own="كلامك",
-                      left="حذفت من المنشور", look="اقترحت هذا الشكل. هل أعجبك؟ قل «ثبّت هذا الشكل».",
-                      note="للمراجعة", link="راجع المنشور في الاستوديو", caption="الكابشن",
-                      send="وإن أردت تعديل شيء، فأخبرني.", save="احفظ الملفات من الاستوديو أو أخبرني بما تريد تغييره."),
-    "en": dict(ready="Your {n} slides are ready", moving="with an animated cover", alt="Two other cover headlines:", source="Source for",
-               own="your own words", left="Left out", look="Here’s a look I suggest. If you like it, say “Save this look”.",
-               note="Worth a look", link="Review the post in Studio", caption="Caption",
-               send="Tell me if you’d like any changes.", save="Save the files from Studio or tell me what to change."),
+    "eg": dict(ready="البوست جاهز في {n} سلايدات", moving="من ضمنها غلاف متحرك", alt="عنوانين تانيين للغلاف", source="مصدر", own="كلامك",
+               left="شلت من البوست", look="الشكل عاجبك؟ «ثبّت الشكل ده» يحفظه للبوستات الجاية.",
+               note="للمراجعة", caption="الكابشن", save="الملفات جاهزة للحفظ من الاستوديو، وأي تعديل ممكن."),
+    "gulf": dict(ready="المنشور جاهز في {n} سلايدات", moving="من ضمنها غلاف متحرك", alt="عنوانين بديلة للغلاف", source="مصدر", own="كلامك",
+                 left="شلت من المنشور", look="عجبك الشكل؟ «ثبّت هالشكل» يحفظه للمنشورات الجاية.",
+                 note="للمراجعة", caption="الكابشن", save="الملفات جاهزة للحفظ من الاستوديو، وأي تعديل ممكن."),
+    "levant": dict(ready="البوست جاهز بـ{n} سلايدات", moving="من ضمنها غلاف متحرّك", alt="عنوانين تانين للغلاف", source="مصدر", own="كلامك",
+                   left="شلت من البوست", look="عجبك الشكل؟ «ثبّت هالشكل» بيحفظه للبوستات الجاية.",
+                   note="للمراجعة", caption="الكابشن", save="الملفات جاهزة للتنزيل من الاستوديو، وفينا نعدّلها."),
+    "msa-white": dict(ready="المنشور جاهز في {n} شرائح", moving="منها غلاف متحرك", alt="عنوانان آخران للغلاف", source="مصدر", own="كلامك",
+                      left="حذفت من المنشور", look="هل أعجبك الشكل؟ عبارة «ثبّت هذا الشكل» تحفظه للمنشورات المقبلة.",
+                      note="للمراجعة", caption="وصف المنشور", save="الملفات جاهزة للحفظ من الاستوديو، ويمكن طلب تعديلات."),
+    "en": dict(ready="Your {n} slides are ready", moving="including the animated cover", alt="Two other cover headlines", source="Source for",
+               own="your own words", left="Left out", look="Like this look? Say “Save this look” to keep it.",
+               note="Worth a look", caption="Caption", save="Save the files from Studio or tell me what to change."),
 }
 
 INTERNAL = re.compile(r"(?:\b(?:BLOCK|FIX|PASS|SHIP|cs-[a-z-]+|s\d\d|[A-Z]{1,4}\d+\.[\w.-]+)\b|[A-Za-z]:[\\/]|(?:^|\s)(?:/|\.\.?/)|\S+\.(?:json|md|png|mp4|jpe?g|webp|pdf|py|html)\b)")
@@ -173,13 +168,13 @@ def note_words(value, dialect):
     if dialect == "msa-white":
         return re.sub(r"\b([وف]?(?:ال|بال|لل|ب|ل)?)سلايد(ات)?\b",
                       lambda m: m[1] + ("شرائح" if m[2] else "شريحة"), value)
+    if dialect in ("eg", "gulf", "levant"):
+        return re.sub(r"\b([وف]?(?:ال|بال|لل|ب|ل)?)شر(يحة|ائح)\b",
+                      lambda m: m[1] + ("سلايدات" if m[2] == "ائح" else "سلايد"), value)
     return value
 
 
-def still_cover(spec, brand):
-    ext = spec.get("ext") or {}
-    choice = ext.get("coverKind") or (ext.get("standing") or {}).get("coverKind") or (brand.get("ext") or {}).get("coverKind")
-    return choice == "still"
+still_cover = publish.still_cover
 
 
 def compose(post, brand, studio=None, no_card=False):
@@ -202,7 +197,7 @@ def compose(post, brand, studio=None, no_card=False):
     moving = not still and (publish.expects_video(spec) if no_card else clip.is_file())
     pictures = [] if no_card else [str(p) for p in ((sheet, clip) if moving else (sheet,)) if p.is_file()]
     ready = copy["ready"].format(n=len(spec["slides"]))
-    lines = [ready + (" " + copy["moving"] if moving else "") + "."]
+    lines = [ready + ((", " if en else "، ") + copy["moving"] if moving else "") + "."]
     alternates = (spec.get("hook") or {}).get("alternates") or []
     if len(alternates) < 2:
         raise ValueError("Keep two scored alternatives in hook.alternates before delivery")
@@ -233,12 +228,11 @@ def compose(post, brand, studio=None, no_card=False):
     digits = (spec.get("locale") or {}).get("digits", "western")
     lines = [text.convert_digits(line, digits) for line in lines]
     if studio:
-        lines.extend([copy["link"], studio])
+        lines.insert(1, studio)
     if card:
         lines.append(card)
     else:
-        lines.extend([copy["caption"], qa.assemble_caption(spec)])
-    lines.append(copy["send" if card else "save"])
+        lines.extend([copy["caption"], qa.assemble_caption(spec), copy["save"]])
     return {"message": "\n".join(lines), "attachments": pictures}
 
 

@@ -57,7 +57,7 @@ function attachExport(ctx) {
   var videoChosen = false;
   function wantsVideo() {
     var spec = ctx.spec, motion = spec.cover?.motion;
-    return !!(motion && (motion.clip || motion.recipe !== "none") && spec.format !== "single" && spec.compat?.mp4 !== "off");
+    return !(ctx.config && ctx.config.stillCover) && !!(motion && (motion.clip || motion.recipe !== "none") && spec.format !== "single" && spec.compat?.mp4 !== "off");
   }
   ctx.exp = { running: false, done: 0, total: 0, label: "", ctrl: null, last: null, caps: null,
     options: { video: wantsVideo(), variants4x5: true, pdf: true, source: false } };
@@ -99,7 +99,7 @@ function attachExport(ctx) {
   ctx.videoIssue = function () {
     var sp = ctx.spec, m = sp.cover && sp.cover.motion, caps = ctx.exp.capsValue;
     if (m?.clip && !CS.export.mp4?.clip?.hasFile(m.clip.file)) return "clip";
-    if (sp.format === "single" || !m || (!m.clip && m.recipe === "none") || sp.compat?.mp4 === "off") return "motion";
+    if (ctx.config && ctx.config.stillCover || sp.format === "single" || !m || (!m.clip && m.recipe === "none") || sp.compat?.mp4 === "off") return "motion";
     if (!m.clip && m.source === "external") return "external";
     if (caps && (caps.videoEncoder === false || caps.h264 === false)) return m.clip ? "clip-encoder" : "encoder";
     return "";
@@ -253,7 +253,7 @@ function attachExport(ctx) {
       else if (kind === "mp4-4x5") files = [await CS.export.cover(spec, ectx, { variant: "4x5", onProgress: ectx.onProgress, signal: signal })];
       else if (kind === "pdf") {
         var pages = await CS.export.slides(spec, ectx, { format: "png", onProgress: ectx.onProgress, signal: signal });
-        files = [await CS.export.pdf(pages, { title: (spec.brief && spec.brief.topic) || "carousel" })];
+        files = [await CS.export.pdf(pages, { title: U.postTitle(spec) || "carousel" })];
       } else if (kind === "source") {
         var src = await CS.export.source(spec, ectx, { signal: signal, check: true });
         files = [CS.export.zip(src.files, { name: spec.id + "-source.zip", root: "carousel-source" })];

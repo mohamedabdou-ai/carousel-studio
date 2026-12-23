@@ -817,6 +817,7 @@ def demo(args, doc, images, brand, info):
             sl.pop("free", None)
             if sl.get("visual"):
                 sl["visual"].pop("signature", None)
+    spec.setdefault("ext", {})["identityDemo"] = True
     out, report = compile_design(spec, doc, images)
     posts = []
 

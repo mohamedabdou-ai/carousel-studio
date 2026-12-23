@@ -107,6 +107,32 @@ class Identity(unittest.TestCase):
         self.cli("demo", "--file", self.draft, "--brand", self.profile, "--out", self.draft.parent)
         self.save("--via", "page")
 
+    def test_preview_is_a_dialect_specific_six_page_post_on_both_hosts(self):
+        seen = set()
+        self.propose("--pair", "crisp,soft")
+        for lang in ("eg", "gulf", "levant", "msa-white", "en"):
+            self.brand["locale"].update(dialect=lang, uiDialect=lang)
+            put(self.profile, self.brand)
+            words = []
+            for draft in [self.draft, self.out / "2.identity.json"]:
+                result = self.cli("demo", "--file", draft, "--brand", self.profile, "--out", self.out)
+                demo = read(self.out / "demo.json")
+                self.assertTrue(demo["ext"]["identityDemo"])
+                self.assertEqual(result["left"], [])
+                slides = demo["slides"]
+                self.assertEqual(len(slides), 6)
+                self.assertEqual([s["type"] for s in (slides[0], slides[-1])], ["cover", "cta"])
+                self.assertTrue(any(s.get("sides") or s.get("items") for s in slides))
+                self.assertLessEqual(len((slides[1]["title"] + " " + slides[1]["body"]).split()), 12)
+                for s in slides:
+                    self.assertTrue(s.get("sides") or s.get("items") or s.get("visual", {}).get("anchor"), s["id"])
+                words.append([(s.get("headline"), s.get("title"), s.get("body"), s.get("cta")) for s in slides])
+            self.assertEqual(*words)
+            seen.add(str(words[0]))
+            if lang == "en":
+                self.assertNotRegex(json.dumps(demo.get("captionPack"), ensure_ascii=False), "[ء-ي]")
+        self.assertEqual(len(seen), 5)
+
     def test_page_requires_demo_for_this_draft_and_brand(self):
         self.propose()
         self.save("--via", "page", ok=False)

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/** A pair of five-page proofs in one browser. The same resolver is callable without Chromium for identity.py check. */
+/** A pair of six-page proofs in one browser. The same resolver is callable without Chromium for identity.py check. */
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
@@ -88,7 +88,7 @@ export async function draw(page,spec,brand,ids,preview) {
       ctx.fillRect(0,0,sheet.width,sheet.height);
       for (const [i,sl] of deck.slides.entries()) {
         const image = await CS.paint.toCanvas(sl.el,{scale:w/1080,painter:"svg"});
-        const x=pad+(deck.slides.length-1-i)*(w+gap);
+        const x=pad+(spec.locale.dialect==="en"?i:deck.slides.length-1-i)*(w+gap);
         ctx.drawImage(image,x,pad,w,h);
         ctx.fillStyle="#242735";
         ctx.textAlign="center";

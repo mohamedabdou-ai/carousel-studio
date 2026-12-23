@@ -824,7 +824,7 @@ def check_log(body, stage, rep):
     check_log_entries(entries, stage, rep, "log")
 
 
-OPENED = re.compile(r"^\s*فتحت\s*[:：]\s*(.+)$", re.M)
+OPENED = re.compile(r"^[ \t]*(?:فتحت|Opened)[ \t]*[:：][ \t]*(.+)$", re.M | re.I)
 SHIP_WORD = re.compile(r"^\s*(?:الحكم|QA|الجودة)\s*[:：]\s*(?:SHIP|ok|PASS|سليم|جاهز)\b", re.M)
 SLIDE_FILE = re.compile(r"(?<![\w])(?:s)?(\d{1,2})(?:-[A-Za-z]+)?\.(?:png|jpe?g)\b", re.I)
 LISTED = re.compile(r"([\w.-]+\.(?:png|jpe?g))(?::([0-9a-f]{8,64}))?", re.I)
@@ -1224,13 +1224,28 @@ def main(argv=None):
         return 64
     rep = check_board(raw, args.stage, args.spec, today, args.verdict, args.brand)
     errors, fixes = rep.count("error"), rep.count("fix")
+    en = False
+    for source in (args.brand, args.spec):
+        if source:
+            try:
+                locale = json.loads(Path(source).read_bytes()).get("locale") or {}
+            except (ValueError, OSError, AttributeError):
+                continue
+            if locale.get("uiDialect") or locale.get("dialect"):
+                en = (locale.get("uiDialect") or locale.get("dialect")) == "en"
+                break
+    if en:
+        for item in rep.items:
+            item["message"] = item["message"].replace("«فتحت:»", "“Opened:”").replace("،", ",")
     if args.format == "json":
         print(json.dumps({"ok": errors == 0 and fixes == 0, "stage": args.stage, "counts": {"error": errors, "fix": fixes}, "findings": rep.items},
                          ensure_ascii=False, indent=2))
     else:
         for i in rep.items:
             print("%-5s %s  %s: %s" % ("ERROR" if i["severity"] == "error" else "FIX", i["code"], i["where"], i["message"]))
-        if errors or fixes:
+        if en:
+            print("Production board (%s): %d errors, %d fixes." % (args.stage, errors, fixes))
+        elif errors or fixes:
             print("لوحة الإنتاج: %d خطأ و%d للتعديل (المرحلة %s)" % (errors, fixes, args.stage))
         else:
             print("لوحة الإنتاج سليمة (المرحلة %s)" % args.stage)

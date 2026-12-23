@@ -6,8 +6,8 @@ All notable changes to Carousel Studio (كاروسيل ستوديو) are recorde
 
 ### What is new for you
 
-1. **A look of your own, on every post.** Send your logo, photo and colours once and pick one of two proposals made on a topic from your field. Or say «الشكل ده شكلي» after a post you like, or send pictures of your old posts. From then on the header, cover, colours, type, cards and closing stay yours, while the words, the kind of each slide and the logo of the product you talk about change with the topic.
-2. **A whole carousel from one message.** Send an idea, a link, notes, a picture or a PDF. One message comes back with every slide in one picture, the moving cover, the caption, two alternative cover headlines, the source of each number and the Studio link. Answer «تمام», «غيّر كذا» or «انشر». Say «وريني أغلفة» to choose the cover first, or «بالفريق كله» for the whole team.
+1. **A look of your own, on every post.** Send your logo, photo and colours once and compare two proposals on the same six-page sample or a topic of your choice. Or say «الشكل ده شكلي» after a post you like, or send pictures of your old posts. From then on the header, cover, colours, type, cards and closing stay yours, while the words, the kind of each slide and the logo of the product you talk about change with the topic.
+2. **A whole carousel from one message.** Send an idea, a link, notes, a picture or a PDF. One message comes back with every slide in one picture, the cover video if selected, the caption, two alternative cover headlines, the source of each number and the Studio link. Answer «تمام», «غيّر كذا» or «انشر». Say «وريني أغلفة» to choose the cover first, or «بالفريق كله» for the whole team.
 3. **Publish the way you choose.** In Claude Code on a computer: from your own browser while you are signed in, through a publishing service you connect, or by hand. The card shows what will go out and nothing is posted before your «انشر». Instagram is the default; TikTok is posted only when you name it.
 4. **Asked once.** Your look, how you publish, the cover's motion, the logo on slides, how posts end and the first comment are settled in onboarding and never asked again. One sentence changes any of them, such as «غيّر طريقة النشر» or «غيّر هويتي».
 5. **Lighter pages that hold this post only.** A Studio page is more than a third lighter. It packs the pictures the post uses and leaves your brand notes and unused photos in your folders, and exports on your computer still use your original pictures.
@@ -15,9 +15,9 @@ All notable changes to Carousel Studio (كاروسيل ستوديو) are recorde
 
 ### الجديد ليك
 
-1. **شكل ثابت يخصك في كل بوست.** ابعت اللوجو والصورة والألوان مرة واحدة واختار من اقتراحين على موضوع من مجالك. أو قول «الشكل ده شكلي» بعد بوست عجبك، أو ابعت صور بوستاتك القديمة. بعدها الغلاف والألوان والخطوط والكروت والسلايد الأخيرة ثابتين، والكلام ونوع كل سلايد ولوجو المنتج بيتغيّروا مع الموضوع.
-2. **كاروسيل كامل من رسالة واحدة.** ابعت فكرة أو لينك أو ملاحظات أو صورة أو PDF، وهتستلم رسالة واحدة فيها كل السلايدات والغلاف المتحرك والكابشن وعنوانين بديلين ومصدر كل رقم. رد بـ«تمام» أو «غيّر كذا» أو «انشر». ولو عايز تختار الغلاف الأول قول «وريني أغلفة»، ولو البوست مهم قول «بالفريق كله».
-3. **انشر بالطريقة اللي تختارها.** في Claude Code على الكمبيوتر: من متصفحك وإنت داخل بحسابك، أو عن طريق خدمة نشر بتوصّلها، أو بإيدك. بتشوف كارت باللي هينزل، ومفيش حاجة بتنزل قبل ما تقول «انشر».
+1. **شكل ثابت يخصك في كل بوست.** اللوجو والصورة والألوان مرة واحدة، والاختيار بين شكلين بنفس الكلام على مثال جاهز أو موضوع من مجالك. أو قول «الشكل ده شكلي» بعد بوست عجبك، أو ابعت صور بوستاتك القديمة. بعدها الغلاف والألوان والخطوط والكروت والسلايد الأخيرة ثابتين، والكلام ونوع كل سلايد ولوجو المنتج بيتغيّروا مع الموضوع.
+2. **كاروسيل كامل من رسالة واحدة.** ابعت فكرة أو لينك أو ملاحظات أو صورة أو PDF، وهتستلم رسالة واحدة فيها كل السلايدات وفيديو الغلاف لو مطلوب والكابشن وعنوانين بديلين ومصدر كل رقم. رد بـ«تمام» أو «غيّر كذا» أو «انشر». ولو عايز تختار الغلاف الأول قول «وريني أغلفة»، ولو البوست مهم قول «بالفريق كله».
+3. **انشر بالطريقة اللي تناسبك.** في Claude Code على الكمبيوتر: من متصفحك وإنت داخل بحسابك، أو عن طريق خدمة نشر بتوصّلها، أو بإيدك. بتشوف كارت باللي هينزل، ومفيش حاجة بتنزل قبل ما تقول «انشر».
 4. **بتتسأل مرة واحدة.** شكلك وطريقة النشر وحركة الغلاف واللوجو وخاتمة البوست وأول كومنت بيتعرفوا وإنت بتعرّف البراند، ومحدش بيسألك عليهم تاني. وأي حاجة منهم بتتغيّر بجملة.
 5. **صفحة أخف فيها البوست ده بس.** صفحة الاستوديو بقت أخف بأكتر من التلت، وملاحظات البراند والصور الزيادة بتفضل في مجلداتك.
 6. **قبل ما تشارك صفحة قديمة، ابنيها من جديد.** صفحات 2.0 والإصدارات الأقدم فيها ملاحظات البراند كاملة، وممكن يكون فيها صور ما استخدمتهاش. خلّيها في دايرة ثقتك. صفحة البراند لسه فيها الملف كامل.
@@ -32,6 +32,15 @@ All notable changes to Carousel Studio (كاروسيل ستوديو) are recorde
 
 ### Fixed
 
+- Both looks use the same illustrated sample in your dialect, with the first page on the reading side.
+- Setup skips logo placement without a logo and remembers how you like to end a post.
+- An Arabic brand name now gets a unique workspace name automatically.
+- English setup and approval stay in English, including the word “Publish”.
+- Studio names the chosen cover and uses your digits in its controls.
+- The first steps sit above the cover on phones and stay out of look previews.
+- The approval message keeps the full caption and hashtags, links to the descriptions and leaves out the export timestamp.
+- A still cover stays a picture in the publishing kit.
+- After an edit, only changed pictures need their descriptions reviewed.
 - A screenshot cropped again keeps the edges you named, and a picture that is no longer used can be removed without touching the original.
 - A figure you vouched for stays settled when the sentence around it is reworded, and comes back for review only when the figure, its unit or its subject changes.
 - A free design with a rule the page does not allow is refused before it is saved, with the slide, the line and what to write instead.

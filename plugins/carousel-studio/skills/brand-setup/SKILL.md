@@ -40,7 +40,7 @@ of that section and ask for a single confirmation instead of the questions.
 
 ## Commands (`<skill>/scripts/`)
 ```
-python brand_io.py new --slug S --name N --dialect D [--kind creator|business|client] [--country EG,AE] [--app-language ar|en|mixed] [--sub-variety V] [--handle @h]
+python brand_io.py new [--slug S] --name N --dialect D [--kind creator|business|client] [--country EG,AE] [--app-language ar|en|mixed] [--sub-variety V] [--handle @h]
 python brand_io.py save-section --slug S --section identity|audience|voice|visual|strategy|tools --file F [--status done|skipped]
 python brand_io.py <command> ...
 python brand_io.py remember --slug S --json ENTRY     # the creative team's memory (references/storage.md section 7)

@@ -1,7 +1,7 @@
 /* ui/screen-script.js · checkpoint 2: review and edit the whole script as wireframe cards, then approve it. */
 
 function sevPill(sev, n) {
-  return pill(String(n), sev === "BLOCK" ? "bad" : sev === "FIX" ? "warn" : "mute", sev === "BLOCK" ? "circle-alert" : sev === "FIX" ? "triangle-alert" : "info");
+  return pill(uiNumber(n), sev === "BLOCK" ? "bad" : sev === "FIX" ? "warn" : "mute", sev === "BLOCK" ? "circle-alert" : sev === "FIX" ? "triangle-alert" : "info");
 }
 
 function typeLabel(type) { return t("type." + type); }
@@ -94,18 +94,17 @@ function ScriptScreen(ctx) {
 
     summary.appendChild(h("div", { class: "ui-card ui-card--hero" },
       h("div", { class: "ui-eyebrow" }, t("script.topic")),
-      h("p", { class: "ui-topic", html: bidi((s.brief && s.brief.topic) || "") }),
+      h("p", { class: "ui-topic", html: bidi(postTitle(s)) }),
       chips,
       s.hook ? hookBlock() : null));
     appendTo(summary, teamLogCard(s));
   }
 
   function hookBlock() {
-    var hook = ctx.spec.hook;
     var box = h("div", { class: "ui-hook" },
       h("div", { class: "ui-eyebrow" }, t("script.hook")),
       h("div", { class: "ui-hook-main" },
-        h("p", { class: "ui-hook-text", html: bidi(fieldEmphasis(String(hook.cover || hook.text || "")).plain.replace(/\n/g, " ")) })));
+        h("p", { class: "ui-hook-text", html: bidi(postTitle(ctx.spec)) })));
     var covers = CS.ui._.coverChooser ? CS.ui._.coverChooser(ctx) : null;
     if (covers) { box.appendChild(h("p", { class: "ui-hint ui-hook-lede" }, t("covers.lede"))); box.appendChild(h("div", { class: "ui-hook-covers" }, covers)); }
     return box;
@@ -170,7 +169,7 @@ function ScriptScreen(ctx) {
     var card = h("article", { class: "ui-scard", dataset: { sid: slide.id, type: slide.type, csSlide: slide.id } });
     var menuBtn = h("button", { type: "button", class: "ui-btn ui-btn--icon ui-btn--ghost", "aria-label": t("slide.menu"), onclick: function () { slideMenu(ctx, menuBtn, ctx.slide(slide.id) || slide); } }, icon("ellipsis"));
     card.appendChild(h("header", { class: "ui-scard-head" },
-      h("span", { class: "ui-scard-n", "aria-label": t("slide.n", { n: i + 1 }) }, String(i + 1)),
+      h("span", { class: "ui-scard-n", "aria-label": t("slide.n", { n: i + 1 }) }, uiNumber(i + 1)),
       h("div", { class: "ui-scard-title" }, h("strong", {}, typeLabel(slide.type)), h("div", { class: "ui-scard-meta" })),
       h("div", { class: "ui-scard-actions" },
         h("button", { type: "button", class: "ui-btn ui-btn--ghost ui-btn--sm", onclick: function () { ctx.select(slide.id); ctx.go("design"); } }, icon("palette"), t("script.open-design")),

@@ -65,8 +65,8 @@ def post_notes(post: Path) -> list:
 def block(post: Path, budget: dict, lane: str, record: dict, dialect: str = "eg") -> str:
     """What every dispatch brief starts with: the creator's words so far, newest first and word for word, and the lane's budget line."""
     notes = post_notes(post)
-    lines = ["كلام المبدع لحد دلوقتي (حرفيًا، الأحدث أول):"]
-    lines += ["%d. %s" % (i, n["text"]) for i, n in enumerate(reversed(notes), 1)] if notes else ["مفيش"]
+    lines = ["Creator notes (verbatim, newest first):" if dialect == "en" else "كلام المبدع لحد دلوقتي (حرفيًا، الأحدث أول):"]
+    lines += ["%d. %s" % (i, n["text"]) for i, n in enumerate(reversed(notes), 1)] if notes else ["None" if dialect == "en" else "مفيش"]
     lines.append(used_line(budget, lane, record, dialect))
     return "\n".join(lines)
 
@@ -237,9 +237,9 @@ def main(argv=None) -> int:
     change = sub.add_parser("change-lane", help="record the creator's explicit change to --lane; all previous work counts")
     change.add_argument("--creator-words", required=True, help="the creator's words choosing this destination, quoted exactly")
     b = sub.add_parser("brief", help="print the block every dispatch brief starts with (the creator's words, the budget line)")
-    b.add_argument("--dialect", default="eg", choices=("eg", "gulf", "levant", "msa-white", "en"))
+    b.add_argument("--dialect", choices=("eg", "gulf", "levant", "msa-white", "en"))
     rep = sub.add_parser("report", help="the one line for the creator-facing report")
-    rep.add_argument("--dialect", default="eg", choices=("eg", "gulf", "levant", "msa-white", "en"))
+    rep.add_argument("--dialect", choices=("eg", "gulf", "levant", "msa-white", "en"))
     rep.add_argument("--left", help="what was left out because a ceiling was reached")
     rep.add_argument("--why", help="why shipping what passes was the right call")
     try:
@@ -256,6 +256,13 @@ def main(argv=None) -> int:
         if args.command == "dispatch" and args.role not in ROLES:
             sys.stderr.write("cs-error: E_USAGE: %r is not one of the team's roles: %s\n" % (args.role, ", ".join(ROLES)))
             return 64
+        dialect = getattr(args, "dialect", None)
+        if not dialect and args.command in ("dispatch", "report", "brief"):
+            try:
+                locale = paths.read_json(spec).get("locale") or {}
+            except (OSError, ValueError, AttributeError):
+                locale = {}
+            dialect = locale.get("uiDialect") or locale.get("dialect") or "eg"
         shown = ""
         if args.command in ("dispatch", "round", "init", "change-lane", "clock"):
             with paths.post_lock(spec, wait=3.0):
@@ -282,7 +289,7 @@ def main(argv=None) -> int:
                         return refuse(why)
                     carried = len(post_notes(post))
                     record["dispatches"].append({"role": args.role, "round": current_round(record), "resume": bool(args.resume), "at": stamp(), "carried": carried})
-                    shown = block(post, budget, args.lane, record)
+                    shown = block(post, budget, args.lane, record, dialect)
                 else:
                     if len(record["rounds"]) >= ceilings(budget, args.lane)["rounds"]:
                         return refuse("the %s lane is at its ceiling of %d rounds" % (args.lane, ceilings(budget, args.lane)["rounds"]))
@@ -293,7 +300,7 @@ def main(argv=None) -> int:
             record = read_record(post, args.lane)
         lane = record["lane"]
         if args.command == "brief":
-            print(block(post, budget, lane, record, args.dialect))
+            print(block(post, budget, lane, record, dialect))
             return 0
         cap = ceilings(budget, lane)
         used, rounds = counts(record)
@@ -302,10 +309,10 @@ def main(argv=None) -> int:
         if record.get("clock"):
             out["clock"] = clock_at(record["clock"], local_now())
         if args.command == "report":
-            lines = [used_line(budget, lane, record, args.dialect)]
+            lines = [used_line(budget, lane, record, dialect)]
             if args.left and args.why:
                 stopped = budget["lines"]["stopped"]
-                lines.append(stopped.get(args.dialect, stopped["eg"]).format(left=args.left, why=args.why))
+                lines.append(stopped.get(dialect, stopped["eg"]).format(left=args.left, why=args.why))
             out["lines"] = lines
         if args.format == "json":
             print(json.dumps(out, ensure_ascii=False))

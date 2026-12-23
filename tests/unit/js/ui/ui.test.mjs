@@ -556,7 +556,7 @@ test("every plural entry has the form a count can need, in every dialect", () =>
 test("private UI builds are deterministic and remain under their ceilings", () => {
   const again = path.join(built, "again");
   build(again);
-  for (const [file, ceiling] of [["cs-ui.js", 232 * 1024], ["cs-brandbook.js", 206000]]) {
+  for (const [file, ceiling] of [["cs-ui.js", 232 * 1024], ["cs-brandbook.js", 208000]]) {
     const bytes = fs.readFileSync(path.join(built, file));
     assert.ok(bytes.length <= ceiling, `${file}: ${bytes.length} > ${ceiling}`);
     assert.deepEqual(bytes, fs.readFileSync(path.join(again, file)));
@@ -1787,4 +1787,20 @@ test("every shape a look offers for a slide has a name in the five dialects", ()
     }
   }
   assert.deepEqual(missing, []);
+});
+
+test("the Studio translates numeric controls without touching names or the plural category", () => {
+  const w = loadChunks(), ui = w.CS.ui;
+  ui._pure.loadUiStrings();
+  ui.setUiDialect("msa-white");
+  ui._.setUiDigits("arabic-indic");
+  assert.equal(ui.t("design.count",{i:1,n:7}),"١ من ٧");
+  assert.equal(ui.t("export.saved",{n:4}),"تم حفظ ٤ ملفات");
+  assert.ok(ui.t("style.preset.applied",{name:"Paper 23"}).includes("Paper 23"));
+  assert.doesNotMatch(ui.t("tab.style") + ui.t("nav.copy"),/ستايل|كابشن/);
+  for (const d of ["eg","gulf","levant","msa-white","en"]) {
+    ui.setUiDialect(d);
+    assert.ok(ui._.hasStr("style.identity.description"));
+    assert.doesNotMatch(ui.t("style.identity.description"),/شكلك إنت/);
+  }
 });

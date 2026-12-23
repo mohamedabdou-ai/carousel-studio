@@ -284,37 +284,43 @@ def label(lang, key):
     return LABELS[key][lang == "en"]
 
 
+# The first three pages also illustrate the saved look in Brand Home.
+SAMPLE = {
+    "eg": ("أسبوعك في ==صفحة==", "إزاي نلاقي وقت لحاجة مهمة؟",
+           "حاجة واحدة تكفي", "إيه أكتر حاجة لو خلصت الأسبوع ده هتفرق معاك؟",
+           "مكانها في الجدول", ["يوم نبدأ فيه", "ساعة من غير مقاطعة", "وقت نراجع فيه اللي خلص"],
+           "ولو اليوم اتزحم؟", "نسيب ساعة فاضية آخر الأسبوع لأي حاجة اتأجلت.",
+           "الفرق في التفاصيل", "أشتغل على التقرير", "أكتب أول صفحة الأحد الصبح",
+           "جاهزين للأسبوع الجاي؟", "نحفظ الخطة ونرجعلها كل أسبوع"),
+    "gulf": ("أسبوعك في ==صفحة==", "وشلون نلقى وقت للي يهمّنا؟",
+             "شغلة وحدة تكفي", "وش أهم شغلة لو خلصت هالأسبوع بتفرق معك؟",
+             "وقتها في الجدول", ["يوم نبدأ فيه", "ساعة من غير مقاطعة", "وقت نراجع فيه اللي خلص"],
+             "ولو انشغلنا؟", "نخلّي ساعة فاضية آخر الأسبوع لأي شغلة تأجلت.",
+             "الفرق في التفاصيل", "أشتغل على التقرير", "أكتب أول صفحة صباح الأحد",
+             "وش خطة الأسبوع الجاي؟", "نحفظ الخطة ونرجع لها كل أسبوع"),
+    "levant": ("أسبوعك في ==صفحة==", "كيف منلاقي وقت للي بيهمّنا؟",
+               "شغلة وحدة بتكفي", "شو أكتر شغلة لو خلصت هالأسبوع بتفرق معك؟",
+               "وقتها عالجدول", ["يوم نبلّش فيه", "ساعة بلا مقاطعة", "وقت نراجع فيه شو خلصنا"],
+               "وإذا انشغلنا؟", "منترك ساعة فاضية آخر الأسبوع لأي شغلة تأجّلت.",
+               "الفرق بالتفاصيل", "اشتغل عالتقرير", "اكتب أول صفحة الأحد الصبح",
+               "شو خطة الأسبوع الجاي؟", "منحفظ الخطة ومنرجعلها كل أسبوع"),
+    "msa-white": ("أسبوعك في ==صفحة==", "كيف نجد وقتًا لما يهمّنا؟",
+                  "مهمة واحدة تكفي", "ما المهمة التي سيُحدث إنجازها فرقًا هذا الأسبوع؟",
+                  "موعد في الجدول", ["يوم للبدء", "ساعة بلا مقاطعة", "وقت لمراجعة ما أنجزناه"],
+                  "وإذا انشغلنا؟", "نترك ساعة في نهاية الأسبوع لأي مهمة تأجّلت.",
+                  "الفرق في التفاصيل", "أعمل على التقرير", "أكتب أول صفحة صباح الأحد",
+                  "ما خطة الأسبوع المقبل؟", "لنحفظ الخطة ونراجعها كل أسبوع"),
+    "en": ("A week that ==fits==", "Make time for what matters",
+           "Pick one priority", "What would make this week feel worthwhile?",
+           "Put it on the calendar", ["A day to start", "An hour without interruptions", "Time to review your work"],
+           "Plans changed?", "Leave an hour free on Friday for anything that had to wait.",
+           "Make it specific", "Work on the report", "Write the first page on Monday morning",
+           "Ready for next week?", "Save this plan for Sunday"),
+}
+
+
 def sample(lang):
-    if lang == "en":
-        head, sub, first, body, title, points, before, after, end, action = (
-            "A week that ==fits==",
-            "Three moves for a clearer calendar",
-            "Start with one task",
-            "Choose the one result you want by Friday.",
-            "Give it a place",
-            ["A day to start", "An hour to focus", "A moment to review"],
-            "Work on the project",
-            "Write the first page on Monday",
-            "Plan your next week",
-            "Save these steps",
-        )
-    else:
-        head, sub, first, body, title, points, before, after, end, action = (
-            "أسبوعك في ==صفحة==",
-            "ثلاث خطوات لترتيب وقتك",
-            "ابدأ بنتيجة واحدة",
-            {
-                "eg": "اختار حاجة واحدة عايز تخلصها قبل نهاية الأسبوع.",
-                "gulf": "اختر شي واحد ودّك تخلصه قبل نهاية الأسبوع.",
-                "levant": "اختار شغلة وحدة بدّك تخلّصها قبل نهاية الأسبوع.",
-            }.get(lang, "اختر مهمة واحدة تريد إنجازها قبل نهاية الأسبوع."),
-            "حدّد لها موعدًا",
-            ["يوم للبداية", "ساعة للتركيز", "وقت للمراجعة"],
-            "أشتغل على المشروع",
-            "أكتب أول صفحة صباح الأحد",
-            "جرّبها الأسبوع القادم",
-            "احفظ الخطوات",
-        )
+    head, sub, first, body, title, points, extra, tip, compare, before, after, end, action = SAMPLE[lang]
 
     def anchor(icon):
         return {"anchor": {"kind": "icon", "icon": icon}}
@@ -322,14 +328,11 @@ def sample(lang):
     return [
         dict(type="cover", headline=head, sub=sub, visual=anchor("calendar-check")),
         dict(type="step", title=first, body=body, ord=1, visual=anchor("target")),
-        dict(type="summary", title=title, items=[{"title": p} for p in points]),
-        dict(
-            type="compare",
-            title="Make it specific" if lang == "en" else "من فكرة إلى خطوة",
-            sides=[
-                {"label": "Before" if lang == "en" else "قبل", "text": before},
-                {"label": "After" if lang == "en" else "بعد", "text": after},
-            ],
-        ),
-        dict(type="cta", title=end, cta={"kind": "save", "text": action}),
+        dict(type="summary", title=title, items=[{"title": p} for p in points], visual=anchor("calendar")),
+        dict(type="step", title=extra, body=tip, ord=3, visual=anchor("clock")),
+        dict(type="compare", title=compare, sides=[
+            {"label": "Before" if lang == "en" else "قبل", "text": before},
+            {"label": "After" if lang == "en" else "بعد", "text": after},
+        ]),
+        dict(type="cta", title=end, cta={"kind": "save", "text": action}, visual=anchor("bookmark")),
     ]

@@ -192,6 +192,7 @@ function createCtx(root, data, opts) {
     CS.emit("cs:select", { slideId: id });
   };
   ctx.go = function (screen, o) {
+    if (ctx.identityDemo && !["design", "preview", "about"].includes(screen)) return;
     if (screen !== ctx.screen) {
       ctx.screen = screen;
       if (screen === "script" || screen === "design") {
@@ -256,6 +257,7 @@ function createCtx(root, data, opts) {
   };
 
   ctx.setMotion = function (patch, o) {
+    if (ctx.config.stillCover) delete ctx.config.stillCover;
     return ctx.commit(function (spec) {
       var motion = Object.assign({}, (spec.cover && spec.cover.motion) || {}, patch);
       return Object.assign({}, spec, { cover: Object.assign({}, spec.cover || {}, { motion: motion }) });

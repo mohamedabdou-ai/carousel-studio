@@ -40,7 +40,7 @@ function usesPresenter(preset) {
 
 /** The one-line "best for" of a look: the string written for it, else the first sentence of its own description. */
 function lookBest(preset) {
-  var key = "look.best." + preset.id;
+  var key = preset.id === "identity" ? "style.identity.description" : "look.best." + preset.id;
   if (hasStr(key)) return t(key);
   var text = msgOf(preset.description).trim();
   var cut = text.search(/[.。]/);

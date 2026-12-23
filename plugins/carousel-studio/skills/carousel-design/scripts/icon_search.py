@@ -25,6 +25,7 @@ Exit codes: 0 ok, 64 usage, 65 unreadable data, 66 data or input missing, 70 int
 """
 import argparse
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -37,7 +38,7 @@ except ImportError as exc:  # the shared package is synced next to the scripts; 
 
 paths.ensure_utf8_stdio()
 
-DIALECTS = ("eg", "gulf", "lev", "mag", "msa", "auto")
+DIALECTS = ("eg", "gulf", "lev", "mag", "msa", "en", "auto")
 ALIASES = {"levant": "lev", "msa-white": "msa", "maghrebi": "mag", "maghreb": "mag", "khaleeji": "gulf", "egyptian": "eg"}
 
 
@@ -62,7 +63,7 @@ def build_parser():
     p = _Parser(prog="icon_search.py", description="Find the icon or concept for an Arabic title and body (spec 3.1).")
     p.add_argument("--query", required=True, help="the title, or the only text; - reads stdin")
     p.add_argument("--body", help="the body, weighted 60%% against the title; - reads stdin")
-    p.add_argument("--dialect", type=_dialect, default="auto", help="eg, gulf, lev, mag, msa or auto (default)")
+    p.add_argument("--dialect", type=_dialect, default="auto", help="eg, gulf, lev, mag, msa, en or auto (default)")
     p.add_argument("--limit", type=int, default=5, help="how many results (default 5)")
     p.add_argument("--topic", type=_list, help="the deck's category, comma separated (default: derived from the text)")
     p.add_argument("--exclude", type=_list, default=[], help="icons already used in the deck")
@@ -95,7 +96,7 @@ def text_report(doc):
             if r["why"]:
                 lines.append("   %s" % r["why"])
     if not rows:
-        lines.append("no icon found: use a typographic anchor or a mock (لا توجد أيقونة مناسبة)")
+        lines.append("no icon found: use a typographic anchor or a mock")
     return "\n".join(lines) + "\n"
 
 
@@ -114,7 +115,8 @@ def main(argv=None):
         if not (folder / name).is_file():
             fail("E_USAGE", "icon data not found: %s (build it with tools/build-icons.mjs or sync the skill data)" % (folder / name), 66)
     fields = [{"text": query or "", "w": 100}] + ([{"text": body, "w": 60}] if body else [])
-    dialect = None if args.dialect == "auto" else args.dialect
+    dialect = None if args.dialect in ("auto", "en") else args.dialect
+    english = args.dialect == "en" or (args.dialect == "auto" and not re.search("[ء-ي]", (query or "") + (body or "")))
     try:
         topic = args.topic if args.topic is not None else icons.topic(fields, dialect)
         doc = {"query": query or "", "body": body or "", "dialect": args.dialect, "topic": topic}
@@ -128,6 +130,10 @@ def main(argv=None):
         fail("E_SCHEMA", "icon data is unreadable: %s" % exc, 65)
     except CSError as exc:
         fail(exc.code, str(exc), 70)
+    if english:
+        for row in [doc.get("result")] if "result" in doc else doc["results"]:
+            if row and row.get("why"):
+                row["why"] = "Matched %s to “%s”." % (row["name"], row["via"])
     if args.out:
         paths.write_json(args.out, doc)
     sys.stdout.write(json.dumps(doc, ensure_ascii=False, indent=2) + "\n" if args.format == "json" else text_report(doc))
