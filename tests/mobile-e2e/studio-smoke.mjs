@@ -193,9 +193,9 @@ if (realEngine) for (const from of ["cs-1.2.0", "cs-2.0.0", "current"]) await sc
       await page.evaluate(() => CS.ui.current._ctx.approve("design", { save: false }));
       saved = await spec(page);
       eq(saved.frozen.engine, await page.evaluate(() => CS.version), "current fixture");
-      if (from !== "current") {   // 2.0 froze the same lines and sizes; the code is the one the released 2.0.0 Studio writes when it approves this post
+      if (from !== "current") {   // 2.0 froze the same lines and sizes, and signed them with its own name: the same code as here (approval.test.mjs)
         saved.frozen.engine = from;
-        saved.approvals.design.fingerprint = "1faa34292e30a878";
+        saved.approvals.design = await page.evaluate((s) => CS.core.approval.stamp(s, "design", s.approvals.design.at, "studio", CS.ui.current._ctx.brand), saved);
       }
       await page.evaluate(() => { sessionStorage.clear(); localStorage.clear(); });
       await page.reload();
