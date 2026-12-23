@@ -96,7 +96,7 @@ jobs:
       - name: Studio UI logic
         run: node --test "tests/unit/js/ui/*.test.mjs"
       - name: Engine
-        run: node tests/unit/js/core/run.mjs --lib real
+        run: npm run -s test:core
       - name: JavaScript and Python give the same verdicts
         run: node tests/conformance/run_js.mjs --out tests/conformance/.verdicts.js.json && python tests/conformance/run_py.py --compare tests/conformance/.verdicts.js.json
       - name: Defect corpus (every planted defect is found) and clean corpus (no false BLOCK), in both engines

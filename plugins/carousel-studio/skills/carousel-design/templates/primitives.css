@@ -113,8 +113,6 @@
 /* numbering: the pill (also the 96 px side-number) */
 .cs-slide[data-tone]:not([data-type="cover"])[data-numbering="pill"]:not([data-variant="ghost-number"]) .cs-ord, .cs-slide[data-tone]:not([data-type="cover"])[data-variant="side-number"] .cs-ord{ inline-size:fit-content; padding-inline:calc(var(--cs-unit) * 3); background-color:var(--cs-accent); border:var(--cs-art-outline) solid var(--cs-art-outline-color,var(--cs-ink)); border-radius:var(--cs-art-r-chip); color:var(--cs-on-accent); }
 /* the button */
-/* A closing card already has a required CTA. Suppress the extra footer ask even with art off. */
-.cs-slide[data-type="cta"] .cs-savepill{ display:none; }
 .cs-slide[data-tone]:not([data-type="cover"]) .cs-cta{ background-color:var(--cs-accent); border:var(--cs-art-outline) solid var(--cs-art-outline-color,var(--cs-ink)); border-radius:var(--cs-art-r-chip); box-shadow:var(--cs-art-shadow); color:var(--cs-on-accent); }
 /* the generic media frame belongs to photo-like kinds only; icons and art keep no frame. The frame sits on the image, because the slot clips (A15) */
 .cs-slide[data-tone]:not([data-type="cover"]) .cs-content > .cs-media-slot:not([data-media-kind="icon"]):not([data-media-kind="art"]):not([data-media-kind="cutout"]){ overflow:visible; }

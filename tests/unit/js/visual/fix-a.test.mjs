@@ -46,6 +46,10 @@ test("CTA keywords beat function words; body nouns avoid echoing the title; emph
   const words = (texts, ld) => V._.pl.feat(deck(texts.map((text) => ({ type: "cta", title: ld === "en" ? "Next time" : "المرة الجاية", cta: { kind: "save", text } }))), { D: V._.block("cs-art-direction"), ld, avoid: [] }).slice(1).map((f) => f.wt);
   assert.deepEqual(words(["احفظ البوست وارجعله", "احفظها وهترجعلها قبل العجن"], "eg"), ["البوست", "العجن"], "a big word names a thing, never the verb of coming back");
   assert.deepEqual(words(["Save it and come back before baking"], "en"), ["baking"]);
+  const old = deck([{ type: "cta", title: "المرة الجاية", cta: { kind: "save", text: "احفظ البوست وارجعله" } }]);
+  old.meta = { ...old.meta, generator: { skill: "carousel-create", version: "2.0.0" } };
+  const built = loadPlanner().CS.visual, word = (post) => built._.pl.feat(post, { D: built._.block("cs-art-direction"), ld: "eg", avoid: [] })[1].wt;
+  assert.deepEqual([word(old), word({ ...old, meta: {} })], ["وارجعله", "البوست"], "a post made before 2.1 keeps the word it was drawn with");
   twice(d);
 });
 

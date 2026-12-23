@@ -561,13 +561,18 @@ class Card(unittest.TestCase):
 
     def test_a_refusal_never_shows_a_card(self):
         post = self.ready()
-        publish_card.card(post.dir, post.spec, post.brand, "eg", now=NOW, for_approval=True)
-        self.assertTrue((post.dir / "publish/card.json").is_file())
+        shown = publish_card.card(post.dir, post.spec, post.brand, "eg", now=NOW, for_approval=True)
+        saved = post.dir / "publish/card.json"
+        self.assertTrue(saved.is_file())
         post.spec["approvals"] = {}
         card = publish_card.card(post.dir, post.spec, post.brand, "eg", now=NOW)
         self.assertFalse(card["ok"])
         self.assertNotIn("«انشر»", card["text"])
-        self.assertFalse((post.dir / "publish/card.json").exists())
+        self.assertTrue(saved.is_file(), "asking where the post stands never cancels the card the creator is reading")
+        after = publish_card.card(post.dir, post.spec, post.brand, "eg", now=NOW, same=shown["code"])
+        self.assertFalse(after["ok"], "a missing approval still stops that card")
+        self.assertNotIn("«انشر»", after["text"])
+        self.assertFalse(saved.exists())
 
     def test_every_refusal_has_a_next_step_for_the_creator_and_one_for_the_assistant(self):
         data = json.loads((DESIGN.parent / "data" / "publish-card.json").read_text(encoding="utf-8"))

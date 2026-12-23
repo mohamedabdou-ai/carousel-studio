@@ -17,7 +17,7 @@
     "test:lib": "node --test \"tests/unit/js/lib/*.test.mjs\"",
     "test:qa": "node --test \"tests/unit/js/qa/*.test.cjs\"",
     "test:ui": "node --test \"tests/unit/js/ui/*.test.mjs\"",
-    "test:core": "node tests/unit/js/core/run.mjs --lib real",
+    "test:core": "node tests/unit/js/core/run.mjs --lib real && node tests/unit/js/core/run.mjs --lib real --real-presets --cases mixed-render",
     "test:browser": "node tests/video/run.mjs",
     "test:conformance": "node tests/conformance/run_js.mjs --out tests/conformance/.verdicts.js.json && python tests/conformance/run_py.py --compare tests/conformance/.verdicts.js.json",
     "examples": "node tools/make_examples.mjs",

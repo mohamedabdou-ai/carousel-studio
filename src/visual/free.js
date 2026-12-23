@@ -225,6 +225,7 @@
     var st = getComputedStyle(node), base = cx?.tokens?.roles || {}, tk = {};
     ["bg", "surface", "ink", "accent", "accent2"].forEach(function (k) { tk[k] = st.getPropertyValue("--cs-" + (k === "accent2" ? "accent-2" : k)).trim() || base[k]; });
     r.c = CS.art.marks.color(tk, underline ? "ink" : "accent");
+    if (cx?.before) return;
     // A chip can paint its own background without changing any tone variable.
     // Arrows below and rings around a chip sit on the parent panel.
     var C = CS.core.color, ground = tk.bg;

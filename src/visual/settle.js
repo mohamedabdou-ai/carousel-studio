@@ -26,15 +26,15 @@ if(g)g.e.push(e);else gs.push({v:v,e:[e]})});
 gs.forEach(function(g,gi){
 var U=rects(g.e,sl,bb),c=Z.cos(U.a*D),s=Z.sin(U.a*D);
 g.v.split(/[\s,]+/).forEach(function(tk,ti){
-// A free mark is an explicit author choice. The preset's family filter governs automatic marks only.
-var free=sl.dataset.free==="1",hand=free?{doodle:art.doodle}:art;
+// A free mark is an explicit author choice. The preset's family filter governs automatic marks only. A post made before 2.1 keeps its marks.
+var free=sl.dataset.free==="1",own=free&&!(cx&&cx.before),hand=own?{doodle:art.doodle}:art;
 if(free&&tk==="scribble")tk="strike-scribble";
-if(free&&tk==="strike")tk="strike-line";
-var seed=id+"|m"+gi+"."+ti,fam=tk.split("-")[0],m=A.pick(L,tk,seed,hand),f=m&&A.allow(hand,m,free&&fam==="circle"?"line":null),u=fam==="underline",r,p,q,a,b,x,y,h,e=Z.min(U.w*.1,24)+8;
+if(own&&tk==="strike")tk="strike-line";
+var seed=id+"|m"+gi+"."+ti,fam=tk.split("-")[0],m=A.pick(L,tk,seed,hand),f=m&&A.allow(hand,m,own&&fam==="circle"?"line":null),u=fam==="underline",r,p,q,a,b,x,y,h,e=Z.min(U.w*.1,24)+8;
 var o={form:f,rtl:ctx.rtl,seed:seed,deck:cx&&cx.spec&&cx.spec.id,rot:U.a,color:u?"ink":"accent"};
 if(!f||!(U.w>0)||!/^(circle|underline|strike|arrow)$/.test(fam)&&!(free&&/^(sparkle|tick)$/.test(fam)))return;
 var outside=false;
-if(free&&fam==="circle"&&getComputedStyle(g.e[0]).backgroundColor!=="rgba(0, 0, 0, 0)"){
+if(own&&fam==="circle"&&getComputedStyle(g.e[0]).backgroundColor!=="rgba(0, 0, 0, 0)"){
   // Encircle a painted chip, but keep the ring on the words of a large panel.
   var chip=rects(g.e,sl,bb,true);
   if(chip.w<=U.w+2*U.h&&chip.h<=2*U.h){

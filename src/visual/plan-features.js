@@ -47,8 +47,12 @@
     return out.length > 1 && out.length < 8 ? out : null;
   }
 
-  function keywords(t) {
-    const S = V._.stem, st = S ? S.tbl().stop : {}, skip = /^(?:و|ف)?(?:عايز|عاوز|محتاج|احفظها|احفظ|ابعت|اكتب|ابدأ|حط|اقطع|الخلاصة|لازم|مفيش|اللي|عشان|علشان|كده|أول|آخر|أقل|أكتر|ده|دي|بس|مش|[اأإتنيهب]{0,2}رجع\S*|شارك\S*|تابع\S*|the|and|your|this|that|with|want|save|send|start|write|come|back|again|later|when|then|them|need|keep|have|from|into|before|after|share|follow|here|you|why|how|what|who|where|which)$/i;
+  // Words a drawing never spells out. A post made before 2.1 keeps the word 2.0 chose for it.
+  const STOP = "عايز|عاوز|محتاج|احفظها|احفظ|ابعت|اكتب|ابدأ|حط|اقطع|الخلاصة|لازم|مفيش|اللي|عشان|علشان|كده|أول|آخر|أقل|أكتر|ده|دي|بس|مش|the|and|your|this|that|with|want|save|send|start|write", MORE = "[اأإتنيهب]{0,2}رجع\\S*|شارك\\S*|تابع\\S*|come|back|again|later|when|then|them|need|keep|have|from|into|before|after|share|follow|here|you|why|how|what|who|where|which";
+  const stops = (list) => new RegExp("^(?:و|ف)?(?:" + list + ")$", "i"), NOW = stops(STOP + "|" + MORE), OLD = stops(STOP);
+
+  function keywords(t, old) {
+    const S = V._.stem, st = S ? S.tbl().stop : {}, skip = old ? OLD : NOW;
     return clean(t).split(SPLIT).filter((x) => x.length > 2 && !skip.test(x) && !S.cands(S.norm(x)).some((w) => st[w] || skip.test(w)) && !/^[0-9]+$/.test(x)).sort((a, b) => b.length - a.length);
   }
 
@@ -64,7 +68,7 @@
   }
 
   P.feat = function (spec, X) {
-    const D = X.D, I = V.icons;
+    const D = X.D, I = V.icons, old = !!CS.core.compose?.before?.(spec);
     let ord = 0;
     const out = (spec.slides || []).slice().sort((a, b) => (a.n || 0) - (b.n || 0)).map((s, i) => {
       const t = s.type, b = s.bullets || [], it = s.items || [], sd = s.sides || [], d = s.demo?.lines || [], q = t === "quote" && s.body ? 1 : 0;
@@ -75,7 +79,7 @@
         list: b.length ? b.map(clean) : sd.map((x) => clean(x.text)), mwc: d.length + q + (sd.length === 2 ? 2 : 0), mwn: d.length + it.length + b.length + q };
       F.words = clean(F.main + " " + F.sub).split(" ").filter(Boolean).length;
       F.span = F.span || s.em || (/\*([^*]+)\*/.exec([s.headline, s.title, s.sub, s.body].join("\n")) || [])[1] || null;
-      F.wts = [...new Set([t === "cta" && s.cta?.keyword, F.span && two(F.span), ...keywords(F.sub), ...keywords(F.main)].filter(Boolean))]; F.key = F.wts[0] || "";
+      F.wts = [...new Set([t === "cta" && s.cta?.keyword, F.span && two(F.span), ...keywords(F.sub, old), ...keywords(F.main, old)].filter(Boolean))]; F.key = F.wts[0] || "";
       F.ew = F.num ? Array.from(F.num.v).reduce((w, c) => w + (c === "1" ? 0.4 : /[0-9]/.test(c) ? 0.58 : /[%٪]/.test(c) ? 0.84 : /[.,]/.test(c) ? 0.28 : 0.6), 0) : 0;   // the width of the figure in em, as the numeral builder counts it: it draws at 200 px at least
       F.reps = F.num ? nums(fold(F.fields.map((f) => f.text).join(" "))).filter((q) => !q.bad && q.k + q.s === F.num.k + F.num.s).length : 0;   // S-13: a figure shows at most twice on a slide
       F.wt = t === "cta" && s.cta?.keyword || (F.span ? two(F.span) : F.num ? F.num.v + (F.num.u ? (F.num.pct ? "" : "\u00a0") + F.num.u : "") : F.key);

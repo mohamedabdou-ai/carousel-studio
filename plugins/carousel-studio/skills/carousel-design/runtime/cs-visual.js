@@ -757,8 +757,12 @@ V.begin(c);return(c.v.anchor&&build(c,true)?.labels?.find(x=>x.index===+m[2])?.t
     return out.length > 1 && out.length < 8 ? out : null;
   }
 
-  function keywords(t) {
-    const S = V._.stem, st = S ? S.tbl().stop : {}, skip = /^(?:و|ف)?(?:عايز|عاوز|محتاج|احفظها|احفظ|ابعت|اكتب|ابدأ|حط|اقطع|الخلاصة|لازم|مفيش|اللي|عشان|علشان|كده|أول|آخر|أقل|أكتر|ده|دي|بس|مش|[اأإتنيهب]{0,2}رجع\S*|شارك\S*|تابع\S*|the|and|your|this|that|with|want|save|send|start|write|come|back|again|later|when|then|them|need|keep|have|from|into|before|after|share|follow|here|you|why|how|what|who|where|which)$/i;
+  // Words a drawing never spells out. A post made before 2.1 keeps the word 2.0 chose for it.
+  const STOP = "عايز|عاوز|محتاج|احفظها|احفظ|ابعت|اكتب|ابدأ|حط|اقطع|الخلاصة|لازم|مفيش|اللي|عشان|علشان|كده|أول|آخر|أقل|أكتر|ده|دي|بس|مش|the|and|your|this|that|with|want|save|send|start|write", MORE = "[اأإتنيهب]{0,2}رجع\\S*|شارك\\S*|تابع\\S*|come|back|again|later|when|then|them|need|keep|have|from|into|before|after|share|follow|here|you|why|how|what|who|where|which";
+  const stops = (list) => new RegExp("^(?:و|ف)?(?:" + list + ")$", "i"), NOW = stops(STOP + "|" + MORE), OLD = stops(STOP);
+
+  function keywords(t, old) {
+    const S = V._.stem, st = S ? S.tbl().stop : {}, skip = old ? OLD : NOW;
     return clean(t).split(SPLIT).filter((x) => x.length > 2 && !skip.test(x) && !S.cands(S.norm(x)).some((w) => st[w] || skip.test(w)) && !/^[0-9]+$/.test(x)).sort((a, b) => b.length - a.length);
   }
 
@@ -774,7 +778,7 @@ V.begin(c);return(c.v.anchor&&build(c,true)?.labels?.find(x=>x.index===+m[2])?.t
   }
 
   P.feat = function (spec, X) {
-    const D = X.D, I = V.icons;
+    const D = X.D, I = V.icons, old = !!CS.core.compose?.before?.(spec);
     let ord = 0;
     const out = (spec.slides || []).slice().sort((a, b) => (a.n || 0) - (b.n || 0)).map((s, i) => {
       const t = s.type, b = s.bullets || [], it = s.items || [], sd = s.sides || [], d = s.demo?.lines || [], q = t === "quote" && s.body ? 1 : 0;
@@ -785,7 +789,7 @@ V.begin(c);return(c.v.anchor&&build(c,true)?.labels?.find(x=>x.index===+m[2])?.t
         list: b.length ? b.map(clean) : sd.map((x) => clean(x.text)), mwc: d.length + q + (sd.length === 2 ? 2 : 0), mwn: d.length + it.length + b.length + q };
       F.words = clean(F.main + " " + F.sub).split(" ").filter(Boolean).length;
       F.span = F.span || s.em || (/\*([^*]+)\*/.exec([s.headline, s.title, s.sub, s.body].join("\n")) || [])[1] || null;
-      F.wts = [...new Set([t === "cta" && s.cta?.keyword, F.span && two(F.span), ...keywords(F.sub), ...keywords(F.main)].filter(Boolean))]; F.key = F.wts[0] || "";
+      F.wts = [...new Set([t === "cta" && s.cta?.keyword, F.span && two(F.span), ...keywords(F.sub, old), ...keywords(F.main, old)].filter(Boolean))]; F.key = F.wts[0] || "";
       F.ew = F.num ? Array.from(F.num.v).reduce((w, c) => w + (c === "1" ? 0.4 : /[0-9]/.test(c) ? 0.58 : /[%٪]/.test(c) ? 0.84 : /[.,]/.test(c) ? 0.28 : 0.6), 0) : 0;   // the width of the figure in em, as the numeral builder counts it: it draws at 200 px at least
       F.reps = F.num ? nums(fold(F.fields.map((f) => f.text).join(" "))).filter((q) => !q.bad && q.k + q.s === F.num.k + F.num.s).length : 0;   // S-13: a figure shows at most twice on a slide
       F.wt = t === "cta" && s.cta?.keyword || (F.span ? two(F.span) : F.num ? F.num.v + (F.num.u ? (F.num.pct ? "" : "\u00a0") + F.num.u : "") : F.key);
@@ -1253,15 +1257,15 @@ if(g)g.e.push(e);else gs.push({v:v,e:[e]})});
 gs.forEach(function(g,gi){
 var U=rects(g.e,sl,bb),c=Z.cos(U.a*D),s=Z.sin(U.a*D);
 g.v.split(/[\s,]+/).forEach(function(tk,ti){
-// A free mark is an explicit author choice. The preset's family filter governs automatic marks only.
-var free=sl.dataset.free==="1",hand=free?{doodle:art.doodle}:art;
+// A free mark is an explicit author choice. The preset's family filter governs automatic marks only. A post made before 2.1 keeps its marks.
+var free=sl.dataset.free==="1",own=free&&!(cx&&cx.before),hand=own?{doodle:art.doodle}:art;
 if(free&&tk==="scribble")tk="strike-scribble";
-if(free&&tk==="strike")tk="strike-line";
-var seed=id+"|m"+gi+"."+ti,fam=tk.split("-")[0],m=A.pick(L,tk,seed,hand),f=m&&A.allow(hand,m,free&&fam==="circle"?"line":null),u=fam==="underline",r,p,q,a,b,x,y,h,e=Z.min(U.w*.1,24)+8;
+if(own&&tk==="strike")tk="strike-line";
+var seed=id+"|m"+gi+"."+ti,fam=tk.split("-")[0],m=A.pick(L,tk,seed,hand),f=m&&A.allow(hand,m,own&&fam==="circle"?"line":null),u=fam==="underline",r,p,q,a,b,x,y,h,e=Z.min(U.w*.1,24)+8;
 var o={form:f,rtl:ctx.rtl,seed:seed,deck:cx&&cx.spec&&cx.spec.id,rot:U.a,color:u?"ink":"accent"};
 if(!f||!(U.w>0)||!/^(circle|underline|strike|arrow)$/.test(fam)&&!(free&&/^(sparkle|tick)$/.test(fam)))return;
 var outside=false;
-if(free&&fam==="circle"&&getComputedStyle(g.e[0]).backgroundColor!=="rgba(0, 0, 0, 0)"){
+if(own&&fam==="circle"&&getComputedStyle(g.e[0]).backgroundColor!=="rgba(0, 0, 0, 0)"){
   // Encircle a painted chip, but keep the ring on the words of a large panel.
   var chip=rects(g.e,sl,bb,true);
   if(chip.w<=U.w+2*U.h&&chip.h<=2*U.h){
@@ -1522,6 +1526,7 @@ CS.visual._.register("settle",settle)})();
     var st = getComputedStyle(node), base = cx?.tokens?.roles || {}, tk = {};
     ["bg", "surface", "ink", "accent", "accent2"].forEach(function (k) { tk[k] = st.getPropertyValue("--cs-" + (k === "accent2" ? "accent-2" : k)).trim() || base[k]; });
     r.c = CS.art.marks.color(tk, underline ? "ink" : "accent");
+    if (cx?.before) return;
     // A chip can paint its own background without changing any tone variable.
     // Arrows below and rings around a chip sit on the parent panel.
     var C = CS.core.color, ground = tk.bg;

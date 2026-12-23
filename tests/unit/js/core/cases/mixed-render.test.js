@@ -93,6 +93,22 @@
     eq(plain("نام من 7 إلى 9 ساعات مع Sleep"), "نام من 7 إلى\u00a09\u00a0ساعات مع Sleep");
     eq(plain("نام من 7 إلى 9 ساعات مع Sleep", true), "نام من 7\u00a0إلى 9\u00a0ساعات مع Sleep");
     eq(plain("نام من 7 إلى 9 ساعات", true), "نام من 7\u00a0إلى 9\u00a0ساعات");
-    eq(plain("خطوة 3 في Sheets\nو5 دقايق"), "خطوة\u00a03 في Sheetsو5 دقايق");
+    eq(plain("خطوة 3 في Sheets\nو5 دقايق"), "خطوة\u00a03\u00a0في Sheetsو5\u00a0دقايق");
+  });
+
+  test("mixed render: a post made before 2.1 keeps the reading order and the glue 2.0 drew", function () {
+    var html = function (copy, before) { return CS.core.compose.html(copy, { lang: "ar", digits: "western", before: before }); };
+    var runs = function (copy, before) { var p = document.createElement("p"); p.innerHTML = html(copy, before); return Array.from(p.querySelectorAll("bdi")).map(function (b) { return b.textContent; }); };
+    // Two names around a slash read as one phrase in a new post and as two in an old one.
+    assert(runs("جرّب Claude / ChatGPT").some(function (t) { return /Claude.*ChatGPT/.test(t); }), "one phrase now: " + html("جرّب Claude / ChatGPT"));
+    assert(!runs("جرّب Claude / ChatGPT", true).some(function (t) { return /Claude.*ChatGPT/.test(t); }), "two before: " + html("جرّب Claude / ChatGPT", true));
+    // The writer's no-break space inside a Latin name is kept in a new post only.
+    var spec = function (version) { return { locale: { dialect: "eg" }, meta: { generator: { version: version } } }; };
+    eq(CS.core.compose.prepare("Google\u00a0Sheets", spec("2.1.0")), "Google\u00a0Sheets");
+    eq(CS.core.compose.prepare("Google\u00a0Sheets", spec("2.0.0")), "Google Sheets");
+    ["1.0.0", "1.2.0", "2.0.0", "2.0.3"].forEach(function (v) { assert(CS.core.compose.before(spec(v)), v + " is before 2.1"); });
+    ["2.1.0", "2.10.0", "3.0.0", "10.0.0", undefined].forEach(function (v) { assert(!CS.core.compose.before(spec(v)), v + " is not"); });
+    assert(CS.core.compose.before({ frozen: { engine: "cs-2.0.0" } }, true) && !CS.core.compose.before({ frozen: { engine: "cs-2.0.0" } }, false), "an approved layout counts while it holds");
+    assert(!CS.core.compose.before({ frozen: { engine: "cs-2.1.0" } }, true), "a layout approved in 2.1 is new");
   });
 })();

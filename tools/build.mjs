@@ -39,9 +39,9 @@ const COMMENT_OPENER = "<" + "!--";
 const DEFAULT_CEILING = 190 * KIB;
 const CHUNK_CEILINGS = {
   // 2.0: the presenter on the render path (+11,300 B) and frozen-line replay (+1,400 B) over the 1.2 ceiling of 225,000. Hard cap 245,760; new code goes to other chunks.
-  // 2.1: +3,000 B for the calls into the saved identity (its code is in cs-visual.js), the mixed Arabic and Latin runs, what a public post page remembers of its brand, number
-  // ranges that break before "to", and the drawing a cover asks for.
-  "cs-core.js": 243000,
+  // 2.1: +3,500 B for the calls into the saved identity (its code is in cs-visual.js), the mixed Arabic and Latin runs, what a public post page remembers of its brand, number
+  // ranges that break before "to", the drawing a cover asks for, and the way 2.0 drew the posts made before 2.1.
+  "cs-core.js": 243500,
   "cs-approval.js": 24000,
   // 2.0: the claims gates (SRC1.team-*) and the presenter gates (D2.presenter-face, D6.presenter-repeat) over the 1.2 ceiling of 200,000.
   // 2.1: +3,000 B for what the creator vouched for (the twin of qa.live_attestations) and repeat history without post names.

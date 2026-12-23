@@ -35,26 +35,28 @@
     for (var i = 0; i < slides.length; i++) { if (slides[i].kashidaWord) { kashidaOwner = slides[i].id; break; } }
     var steps = slides.filter(function (s) { return s.type === "step"; }).length;
     var archetype = core.registry.getArchetype(slide.type);
-    // A post made or approved before 2.1 keeps what 2.1 draws in a new way as it was.
-    var held = opts?.frozenOk && /-2\.0/.test(spec.frozen.engine), before = held || /^(1|2\.0)\./.test(spec.meta?.generator?.version);
     return {
       spec: spec, slide: slide, tokens: tokens, brand: brand || null, opts: opts || {}, rules: rules, locale: rules.locale,
       id: slide.id, type: slide.type, index: index, total: Math.max(slides.length, 1), dialect: dialect, lang: lang, dir: lang === "en" ? "ltr" : "rtl",
       digits: tokens.digits || locale.digits || "western", swipe: swipe, archetype: archetype,
       variant: core.resolve.variantFor(tokens, slide).variant, kashidaOwner: kashidaOwner, steps: steps,
-      isEdit: (opts && opts.mode) === "edit", kashida: false, before: before,
+      isEdit: (opts && opts.mode) === "edit", kashida: false, before: before(spec, opts?.frozenOk),
       // A cover draws what its page asks for. A creator's own look draws its covers itself.
-      draws: slide.type !== "cover" || !tokens.identity && !!slide.visual?.anchor && slide.visual.anchor.kind !== "none" && !held
+      draws: slide.type !== "cover" || !tokens.identity && !!slide.visual?.anchor && slide.visual.anchor.kind !== "none" && !held(spec, opts?.frozenOk)
     };
   }
 
   
 
   
+  /* A post made or approved before 2.1 is drawn the way 2.0 drew it. An approval given in chat stores no layout, so the version that made the post counts too. */
+  function held(spec, frozenOk) { return !!frozenOk && /-2\.0/.test(spec.frozen.engine); }
+  function before(spec, frozenOk) { return held(spec, frozenOk) || /^(1|2\.0)\./.test(spec?.meta?.generator?.version); }
+
   function prep(value, cx) {
     var s = T().normalize(value == null ? "" : value);
     // Preserve the writer's glue inside Latin names and versions. Other spacing follows the house rules.
-    s = s.replace(/(?<![A-Za-zÀ-ɏ0-9])\u00A0|\u00A0(?![A-Za-zÀ-ɏ0-9])|[\u2009\u202F]/g, " ")
+    s = s.replace(cx.before ? /[\u00A0\u2009\u202F]/g : /(?<![A-Za-zÀ-ɏ0-9])\u00A0|\u00A0(?![A-Za-zÀ-ɏ0-9])|[\u2009\u202F]/g, " ")
     .replace(/[\u00AD\u061C\u200B\u200E\u200F\u202A-\u202E\u2060\u2066-\u2069\uFEFF]/g, "")
     .replace(/[\p{Cc}\p{Cn}\p{Cs}]/gu, function (ch) { return /[\t\n\r]/.test(ch) ? ch : ""; });
     s = s.replace(/\.{3,}/g, "…");
@@ -161,11 +163,11 @@
         var latinSemi = /[A-Za-z0-9];$/.test(end.text) && ltr(next) && next.kind === "latin";
         if (SENTENCE_END.test(end.text) && !latinSemi || /["»”]$/.test(end.text)) break;
         if (ltr(next) && next.kind === "latin") { run.push(next); j++; continue; }
-        if ((next.text === "&" || next.text === "/") && words[j + 2] && ltr(words[j + 2]) && words[j + 2].kind === "latin" && !/[\n\r]/.test(words[j + 2].sep)) {
+        if ((next.text === "&" || !o.before && next.text === "/") && words[j + 2] && ltr(words[j + 2]) && words[j + 2].kind === "latin" && !/[\n\r]/.test(words[j + 2].sep)) {
           run.push(next, words[j + 2]); j += 2; continue;
         }
         // Product versions and model integers keep their name/number order in one binding.
-        if (next.kind === "number" && VERSION.test(T().digits.convert(next.text, "western").replace(RUN_TAIL, "").replace(/\)$/, ""))) {
+        if (next.kind === "number" && VERSION.test(T().digits.convert(next.text, "western").replace(RUN_TAIL, "").replace(o.before ? "" : /\)$/, ""))) {
           run.push(next); j++;
           if (next.sep === "\u00a0" || words[j + 1]?.sep === "\u00a0") continue;
           version = true;
@@ -174,7 +176,7 @@
       }
       var end = run[run.length - 1], punctuation = RUN_TAIL.exec(end.text), tail = null;
       // A closing bracket belongs to the surrounding Arabic phrase if its opener is outside this run.
-      if (/\)[.,،؛؟:;!?—&…]*$/.test(end.text) && !run.some(part => part.text.includes("(")))
+      if (!o.before && /\)[.,،؛؟:;!?—&…]*$/.test(end.text) && !run.some(part => part.text.includes("(")))
         punctuation = /\)[.,،؛؟:;!?—&…]*$/.exec(end.text);
       if (punctuation) {
         var count = punctuation[0].length;
@@ -588,6 +590,7 @@
     var showOn = (pill && pill.showOn) || ["cover", "cta"];
     if (arch.indexOf("savepill") >= 0 && pill && showOn.indexOf(cx.type) >= 0) {
       var sp = chromeItem(cx, "cs-savepill", "savepill", pill.slot, "footer-start");
+      if (cx.type === "cta" && !cx.before) sp.el.style.display = "none"; // the closing card carries its own ask
       
       sp.el.innerHTML = "<span>" + html(cx.locale.slideStrings.savePill[cx.dialect], cx, { markup: false, words: false }) + "</span>";
       items.push(sp);
@@ -749,10 +752,10 @@
   
   function prepare(value, spec) {
     var dialect = ((spec && spec.locale) || {}).dialect || "eg";
-    return prep(value, { lang: dialect === "en" ? "en" : "ar" });
+    return prep(value, { lang: dialect === "en" ? "en" : "ar", before: before(spec) });
   }
 
-  core.compose = { slide: slide, chrome: chrome, slotKey: slotKey, slots: slots, prepare: prepare, html: html, label: label, context: makeContext };
+  core.compose = { slide: slide, chrome: chrome, slotKey: slotKey, slots: slots, prepare: prepare, before: before, html: html, label: label, context: makeContext };
   core.compose.media = FILL.media;
   core.compose.presenterCover = function (spec, brand) { return core.presenter.coverSpec(spec, brand, findAsset); };
 })();

@@ -93,6 +93,31 @@ test('the four free-design guide examples pass every rendered BLOCK', async t =>
       });
       assert.deepEqual(rows.filter(r => r.contrast < 3 || !r.clear), []);
     });
+    await t.test('a post made before 2.1 keeps the line under its closing card and its hand-made marks', async () => {
+      const rows = await page.evaluate(async () => {
+        const spec = JSON.parse(document.getElementById('cs-spec').textContent), rows = [];
+        const free = {
+          html: '<div class="f-panel"><span class="f-chip" data-field="title" data-mark="circle"></span></div>',
+          css: '.f-panel{display:flex;align-items:center;justify-content:center;height:480px;background:#ffffff}' +
+            '.f-chip{background:#d8382c;color:#ffffff;padding:4px 12px;border-radius:20px;font-size:56px}'
+        };
+        spec.style = { presetId: 'creator@1.0' };
+        spec.slides = [spec.slides[0], { id: 's02', n: 2, type: 'item', title: 'النتيجة', free }, { id: 's03', n: 3, type: 'cta', title: 'دورك', cta: { kind: 'save', text: 'احفظه' } }];
+        for (const version of ['1.2.0', '2.0.0', '2.1.0']) {
+          spec.meta = { generator: { skill: 'carousel-create', version } };
+          const mark = await CS.core.render.slide(spec, null, 1, { mode: 'export', useFrozen: false });
+          const path = mark.el.querySelector('.cs-marks path');
+          const last = await CS.core.render.slide(spec, null, 2, { mode: 'export', useFrozen: false });
+          rows.push({ version, line: last.el.querySelector('.cs-savepill').getClientRects().length > 0,
+            ring: path.dataset.mark + (path.getAttribute('fill') === 'none' ? ' pen' : ' brush') });
+          mark.el.remove(); last.el.remove();
+        }
+        return rows;
+      });
+      assert.deepEqual(rows, [
+        { version: '1.2.0', line: true, ring: 'circle-scribble brush' }, { version: '2.0.0', line: true, ring: 'circle-scribble brush' }, { version: '2.1.0', line: false, ring: 'circle-scribble pen' }
+      ]);
+    });
     async function render({ preset, ...fields }, free) {
       return page.evaluate(async ({ preset, fields, free }) => {
         const spec = JSON.parse(document.getElementById('cs-spec').textContent);
