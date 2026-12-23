@@ -466,6 +466,15 @@ class Identity(unittest.TestCase):
         self.assertEqual(drawn("Why your bread stays flat", "A weak starter cannot lift dough", lang="en"), "wheat")
         self.assertEqual(drawn("إزاي تختاري العباية المناسبة؟"), "tb-hanger", "a question mark says nothing about an abaya")
         self.assertEqual(drawn("ليه ابني مش بينام؟", "الروتين قبل النوم أهم من الساعة"), "baby", "the first of two equal words wins")
+        self.assertEqual(drawn("خبزك المنزلي مسطّح مجددًا؟", lang="msa-white"), "croissant", "«again» says nothing about bread")
+        for title, icon in (("3 أخطاء بتعملها في العجين", "croissant"), ("أسرع طريقة لعمل القهوة", "coffee"), ("بلاش تعيد نفس التمرين", "dumbbell"),
+                            ("خطة المذاكرة لشهر كامل", "book-open"), ("اتعلم التصوير في أسبوع", "camera"), ("المذاكرة قبل النوم", "book-open"), ("3 أخطاء شائعة", "triangle-alert")):
+            self.assertEqual(drawn(title), icon, "a mistake, a plan and the fastest way are drawn only when nothing else is named")
+        for title, icon in (("Try coffee this way", "coffee"), ("How to choose a camera", "camera"), ("Try this instead", None)):
+            self.assertEqual(drawn(title, lang="en"), icon)
+        cover = {"type": "cover", "headline": "3 أخطاء بتكررها كل يوم", "sub": "والقهوة بتطلع مرّة"}
+        self.assertEqual(drawing.cover_art({"slides": [cover]}), {"icon": "coffee"}, "the line under a headline names the subject the headline leaves out")
+        self.assertEqual(drawing.cover_art({"slides": [dict(cover, sub="")]}), {"icon": "triangle-alert"})
         self.assertIsNone(drawn("الرف"))
         spec = read(self.post)
         for slide, title in zip(spec["slides"], ("إزاي تختاري الفستان؟", "القصة أهم من اللون", "القماش والمقاس")):

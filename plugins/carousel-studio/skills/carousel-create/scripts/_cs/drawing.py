@@ -4,7 +4,10 @@
 from . import icons, text
 
 # Marks that say yes, no, again or why, and nothing about the subject: drawn only when the words name nothing better.
-SIGNS = frozenset("check check-check circle-check x circle-x circle-question-mark circle-alert info octagon repeat repeat-2 refresh-cw ellipsis type hash".split())
+SIGNS = frozenset("check check-check circle-check x circle-x circle-question-mark circle-alert info octagon repeat repeat-2 refresh-cw infinity ellipsis type hash".split())
+# So are the ideas a title wraps around any subject (3 mistakes in, a plan for, the fastest way to): concepts in Arabic, the words themselves in English.
+FRAMES = frozenset("calendar experiment-test failure-loss free mistake schedule-plan secret speed-fast".split())
+FRAME_WORDS = frozenset("before best better choose day fast fastest first learn love mistake mistakes month need no plan same secret start stop time today truth try watch way week".split())
 
 
 def said(slide):
@@ -14,10 +17,18 @@ def said(slide):
     return [{"text": text.strip_markup(v), "w": w} for v, w in words if v]
 
 
-def art(slide, dialect="eg", topic=()):
+def _names_a_thing(hit):
+    """Studying is a subject; «اتعلم …» only opens a title."""
+    if hit["concept"]:
+        return hit["concept"] not in FRAMES and not (hit["concept"] == "learning-study" and "تعلم" in hit["via"])
+    return str(hit["via"]).lower() not in FRAME_WORDS
+
+
+def art(slide, dialect="eg", topic=(), subject=False):
     """The drawing of a slide's subject: the plan's own choice, else the pack's best match for its words. {} when nothing fits.
 
     ``topic`` is the subject of the whole post: it settles a word with two meanings, and it is what a slide draws when its own words name nothing.
+    ``subject=True`` answers only when the words name a thing: no sign, no frame.
     """
     a = (slide.get("visual") or {}).get("anchor") or {}
     if a.get("object"):
@@ -26,10 +37,15 @@ def art(slide, dialect="eg", topic=()):
         return {"icon": a["icon"]}
     words = said(slide)
     hits = icons.find(words, dialect, 30, topic=topic) if words else []
+    hits = [h for h in hits if (h["name"], str(h["via"]).lower()) != ("turkish-lira", "try")]   # TRY is a currency code; a title means the verb
     if not hits:
         return {}
     top = max(h["score"] for h in hits)
-    named = [h for h in hits if h["name"] not in SIGNS and h["score"] >= 0.4 * top] or hits
+    strong = [h for h in hits if h["name"] not in SIGNS and h["score"] >= 0.4 * top]
+    named = [h for h in strong if _names_a_thing(h)]
+    if subject and not named:
+        return {}
+    named = named or strong or hits
     line, drawn = " ".join(w["text"] for w in words), {c["id"]: c["icons"] for c in icons.concepts(words, dialect, topic)}
 
     def order(hit):
@@ -49,7 +65,8 @@ def cover_art(spec, dialect="eg", subject=None):
     cover = next((s for s in slides if s.get("type") == "cover"), {})
     if subject is None:
         subject = icons.topic([f for s in slides for f in said(s)], dialect)
-    for about in {"title": cover.get("headline")}, {"title": (spec.get("brief") or {}).get("topic")}, cover:
-        if found := art(about, dialect):
-            return found
+    for named in True, False:
+        for about in {"title": cover.get("headline")}, {"title": (spec.get("brief") or {}).get("topic")}, cover:
+            if found := art(about, dialect, subject=named):
+                return found
     return art(cover, dialect, subject) or {"icon": "lightbulb"}

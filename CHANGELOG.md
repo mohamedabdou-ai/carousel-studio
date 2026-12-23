@@ -49,7 +49,7 @@ All notable changes to Carousel Studio (كاروسيل ستوديو) are recorde
 - The Brand Book reads with a dark palette too, writes countries and the kind of ending in words, and shows your saved look instead of a ready-made style.
 - The closing slide prints one call to action in all seven looks.
 - An approved post from the Ramadan pack keeps its approved layout. The greeting on it used to fail the check every time.
-- A drawing follows what the slide is about, not a question mark in its title, and the search knows shoes, jewellery, glasses, spices, cooling, charity and candles.
+- A drawing follows what the slide is about, not a question mark, «أخطاء» or «أسرع طريقة» in its title, and the search knows shoes, jewellery, glasses, spices, cooling, charity and candles.
 - A range such as «من 7 إلى 9» breaks before «إلى», never after it.
 - In a look of your own the lines you broke by hand on the cover are kept while they fit, and no title leaves one short word alone in the middle.
 - A figure can be confirmed by the place written in the post file, and short ids for hook candidates are accepted.
