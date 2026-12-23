@@ -572,9 +572,15 @@ export function labelsFromHtml(html) {
   return out;
 }
 
-/** The ids of the shot pictures a free layout shows, in order. */
-export function picturesOf(html) {
-  return [...String(html || "").matchAll(/data-picture="([^"]+)"/g)].map(m => m[1]);
+/** Picture ids in drawing order. Only f-pic is a main frame; f-zpic is an inset or a locator. */
+export function picturesOf(html, framesOnly = false) {
+  const ids = [];
+  for (const [tag] of String(html || "").matchAll(/<[^>]*>/g)) {
+    if (framesOnly && !/\sclass\s*=\s*["']f-pic["']/i.test(tag)) continue;
+    const picture = /\sdata-picture\s*=\s*(?:"([^"]+)"|'([^']+)'|([\w-]+))/i.exec(tag);
+    if (picture) ids.push(picture[1] || picture[2] || picture[3]);
+  }
+  return ids;
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url) && process.argv.includes("--help")) process.stdout.write("usage: import the pure helpers from shots-lib.mjs; run node shots.mjs --help for the screenshot commands\n");

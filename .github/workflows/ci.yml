@@ -129,14 +129,19 @@ jobs:
           node-version: "22"
       - run: npm ci
       - name: Install Chromium for the tests
+        id: chromium
         run: npx playwright-core install --with-deps chromium
+      # Suites are independent after setup. Keep each failure and still collect later results.
       - name: Studio smoke test (stub engine, then the shipped engine chunks)
+        if: ${{ !cancelled() && steps.chromium.outcome == 'success' }}
         run: |
           node tests/mobile-e2e/studio-smoke.mjs
           node tests/mobile-e2e/studio-smoke.mjs --real-engine
       - name: Every preset and variant passes the rendered gates
+        if: ${{ !cancelled() && steps.chromium.outcome == 'success' }}
         run: node tests/mobile-e2e/preset-matrix.mjs --variants
       - name: Arabic-Indic digits and the other registers
+        if: ${{ !cancelled() && steps.chromium.outcome == 'success' }}
         run: |
           node tests/mobile-e2e/preset-matrix.mjs --digits arabic-indic
           node tests/mobile-e2e/preset-matrix.mjs --dialect gulf
@@ -144,25 +149,34 @@ jobs:
           node tests/mobile-e2e/preset-matrix.mjs --dialect levant
           node tests/mobile-e2e/preset-matrix.mjs --dialect en
       - name: Presence with the creator's pose library (the person appears where the rules give one)
+        if: ${{ !cancelled() && steps.chromium.outcome == 'success' }}
         run: |
           node tests/mobile-e2e/preset-matrix.mjs --presets presence --poses --variants
           node tests/mobile-e2e/preset-matrix.mjs --presets presence --poses --variants --dialect en
       - name: Chrome and text against the geometry of the design, in both crops
+        if: ${{ !cancelled() && steps.chromium.outcome == 'success' }}
         run: node tests/geometry/run.mjs
       - name: Golden hashes of the engine's tokens and slide markup
+        if: ${{ !cancelled() && steps.chromium.outcome == 'success' }}
         run: node tests/golden/run.mjs
       - name: Nothing about the viewer reaches a spec, a kit or a published page
+        if: ${{ !cancelled() && steps.chromium.outcome == 'success' }}
         run: node tests/privacy/run.mjs
       - name: Screenshots on how-to slides (commands, every SS1 rule with its planted defect, edits keep the shots, an old post renders byte-identical)
+        if: ${{ !cancelled() && steps.chromium.outcome == 'success' }}
         run: npm run test:shots
       - name: Cover video lane
+        if: ${{ !cancelled() && steps.chromium.outcome == 'success' }}
         run: node tests/video/run.mjs
       # The cover baseline of 1.0 is checked in its own job below, on the platform it was captured on.
       - name: Visual language in the browser (art builders)
+        if: ${{ !cancelled() && steps.chromium.outcome == 'success' }}
         run: npm run test:art
       - name: Rendered gates and interface panel
+        if: ${{ !cancelled() && steps.chromium.outcome == 'success' }}
         run: npm run test:rendered
       - name: Export, MP4, painter, motion and HyperFrames engines
+        if: ${{ !cancelled() && steps.chromium.outcome == 'success' }}
         run: npm run test:engine
       - name: Keep the outputs of a failed run
         if: failure()

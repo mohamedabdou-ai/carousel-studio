@@ -2,6 +2,25 @@
   "schemaVersion": 1,
   "description": "Bidi, digit and tokenizer strings for the shared conformance suites (CONTRACT section 3.3). `expect` gives the non-space tokens (kind, text), the merged LTR runs, the word count, the digit system detected, and the text-gate findings (N1/B1 ids, plus ORTHO-DIG-004 for glued digits) under `digitsSetting` (default western). U+00A0 is written as \\u00a0 in the JSON.",
   "source": "docs/CONTRACT.md sections 3.3 and 7.2",
+  "visualNote": "Browser expectations in increasing screen x, specified by source tokens including mirrored parentheses. NBSP phrases are also measured on narrow lines.",
+  "visualCases": [
+    {"text":"جرّب Gemini\u00a04 Neon اليوم","rtl":"اليوم Gemini 4 Neon جرّب","ltr":"جرّب Gemini 4 Neon اليوم"},
+    {"text":"جرّب Gemini 4\u00a0Neon اليوم","rtl":"اليوم Gemini 4 Neon جرّب","ltr":"جرّب Gemini 4 Neon اليوم"},
+    {"text":"جرّب Claude&Gemini اليوم","rtl":"اليوم Claude & Gemini جرّب","ltr":"جرّب Claude & Gemini اليوم"},
+    {"text":"استخدم Claude،Gemini دلوقتي","rtl":"دلوقتي Gemini ، Claude استخدم","ltr":"استخدم Claude ، Gemini دلوقتي"},
+    {"text":"الأداة (Claude) بتكتب","rtl":"بتكتب ( Claude ) الأداة","ltr":"الأداة ( Claude ) بتكتب"},
+    {"text":"(Beta) لسه جديدة","rtl":"جديدة لسه ( Beta )","ltr":"( Beta ) جديدة لسه"},
+    {"text":"موديل GPT-6 (نسخة mini)","rtl":") mini نسخة ( GPT-6 موديل","ltr":"موديل GPT-6 ( نسخة mini )"},
+    {"text":"افتح (Gemini 4) دلوقتي","rtl":"دلوقتي ( Gemini 4 ) افتح","ltr":"افتح ( Gemini 4 ) دلوقتي"},
+    {"text":"جرّب Gemini\u00a04 اليوم","rtl":"اليوم Gemini 4 جرّب","ltr":"جرّب Gemini 4 اليوم"},
+    {"text":"جرّب Gemini\u00a0Neon اليوم","rtl":"اليوم Gemini Neon جرّب","ltr":"جرّب Gemini Neon اليوم"},
+    {"text":"جرّب Gemini\u00a04\u00a0Neon اليوم","rtl":"اليوم Gemini 4 Neon جرّب","ltr":"جرّب Gemini 4 Neon اليوم"},
+    {"text":"استخدم Claude & Gemini اليوم","rtl":"اليوم Claude & Gemini استخدم","ltr":"استخدم Claude & Gemini اليوم"},
+    {"text":"استخدم Claude / Gemini اليوم","rtl":"اليوم Claude / Gemini استخدم","ltr":"استخدم Claude / Gemini اليوم"},
+    {"text":"جرّب Claude/Gemini اليوم","rtl":"اليوم Claude / Gemini جرّب","ltr":"جرّب Claude / Gemini اليوم"},
+    {"text":"جرّب Claude، Gemini دلوقتي","rtl":"دلوقتي Gemini ، Claude جرّب","ltr":"جرّب Claude ، Gemini دلوقتي"},
+    {"text":"افتح Claude، وبعدها Gemini","rtl":"Gemini وبعدها ، Claude افتح","ltr":"افتح Claude ، وبعدها Gemini"}
+  ],
   "cases": [
     {
       "id": "BD-001",

@@ -518,6 +518,71 @@ class ValidatePy(unittest.TestCase):
         path.write_text(json.dumps(spec, ensure_ascii=False), encoding="utf-8")
         return path
 
+    def test_free_css_matches_compose_before_a_batch_can_change_the_post(self) -> None:
+        cases = [
+            ("letter-spacing: 1px", "Remove", "Arabic"),
+            ("direction: rtl", 'dir="rtl"', "attribute"),
+            ("word-spacing: 2px", "Remove"),
+            ("font-style: italic", "font-weight"),
+            ("opacity: .5", "--cs-ink-muted"),
+            ("border-left: 1px solid red", "border-inline-start"),
+            ("inset-block: 0", "inset-block-start", "inset-block-end"),
+            ("cursor: pointer", "Remove"),
+            ("Color: red", "Use color"),
+            ("position: sticky", "relative"),
+            ("font-family: Arial", "--cs-font-body"),
+            ("text-align: justify", "start"),
+            ("transform: skew(1deg)", "rotate"),
+            ("color: var(--outside)", "--cs-"),
+            ("background: url(x)", "colour"),
+            ("color: var(--cs-ink)",),  # a valid batch must still merge
+        ]
+        rule = ".f-title::before, .f-chip::after"
+        snippets = ['\r\n.f-a{gap:2px}\r\n' + rule + ' {\r\n  content: "a;b";\r\n  ' + decl + ';\r\n}' for decl, *_ in cases]
+        scripts = DESIGN / "scripts"
+        compose = subprocess.run(["node", "--input-type=module", "-e", """
+            import {readFileSync} from 'node:fs';
+            import {loadPlanner} from './plan.mjs';
+            const {CS} = loadPlanner();
+            console.log(JSON.stringify(JSON.parse(readFileSync(0, 'utf8')).map(css => {
+              try { CS.visual.free.css(css, 's03'); return null; }
+              catch (error) { if (error.code !== 'E_FREE_CSS') throw error; return error.message; }
+            })));
+        """], cwd=scripts, input=json.dumps(snippets), capture_output=True, text=True, encoding="utf-8", check=True, timeout=60)
+        spec = load_example()
+        path = self.write("spec.json", spec)
+        original = path.read_bytes()
+        candidate = path.with_name("candidate.json")
+        folder = path.parent / "free"
+        folder.mkdir()
+        for slide in spec["slides"][1:3]:
+            (folder / (slide["id"] + ".html")).write_text(slide["free"]["html"], encoding="utf-8")
+        (folder / "s02.css").write_text(".f-a{display:flex}", encoding="utf-8")
+        for (decl, *hints), css, engine in zip(cases, snippets, json.loads(compose.stdout), strict=True):
+            with self.subTest(decl=decl):
+                slide = spec["slides"][2]
+                slide["free"]["css"] = css
+                candidate.write_text(json.dumps(spec), encoding="utf-8")
+                validator = self.run_validate("carousel-design", candidate, "--format", "json")
+                findings = json.loads(validator.stdout)["structure"]
+                python = [f["message"] for f in free.check_slide(slide)[0] if f["part"] == "free/css"]
+                path.write_bytes(original)
+                (folder / "s03.css").write_bytes(css.encode())
+                merge = subprocess.run(["node", str(scripts / "merge-free.mjs"), "--spec", str(path), "--slides", "s02", "s03"],
+                                       capture_output=True, text=True, encoding="utf-8", timeout=60)
+                code = 2 if hints else 0
+                self.assertEqual((bool(engine), merge.returncode, validator.returncode, bool(python)),
+                                 (bool(hints), code, code, bool(hints)), (engine, merge.stderr, findings, python))
+                if not hints:
+                    self.assertIn(decl, json.loads(path.read_text(encoding="utf-8"))["slides"][2]["free"]["css"])
+                    continue
+                self.assertEqual(path.read_bytes(), original)
+                self.assertIn("E_SCHEMA", merge.stderr)
+                self.assertEqual({f["path"] for f in findings}, {"/slides/2/free/css"})
+                for message in (engine, merge.stderr, findings[0]["message"], python[0]):
+                    for bit in ("s03", "line 5", rule, decl.split(":")[0], *hints):
+                        self.assertIn(bit, message)
+
     def test_the_example_passes_the_schema_the_checkpoint_and_the_text_gates(self) -> None:
         for skill in ("carousel-design", "carousel-create"):
             res = self.run_validate(skill, EXAMPLE, "--checkpoint", "script", "--lint", "--format", "json")

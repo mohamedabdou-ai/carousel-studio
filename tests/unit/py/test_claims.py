@@ -1,4 +1,5 @@
 """Claim review through the public post writer, including ownership and disclosure."""
+import copy
 import json
 import os
 from pathlib import Path
@@ -56,6 +57,174 @@ class ClaimTests(unittest.TestCase):
         changed = next(c for c in self.spec()["claims"] if "46%" in c["text"])
         self.assertEqual(changed["status"], "not-checked")
         self.assertNotIn("creatorWords", changed)
+
+    def test_sourced_price_survives_a_text_edit_but_not_a_changed_source(self):
+        self.edit("text", "s03", "--field", "body", "--text", "Basic costs $37 a month.")
+        link = ("source", "add", "--url", "https://example.test/terms", "--slide", "s03", "--verified", "--excerpt")
+        self.edit(*link, "Basic costs $37 a month.")
+        old = next(c for c in self.spec()["claims"] if c["where"] == "s03.body")
+        self.edit("claim", "source", old["id"], "--type", "official", "--url", "https://example.test/terms",
+                  "--quote", "Basic costs $37 a month.", "--caveat", "Tax is extra.")
+        reviewed = next(c for c in self.spec()["claims"] if c["where"] == "s03.body")
+        self.edit("text", "s03", "--field", "body", "--text", "In short, Basic costs $37 a month!")
+        for step in ("edit", "rebuild"):
+            if step == "rebuild":
+                self.build()
+            current = self.spec()
+            row, = [c for c in current["claims"] if c["where"] == "s03.body"]
+            self.assertNotEqual(row["id"], old["id"])
+            self.assertEqual(row["text"], "In short, Basic costs $37 a month!")
+            for key in ("status", "review", "source", "caveat", "decidedBy", "decidedAt"):
+                self.assertEqual(row.get(key), reviewed[key], (step, key))
+            self.assertNotIn("SRC1.team-claim", [r["rule"] for r in current["qa"]["results"] if r.get("el") == "s03.body"])
+        self.edit(*link, "The student plan costs $37 a month.")
+        row, = [c for c in self.spec()["claims"] if c["where"] == "s03.body"]
+        self.assertEqual(row["status"], "not-checked")
+        self.assertNotIn("source", row)
+        self.assertIn("SRC1.team-claim", [r["rule"] for r in self.spec()["qa"]["results"] if r.get("el") == "s03.body"])
+
+    def test_figure_review_matching_table(self):
+        sys.path.insert(0, str(SCRIPTS))
+        try:
+            from _cs import claims
+        finally:
+            sys.path.remove(str(SCRIPTS))
+        cases = [
+            # before, after, carry the decision
+            ("الاشتراك 37 جنيه.", "باختصار، الاشتراك ٣٧ جنيه!", True),
+            ("التوصيل خلال 5 أيام.", "التوصيل خلال ٥ أيام!", True),
+            ("Delivery takes three days.", "Delivery takes three days!", True),
+            ("الخصم ٣٧٪.", "الخصم 37 %!", True),
+            ("We saved 37% on tools.", "In short, We saved 37% on tools!", True),
+            ("We saved 37% on tools.", "We saved 38% on tools.", False),
+            ("التوصيل خلال 5 أيام.", "التوصيل خلال 5 ساعات.", False),
+            ("المبيعات زادت 37%.", "الأرباح زادت 37%.", False),
+            ("دفع 1 من 3 مشتركين 37 جنيه.", "دفع 2 من 3 مشتركين 37 جنيه.", False),
+            ("دفع 1 من 3 مشتركين 37 جنيه.", "دفع 1 من 4 مشتركين 37 جنيه.", False),
+            ("37% of teams saved time.", "Up to 37% of teams saved time.", False),
+            ("Up to 37% of teams saved time.", "37% of teams saved time.", False),
+            ("37% من المشتركين.", "لحد 37% من المشتركين.", False),
+            ("We saved 37% on tools.", "We saved 37% on tools last year.", False),
+            ("We saved 3.7% on tools.", "We saved 37% on tools.", False),
+            ("Growth was +37%.", "Growth was -37%.", False),
+            ("Basic costs $37.", "Basic costs €37.", False),
+            ("Basic costs $37.", "Pro costs $37.", False),
+            ("Basic is free.", "In short, Basic is free!", False),
+        ]
+        decisions = [
+            dict(status="official", review="confirmed", decidedBy="team", source={"type": "official", "url": "https://example.test/a"}),
+            dict(status="creator-word", review="confirmed", decidedBy="creator", creatorWords="أؤكد، وعلى مسؤوليتي"),
+            dict(status="not-checked", review="dismissed", decidedBy="team", reason="count"),
+        ]
+        for before, after, carry in cases:
+            for decision in decisions:
+                with self.subTest(before=before, after=after, decision=decision["review"], status=decision["status"]):
+                    spec = {"slides": [{"id": "s03", "body": before}]}
+                    claims.refresh(spec, "team")
+                    row, = spec["claims"]
+                    row.update(decision)
+                    spec["slides"][0]["body"] = after
+                    claims.refresh(spec, "team")
+                    current, = spec["claims"]
+                    self.assertEqual(current["text"], after)
+                    if carry:
+                        self.assertEqual({key: current.get(key) for key in decision}, decision)
+                    else:
+                        self.assertEqual((current["review"], current["status"]), ("proposed", "not-checked"))
+                        self.assertFalse(set(current) & {"creatorWords", "source", "reason", "decidedBy"})
+
+    def test_stat_review_needs_the_same_subject_and_linked_source(self):
+        sys.path.insert(0, str(SCRIPTS))
+        try:
+            from _cs import claims
+        finally:
+            sys.path.remove(str(SCRIPTS))
+        before = {"slides": [{"id": "s03", "type": "stat", "title": "Sales",
+                              "number": {"value": "37", "unit": "%", "sourceId": "a"}}],
+                  "sources": [{"id": "a", "kind": "file", "ref": "sales.pdf", "excerpt": "9%"},
+                              {"id": "b", "kind": "file", "ref": "costs.pdf", "excerpt": "9%"}]}
+        claims.refresh(before, "team")
+        row, = before["claims"]
+        row.update(status="creator-word", review="confirmed", decidedBy="creator", creatorWords="I confirm")
+        for change, carry in [("unrelated", True), ("title", False), ("reference", False), ("link", False)]:
+            with self.subTest(change=change):
+                current = copy.deepcopy(before)
+                slide = current["slides"][0]
+                if change == "title":
+                    slide["title"] = "Costs"
+                elif change == "link":
+                    slide["number"]["sourceId"] = "b"
+                else:
+                    current["sources"][int(change == "unrelated")]["ref"] = "another.pdf"
+                claims.refresh(current, "team", before)
+                claims.carry_review(current, before)
+                number, = [c for c in current["claims"] if c["where"] == "s03.number"]
+                self.assertEqual("creatorWords" in number, carry)
+
+    def test_attest_a_single_figure_in_a_sentence_with_two_figures(self):
+        sys.path.insert(0, str(SCRIPTS))
+        try:
+            from _cs import claims, qa
+        finally:
+            sys.path.remove(str(SCRIPTS))
+        spec = self.spec()
+        slide = spec["slides"][2]
+        slide.update(body="We saved 37% on rent and 42% on shipping.", sourceIds=["a"])
+        spec["sources"] = [{"id": "a", "kind": "file", "ref": "old.pdf", "excerpt": "9%"}]
+        claims.refresh(spec, "team")
+        def mismatches():
+            return [r["msg"]["en"] for r in qa.run_text_gates(spec, gates=["SRC1"]) if r["rule"] == "SRC1.mismatch"]
+        decision = dict(status="creator-word", review="confirmed", decidedBy="creator", creatorWords="I confirm")
+        next(c for c in spec["claims"] if c["where"] == "s03.body").update(decision)
+        self.assertEqual(len(mismatches()), 2, "a whole-sentence decision is ambiguous")
+        claims.add_manual(spec, "s03.body", "37%", "number").update(decision)
+        claims.refresh(spec, "team")
+        left, = mismatches()
+        self.assertIn("42%", left)
+
+    def test_newline_separates_figures_and_manual_spans_lose_changed_context(self):
+        sys.path.insert(0, str(SCRIPTS))
+        try:
+            from _cs import claims, qa
+        finally:
+            sys.path.remove(str(SCRIPTS))
+        spec = self.spec()
+        slide = spec["slides"][2]
+        slide.update(title="Savings", body="Rent fell 37%\nShipping fell 42%", sourceIds=["a"])
+        spec["sources"] = [{"id": "a", "kind": "file", "ref": "old.pdf", "excerpt": "9%"}]
+        claims.refresh(spec, "team")
+        rows = [c for c in spec["claims"] if c["where"] == "s03.body"]
+        self.assertEqual([c["text"] for c in rows], ["Rent fell 37%", "Shipping fell 42%"])
+        decision = dict(status="creator-word", review="confirmed", decidedBy="creator", creatorWords="I confirm")
+        rows[0].update(decision)
+        left, = [r["msg"]["en"] for r in qa.run_text_gates(spec, gates=["SRC1"]) if r["rule"] == "SRC1.mismatch"]
+        self.assertIn("42%", left)
+        claims.add_manual(spec, "s03.body", "37%", "number").update(decision)
+        for change in ({"title": "Losses"}, {"body": "Up to 37% off"}, {"body": "Did rent fall 37%?"}):
+            with self.subTest(change=change):
+                edited = copy.deepcopy(spec)
+                edited["slides"][2].update(change)
+                claims.refresh(edited, "team", spec)
+                self.assertFalse([c for c in edited["claims"] if c.get("creatorWords")])
+
+    def test_attest_clears_only_the_selected_mismatch(self):
+        self.edit("text", "s03", "--field", "body", "--text", "We saved 37% on rent. We cut shipping by 42%.")
+        self.edit("source", "add", "--url", "https://example.test/old", "--slide", "s02", "s03", "--excerpt", "Last year: 9%.", "--verified")
+        target = next(c for c in self.spec()["claims"] if c["where"] == "s03.body" and "37%" in c["text"])
+        def mismatches():
+            return [(r["el"], r["msg"]["en"]) for r in self.spec()["qa"]["results"] if r["rule"] == "SRC1.mismatch"]
+        self.assertEqual(len(mismatches()), 3)
+        self.edit("claim", "attest", target["id"], "--creator", "--words", "أؤكد، وعلى مسؤوليتي")
+        left = mismatches()
+        self.assertEqual([el for el, _ in left], ["s02.body", "s03.body"])
+        self.assertIn("37%", left[0][1])
+        self.assertIn("42%", left[1][1])
+
+    def test_attest_rejects_blank_creator_words(self):
+        row = next(c for c in self.spec()["claims"] if "37%" in c["text"])
+        before = self.path.read_bytes()
+        self.assertNotIn(self.raw("claim", "attest", row["id"], "--creator", "--words", "   ").returncode, (0, 1, 2))
+        self.assertEqual(self.path.read_bytes(), before)
 
     def test_new_numbers_nonclaims_caveats_and_rebuild(self):
         self.edit("text", "s03", "--field", "body", "--text", "Two people joined. We got 40% more saves. Keep the idea handy.")

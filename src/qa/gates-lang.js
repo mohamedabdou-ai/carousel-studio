@@ -330,6 +330,18 @@ function gateSRC1(ctx, out) {
   const records = ctx.spec.claims;
   const aware = Array.isArray(records);
   const rows = aware ? records.filter(isObj) : [];
+  const norm = (t) => String(t || "").trim().split(/\s+/).join(" ");
+  const confirmed = rows.filter((c) => c.status === "creator-word" && c.review === "confirmed" && c.decidedBy === "creator" && nonEmpty(c.creatorWords));
+  const split = /(?<=[.!?؟۔…])\s+|\n+/;
+  const unique = (plain, phrase) => phrase && plain.split(phrase).length === 2;
+  // A current sentence, or one explicit figure inside a still-recorded sentence. Twin of qa.live_attestations.
+  const live = (el, text) => {
+    const words = confirmed.filter((c) => c.where === el).map((c) => norm(c.text));
+    if (!words.length) return new Set();
+    const plain = norm(text), sentences = text.split(split).map(norm);
+    const recorded = rows.filter((c) => c.where === el).map((c) => norm(c.text)).filter((t) => sentences.includes(t));
+    return new Set(words.filter((w) => sentences.includes(w) || (unique(plain, w) && recorded.some((s) => s.includes(w)))));
+  };
   const covered = (el, value) => rows.some((c) => c.where === el && numbersIn(c.text || "").has(value));
   /* The figure has no source. A claim row that covers it answers for it (by who wrote it); a figure no row knows, typed in the Studio for example, keeps the old finding and its «من عندي» button. */
   const unsourced = (base, value) => {
@@ -339,11 +351,24 @@ function gateSRC1(ctx, out) {
   ctx.slides.forEach((s) => {
     const claims = [];
     if (isObj(s.number) && nonEmpty(s.number.value)) {
-      claims.push({ text: numberText(s), value: normNumber(s.number.value), el: s.id + ".number" });
+      const el = s.id + ".number", text = numberText(s);
+      const plain = norm(strip(text));
+      claims.push({ text, value: normNumber(s.number.value), el, vouched: live(el, plain).has(plain) });
     }
     slideFields(s).forEach((f) => {
       if (f.field === "number" || f.field === "sides.label") return;
-      findClaims(strip(f.text), P, idx, labels).forEach((c) => claims.push({ text: c.text, value: c.value, el: f.key }));
+      const text = confirmed.some((c) => c.where === f.key) ? TX().parseMarkup(f.text).plain : strip(f.text);
+      const plain = norm(text);
+      const vouched = live(f.key, text);
+      const sentences = vouched.size ? text.split(split) : [text];
+      sentences.forEach((sentence) => {
+        const figures = findClaims(sentence, P, idx, labels);
+        const own = figures.length === 1 && vouched.has(norm(sentence));
+        figures.forEach((c) => {
+          const specific = vouched.has(c.text) && unique(plain, c.text);
+          claims.push({ text: c.text, value: c.value, el: f.key, vouched: own || specific });
+        });
+      });
     });
     if (!claims.length) return;
     const ids = (s.sourceIds || []).concat(isObj(s.number) && s.number.sourceId ? [s.number.sourceId] : []);
@@ -371,7 +396,7 @@ function gateSRC1(ctx, out) {
         .filter((x) => x.kind !== "calc")
         .map((x) => numbersIn(sourceMaterial(x)))
         .filter((set) => set.size > 0);
-      if (readable.length && !readable.some((set) => set.has(c.value)) && !reported.has("x" + c.value) && active(ctx, "SRC1.mismatch")) {
+      if (!c.vouched && readable.length && !readable.some((set) => set.has(c.value)) && !reported.has("x" + c.value) && active(ctx, "SRC1.mismatch")) {
         reported.add("x" + c.value);
         emit(ctx, out, "SRC1.mismatch", base);
       }

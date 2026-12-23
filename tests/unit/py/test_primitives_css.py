@@ -47,8 +47,8 @@ cs-ord cs-attribution cs-bridge cs-cta cs-cta-text cs-cta-icon cs-media-slot cs-
 ARCHETYPE_CLASSES = {"cs-a-grid", "cs-a-timeline"}
 GATE = '.cs-slide[data-tone]:not([data-type="cover"])'                                      # art-mode slides, never the cover
 GATE_HEAD = ".cs-slide[data-tone"
-# the only rule on a 1.0 class allowed outside the gate: layout-neutral (it only makes the counter the containing block of the progress rail)
-UNGATED_OK = {".cs-slide .cs-counter"}
+# The rail needs a containing block. A closing card has one ask, including with art off.
+UNGATED_OK = {".cs-slide .cs-counter", '.cs-slide[data-type="cta"] .cs-savepill'}
 EIGHT = {"--cs-bg": "bg", "--cs-surface": "surface", "--cs-ink": "ink", "--cs-ink-muted": "ink-muted", "--cs-accent": "accent",
          "--cs-accent-2": "accent-2", "--cs-on-accent": "on-accent", "--cs-line": "line"}      # IS-7 v2
 TEXT_PROPS = {"color", "font-family", "font-weight", "font-size", "line-height", "font-variant-numeric", "text-decoration",

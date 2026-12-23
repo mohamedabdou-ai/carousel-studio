@@ -150,6 +150,13 @@
       "msa-white": "ملاحظة: اعتبر الفريق {items} ليس ادعاءً. أخبرني إن لم توافق.",
       "en": "Note: the team set {items} aside as not a claim. Tell me if you disagree."
     },
+    "creatorClaims": {
+      "eg": "إنت أكدت بنفسك صحة {items}.",
+      "gulf": "أنت أكدت بنفسك صحة {items}.",
+      "levant": "إنت أكدت بنفسك صحة {items}.",
+      "msa-white": "أكّدت بنفسك صحة {items}.",
+      "en": "You personally vouched for {items}."
+    },
     "never": {
       "eg": "حدودك ليا: {list}",
       "gulf": "حدودك لي: {list}",

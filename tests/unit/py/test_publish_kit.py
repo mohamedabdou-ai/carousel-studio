@@ -551,6 +551,10 @@ class Card(unittest.TestCase):
         self.assertEqual(found, ["claim-blocking"])
         post.spec["claims"][-1].update(status="creator-word", review="confirmed", decidedBy="creator", creatorWords="رقمي")
         self.assertEqual(self.codes(post), [], "once the creator vouches for it, the card appears")
+        card = publish_card.card(post.dir, post.spec, post.brand, "eg", now=NOW)
+        disclosure = next(line for line in card["text"].splitlines() if "83%" in line)
+        self.assertIn("أكدت", disclosure)
+        self.assertNotIn("رقمي", disclosure, "the card identifies the claim without copying the creator's private words")
 
     def test_publish_files_that_changed_after_they_were_prepared_refuse(self):
         post = self.ready()

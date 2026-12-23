@@ -344,15 +344,6 @@ def check_html(html, slide: dict, doc: dict | None = None) -> tuple[list[str], l
 
 
 # ---- CSS ----------------------------------------------------------------------------------------------------------------
-_ARABIC_PROPERTY = {
-    "letter-spacing": "letter-spacing is never used: it breaks the joining of Arabic letters",
-    "word-spacing": "word-spacing is never used on Arabic",
-    "font-style": "italic and oblique are never used on Arabic",
-    "font": "the font shorthand is refused (it can carry italic and a font that is not the preset's): use font-size, font-weight, font-family",
-    "opacity": "opacity on text is refused: use a colour token such as var(--cs-ink-muted)",
-    "text-align-last": "text-align-last is refused (justify is never used)",
-    "text-justify": "text-justify is refused (justify is never used)",
-}
 _TRANSFORMS = ("rotate", "scale", "scalex", "scaley", "translate", "translatex", "translatey")
 _MATH = ("var", "calc", "min", "max", "clamp")
 _NTH = re.compile("^(odd|even|[+-]?[0-9]+|[+-]?[0-9]*n([ ]*[+-][ ]*[0-9]+)?)$")
@@ -394,9 +385,11 @@ def _strip_css(css: str, add) -> tuple[str, str]:
             continue
         if ch == "/" and css.startswith("/*", i):
             end = css.find("*/", i + 2)
-            i = n if end < 0 else end + 2
-            clean.append(" ")
-            shape.append(" ")
+            end = n if end < 0 else end + 2
+            gap = " " + "\n" * css.count("\n", i, end)  # preserve the authored line numbers
+            clean.append(gap)
+            shape.append(gap)
+            i = end
             continue
         if ch == "\\":
             add("free.css contains a backslash outside quoted text: escapes are refused")
@@ -432,7 +425,7 @@ def _is_colour(token: str) -> bool:
     return bool(_HEX.match(t) or t.lower().startswith(_COLOR_FUNCTIONS) or _IDENT.match(t.lower()))
 
 
-def _split_declarations(clean: str, shape: str) -> list[tuple[str, str]]:
+def _split_declarations(clean: str, shape: str) -> list[tuple[int, str, str]]:
     cuts, depth, start = [], 0, 0
     for i, ch in enumerate(shape):
         if ch == "(":
@@ -443,20 +436,30 @@ def _split_declarations(clean: str, shape: str) -> list[tuple[str, str]]:
             cuts.append((start, i))
             start = i + 1
     cuts.append((start, len(shape)))
-    return [(clean[a:b], shape[a:b]) for a, b in cuts if shape[a:b].strip()]
+    return [(a, clean[a:b], shape[a:b]) for a, b in cuts if shape[a:b].strip()]
 
 
 class _Css:
     def __init__(self, doc: dict, add) -> None:
         css = doc["css"]
-        self.add = add
+        self.report = add
+        self.where = self.prop = ""
         self.props = frozenset(css["properties"])
+        self.property_hints = css.get("propertyHints", {})
+        self.value_hints = css.get("valueHints", {})
         self.forbidden = tuple(v.lower() for v in css["forbiddenValues"])
         self.families = frozenset(_WS.sub(" ", v) for v in css["fontFamilyValues"])
         self.tags = frozenset(doc["html"]["tags"])
         self.attrs = frozenset(doc["html"]["attributes"])
         self.class_rx = portable_regex(doc["html"]["classPattern"])
         self.class_pattern = doc["html"]["classPattern"]
+
+    def add(self, message: str) -> None:
+        if self.prop and self.prop not in message:
+            message = self.prop + ": " + message
+        if self.prop in self.value_hints:
+            message = message.rstrip(".") + ". " + self.value_hints[self.prop]
+        self.report(self.where + message)
 
     # selectors
     def selector(self, text: str) -> bool:
@@ -524,13 +527,15 @@ class _Css:
 
     # declarations
     def declaration(self, prop: str, clean_value: str, shape_value: str, pseudo: bool) -> None:
-        prop = prop.strip().lower()
+        prop = prop.strip()
         if prop not in self.props:
+            key = prop.lower()
             sides = {"left": "inline-start", "right": "inline-end", "top": "block-start", "bottom": "block-end"}
-            m = re.fullmatch(r"(?:(border|padding|margin)-)?(left|right|top|bottom)", prop)
-            names = [(m[1] or "inset") + "-" + sides[m[2]]] if m else [prop + "-start", prop + "-end"] if prop in ("inset-block", "inset-inline") else []
-            hint = " Use " + " and ".join(n for n in names if n in self.props) + "." if names else " Use the logical properties listed in free-design.md."
-            self.add((_ARABIC_PROPERTY.get(prop) or "property %s is not allowed" % prop) + hint)
+            m = re.fullmatch(r"(?:(border|padding|margin)-)?(left|right|top|bottom)", key)
+            names = [(m[1] or "inset") + "-" + sides[m[2]]] if m else [key + "-start", key + "-end"] if key in ("inset-block", "inset-inline") else [key]
+            accepted = [n for n in names if n in self.props]
+            hint = self.property_hints.get(key) or ("Use " + " and ".join(accepted) + "." if accepted else "Remove this declaration or choose a property from free-design.md.")
+            self.add("property %s is not allowed. %s" % (prop, hint))
             return
         value, shape = clean_value.strip(), shape_value.strip()
         flat = _WS.sub(" ", shape.lower())
@@ -540,6 +545,8 @@ class _Css:
         if not value:
             self.add("%s has no value" % prop)
             return
+        if re.search(r"var\(\s*(?!--cs-[a-z0-9-]+\s*\))", value):
+            self.add("Use a preset variable for %s, such as var(--cs-ink)." % prop)
         for bad in self.forbidden:
             if bad.startswith("to "):
                 if _TO_SIDE.search(flat):
@@ -587,7 +594,7 @@ class _Css:
             self.add("%s accepts a colour or linear-gradient(<angle>deg, ...) only, not %r" % (prop, value))
 
     def run(self, css: str) -> None:
-        clean, shape = _strip_css(css, self.add)
+        clean, shape = _strip_css(css.replace("\r\n", "\n").replace("\r", "\n"), self.add)
         if "<" in clean:
             self.add("free.css must not contain '<'")
         i, n = 0, len(shape)
@@ -632,12 +639,18 @@ class _Css:
             body_clean, body_shape = clean[brace + 1:end], shape[brace + 1:end]
             if "{" in body_shape:
                 self.add("rules inside a rule (nesting) are not allowed")
-            for dec_clean, dec_shape in _split_declarations(body_clean, body_shape):
+            rule = _WS.sub(" ", clean[i:brace].strip())
+            for start, dec_clean, dec_shape in _split_declarations(body_clean, body_shape):
+                at = brace + 1 + start + len(dec_clean) - len(dec_clean.lstrip())
+                self.where = "free.css line %d, rule %s: " % (1 + clean.count("\n", 0, at), rule)
                 colon = dec_shape.find(":")
                 if colon < 0:
                     self.add("declaration %r has no colon" % dec_clean.strip()[:40])
                     continue
+                self.prop = dec_clean[:colon].strip()
                 self.declaration(dec_clean[:colon], dec_clean[colon + 1:], dec_shape[colon + 1:], pseudo)
+                self.prop = ""
+            self.where = ""
             i = end + 1
 
 
@@ -817,7 +830,8 @@ def check_slide(slide: dict, doc: dict | None = None) -> tuple[list[dict], list[
         found += [{"part": "free/html", "message": m} for m in findings]
         notes += [{"part": "free/html", "message": m} for m in nesting]
         if free.get("css") is not None:
-            found += [{"part": "free/css", "message": m} for m in check_css(free.get("css"), doc)]
+            prefix = str(slide["id"]) + " " if slide.get("id") else ""
+            found += [{"part": "free/css", "message": prefix + m} for m in check_css(free.get("css"), doc)]
     return found, notes
 
 

@@ -39,10 +39,12 @@ const COMMENT_OPENER = "<" + "!--";
 const DEFAULT_CEILING = 190 * KIB;
 const CHUNK_CEILINGS = {
   // 2.0: the presenter on the render path (+11,300 B) and frozen-line replay (+1,400 B) over the 1.2 ceiling of 225,000. Hard cap 245,760; new code goes to other chunks.
-  "cs-core.js": 240000,
+  // 2.1: +2,000 B for the calls into the saved identity (its code is in cs-visual.js), the mixed Arabic and Latin runs and what a public post page remembers of its brand.
+  "cs-core.js": 242000,
   "cs-approval.js": 24000,
   // 2.0: the claims gates (SRC1.team-*) and the presenter gates (D2.presenter-face, D6.presenter-repeat) over the 1.2 ceiling of 200,000.
-  "cs-qa.js": 212000,
+  // 2.1: +3,000 B for what the creator vouched for (the twin of qa.live_attestations) and repeat history without post names.
+  "cs-qa.js": 215000,
   // 2.0: the Studio was rebuilt (one design system, the phone editor, clear saving). This is more than the usual +12,000 B over the 1.2 ceiling (201,000) by decision: the Studio is the product's front door.
   "cs-ui.js": 232 * KIB,
   "cs-visual.js": 190 * KIB,

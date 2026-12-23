@@ -599,6 +599,29 @@ class WorkspacePointerTests(unittest.TestCase):
         (self.home / "CarouselStudio").mkdir()  # once the default folder exists, it wins
         self.assertNotIn("mo", self.run_in(self.other_tmp, "list")[1])
 
+    def test_remember_uses_the_posts_own_workspace_unless_dir_is_explicit(self):
+        default = self.home / "CarouselStudio"
+        for root in (default, self.ws):
+            code, _, err = self.run_in(self.other_tmp, "new", "--slug", "demo", "--name", "Demo", "--dialect", "en", "--dir", str(root))
+            self.assertEqual(code, 0, err)
+        profile = Path("brands/demo/brand.json")
+        saved = (default / profile).read_bytes()
+        post = "post-20261022-0001"
+        path = self.ws / profile.parent / "posts" / post / "spec.json"
+        path.parent.mkdir(parents=True)
+        path.write_text(json.dumps({"id": post, "brand": {"slug": "demo"}, "slides": [{"type": "cover", "headline": "One idea"}],
+                                    "hook": {"source": "creator", "family": "P6", "cover": "One idea"}}), encoding="utf-8")
+        args = ("remember", "--slug", "demo", "--spec", str(path), "--approved", "--json", json.dumps({"postId": post, "idea": "One idea"}))
+        code, _, err = self.run_in(self.other_tmp, *args)
+        self.assertEqual(code, 0, err)
+        self.assertEqual((default / profile).read_bytes(), saved)
+        brand = json.loads((self.ws / profile).read_text(encoding="utf-8"))
+        self.assertEqual(brand["creativeMemory"][0]["postId"], post)
+        self.assertEqual(brand["ext"]["hookHistory"][post]["text"], "One idea")
+        code, _, err = self.run_in(self.other_tmp, *args, "--dir", str(default))
+        self.assertEqual(code, 0, err)
+        self.assertNotEqual((default / profile).read_bytes(), saved)
+
     def test_temporary_folders_are_never_recorded(self):
         self.env.update(TMP=str(self.ws.parent), TEMP=str(self.ws.parent), TMPDIR=str(self.ws.parent))
         code, _out, err = self.run_in(self.ws.parent, "new", "--slug", "mo", "--name", "مو", "--dialect", "eg", "--dir", str(self.ws))

@@ -19,6 +19,80 @@ test('the four free-design guide examples pass every rendered BLOCK', async t =>
   assert.deepEqual(fences.map(m => m[1]), ['css', 'html', 'css', 'html', 'css', 'html', 'css', 'html', 'css']);
   assert.equal(fences[0][2].replace(/\r?\n/g, ''), BASE, 'the documented base matches merge-free');
   await withFreeStudio(async ({ page }) => {
+    await t.test('each closing card shows only its authored ask in all seven looks', async () => {
+      const rows = await page.evaluate(() => {
+        const asks = { follow: 'تابعني', comment: 'اكتب رأيك', save: 'احفظه', send: 'ابعته لصاحبك', link: 'افتح الرابط' };
+        const spec = JSON.parse(document.getElementById('cs-spec').textContent);
+        const rows = [];
+        for (const { id, version } of CS.core.registry.listPresets()) for (const visualMode of ['auto', 'off']) {
+          spec.style = { presetId: id + '@' + version, visualMode };
+          for (const [kind, text] of Object.entries(asks)) {
+            const s = { id: 's02', n: 2, type: 'cta', title: 'دورك', cta: { kind, text } };
+            spec.slides = [spec.slides[0], s];
+            const tk = CS.core.resolve.slide(CS.core.resolve.post(spec, null), s);
+            const el = CS.core.compose.slide(spec, s, tk, null, { mode: 'export' });
+            document.body.append(el);
+            const printed = [...el.querySelectorAll('.cs-cta-text,.cs-savepill')].filter(n => n.getClientRects().length).map(n => n.textContent);
+            rows.push({ id, kind, text, visualMode, printed });
+            el.remove();
+          }
+        }
+        return rows;
+      });
+      assert.equal(rows.length, 70);
+      assert.deepEqual(rows.filter(r => r.printed.length !== 1 || r.printed[0] !== r.text), []);
+    });
+    await t.test('free marks are drawn on the local ground, including the accent chip', async () => {
+      const rows = await page.evaluate(async () => {
+        const spec = JSON.parse(document.getElementById('cs-spec').textContent), rows = [];
+        for (const { id, version } of CS.core.registry.listPresets()) {
+          spec.style = { presetId: id + '@' + version };
+          for (const bg of ['var(--cs-accent)', '#141820', '#f9f7f0']) for (const mark of CS.visual.free.contract().art.mark.values) {
+            const free = {
+              html: '<div class="f-panel"><span class="f-chip" data-field="title" data-mark="' + mark + '"></span></div>',
+              css: '.f-panel{display:flex;align-items:center;justify-content:center;height:600px;background:' + bg + '}' +
+                '.f-chip{background:' + bg + ';color:var(--cs-on-accent);padding:22px 40px;border-radius:40px;font-size:56px;line-height:1.4}'
+            };
+            spec.slides = [spec.slides[0], { id: 's02', n: 2, type: 'item', title: 'النتيجة', free }];
+            const { el } = await CS.core.render.slide(spec, null, 1, { mode: 'export', useFrozen: false });
+            const chip = el.querySelector('.f-chip'), path = el.querySelector('.cs-marks path');
+            const paint = path && (path.getAttribute('stroke') || path.getAttribute('fill'));
+            const rgb = getComputedStyle(chip).backgroundColor.match(/\d+/g);
+            const hex = '#' + rgb.slice(0, 3).map(n => Number(n).toString(16).padStart(2, '0')).join('');
+            const ink = el.querySelector('.f-chip .w').getBoundingClientRect(), ring = path?.getBoundingClientRect();
+            rows.push({ id, bg, mark, contrast: paint ? CS.core.color.contrast(paint, hex) : 0,
+              surrounds: mark !== 'circle' || !!ring && path.getAttribute('fill') === 'none' &&
+                ring.left < ink.left && ring.right > ink.right && ring.top < ink.top && ring.bottom > ink.bottom });
+            el.remove();
+          }
+        }
+        return rows;
+      });
+      assert.equal(rows.length, 168);
+      assert.deepEqual(rows.filter(r => r.contrast < 3 || !r.surrounds), []);
+    });
+    await t.test('a ring outside a tight red chip contrasts with the surrounding panel', async () => {
+      const rows = await page.evaluate(async () => {
+        const spec = JSON.parse(document.getElementById('cs-spec').textContent), rows = [];
+        for (const { id, version } of CS.core.registry.listPresets()) {
+          spec.style = { presetId: id + '@' + version };
+          const free = {
+            html: '<div class="f-panel"><span class="f-chip" data-field="title" data-mark="circle"></span></div>',
+            css: '.f-panel{display:flex;align-items:center;justify-content:center;height:480px;background:#ffffff}' +
+              '.f-chip{background:#d8382c;color:#ffffff;padding:4px 12px;border-radius:20px;font-size:56px}'
+          };
+          spec.slides = [spec.slides[0], { id: 's02', n: 2, type: 'item', title: 'النتيجة', free }];
+          const { el } = await CS.core.render.slide(spec, null, 1, { mode: 'export', useFrozen: false });
+          const chip = el.querySelector('.f-chip').getBoundingClientRect(), path = el.querySelector('.cs-marks path');
+          const ring = path.getBoundingClientRect();
+          rows.push({ id, contrast: CS.core.color.contrast(path.getAttribute('stroke'), '#ffffff'),
+            clear: ring.left < chip.left && ring.top < chip.top && ring.right > chip.right && ring.bottom > chip.bottom });
+          el.remove();
+        }
+        return rows;
+      });
+      assert.deepEqual(rows.filter(r => r.contrast < 3 || !r.clear), []);
+    });
     async function render({ preset, ...fields }, free) {
       return page.evaluate(async ({ preset, fields, free }) => {
         const spec = JSON.parse(document.getElementById('cs-spec').textContent);

@@ -29,11 +29,10 @@ export function mergeFree(specFile, freeDir, ids) {
   // Read only the explicitly named assets. An old s01 file never replays a cover.
   const blocks = ids.map(id => {
     const html = read(path.join(freeDir, `${id}.html`)).trim();
-    const css = BASE + read(path.join(freeDir, `${id}.css`)).trim();
-    if (!html || Buffer.byteLength(html) > 12000 || Buffer.byteLength(css) > 6000) {
-      fail(2, `${id}: free html must be nonempty and at most 12000 bytes; css including the base at most 6000`);
-    }
-    return [id, {html, css}];
+    const source = read(path.join(freeDir, `${id}.css`));
+    // BASE occupies no extra line. Keep the original line numbers even though we store trimmed CSS.
+    const skipped = source.slice(0, source.length - source.trimStart().length).split('\n').length - 1;
+    return [id, {html, css: BASE + source.trim()}, skipped];
   });
   let temp;
   try {
@@ -47,13 +46,24 @@ export function mergeFree(specFile, freeDir, ids) {
       fail(65, `${specFile}: ${error.message}`);
     }
     if (!spec || !Array.isArray(spec.slides)) fail(2, 'spec.slides must be an array');
-    for (const [id, free] of blocks) {
+    const {CS} = loadPlanner();
+    const limits = CS.visual.free.contract();
+    for (const [id, free, skipped] of blocks) {
       const matches = spec.slides.filter(slide => slide?.id === id);
       if (matches.length !== 1 || matches[0].type === 'cover') fail(2, `${id}: name one existing inner slide`);
+      if (!free.html || Buffer.byteLength(free.html) > limits.html.maxBytes || Buffer.byteLength(free.css) > limits.css.maxBytes) {
+        fail(2, `${id}: free html must be nonempty and at most ${limits.html.maxBytes} bytes; css including the base at most ${limits.css.maxBytes}`);
+      }
+      try {
+        CS.visual.free.css(free.css, id, skipped);
+      } catch (error) {
+        if (error.code !== 'E_FREE_CSS') throw error;
+        fail(2, error.message);
+      }
       matches[0].free = free;
     }
     // The pen holder changes what the slide shows, so the revision and the approvals follow it.
-    spec = loadPlanner().CS.core.approval.afterTool(JSON.parse(new TextDecoder('utf-8').decode(original)), spec);
+    spec = CS.core.approval.afterTool(JSON.parse(new TextDecoder('utf-8').decode(original)), spec);
     temp = `${specFile}.${process.pid}.${Date.now()}.tmp`;
     const fd = fs.openSync(temp, 'wx');
     try {
