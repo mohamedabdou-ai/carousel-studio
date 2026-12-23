@@ -41,6 +41,16 @@ class ClaimTests(unittest.TestCase):
     def spec(self):
         return json.loads(self.path.read_text(encoding="utf-8"))
 
+    def test_text_list_gives_one_actionable_line_per_claim(self):
+        rows = self.edit("claim", "list")["claims"]
+        self.assertTrue(rows)
+        result = subprocess.run([sys.executable, str(SCRIPTS / "spec_edit.py"), "claim", "list", "--spec", str(self.path)],
+                                capture_output=True, text=True, encoding="utf-8", env=ENV)
+        self.assertEqual(len(result.stdout.splitlines()), len(rows), result.stdout)
+        for line, row in zip(result.stdout.splitlines(), rows):
+            for key in ("id", "where", "text", "status"):
+                self.assertIn(row[key], line)
+
     def test_review_preserves_creator_words_and_resets_when_copy_changes(self):
         listing = self.edit("claim", "list")
         candidate = next(c for c in listing["claims"] if "37%" in c["text"])

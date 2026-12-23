@@ -31,15 +31,18 @@ LEDGER = ".identity-context.json"
 
 
 def read(path):
-    return paths.read_json(path, strict_keys=True)
+    try:
+        return paths.read_json(path, strict_keys=True)
+    except ValueError as exc:
+        raise Refusal("schema", str(exc), file=str(path)) from exc
 
 
 def profile_for(slug, root):
     if not SLUG.fullmatch(slug or ""):
-        raise Refusal("brand")
+        raise Refusal("brand", "invalid --slug", exit=64)
     profile = paths.confine(root / "brands" / slug / "brand.json", root / "brands")
     if not profile.is_file():
-        raise Refusal("brand")
+        raise Refusal("brand", "missing brand", file=str(profile), exit=66)
     return profile
 
 
@@ -49,7 +52,7 @@ def identity_path(profile):
 
 def load(file):
     if file.stat().st_size > SIZE:
-        raise Refusal("size", "150 KB")
+        raise Refusal("size", "identity JSON exceeds 150 KB", file=str(file))
     return read(file)
 
 
@@ -71,10 +74,10 @@ def saved(profile, brand):
     p = identity_path(profile)
     ref = (brand.get("ext") or {}).get("identity")
     if not ref or not p.is_file():
-        raise Refusal("empty")
+        raise Refusal("empty", "no saved identity", file=str(p), exit=66)
     doc = load(p)
     if ref != pointer(doc) or doc.get("approved", {}).get("look") != ref["hash"]:
-        raise Refusal("approval")
+        raise Refusal("approval", "saved identity does not match the approved brand pointer", file=str(p))
     return doc
 
 
@@ -94,12 +97,12 @@ def check_shape(doc):
     packed(doc)
     for key in ("assets", "templates"):
         if len({x["id"] for x in doc[key]}) != len(doc[key]):
-            raise Refusal("schema", key)
+            raise Refusal("schema", "duplicate id in " + key)
     if len({p["name"].casefold() for p in doc["products"]}) != len(doc["products"]):
-        raise Refusal("products")
+        raise Refusal("products", "duplicate product name")
     if "look" in doc:
         if not referenced(doc).issubset({a["id"] for a in doc["assets"]}):
-            raise Refusal("picture")
+            raise Refusal("picture", "template references an unknown asset")
         if "closing" in doc and not any(t["kind"] == "closing" and t["id"] == doc["closing"] for t in doc["templates"]):
             raise Refusal("template", doc["closing"])
         return
@@ -110,9 +113,9 @@ def check_shape(doc):
     ids = {a["id"] for a in doc["assets"]}
     chrome = doc["chrome"]
     if (chrome["own"] != "name" and not chrome.get("logo")) or not referenced(doc).issubset(ids):
-        raise Refusal("picture")
+        raise Refusal("picture", "missing logo or unknown asset reference")
     if "photo" in doc["cover"] and not doc["cover"].get("photoKind"):
-        raise Refusal("photo")
+        raise Refusal("photo", "cover.photo requires photoKind")
 
 
 def referenced(doc, products=True):
@@ -130,7 +133,7 @@ def pictures(doc, folder):
         ) or (
             re.fullmatch(r"im-[0-9a-f]{20}", file.stem) and file.name != info["file"]
         ):
-            raise Refusal("picture", row["id"])
+            raise Refusal("picture", "image dimensions, MIME type or content changed", file=str(file))
         result[row["id"]] = (row, file, data)
     return result
 
@@ -149,7 +152,7 @@ def inspect(doc, folder, brand):
             or "@" in v
             and (not handle or v.casefold() != "@" + handle)
         ):
-            raise Refusal("literal")
+            raise Refusal("literal", "empty name, URL or another account in a display name or alias")
     for t in doc["templates"]:
         list(proofs(t, doc, brand.get("locale", {})))
     images = pictures(doc, folder)
@@ -211,7 +214,7 @@ def match_product(spec, products, product=None):
             if normalized(product) in map(normalized, [p["name"], *p["aliases"]]):
                 return p
         if not 1 <= len(product.strip()) <= 40 or re.search(r"@|://|www\.", product):
-            raise Refusal("products")
+            raise Refusal("products", "use a product name of 1 to 40 characters without a handle or URL")
         return {"name": product.strip(), "show": "name"}
     cover = next((sl for sl in spec["slides"] if sl.get("type") == "cover"), {})
     title = normalized(text.strip_markup(" ".join(str(cover.get(k) or "") for k in ("headline", "title", "kicker", "sub", "body"))))
@@ -270,12 +273,12 @@ def apply_post(args, doc, images, brand):
         original = file.read_bytes()
         spec = read(file)
         if not args.file and spec.get("brand", {}).get("slug") != brand["slug"]:
-            raise Refusal("brand")
+            raise Refusal("brand", "spec and brand slugs differ", file=str(file))
         before = copy.deepcopy(spec)
         ids = {sl["id"] for sl in spec["slides"] if sl["type"] != "cover"}
         if args.signature:
             if args.signature not in ids:
-                raise Refusal("schema", args.signature)
+                raise Refusal("schema", "unknown signature slide " + args.signature, file=str(file), exit=64)
             for sl in spec["slides"]:
                 if sl["id"] == args.signature:
                     sl.setdefault("visual", {})["signature"] = True
@@ -285,9 +288,20 @@ def apply_post(args, doc, images, brand):
         for entry in args.avoid:
             sid, _, tid = entry.partition("=")
             if sid not in ids or not tid:
-                raise Refusal("template", entry)
-            avoid.setdefault(sid, []).append(tid)
+                raise Refusal("template", "--not needs an inner slide and template: " + entry, file=str(file), exit=64)
+            if tid == "hand":
+                slide = next(s for s in spec["slides"] if s["id"] == sid)
+                slide.pop("free", None)
+                visual = slide.get("visual") or {}
+                visual.pop("signature", None)
+                if not visual:
+                    slide.pop("visual", None)
+            else:
+                avoid.setdefault(sid, []).append(tid)
         out, report = compile_design(spec, doc, images, product=args.product, avoid=avoid, history=recent(file, spec))
+        for row in report["left"]:
+            if row["id"] + "=hand" in args.avoid and "look" not in doc:
+                raise Refusal("template", "%s has no fitting template: %s" % (row["id"], row["why"]), file=str(file))
         if args.file:
             out.setdefault("ext", {})["lookDraft"] = True
         else:
@@ -298,7 +312,7 @@ def apply_post(args, doc, images, brand):
             approval.reconcile(before, out, brand or None, approval.media_digests(out, file.parent))
             errors = schema.validate_named("spec", out)
             if errors:
-                raise Refusal("schema", errors[0]["path"], errors=errors[:5])
+                raise Refusal("schema", errors[0]["path"], errors=errors[:5], file=str(file))
             if file.read_bytes() != original:
                 raise Refusal("busy")
             paths.write_json(file, out)
@@ -348,15 +362,17 @@ def record_ok(path, info):
 
 
 def verify_post(post, brand, doc, images):
-    if not post or not (post / "spec.json").is_file():
-        raise Refusal("kit")
+    if not post:
+        raise Refusal("kit", "--via post requires --post DIR", exit=64)
+    if not (post / "spec.json").is_file():
+        raise Refusal("kit", "missing post spec", file=str(post / "spec.json"), exit=66)
     file = post / "spec.json"
     with paths.post_lock(file, wait=3.0):
         spec = read(file)
         style = spec.get("style") or {}
         snap = style.get("identity") or {}
         if style.get("presetId") != doc["base"] or spec.get("brand", {}).get("slug") != brand["slug"]:
-            raise Refusal("kit")
+            raise Refusal("kit", "brand or preset differs from the draft", file=str(file))
         # A finished 2.0 post has no pointer, and ``from-post`` lists the pages of the post first, so its code is a new one.
         # Read the look out of the post again and compare what the creator saw.
         recovered, _ = recover(spec)
@@ -370,18 +386,18 @@ def verify_post(post, brand, doc, images):
         )
         if not same and "look" in doc:
             if (spec.get("ext", {}).get("look") or {}).get("hash") != I.look_hash(doc):
-                raise Refusal("kit")
+                raise Refusal("kit", "post and draft look codes differ", file=str(file))
             replay, _ = I.compile_post(spec, doc)
             if replay != spec:
-                raise Refusal("kit")
+                raise Refusal("kit", "compiling the draft changes the reviewed post", file=str(file))
         elif not same:
             expected = I.snapshot(doc)
             if any(snap.get(k) != expected[k] for k in ("hash", "tokens", "chrome", "cover")):
-                raise Refusal("kit")
+                raise Refusal("kit", "the post uses different identity settings", file=str(file))
         assets = {a["id"]: a for a in spec.get("assets", [])}
         for k in visible_assets(doc):
             if assets.get(k, {}).get("ref") != embedded(*images[k])["ref"]:
-                raise Refusal("kit")
+                raise Refusal("kit", "picture differs from the draft: " + k, file=str(file))
         state = publish.kit_state(post, spec, brand)
         manifest = state.get("manifest") or {}
         if (
@@ -390,7 +406,7 @@ def verify_post(post, brand, doc, images):
             or manifest.get("specId") != spec.get("id")
             or any(f.get("sev") == "BLOCK" and not f.get("overridden") for f in (spec.get("qa") or {}).get("results", []))
         ):
-            raise Refusal("kit")
+            raise Refusal("kit", "expected a current unblocked export for this post (kit state: %s)" % state["state"], file=str(file))
 
 
 def store(profile, brand, doc, images, *, product=False):
@@ -400,8 +416,9 @@ def store(profile, brand, doc, images, *, product=False):
         doc["rev"] = (old or {}).get("rev", 0) + 1
         brand.setdefault("ext", {})["identity"] = pointer(doc)
         brand["updatedAt"] = publish.now_iso()
-        if schema.validate_named("brand", brand):
-            raise Refusal("brand")
+        errors = schema.validate_named("brand", brand)
+        if errors:
+            raise Refusal("brand", errors[0]["path"], file=str(profile), errors=errors[:4])
     # Products have a separate editing command. A look shown before a catalogue change must not roll it back.
     if old and not product:
         doc["products"] = old["products"]
@@ -436,18 +453,32 @@ def store(profile, brand, doc, images, *, product=False):
         raise
 
 
+def demo_proof(folder, info):
+    return {**{k: info[k] for k in ("look", "brandHash", "pictures")},
+            "demo": publish.sha256_file(folder / "demo.json")}
+
+
 def save(args, profile, brand):
     doc = load(args.file)
     images, info = inspect(doc, args.file.parent, brand)
     if args.approved != info["look"]:
-        raise Refusal("approval")
+        raise Refusal("approval", "--approved does not match the current draft")
     if args.record:
-        if not args.record.is_file() or not record_ok(args.record, info):
-            raise Refusal("record")
+        if not args.record.is_file():
+            raise Refusal("record", "missing render record", file=str(args.record), exit=66)
+        if not record_ok(args.record, info):
+            raise Refusal("record", "render record did not pass for this look and brand", file=str(args.record))
     elif info["own"] and "look" not in doc:
-        raise Refusal("record", info["own"][0])
+        raise Refusal("record", "custom template requires a successful render record: " + info["own"][0])
     elif args.via == "post":
         verify_post(args.post, brand, doc, images)
+    elif args.via == "page":
+        folder = args.demo or args.file.parent
+        proof = folder / "demo-proof.json"
+        if not proof.is_file():
+            raise Refusal("record", "missing demo proof. Run identity.py demo for this draft", file=str(proof), exit=66)
+        if read(proof) != demo_proof(folder, info):
+            raise Refusal("record", "demo, look, brand or pictures changed. Run identity.py demo again", file=str(proof))
     doc["approved"] = {"at": publish.now_iso(), "look": info["look"], "via": args.via or "render"}
     store(profile, brand, doc, images)
     return {**pointer(doc), "look": info["look"], "name": doc["name"]}
@@ -456,7 +487,7 @@ def save(args, profile, brand):
 def clear(profile, brand):
     folder = identity_path(profile).parent
     if not folder.exists():
-        raise Refusal("empty")
+        raise Refusal("empty", "no saved identity folder", file=str(folder), exit=66)
     stamp = publish.now_iso().replace(":", "-")
     moved = folder.with_name("identity.removed-" + stamp)
     n = 1
@@ -482,7 +513,7 @@ def product(args, profile, brand):
         remaining = [p for p in doc["products"] if normalized(p["name"]) != normalized(args.name)]
         if args.action == "add":
             if len(remaining) >= 12:
-                raise Refusal("products")
+                raise Refusal("products", "the identity already holds 12 products")
             row, data, _, _ = picture(args.logo)
             file = args.logo
             if len(data) > LOGO_CAP:
@@ -490,7 +521,7 @@ def product(args, profile, brand):
             remaining.append(dict(name=args.name, aliases=args.alias, assetId=row["id"], ground=args.ground, show=args.show))
             images[row["id"]] = (row, file, data)
         elif len(remaining) == len(doc["products"]):
-            raise Refusal("products")
+            raise Refusal("products", "no saved product with this name", file=str(identity_path(profile)))
         doc["products"] = remaining
         doc["assets"] = [row for k, (row, _, _) in images.items() if k in referenced(doc)]
         check_shape(doc)
@@ -639,7 +670,7 @@ def change(args, profile, brand):
             end = parts.index("overrides") + 1
             parts = parts[:end] + [".".join(parts[end:])]
         if not sep or parts[0] not in ("look", "tokens", "chrome", "cover", "closing", "name", "templates"):
-            raise Refusal("schema", key)
+            raise Refusal("schema", "invalid --set path: " + key, exit=64)
         try:
             if "overrides" not in parts[:-1] or value == "null":
                 value = json.loads(value)
@@ -655,7 +686,7 @@ def change(args, profile, brand):
         else:
             target[parts[-1]] = value
     if "look" in doc and (args.photo or args.logo or args.colors):
-        raise Refusal("overrides")
+        raise Refusal("overrides", "preset drafts use look.overrides instead of --photo, --logo or --colors", exit=64)
     if args.colors:
         doc["tokens"]["roles"] = roles([v.strip() for v in args.colors.split(",")])
     if args.closing:
@@ -821,7 +852,7 @@ def demo(args, doc, images, brand, info):
 def parser():
     class Parser(argparse.ArgumentParser):
         def error(self, message):
-            raise Refusal("schema", message)
+            raise Refusal("schema", message, exit=64)
 
     common = Parser(add_help=False, argument_default=argparse.SUPPRESS)
     common.add_argument("--dir", type=Path)
@@ -865,6 +896,7 @@ def parser():
     g.add_argument("--record", type=Path)
     g.add_argument("--via", choices=["page", "post"])
     p.add_argument("--post", type=Path)
+    p.add_argument("--demo", type=Path, help="--via page: directory from demo --out (default: draft directory)")
     cmd("show", "slug")
     cmd("clear", "slug")
     cmd("from-post", "spec", "out")
@@ -926,12 +958,12 @@ def run(args, profile, brand):
                 "، ".join(p["name"] for p in result["products"]) or say(lang, "noProducts")
             ) if args.action == "list" else say(lang, "product")
     if cmd == "propose":
-        saved = identity_path(profile)
+        shown = identity_path(profile)
         drafts = proposals(
             brand,
             count=args.count,
             pair=args.pair,
-            current=load(saved) if (brand.get("ext") or {}).get("identity") and saved.exists() else None,
+            current=load(shown) if (brand.get("ext") or {}).get("identity") and shown.exists() else None,
             colors=args.colors.split(",") if args.colors else None,
             logo=args.logo,
             photo=args.photo,
@@ -959,7 +991,9 @@ def run(args, profile, brand):
     if cmd == "check":
         return info, say(lang, "ok") + " " + info["look"]
     if cmd == "demo":
-        return demo(args, doc, images, brand, info), say(lang, "draft")
+        result = demo(args, doc, images, brand, info)
+        paths.write_json(args.out / "demo-proof.json", demo_proof(args.out, info))
+        return result, say(lang, "draft")
     report = apply_post(args, doc, images, brand)
     report["look"] = info["look"]
     lines = [say(lang, "compile"), doc["name"] if "look" in doc else label(lang, report["cover"])]
@@ -985,6 +1019,8 @@ def run(args, profile, brand):
 def main(argv=None):
     paths.ensure_utf8_stdio()
     lang = "eg"
+    args = profile = None
+    status = 0
     try:
         args = parser().parse_args(argv)
         profile, brand = context(args)
@@ -1007,6 +1043,14 @@ def main(argv=None):
             key, detail, data = e.key, e.detail, e.data
         else:
             key, detail, data = "busy" if getattr(e, "code", None) == "E_CONFLICT" else "schema", str(e), {}
+        status = data.get("exit", 66 if isinstance(e, FileNotFoundError) else 64 if getattr(e, "code", None) == "E_USAGE" else 65)
+        source = data.get("file") or getattr(e, "filename", None)
+        if not source and args:
+            source = getattr(args, "file", None) or getattr(args, "spec", None) or profile
+        errors = data.get("errors") or []
+        cause = errors[0].get("message") if errors and isinstance(errors[0], dict) else ""
+        reason = ": ".join(str(s) for s in (key, detail, cause or (e.__cause__ if not detail else None)) if s)
+        print("%s: %s" % (source or "identity.py", reason.replace("\r", " ").replace("\n", " ")), file=sys.stderr)
         message = say(lang, key)
         result = dict(data, ok=False, error=key, detail=detail, message=message)
     argslist = argv if argv is not None else sys.argv[1:]
@@ -1014,7 +1058,7 @@ def main(argv=None):
         print(json.dumps(result, ensure_ascii=False))
     else:
         print(message)
-    return 0 if result["ok"] else 2
+    return status
 
 
 if __name__ == "__main__":

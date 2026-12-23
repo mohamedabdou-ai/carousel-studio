@@ -49,13 +49,13 @@ test("real identity sheet binds both extremes, the draft and visible brand detai
     const bad = structuredClone(data);
     change(bad.drafts[0]);
     write(record,bad);
-    run(false,save,2);
+    run(false,save,65);
   }
   write(record,data);
   for (const changed of [{name:"Other"},{handle:"@other"},{locale:{...original.locale,digits:"arabic-indic"}},
                           {locale:{...original.locale,dialect:"gulf"}}]) {
     write(brand,{...original,...changed});
-    run(false,save,2);
+    run(false,save,65);
   }
   write(brand,original);
   run(false,save);
@@ -76,6 +76,7 @@ test("private Brand Home draws the saved cover and two pages, with no horizontal
     return JSON.parse(r.stdout);
   }
   const draft = run("identity.py","propose","--slug",brand.slug,"--count","1","--out",dir).drafts[0];
+  run("identity.py","demo","--file",draft.file,"--brand",profile,"--out",dir);
   run("identity.py","save","--slug",brand.slug,"--file",draft.file,"--approved",draft.look,"--via","page");
   const logo = path.join(dir,"leaf.svg");
   fs.writeFileSync(logo,'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20"><circle cx="10" cy="10" r="9" fill="#176540"/></svg>');

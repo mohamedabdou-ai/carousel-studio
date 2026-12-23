@@ -33,6 +33,43 @@ def invoke(func, args):
     return rc, output.getvalue()
 
 
+class RecipeTests(unittest.TestCase):
+    def recipe(self):
+        recipe = support.SKILLS / "carousel-create/references/one-message.md"
+        self.assertLessEqual(recipe.stat().st_size, 8000)
+        return recipe.read_text(encoding="utf8")
+
+    def test_run_documented_delivery_in_order(self):
+        recipe = self.recipe()
+        section = recipe.split("## 7")[1]
+        commands = re.findall(r"`(python [^\x60]+)`", section)
+        steps = ("publish_kit.py handoff", "publish_kit.py card --for-approval", "delivery.py")
+        order = [next(i for i, cmd in enumerate(commands) if step in cmd) for step in steps]
+        self.assertEqual(order, sorted(order))
+        self.assertIn("--format json", commands[order[1]])
+        self.assertRegex(recipe, r"(?i)exit 1[^.]*expected")
+
+    def test_one_recipe_list_and_review_instructions(self):
+        recipe = self.recipe()
+        self.assertRegex(recipe, r"team_budget.py --post W --lane one report")
+        self.assertIn("--not s03=hand", recipe)
+        self.assertRegex(recipe, r"42 ?px")
+        row = next(line for line in recipe.splitlines() if line.startswith("| List"))
+        self.assertIn('type:"step"', row)
+        # Run the described fill against a parsed item. The List page comes from title + items.
+        builder = support.load_module(support.SKILLS / "carousel-create/scripts/script_to_spec.py", "recipe_builder")
+        section = builder.parse_section(["Slide 3 — أدوات المكتب"], "western", [], False)
+        slide = dict(builder.content_slide(section), id="s03")
+        self.assertEqual(slide["type"], "item")
+        spec = {"slides": [slide]}
+        validator = support.load_module(support.SKILLS / "carousel-create/scripts/validate.py", "recipe_validator")
+        self.assertIn("/slides/0/body", [f["path"] for f in validator.structure_checks(spec, "script")])
+        items = [{"title": "قلم", "text": "اكتب الفكرة"}, {"title": "دفتر", "text": "سجّل الموعد"}]
+        builder.apply_fill(spec, {"edits": {"s03": {"type": "step", "body": None, "items": items}}})
+        self.assertFalse([f for f in validator.structure_checks(spec, "script") if f["path"].startswith("/slides/0/")])
+        self.assertEqual((slide["title"], slide["items"]), ("أدوات المكتب", items))
+
+
 class Post(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -159,6 +196,20 @@ class BoardTests(Post):
         self.export()
         self.check("openNotes")
 
+    def test_one_note_per_slide_and_rule_keeps_raw_count_integrity(self):
+        row = {"sev": "FIX", "rule": "D2.text-padding", "slide": "s03"}
+        self.report.update(status="fix", results=[row, dict(row), dict(row, slide="s04")])
+        self.report["counts"]["fix"] = 3
+        self.ext["openNotes"] = ["راجع مسافة الشريحة 3", "راجع مسافة الشريحة 4"]
+        self.export()
+        self.check()
+        self.ext["openNotes"].reverse()
+        self.check("T16")
+        self.report["counts"]["fix"] = 2
+        self.ext["openNotes"].reverse()
+        self.export()
+        self.check("T16")
+
     def test_director_must_open_and_seal_all_current_slides(self):
         self.export()
         self.review.unlink()
@@ -229,6 +280,77 @@ class DeliveryTests(Post):
         self.args = ["--post", self.post, "--brand", self.brand_file, "--studio", "https://studio.example/tray"]
         self.card = self.post / "publish/card.json"
 
+    def prepare_card(self):
+        issuer = support.load_module(support.SKILLS / "carousel-design/scripts/_cs/publish_card.py", "_cs.delivery_issuer")
+        save(self.file, self.spec)
+        save(self.brand_file, self.brand)
+        publish.record_alt(self.post, self.spec, self.brand, {"slides": ["ورق"] * 5, "whole": "ترتيب الورق"})
+        publish.build_handoff(self.post, self.spec, self.brand)
+        card = issuer.card(self.post, self.spec, self.brand, publish.dialect_of(self.spec, self.brand), for_approval=True)
+        self.assertTrue(card["ok"], card)
+        return card
+
+    def test_missing_card_names_both_commands_and_only_explicit_no_card_uses_caption(self):
+        save(self.file, self.spec)
+        rc, why = invoke(self.delivery.main, self.args)
+        self.assertEqual(rc, 65)
+        for command in ("publish_kit.py handoff", "publish_kit.py card --for-approval"):
+            self.assertIn(command, why)
+        rc, msg = invoke(self.delivery.main, self.args + ["--no-card"])
+        self.assertEqual(rc, 0, msg)
+        self.assertIn(qa.assemble_caption(self.spec), msg)
+
+    def test_stale_post_handoff_or_card_never_invites_approval(self):
+        self.export()
+        self.prepare_card()
+        for file, key in [(self.card, "text"), (self.card.with_name("handoff.json"), "builtAt"), (self.file, "captionPack")]:
+            before = json.loads(file.read_text(encoding="utf8"))
+            data = dict(before)
+            data[key] = "changed" if key != "captionPack" else dict(data[key], body="تغيّر النص")
+            save(file, data)
+            rc, why = invoke(self.delivery.main, self.args)
+            self.assertEqual(rc, 65, why)
+            self.assertIn("new card", why)
+            self.assertNotIn("انشر", why)
+            save(file, before)
+
+    def test_studio_file_uri_and_local_path_are_one_absolute_line(self):
+        save(self.file, self.spec)
+        local = self.post / "عرض خاص.html"
+        local.write_text("Studio", encoding="utf8")
+        for name in (local, local.as_uri()):
+            rc, msg = invoke(self.delivery.main, self.args[:-1] + [name, "--no-card"])
+            self.assertEqual(rc, 0, msg)
+            self.assertIn(str(local.resolve()), msg.splitlines())
+        for name in [self.file, self.post / "missing.html", "https://host/\nother", "file://remote/share/a.html"]:
+            self.assertEqual(invoke(self.delivery.main, self.args[:-1] + [name, "--no-card"])[0], 65)
+
+    def test_alternate_titles_keep_creator_words_reject_controls(self):
+        for words in ("قبل / بعد", "GPT4.5 غيّر شغلي", "موبايل s24 ولا آيفون؟", "FIX your hook first", "حمّل guide.pdf"):
+            self.spec["hook"]["alternates"][0]["cover"] = words
+            save(self.file, self.spec)
+            rc, msg = invoke(self.delivery.main, self.args + ["--no-card"])
+            self.assertEqual(rc, 0, msg)
+            self.assertIn(words, msg)
+            self.assertEqual(msg.count("عنوانين تانيين"), 1)
+            self.assertNotIn("عنوان بديل", msg)
+        for c in "\n\r\u2028\u2029\u200f\u202e\u2069\u061c":
+            self.spec["hook"]["alternates"][0]["cover"] = "يمين" + c + "شمال"
+            save(self.file, self.spec)
+            self.assertEqual(invoke(self.delivery.main, self.args + ["--no-card"])[0], 65)
+
+    def test_msa_notes_use_the_same_slide_noun_without_rewriting_headlines(self):
+        self.brand["locale"]["uiDialect"] = "msa-white"
+        self.ext.update(openNotes=["عنوان السلايد 3 طويل"], leftOut=["تفاصيل من السلايدات الأولى"])
+        self.spec["hook"]["alternates"][0]["cover"] = "كيف تكتب سلايد واضحًا؟"
+        save(self.file, self.spec)
+        save(self.brand_file, self.brand)
+        rc, msg = invoke(self.delivery.main, self.args + ["--no-card"])
+        self.assertEqual(rc, 0, msg)
+        self.assertIn("الشريحة 3", msg)
+        self.assertIn("الشرائح الأولى", msg)
+        self.assertIn("كيف تكتب سلايد واضحًا؟", msg)
+
     def test_ui_dialect_with_card_and_studio_only_caption(self):
         self.ext.update(lookDraft=True, openNotes=["عنوان سلايد 3 طويل شوية"], leftOut=["حذفنا 70% عشان ملقيناش مصدر"])
         self.spec["slides"][2]["body"] = "التكلفة نزلت 37%"
@@ -236,19 +358,20 @@ class DeliveryTests(Post):
                                 "source": {"type": "official", "url": "https://paper.example/data", "title": "تقرير الورق"}}]
         self.export(video=True)
         save(self.file, self.spec)
-        save(self.card, {"text": "نص البطاقة\nكما هو", "code": "ABCDEF", "at": "today"})
         for dialect, voice, save_word in [("eg", "عاجبك", "احفظ"), ("gulf", "عجبك", "احفظ"), ("levant", "عجبك", "نزّل"),
                                           ("msa-white", "أعجبك", "احفظ"), ("en", "like", "Save")]:
             with self.subTest(dialect=dialect):
                 self.brand["locale"]["uiDialect"] = dialect
-                save(self.brand_file, self.brand)
+                card = self.prepare_card()
                 rc, msg = invoke(self.delivery.main, self.args)
                 self.assertEqual(rc, 0, msg)
                 for token in (voice, "37%", "تقرير الورق", "70%", "طويل شوية", "مين أخد ورقك؟", "السر في الدرج",
-                              "\nhttps://studio.example/tray\n", "نص البطاقة\nكما هو", "Publish" if dialect == "en" else "انشر"):
+                              "\nhttps://studio.example/tray\n", card["text"], "Publish" if dialect == "en" else "انشر"):
                     self.assertIn(token, msg)
-                self.assertNotIn("جرب الفكرة دي", msg)
-                self.assertLessEqual(len(msg.split("نص البطاقة")[0].splitlines()), 12)
+                self.assertNotIn(card["code"], msg)
+                self.assertNotRegex(msg, "ألوانك|your colors")
+                self.assertNotRegex(msg.splitlines()[-1], "Publish|انشر")
+                self.assertLessEqual(len(msg.split(card["text"])[0].splitlines()), 12)
                 self.assertNotRegex(msg, r"ABCDEF|s03|\.png|\.mp4|teamLog|cs-|FIX|BLOCK|paper\.example")
                 rc, raw = invoke(self.delivery.main, self.args + ["--format", "json"])
                 data = json.loads(raw)
@@ -257,31 +380,41 @@ class DeliveryTests(Post):
                 rc, raw = invoke(self.delivery.main, self.args + ["--format", "json", "--no-card"])
                 data = json.loads(raw)
                 self.assertEqual(data["attachments"], [])
-                self.assertNotIn("نص البطاقة", data["message"])
+                self.assertNotIn(card["text"], data["message"])
                 self.assertIn(qa.assemble_caption(self.spec), data["message"])
                 self.assertIn(save_word, data["message"].splitlines()[-1])
 
-    def test_creator_sheet_when_fresh_and_no_old_cover_for_still(self):
+    def test_creator_sheet_when_fresh(self):
         self.export(video=True)
         save(self.file, self.spec)
+        self.prepare_card()
         sheet = self.post / "slides.png"
         sheet.write_bytes((self.kit / "contact-sheet.png").read_bytes())
         rc, raw = invoke(self.delivery.main, self.args + ["--format", "json"])
         self.assertEqual(rc, 0, raw)
         self.assertEqual(Path(json.loads(raw)["attachments"][0]), sheet)
-        save(self.brand_file, dict(self.brand, ext={"coverKind": "still"}))
+
+    def test_still_card_gets_no_video_and_an_extra_old_file_invalidates_the_kit(self):
+        self.brand["ext"] = {"coverKind": "still"}
+        self.export(video=False)
+        self.prepare_card()
         rc, raw = invoke(self.delivery.main, self.args + ["--format", "json"])
         self.assertEqual(rc, 0, raw)
         self.assertEqual(len(json.loads(raw)["attachments"]), 1)
         self.assertNotIn("متحرك", raw)
+        (self.kit / "3x4/01-cover.mp4").write_bytes(b"old")
+        self.assertEqual(invoke(self.delivery.main, self.args)[0], 65)
 
     def test_no_technical_notes_or_leaked_paths_in_chat(self):
         for value in ["FIX D3.width", "cs-art-director", "kit/3x4/02.png", "/tmp/a.jpeg", "s02", "qa-report.json"]:
             self.ext["openNotes"] = [value]
             save(self.file, self.spec)
-            rc, raw = invoke(self.delivery.main, self.args)
-            self.assertNotEqual(rc, 0, value)
-            self.assertNotIn(value, raw)
+            rc, raw = invoke(self.delivery.main, self.args + ["--no-card"])
+            self.assertEqual(rc, 65, value)
+            self.assertIn(value.split()[0], raw)
+        self.ext.update(openNotes=[], leftOut=["كلام FIX عن s02"])
+        save(self.file, self.spec)
+        self.assertRegex(invoke(self.delivery.main, self.args + ["--no-card"])[1], r"FIX.*s02")
 
     def test_figures_are_bound_to_current_sentences_and_evidence(self):
         slide = self.spec["slides"][2]
@@ -301,10 +434,10 @@ class DeliveryTests(Post):
         self.spec["meta"] = {"studioUrl": "https://studio.example/book"}
         self.export()
         save(self.file, self.spec)
-        rc, raw = invoke(self.delivery.main, self.args[:4] + ["--format", "json"])
+        rc, raw = invoke(self.delivery.main, self.args[:4] + ["--format", "json", "--no-card"])
         self.assertEqual(rc, 0, raw)
         data = json.loads(raw)
-        self.assertEqual(len(data["attachments"]), 1)
+        self.assertEqual(len(data["attachments"]), 0)
         msg = data["message"]
         self.assertIn("٥", msg)
         self.assertIn("جرب الفكرة دي", msg)

@@ -556,6 +556,33 @@ class OpeningQuestionTests(unittest.TestCase):
             self.assertEqual(self.brand()["ext"]["identityChoice"], answer)
             self.assertNotIn("fixed-look", [q["id"] for q in self.asked()["ask"]])
 
+    def test_new_brand_only_gets_route_once_on_code_even_after_non_code_defaults(self):
+        for host in ("app", "cowork"):
+            slug = "fresh-" + host
+            brand = self.new(slug)
+            self.assertEqual(brand.get("ext", {}).get("since"), "2.1")
+            args = ["--slug", slug]
+            self.assertEqual(self.cli("whats-new", *args, "--host", host), (0, "", ""))
+            self.assertEqual(self.cli("questions", *args, "--host", host, "--defaults")[0], 0)
+            self.assertFalse({"publish", "publishRoute"} & self.brand(slug)["ext"].keys())
+            code, out, err = self.cli("whats-new", *args, "--host", "code", "--format", "json")
+            self.assertEqual(code, 0, err)
+            data = json.loads(out)
+            self.assertEqual([q["id"] for q in data["ask"]], ["publish-route"])
+            self.assertEqual(data["text"], data["ask"][0]["ask"])
+            self.assertEqual(self.cli("whats-new", *args), (0, "", ""))
+
+    def test_old_ending_question_mentions_last_slide_and_remaining_defaults(self):
+        brand = self.new()
+        brand["ext"] = {"publish": "manual", "styleChoice": "swiss", "coverKind": "still"}
+        self.write("brands/demo-brand/brand.json", brand)
+        code, msg, err = self.cli("whats-new", "--slug", "demo-brand")
+        self.assertEqual(code, 0, err)
+        self.assertIn("آخر سلايد", msg)
+        self.assertIn("أول كومنت", msg.splitlines()[-1])
+        self.assertIn("غيّر", msg.splitlines()[-1])
+        self.assertEqual(msg.count("؟"), 2)
+
     def test_whats_new_prints_only_missing_choices_once_preserving_v20_routes_and_seen(self):
         for kind in ("manual", "tool"):
             slug = "demo-" + kind
@@ -566,11 +593,12 @@ class OpeningQuestionTests(unittest.TestCase):
             self.assertEqual(code, 0, err)
             self.assertIn("وريني أغلفة", out)
             self.assertIn("بالفريق كله", out)
-            self.assertIn("شكلك الثابت", out.splitlines()[3])
+            self.assertIn("سؤالين", out.splitlines()[3])
+            self.assertIn("شكلك الثابت", out.splitlines()[4])
             self.assertNotIn("Instagram", out)
             self.assertNotIn("الغلاف", out)
             self.assertNotIn("fixed-look", out)
-            self.assertEqual(len(out.splitlines()), 5, "three lines of news and two questions at most")
+            self.assertEqual(len(out.splitlines()), 7, "three lines, lead, two questions and remaining defaults")
             self.assertTrue(self.brand(slug)["ext"]["seen"]["2.1"])
             self.assertEqual(self.brand(slug)["ext"]["seen"]["2.0"], "earlier")
             self.assertEqual(self.cli("whats-new", "--slug", slug, "--format", "json"), (0, "", ""))

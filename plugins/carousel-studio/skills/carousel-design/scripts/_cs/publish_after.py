@@ -6,6 +6,20 @@ import re
 from . import CSError, paths, route as routes
 from .publish import folded, load_handoff, now_iso, post_paths, read_json, say, _num
 
+
+def file_count(count, spec, dialect):
+    number = _num(count, spec)
+    if dialect == "en":
+        return number + (" file" if count == 1 else " files")
+    if count == 1:
+        return "ملف واحد"
+    if count == 2:
+        return "ملفان" if dialect == "msa-white" else "ملفين"
+    if 3 <= count <= 10:
+        return number + " ملفات"
+    return number + (" ملفًا" if dialect == "msa-white" else " ملف")
+
+
 def record_published(post_dir, spec: dict, brand, *, url: str, date: str, live: dict | None = None, now=None, dialect="eg") -> dict:
     """Compares the live post with the handoff in one line, records the address and date in ``published.json`` (the post's record)
     and in the brand's hook history. Does not need the kit to be current: publishing may happen long after the last export."""
@@ -45,7 +59,7 @@ def record_published(post_dir, spec: dict, brand, *, url: str, date: str, live: 
     elif diffs:
         line = say("after", "differs", dialect, what=("، " if dialect != "en" else ", ").join(pretty))
     else:
-        line = say("after", "match", dialect, n=_num(len(handoff["files"]), spec), cover=say("after", "coverVideo" if video else "coverImage", dialect))
+        line = say("after", "match", dialect, files=file_count(len(handoff["files"]), spec, dialect), cover=say("after", "coverVideo" if video else "coverImage", dialect))
     pp = post_paths(post_dir)
     log = read_json(pp["published"]) if pp["published"].is_file() else {"published": []}
     entry = {"url": url, "date": date, "platform": (handoff["platforms"] or [{"name": "instagram"}])[0]["name"], "kitRevision": handoff["kit"]["revision"],

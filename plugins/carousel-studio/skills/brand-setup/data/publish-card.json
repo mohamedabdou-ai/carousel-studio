@@ -35,14 +35,14 @@
       "eg": "{tool}، البروفايل: {profile}",
       "gulf": "{tool}، البروفايل: {profile}",
       "levant": "{tool}، البروفايل: {profile}",
-      "msa-white": "{tool}، الملف: {profile}",
+      "msa-white": "{tool}، الحساب: {profile}",
       "en": "{tool}, profile: {profile}"
     },
     "routeToolNoProfile": {
       "eg": "{tool}، البروفايل لسه ما اتحددش",
       "gulf": "{tool}، البروفايل ما انحدد لين الحين",
       "levant": "{tool}، البروفايل لسا ما اتحدد",
-      "msa-white": "{tool}، لم يُحدَّد الملف بعد",
+      "msa-white": "{tool}، لم يُحدَّد الحساب بعد",
       "en": "{tool}, profile not set yet"
     },
     "stagingYes": {
@@ -214,11 +214,11 @@
       "en": "When: {when} · kit exported {exported}"
     },
     "routeToolUnnamed": {
-      "eg": "أداة النشر اللي وصلتها (لسه ما اتسمّتش)",
-      "gulf": "أداة النشر اللي وصلتها (لسه ما انسمّت)",
-      "levant": "أداة النشر اللي وصلتها (لسا ما اتسمّت)",
-      "msa-white": "أداة النشر الموصولة (لم تُسمَّ بعد)",
-      "en": "the publishing tool you connected (not named yet)"
+      "eg": "أداة النشر المتوصلة عندك",
+      "gulf": "أداة النشر اللي ربطتها",
+      "levant": "أداة النشر الموصولة عندك",
+      "msa-white": "أداة النشر المتصلة بحسابك",
+      "en": "your connected publishing tool"
     },
     "fileCover": {
       "eg": "الغلاف",
@@ -238,7 +238,7 @@
       "eg": "السلايد {n}",
       "gulf": "السلايد {n}",
       "levant": "السلايد {n}",
-      "msa-white": "السلايد {n}",
+      "msa-white": "الشريحة {n}",
       "en": "slide {n}"
     },
     "filePost": {
@@ -531,6 +531,13 @@
     }
   },
   "refusals": {
+    "already-live": {
+      "eg": "البوست ده منشور من يوم {date}. راجعه هنا\n{url}",
+      "gulf": "هالمنشور نزل بتاريخ {date}. راجعه هنا\n{url}",
+      "levant": "هالبوست منشور من يوم {date}. راجعه هون\n{url}",
+      "msa-white": "هذا المنشور متاح منذ {date}. راجعه هنا\n{url}",
+      "en": "This post has been live since {date}. Review it here\n{url}"
+    },
     "approval-script-missing": {
       "eg": "لسه ما وافقتش على الكلام (السكريبت والكابشن). راجعه وقولّي «وافقت».",
       "gulf": "لين الحين ما وافقت على الكلام (السكريبت والكابشن). راجعه وقل لي «وافقت».",
@@ -629,7 +636,7 @@
       "gulf": "كيف تبي تنشر إذا قلت «انشر»؟\n1. من متصفحي\nشروط Instagram تمنع النشر التلقائي من الموقع، والقرار لك.\n2. عن طريق خدمة نشر\n3. بنفسي",
       "levant": "كيف بدك تنشر لما تقول «انشر»؟\n1. من متصفحي\nشروط Instagram بتمنع النشر التلقائي من الموقع، والقرار إلك.\n2. عن طريق خدمة نشر\n3. بإيدي",
       "msa-white": "كيف تفضّل النشر حين تقول «انشر»؟\n1. من متصفحي\nشروط Instagram لا تسمح بالنشر التلقائي من الموقع، والقرار لك.\n2. عبر خدمة نشر\n3. بنفسي",
-      "en": "How should we publish when you say «انشر»?\n1. From my browser\nInstagram’s terms don’t allow automated posting from the website. It’s your call.\n2. Through a publishing service\n3. By hand"
+      "en": "How should we publish when you say “Publish”?\n1. From my browser\nInstagram’s terms don’t allow automated posting from the website. It’s your call.\n2. Through a publishing service\n3. By hand"
     },
     "saved": {
       "eg": "اتحفظت طريقة النشر: {route}. تقدر تغيّرها بجملة في أي وقت.",
@@ -648,11 +655,11 @@
   },
   "after": {
     "match": {
-      "eg": "طلع زي الحزمة بالظبط: {n} ملف بنفس الترتيب والغلاف {cover} والكابشن مطابق. اتسجّل الرابط والتاريخ.",
-      "gulf": "طلع مثل الحزمة بالضبط: {n} ملف بنفس الترتيب والغلاف {cover} والكابشن مطابق. انسجّل الرابط والتاريخ.",
-      "levant": "طلع متل الحزمة بالضبط: {n} ملف بنفس الترتيب والغلاف {cover} والكابشن مطابق. انسجّل الرابط والتاريخ.",
-      "msa-white": "ظهر مطابقًا للحزمة: {n} ملفًا بالترتيب نفسه والغلاف {cover} والوصف مطابق. سُجّل الرابط والتاريخ.",
-      "en": "The live post matches the kit: {n} files in the same order, {cover} cover, same caption. The link and date are recorded."
+      "eg": "طلع زي الحزمة بالظبط: {files} بنفس الترتيب والغلاف {cover} والكابشن مطابق. اتسجّل الرابط والتاريخ.",
+      "gulf": "طلع مثل الحزمة بالضبط: {files} بنفس الترتيب والغلاف {cover} والكابشن مطابق. انسجّل الرابط والتاريخ.",
+      "levant": "طلع متل الحزمة بالضبط: {files} بنفس الترتيب والغلاف {cover} والكابشن مطابق. انسجّل الرابط والتاريخ.",
+      "msa-white": "ظهر مطابقًا للحزمة: {files} بالترتيب نفسه والغلاف {cover} والوصف مطابق. سُجّل الرابط والتاريخ.",
+      "en": "The live post matches the kit: {files} in the same order, {cover} cover, same caption. The link and date are recorded."
     },
     "differs": {
       "eg": "اللي طلع مختلف عن الحزمة: {what}. اتسجّل الرابط والتاريخ، راجعه.",

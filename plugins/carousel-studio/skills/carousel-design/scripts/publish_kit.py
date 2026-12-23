@@ -7,7 +7,7 @@ prepare the publish/ handoff, show the pre-publish card, record the post after p
   publish_kit.py status  --post DIR [--brand FILE]
   publish_kit.py alt-brief --post DIR | alt --post DIR --file alt.json
   publish_kit.py handoff --post DIR --brand FILE [--first-comment TEXT] [--at ISO --timezone ZONE]
-  publish_kit.py card    --post DIR --brand FILE [--dialect eg|gulf|levant|msa-white|en] [--for-approval | --same CODE]
+  publish_kit.py card    --post DIR --brand FILE [--dialect eg|gulf|levant|msa-white|en] [--for-approval | --same CODE] [--again]
   publish_kit.py after   --post DIR --brand FILE --url ADDRESS --date YYYY-MM-DD [--live FILE]
   publish_kit.py route   --brand FILE (--show | --clear | --set --kind manual|tool|browser [--tool NAME] [--profile NAME] [--platforms instagram] [--staging yes|no] [--never TEXT]...)
   publish_kit.py route-question [--dialect D] | validate-handoff --post DIR
@@ -74,6 +74,7 @@ def build_parser():
     p.add_argument("--show", action="store_true", help="route: print the saved route")
     p.add_argument("--clear", action="store_true", help="route: forget the saved route")
     p.add_argument("--set", action="store_true", help="route: save a route")
+    p.add_argument("--again", action="store_true", help="card: only after the creator explicitly requests a second copy")
     card = p.add_mutually_exclusive_group()
     card.add_argument("--for-approval", action="store_true", help="card: prepare the delivery card before approval")
     card.add_argument("--same", metavar="CODE", help="card: verify the exact delivery card after approval")
@@ -187,6 +188,7 @@ def main(argv=None):
     paths.ensure_utf8_stdio()
     args = build_parser().parse_args(argv)
     dialect = args.dialect or "eg"
+    discard_card = None
     guard = contextlib.ExitStack()   # the post's one lock for the commands that write its files (the export's render holds it itself)
     try:
         # Node's timer takes a signed 32-bit delay in milliseconds.
@@ -196,8 +198,8 @@ def main(argv=None):
                 raise ValueError
         except ValueError:
             raise CSError("E_USAGE", "--timeout must be a whole number of seconds from 1 to 2147483") from None
-        if (args.for_approval or args.same is not None) and args.command != "card":
-            raise CSError("E_USAGE", "--for-approval and --same belong to card")
+        if (args.for_approval or args.again or args.same is not None) and args.command != "card":
+            raise CSError("E_USAGE", "--for-approval, --again and --same belong to card")
         if args.command == "route-question":
             out(args, {"question": publish.say("route", "question", dialect)}, publish.say("route", "question", dialect))
             return EXIT["ok"]
@@ -208,8 +210,10 @@ def main(argv=None):
         post = Path(args.post).resolve()
         spec_file = Path(args.spec).resolve() if args.spec else post / "spec.json"
         paths.refuse_foreign_link(Path(args.spec) if args.spec else post / "spec.json", "the spec")
-        if args.command in ("seal", "alt", "handoff", "after") or args.for_approval or args.same is not None:
+        if args.command in ("seal", "alt", "handoff", "after", "card"):
             guard.enter_context(paths.post_lock(spec_file, wait=3.0))
+        if args.command == "card":
+            discard_card = publish.card_file(post)
         spec = load(spec_file, "the spec")
         if not isinstance(spec, dict):
             raise CSError("E_SCHEMA", "the spec must be a JSON object")
@@ -288,7 +292,8 @@ def main(argv=None):
                 "publish/handoff.json: %d files in posting order" % len(handoff["files"]))
             return EXIT["ok"]
         if args.command == "card":
-            result = publish_card.card(post, spec, brand, dialect, for_approval=args.for_approval, same=args.same)
+            result = publish_card.card(post, spec, brand, dialect, for_approval=args.for_approval, same=args.same, again=args.again)
+            discard_card = None  # card() handles refusals. The guard covers earlier read errors.
             out(args, result, result["text"])
             return EXIT["ok"] if result["ok"] else EXIT["block"]
         if args.command == "validate-handoff":
@@ -308,19 +313,27 @@ def main(argv=None):
                     paths.write_json(brand_file, brand)
             out(args, result, result["line"])
             return EXIT["ok"]
-    except (CSError, OSError) as exc:
+    except (CSError, OSError, ValueError, KeyError, TypeError) as exc:
         if args.command == "card" and args.same is not None:
             result = publish_card.new_card_required(dialect)
             out(args, result, result["text"])
             return EXIT["block"]
         if isinstance(exc, OSError):
             return fail("E_WRITE", str(exc), EXIT["nowrite"])
+        if not isinstance(exc, CSError):
+            return fail("E_SCHEMA", str(exc), EXIT["data"])
         code = (exc.detail or {}).get("exit") if isinstance(exc.detail, dict) else None
         if code is None:
             code = {"E_USAGE": EXIT["usage"], "E_SCHEMA": EXIT["data"], "E_CONFLICT": EXIT["block"]}.get(exc.code, EXIT["internal"])
         return fail(exc.code, str(exc), code)
     finally:
-        guard.close()
+        try:
+            if discard_card is not None:
+                discard_card.unlink(missing_ok=True)
+        except OSError as exc:
+            print("Could not remove refused card: %s" % exc, file=sys.stderr)
+        finally:
+            guard.close()
     return EXIT["usage"]
 
 

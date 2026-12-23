@@ -79,7 +79,7 @@ class Identity(unittest.TestCase):
             output = io.StringIO()
             with patch.dict(os.environ, CS_WORKSPACE=str(self.root)), contextlib.redirect_stdout(output):
                 status = tool.main([*map(str, args), "--format", "json"])
-            self.assertEqual(status, 0 if ok else 2, (args, output.getvalue()[:900]))
+            self.assertIn(status, (0,) if ok else (64, 65, 66), (args, output.getvalue()[:900]))
             data = json.loads(output.getvalue())
             self.assertEqual(data["ok"], ok)
             return data
@@ -102,6 +102,66 @@ class Identity(unittest.TestCase):
 
     def save(self, *args, ok=True):
         return self.cli("save", "--slug", self.slug, "--file", self.draft, "--approved", I.look_hash(read(self.draft)), *args, ok=ok)
+
+    def preview_and_save(self):
+        self.cli("demo", "--file", self.draft, "--brand", self.profile, "--out", self.draft.parent)
+        self.save("--via", "page")
+
+    def test_page_requires_demo_for_this_draft_and_brand(self):
+        self.propose()
+        self.save("--via", "page", ok=False)
+        demo = self.root / "preview"
+        self.cli("demo", "--file", self.draft, "--brand", self.profile, "--out", demo)
+        self.draft = self.out / "2.identity.json"
+        self.save("--via", "page", "--demo", demo, ok=False)
+        self.draft = self.out / "1.identity.json"
+        put(self.profile, dict(self.brand, name="New Name"))
+        self.save("--via", "page", "--demo", demo, ok=False)
+        put(self.profile, self.brand)
+        self.assertFalse(self.saved.exists())
+        self.save("--via", "page", "--demo", demo)
+        self.assertTrue(self.saved.is_file())
+
+    def test_identity_errors_keep_creator_message_and_identify_file_and_cause(self):
+        self.propose()
+        bad = self.root / "broken.json"
+        bad.write_text("{", encoding="utf8")
+        self.logo.write_bytes(b"no picture")
+        for args, code, file, cause in [
+            (["compile"], 64, "identity.py", "--spec"),
+            (["compile", "--file", self.draft, "--spec", self.root / "missing.json"], 66, "missing.json", "No such"),
+            (["check", "--file", bad], 65, bad.name, "line 1"),
+            (["save", "--slug", self.slug, "--file", self.draft, "--approved", "wrong", "--via", "page"],
+             65, self.draft.name, "does not match"),
+            (["save", "--slug", self.slug, "--file", self.draft, "--approved", I.look_hash(read(self.draft)), "--via", "post"],
+             64, self.draft.name, "--post"),
+            (["propose", "--slug", self.slug, "--out", self.out, "--logo", self.logo], 65, self.logo.name, "PNG"),
+            (["propose", "--slug", self.slug, "--out", self.out, "--logo", self.root / "gone.png"], 66, "gone.png", "missing"),
+        ]:
+            with self.subTest(file=file):
+                out, err = io.StringIO(), io.StringIO()
+                with patch.dict(os.environ, CS_WORKSPACE=str(self.root)), contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                    result = tool.main(list(map(str, args)))
+                self.assertEqual(result, code)
+                self.assertRegex(out.getvalue(), "[ء-ي]")
+                self.assertNotIn(file, out.getvalue())
+                self.assertEqual(len(err.getvalue().splitlines()), 1)
+                self.assertIn(file, err.getvalue())
+                self.assertIn(cause, err.getvalue())
+
+    def test_drop_hand_replaces_only_named_signature_with_a_template(self):
+        self.propose()
+        spec = read(self.post)
+        for slide in spec["slides"][2:4]:
+            slide["free"] = {"html": '<div class="f-root"></div>'}
+        spec["slides"][2].setdefault("visual", {})["signature"] = True
+        put(self.post, spec)
+        report = self.cli("compile", "--file", self.draft, "--spec", self.post, "--not", "s03=hand")
+        result = read(self.post)["slides"]
+        self.assertEqual(report["pages"][2]["status"], "template")
+        self.assertIn("from", result[2]["free"])
+        self.assertFalse(result[2].get("visual", {}).get("signature"))
+        self.assertEqual(result[3]["free"], spec["slides"][3]["free"])
 
     def test_schema_and_copies(self):
         schema_id = schema.load_schema("identity")
@@ -303,16 +363,16 @@ class Identity(unittest.TestCase):
         file.write_bytes(png(True))
         self.save("--via", "page", ok=False)
         file.write_bytes(png())
-        self.save("--via", "page")
+        self.preview_and_save()
         self.cli("product", "add", "--slug", self.slug, "--name", "Coffee", "--logo", self.logo)
         self.draft = self.out / "2.identity.json"
-        self.save("--via", "page")
+        self.preview_and_save()
         self.assertEqual([p["name"] for p in read(self.saved)["products"]], ["Coffee"])
         self.assertEqual(read(self.saved)["approved"]["look"], I.look_hash(read(self.draft)))
 
     def test_save_product_clear_and_brand_guards(self):
         a = self.propose()
-        self.save("--via", "page")
+        self.preview_and_save()
         look = I.look_hash(a)
         self.assertEqual(read(self.profile)["ext"]["identity"], {"id": a["id"], "rev": 1, "hash": look})
         self.assertEqual(canon.brand_snapshot(self.brand), canon.brand_snapshot(read(self.profile)))
@@ -337,7 +397,7 @@ class Identity(unittest.TestCase):
         )
         self.draft = self.out / "draft.identity.json"
         self.assertEqual(read(self.draft)["tokens"]["art"]["radius"], 23)
-        self.save("--via", "page")
+        self.preview_and_save()
         self.assertEqual(read(self.saved)["rev"], 2)
         self.assertEqual(read(self.saved.with_name("identity.prev.json"))["rev"], 1)
         io = SK.parent / "brand-setup/scripts/brand_io.py"
@@ -416,7 +476,7 @@ class Identity(unittest.TestCase):
         self.assertEqual(result["style"]["identity"]["product"], {"name": "Other", "show": "name"})
         self.assertEqual(schema.validate_named("spec", result), [])
         self.save("--via", "post", "--post", self.post.parent, ok=False)
-        self.save("--via", "page")
+        self.preview_and_save()
         self.assertEqual(read(self.post), result)
         for folder in [self.root, self.profile.parent / "posts"]:
             for i in (1, 2, 3, 5, 6):
@@ -467,7 +527,7 @@ class Identity(unittest.TestCase):
 
     def test_real_product_and_only_its_logo_follow_the_post(self):
         self.propose()
-        self.save("--via", "page")
+        self.preview_and_save()
         svg = self.root / "rust.svg"
         svg.write_text('<svg viewBox="0 0 10 10"><circle r="4" fill="#fa4"/></svg>')
         for name, logo in [("Python", self.logo), ("Rust", svg)]:
@@ -638,7 +698,7 @@ class Identity(unittest.TestCase):
         self.assertTrue(report["productNotice"])
         self.assertEqual(len(report["left"]), len(read(self.post)["slides"])-1)
         self.assertTrue(read(self.post)["ext"]["lookDraft"])
-        self.save("--via", "page")
+        self.preview_and_save()
         self.assertEqual(self.cli("show", "--slug", self.slug)["cover"], "center")
         self.cli("compile", "--spec", self.post, "--brand", self.profile)
         self.assertNotIn("lookDraft", read(self.post)["ext"])
@@ -691,7 +751,7 @@ class Identity(unittest.TestCase):
                 self.cli("--view", "design", "--spec", preview["posts"][0]["file"], "--brand", self.profile,
                          "--out", page, script=SK / "scripts/build_studio.py")
                 self.assertNotIn('id="cs-identity"', page.read_text(encoding="utf8"))
-            self.save("--via", "page")
+            self.save("--via", "page", "--demo", self.out / "0")
             again = self.cli("propose", "--slug", self.slug, "--out", self.out / "again", "--logo", self.logo)
             self.assertFalse({d["name"] for d in pair["drafts"]} & {d["name"] for d in again["drafts"]})
             self.cli("product", "add", "--slug", self.slug, "--name", "Fruit", "--logo", self.logo)
@@ -724,7 +784,7 @@ class Identity(unittest.TestCase):
 
     def test_large_product_is_made_portable_before_save(self):
         self.propose()
-        self.save("--via", "page")
+        self.preview_and_save()
         self.logo.write_text('<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="40" fill="#274"/></svg>' + " " * 50000)
         svg = self.logo.with_suffix(".svg")
         self.logo.rename(svg)
@@ -812,6 +872,7 @@ class Identity(unittest.TestCase):
             doc = read(Path(run["file"]))
             self.assertEqual(doc["base"], preset)
             self.assertFalse([t for t in doc["templates"] if t["id"].startswith("own-")])
+            self.cli("demo", "--file", run["file"], "--brand", self.profile, "--out", Path(run["file"]).parent)
             self.cli("save", "--slug", self.slug, "--file", run["file"], "--approved", run["look"], "--via", "page")
 
     def test_long_bound_title_and_numbered_page_recovery(self):
@@ -849,7 +910,7 @@ class Identity(unittest.TestCase):
         doc = self.propose("--logo", self.logo)
         doc["chrome"]["logo"] = doc["assets"][0]["id"] = "custom-mark"
         put(self.draft, doc)
-        self.save("--via", "page")
+        self.preview_and_save()
         self.saved.write_bytes(self.saved.read_bytes().replace(b"\n", b"\r\n"))
         brand = read(self.profile)
         payload = tool.home_block(self.profile, brand)

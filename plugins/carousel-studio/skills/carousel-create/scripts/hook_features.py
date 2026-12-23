@@ -701,14 +701,23 @@ def provenance(ctx, hook, dialect, family, subject, role, lane):
         return {"source": "creator"}, None
     template = hook.get("templateId") or hook.get("hookId") or hook.get("entry")
     reason = hook.get("freeReason")
-    if family not in ctx.families or role != "cover":
-        return {}, "A cover candidate needs a cover role and a known family."
+    if family not in ctx.families:
+        return {}, "unknown family"
+    if role != "cover":
+        return {}, "role must be cover"
     if template and not reason:
         entry, pack = ctx.resolve("en" if dialect == "en" else "ar", hook)
-        if entry:
-            if entry["family"] == family and "cover" in entry.get("roles", []) and fits_template(entry, subject, dialect):
-                return {"templateId": template, "source": "pack" if pack else "library", **({"pack": pack} if pack else {})}, None
-        return {}, "The template id, family, dialect, cover role and filled skeleton must match."
+        if not entry:
+            return {}, "unknown templateId for this dialect or pack"
+        if entry["family"] != family:
+            return {}, "template family must be " + entry["family"]
+        if "cover" not in entry.get("roles", []):
+            return {}, "template role does not include cover"
+        if not entry.get("skeleton", {}).get(dialect):
+            return {}, "template has no skeleton for this dialect"
+        if not fits_template(entry, subject, dialect):
+            return {}, "cover differs from template skeleton: " + entry["skeleton"][dialect]
+        return {"templateId": template, "source": "pack" if pack else "library", **({"pack": pack} if pack else {})}, None
     if not template and isinstance(reason, str) and 0 < len(reason.strip()) <= 200 and len(reason.splitlines()) == 1:
         return {"source": "free", "freeReason": reason.strip()}, None
     return {}, "Name the templateId or give one line in freeReason."
@@ -842,8 +851,6 @@ def rank(results, ctx, judge):
             fail("E_USAGE", "judge scores must be finite numbers", 65)
         r["J"] = clamp(j, 0, ctx.scoring["weights"]["J"])
         r["total"] = round(clamp(r["partial"] + r["J"], 0, 100), 2) if not r["discarded"] else None
-    if any(r.get("source") in ("pack", "library") for r in survivors):
-        survivors = [r for r in survivors if r.get("source") != "free"]
     survivors.sort(key=lambda r: (r.get("source") != "pack", -r["total"], not r["prior"]["ownEvidence"], r["cover"]["words"], str(r["id"])))
     top, families = [], set()
     for r in survivors:
@@ -873,6 +880,21 @@ def read_batch(path):
         if not (row.get("cover") or row.get("text")).strip():
             fail("E_USAGE", "candidate %d has no text" % (i + 1), 65)
     return rows
+
+
+def fitted_offer(eligible):
+    """Keep the highest rank in each family. Only after rendering may a family repeat."""
+    distinct = {}
+    for row in eligible:
+        distinct.setdefault(row["family"], row["id"])
+    if len(distinct) >= 3:
+        return list(distinct.values())[:3]
+    chosen = set(distinct.values())
+    for row in eligible:
+        if len(chosen) == 3:
+            break
+        chosen.add(row["id"])
+    return [row["id"] for row in eligible if row["id"] in chosen]
 
 
 def score_batch(ctx, args):
@@ -931,23 +953,37 @@ def score_batch(ctx, args):
         if lab.get("mode") != "covers" or not isinstance(lab.get("rows"), list):
             fail("E_SCHEMA", "expected render.mjs --covers JSON with measured rows", 65)
         by_id = {r["id"]: r for r in results}
-        top, used = [], set()
+        eligible = []
         for key in ranking:
             r = by_id[key]
-            fits = [v for v in lab["rows"] if v.get("id") == key and not v.get("error") and
-                    (not args.preset or v.get("preset") == args.preset.split("@")[0]) and
-                    v.get("hero130Px", 0) >= 14 and v.get("counts", {}).get("fix") == 0 and v["counts"].get("block") == 0 and
-                    hook_history.cover_key(hook_history.cover_text(v.get("arrangement", {}).get("fields", {}))) == hook_history.cover_key(r["coverText"])]
+            rendered = [v for v in lab["rows"] if v.get("id") == key and
+                        (not args.preset or v.get("preset") == args.preset.split("@")[0])]
+            matching = [v for v in rendered if not v.get("error") and
+                        hook_history.cover_key(hook_history.cover_text(v.get("arrangement", {}).get("fields", {}))) == hook_history.cover_key(r["coverText"])]
+            fits = [v for v in matching if (v.get("hero130Px") or 0) >= 14 and
+                    v.get("counts", {}).get("fix") == 0 and v["counts"].get("block") == 0]
             if fits:
                 fit = min(fits, key=lambda v: v.get("rank", 0))
                 r["fit"] = {"preset": fit["preset"], "fields": fit["arrangement"]["fields"], "hero130Px": fit["hero130Px"]}
-                if r["family"] not in used and len(top) < (1 if ready else 3):
-                    used.add(r["family"])
-                    top.append(key)
+                eligible.append(r)
+                continue
+            if not rendered:
+                reason = "not rendered yet"
+            elif matching:
+                best = max(matching, key=lambda v: v.get("hero130Px") or 0)
+                r["measured"] = best.get("hero130Px")
+                reason = "does not fit at 130 px (%s px, %s)" % (r["measured"], best.get("counts", {}))
+            elif all(v.get("error") for v in rendered):
+                reason = "render error: " + str(rendered[0]["error"])
             else:
-                candidate_issues.append("%s (no eligible fit at 130 px)" % key)
-    if not ready and len(top) < 3:
-        problems.append("Need three eligible covers from different families" + (" that fit at 130 px." if args.lab else "."))
+                reason = "rendered headline differs from cover"
+            r["fitError"] = reason
+            candidate_issues.append("%s (%s)" % (key, reason))
+        top = fitted_offer(eligible)[:1 if ready else 3]
+        if not ready and len(top) < 2:
+            problems.append("Need two eligible covers that fit at 130 px.")
+    elif not ready and len(top) < 3:
+        problems.append("Need three eligible covers from different families.")
     if problems and candidate_issues:
         problems.append("Check these candidates: %s" % "; ".join(candidate_issues))
     return {"results": results, "summary": {

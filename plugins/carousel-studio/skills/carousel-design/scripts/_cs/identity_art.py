@@ -174,8 +174,12 @@ def picture(file, *, sample=False, photo=False, key=None):
     file = Path(file)
     ext = file.suffix.lower()[1:]
     mime = MIME.get(ext)
-    if not mime or not file.is_file() or not 0 < file.stat().st_size <= CAP:
-        raise Refusal("picture", file.name)
+    if not file.is_file():
+        raise Refusal("picture", "missing image", file=str(file), exit=66)
+    if not mime:
+        raise Refusal("picture", "unsupported image extension " + file.suffix, file=str(file))
+    if not 0 < file.stat().st_size <= CAP:
+        raise Refusal("picture", "image must be 1 to %d bytes" % CAP, file=str(file))
     data = file.read_bytes()
     colors, cut = [], False
     try:
@@ -208,8 +212,13 @@ def picture(file, *, sample=False, photo=False, key=None):
             info = inspect_browser(file, "sample")
             colors, cut = _palette(info["pixels"]), info["cutout"]
         _size(w, h)
+    except Refusal as e:
+        e.data["file"] = str(file)
+        if not e.detail:
+            e.detail = "invalid or unsupported %s image" % ext.upper()
+        raise
     except (ValueError, TypeError, KeyError, IndexError, ElementTree.ParseError, zlib.error, struct.error) as e:
-        raise Refusal("picture", file.name) from e
+        raise Refusal("picture", "invalid %s image: %s" % (ext.upper(), e), file=str(file)) from e
     name = "im-" + hashlib.sha256(data).hexdigest()[:20]
     return {"id": key or name, "file": name + "." + ext, "mime": mime, "width": w, "height": h}, data, colors, cut
 
