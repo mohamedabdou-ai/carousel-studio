@@ -1,16 +1,16 @@
 /* src/visual/identity.js - a creator's saved identity (CONTRACT 6.4b). style.identity is a frozen copy of the parts of identity.json that draw a post, and the identity
  * preset is the neutral look it is laid over. CS.identity.resolve adds it to the layer model (after the brand, before the post's own overrides), finish computes what the
- * preset's sheet reads, chrome builds the fixed marks (the creator's, the product's, the handle and the counter), and decorate paints the slide's tone and the cover's picture.
- * core calls these four only for a post on the identity preset; nothing here touches another look. */
+ * preset's sheet reads, chrome builds the fixed marks (the creator's, the product's, the handle and the counter), decorate paints the slide's tone and the cover's picture, and
+ * fit steps a template's type to its words. core calls these only for a post on the identity preset; nothing here touches another look. */
 (function () {
   var V = CS.visual, C = CS.core;
   /* The fixed rows on the 1080 x 1440 canvas. The marks of a bar and a capsule sit between Instagram's corner controls (keepOuts), a split header sits under them; the body
-   * takes what is left. */
+   * takes what is left and ends above the lower controls. */
   var FOOT = { x: 174, y: 1322, w: 732, h: 49 }, TOP = { x: 234, y: 54, w: 612, h: 72 };
   var ROWS = {
-    bar: { header: TOP, footer: FOOT, body: { x: 114, y: 206, w: 852, h: 1053 } },
-    pill: { header: TOP, footer: FOOT, body: { x: 114, y: 182, w: 852, h: 1077 } },
-    split: { header: { x: 114, y: 165, w: 852, h: 80 }, footer: FOOT, body: { x: 114, y: 261, w: 852, h: 998 } }
+    bar: { header: TOP, footer: FOOT, body: { x: 114, y: 206, w: 852, h: 1048 } },
+    pill: { header: TOP, footer: FOOT, body: { x: 114, y: 182, w: 852, h: 1072 } },
+    split: { header: { x: 114, y: 165, w: 852, h: 80 }, footer: FOOT, body: { x: 114, y: 261, w: 852, h: 993 } }
   };
   var CSS_ROLE = { bg: "bg", surface: "surface", ink: "ink", inkMuted: "ink-muted", accent: "accent", accent2: "accent-2", onAccent: "on-accent", line: "line" };
   var TINT = { bg: { mix: ["bg", "accent", 0.14] }, surface: "surface", ink: "ink", inkMuted: { muted: 4.7 }, accent: "accent" };
@@ -24,7 +24,7 @@
     if (!ty.heading) given.type.heading = Object.assign({}, ty.display);
     if (sc.hero) given.type.scale.heroTarget = Math.round((sc.hero[0] + sc.hero[1]) / 2);
     if (sc.title) given.type.scale.h2 = given.type.scale.h1 = sc.title;
-    st.artSupport = null;
+    st.artSupport = ["accent2", "accent"]; // the drawings wear the creator's own two colours
     st.roles.surface = st.roles.accent2 = null;
     if (!t.roles.inkMuted) given.roles.inkMuted = C.color.mix(t.roles.ink, t.roles.bg, 0.3);
     R.paths.forEach(function (path) {
@@ -50,11 +50,20 @@
     return hit || C.color.ensureContrast(tone.accent, tone.bg, 3).hex;
   }
 
+  /* A panel in the second accent (data-tone s1). */
+  function second(r) {
+    var bg = r.accent2, on = [r.ink, r.bg].filter(function (x) { return C.color.contrast(x, bg) >= 4.5; })[0] || C.color.onColor(bg);
+    return Object.assign({}, r, { bg: bg, surface: C.color.mix(bg, r.surface, 0.5), ink: on, inkMuted: on, accent: C.color.contrast(r.accent, bg) >= 3 ? r.accent : on, accent2: on, line: C.color.mix(on, bg, 0.7) });
+  }
+
   function finish(tokens) {
     var c = tokens.css, i = tokens.identity, r = tokens.roles, art = tokens.art, ch = i.chrome, mix = C.color.mix;
+    tokens.tones.s1 = Object.assign({}, tokens.tones.base, second(tokens.tones.base));
     var ground = r[ch.ground || (ch.arrangement === "pill" ? "surface" : "bg")], sh = art.shadow;
-    Object.keys(tokens.tones).forEach(function (k) { c["--cs-tone-" + k + "-em"] = tokens.tones[k].em = emphasis(tokens.tones[k]); });
-    c["--cs-id-em"] = tokens.tones.base.em;
+    // Where no accent stands apart from the ink of its ground, the word keeps the ink and gets a line under it.
+    Object.keys(tokens.tones).forEach(function (k) { var t = tokens.tones[k]; t.em = emphasis(t); t.emLine = t.em === t.ink ? t.accent2 : "transparent"; });
+    c["--cs-tone-s1-bg"] = tokens.tones.s1.bg; c["--cs-tone-s1-ink"] = tokens.tones.s1.ink;
+    c["--cs-id-em"] = tokens.tones.base.em; c["--cs-id-em-line"] = tokens.tones.base.emLine;
     var top = sizes(tokens.type.scale, 1, 1); Object.keys(top).forEach(function (k) { c["--cs-id-" + k] = top[k]; });
     c["--cs-header-pad-x"] = tokens.chromeRows.header.x + "px";
     c["--cs-id-mark-bg"] = ground;
@@ -113,9 +122,10 @@
     if (cx.type === "cover") return cx.variant === "id-band" ? "field" : "base";
     return cx.slide.visual?.tone || "base";
   }
+  function setEm(n, tone) { n.style.setProperty("--cs-id-em", tone.em); n.style.setProperty("--cs-id-em-line", tone.emLine); }
   function paint(root, tone, name) {
     Object.keys(CSS_ROLE).forEach(function (k) { if (tone[k]) root.style.setProperty("--cs-" + CSS_ROLE[k], tone[k]); });
-    root.style.setProperty("--cs-id-em", tone.em); root.style.setProperty("--cs-bg-image", "none");
+    setEm(root, tone); root.style.setProperty("--cs-bg-image", "none");
     root.dataset.tone = name;
   }
 
@@ -170,17 +180,28 @@
     // A panel of a free slide has its own tone: its emphasis and its second accent follow it.
     root.querySelectorAll(".cs-free [data-tone]").forEach(function (n) {
       var k = t.tones[n.dataset.tone];
-      if (k) { n.style.setProperty("--cs-id-em", k.em); n.style.setProperty("--cs-accent-2", k.accent2 || k.accent); }
+      if (k) { setEm(n, k); n.style.setProperty("--cs-accent-2", k.accent2 || k.accent); }
+    });
+    // The figure and its unit are two parts, so a template can set the figure bigger.
+    root.querySelectorAll('.cs-free [data-field="number"]').forEach(function (n) {
+      var v = cx.slide.number || {}, u = v.unit == null ? "" : String(v.unit);
+      n.innerHTML = '<span class="cs-fig-v">' + C.compose.html(String(v.value), cx) + "</span>" + (u ? ' <span class="cs-fig-u">' + C.compose.html(u, cx) + "</span>" : "");
+    });
+    // A connector of one or two letters keeps its neighbour: no line of a template ends on it, and none is left alone on the last line.
+    if (!cx.isEdit) root.querySelectorAll(".cs-free .w").forEach(function (w) {
+      var gap = w.nextSibling, next = w.nextElementSibling, t = letters(w), last = next && !next.nextElementSibling && letters(next).length < 4;
+      if (gap && next && gap.nodeType === 3 && /^ +$/.test(gap.data) && t && (t.length < 3 || t === "ولا" || last) && letters(next).length < 10 && t.length < 10) gap.data = "\u00A0";
     });
     if (cx.type === "cover" && /^id-/.test(cx.variant)) cover(root, cx);
   }
+  function letters(n) { return n.textContent.replace(/[^\u0621-\u064A]/g, ""); }
 
   /* ---- the type of a free slide ---- */
 
   /* A template writes its type in the --cs-id-* sizes. k = 1 is the top of the identity's own ranges and 0 the bottom, which is never under the size floors. */
   function sizes(sc, k, q) {
     function at(a, b, x) { return Math.round(a + (b - a) * (x == null ? k : x)) + "px"; }
-    return { hero: at(sc.title[1], Math.max(sc.title[1], sc.hero[1])), title: at(sc.title[0], sc.title[1]), h: at(Math.max(44, sc.body[0] * 1.1), Math.max(sc.body[1], sc.title[0] * 0.9)), body: at(sc.body[0], sc.body[1]), num: at(150, 400, Math.min(q, 0.35 + k * 0.65)) };
+    return { hero: at(sc.title[0], Math.max(sc.title[1], sc.hero[1])), title: at(sc.title[0], sc.title[1]), h: at(Math.max(44, sc.body[0] * 1.1), Math.max(sc.body[1], sc.title[1] * 0.82)), body: at(sc.body[0], sc.body[1]), num: at(150, 400, Math.min(q, 0.35 + k * 0.65)) };
   }
   function spills(free, onlyNumbers) {
     var z = free.getBoundingClientRect(), s = z.width / free.offsetWidth || 1;
@@ -189,18 +210,27 @@
       var text = n.dataset.fit === "css";
       if (text && n.scrollWidth > n.clientWidth + 1 && n.clientWidth) return true;
       if (onlyNumbers) return false;
-      var cs = getComputedStyle(n), r = n.getBoundingClientRect(), p = n.parentElement.getBoundingClientRect(), e = 1.5 * s;
+      // The words stay inside the padding of the block that holds them, not only inside its edge.
+      var cs = getComputedStyle(n), ps = getComputedStyle(n.parentElement), r = n.getBoundingClientRect(), p = n.parentElement.getBoundingClientRect(), e = 1.5 * s;
       if (cs.position === "absolute" || cs.display === "inline") return false;
-      if (n.tagName === "H2" && r.height > 3.4 * parseFloat(cs.lineHeight) * s) return true;
-      return r.top < p.top - e || r.bottom > p.bottom + e || r.left < p.left - e || r.right > p.right + e;
+      if (/^H[23]$/.test(n.tagName) && r.height > (n.tagName === "H2" ? 3.4 : 4.4) * parseFloat(cs.lineHeight) * s) return true;
+      function pad(k) { return (cs.transform === "none" ? parseFloat(ps["padding" + k]) * s : 0) - e; } // a turned tile may lean into the padding
+      if (r.top < p.top + pad("Top") || r.bottom > p.bottom - pad("Bottom") || r.left < p.left + pad("Left") || r.right > p.right - pad("Right")) return true;
+      // Nor may a card that cuts its overflow cut the words of a block inside it.
+      for (var a = n.parentElement.parentElement, b; text && a && a !== free; a = a.parentElement)
+        if (getComputedStyle(a).overflowY !== "visible" && (b = a.getBoundingClientRect(), r.top < b.top - e || r.bottom > b.bottom + e)) return true;
+      return false;
     });
   }
-  function fit(el, tokens) {
-    var free = el.querySelector(".cs-free"), n = 10, q = n, k = n, sc = tokens.type.scale;
+  /* The chosen steps go into the approved layout (frozen.visual.type), so another machine's font metrics never pick another size for an approved post. */
+  function fit(el, tokens, frozen) {
+    var free = el.querySelector(".cs-free"), n = 10, q = n, k = n, sc = tokens.type.scale, id = el.getAttribute("data-cs-slide"), was = frozen && C.freeze.visual.get(id, frozen).type;
     if (!free || !/--cs-id-/.test(free.querySelector("style")?.textContent || "")) return;
     function set() { var z = sizes(sc, k / n, q / n); Object.keys(z).forEach(function (x) { free.style.setProperty("--cs-id-" + x, z[x]); }); }
+    if (was) { k = was[0]; q = was[1]; set(); return; }
     for (set(); q > 0 && spills(free, true); set()) q--;
     for (; k > 0 && spills(free); set()) k--;
+    C.freeze.visual.set(id, { type: [k, q] });
   }
 
   /** Does this post's cover show a person? The motion list leaves out the recipes that cross a face. */

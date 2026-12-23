@@ -84,7 +84,8 @@
 }
 .cs-slide[data-preset="identity"] :is([data-role="hero"], [data-role="h1"], [data-role="h2"]) .cs-em {
   color: var(--cs-id-em);
-  text-decoration: none;
+  text-decoration: underline var(--cs-id-em-line) .08em;
+  text-underline-offset: .2em;
 }
 
 /* The cover: the words above, one picture under them that ends at the slide's edge. */

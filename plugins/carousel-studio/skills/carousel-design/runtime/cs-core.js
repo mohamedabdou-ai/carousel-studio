@@ -3792,7 +3792,7 @@ CS.core.format = function format(template, params) {
   var visual = {
     get: function (id, frozen) {
       var v = frozen && frozen.visual;
-      return copy(frozen ? { marks: v && v.marks && v.marks[id], anchor: v && v.anchors && v.anchors[id] } : visualState[id] || {});
+      return copy(frozen ? { marks: v && v.marks && v.marks[id], anchor: v && v.anchors && v.anchors[id], type: v && v.type && v.type[id] } : visualState[id] || {});
     },
     // Start a composition with set(id, null); anchorSync and settle then merge their results.
     set: function (id, value) { visualState[id] = value ? Object.assign({}, visualState[id], copy(value)) : {}; }
@@ -3808,6 +3808,7 @@ CS.core.format = function format(template, params) {
         if (v.marks) frozen.visual.marks[id] = v.marks.slice(0, 8);
         if (v.anchor) frozen.visual.anchors[id] = { w: v.anchor.w, h: v.anchor.h };
       }
+      if (v.type) { frozen.visual = frozen.visual || { marks: {}, anchors: {} }; (frozen.visual.type = frozen.visual.type || {})[id] = v.type; }
       core.compose.slots(r.el).forEach(function (s) {
         var px = parseFloat(s.el.style.fontSize);
         if (px > 0 && s.el.getAttribute("data-fit") !== "css") frozen.sizes[s.key] = clamp(Math.round(px), 12, 640);
@@ -3953,7 +3954,7 @@ CS.core.format = function format(template, params) {
   /** Fit (or apply the frozen layout) and, for exports, break the text into physical lines. */
   function layout(el, tokens, spec, opts, frozenOk) {
     var mode = opts.mode || "export", report;
-    if (tokens.identity) CS.identity.fit(el, tokens);
+    if (tokens.identity) CS.identity.fit(el, tokens, frozenOk && mode !== "edit" && spec.frozen);
     if (frozenOk && mode !== "edit") {
       core.freeze.apply(el, spec.frozen);
       report = core.fit.fitSlide(el, tokens, { frozenSizes: spec.frozen.sizes });

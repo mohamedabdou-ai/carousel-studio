@@ -1,0 +1,345 @@
+"""The saved identity (CONTRACT 6.4b): the page templates, and ``compile_post``, which turns a post's words into slides that wear them.
+
+An identity is the creator's own: colours, fonts, corners, the fixed marks, the covers and a set of page templates. The templates that ship live in
+``data/identity-templates.json`` and are driven by the identity's tokens, so two creators who use the same template never get the same page. An identity
+keeps its own copy of the templates it uses, so a plugin update never changes a saved one.
+
+A template is the free lane's HTML and CSS (``data/free-design.json``) plus a few marks that ``expand`` resolves and removes:
+
+* ``data-field="@title"`` ``@body`` ``@row.title`` ``@row.text`` ``@row.value``: the slide's field under whichever name its type uses.
+* ``data-each="rows"``: the element repeats for every point of the slide.
+* ``data-if="bridge"``: the element stays only when the slide has that field, picture or drawing. A bound element without a value always goes.
+* ``data-icon="@topic"`` ``@row`` ``@cta`` ``@next`` (``data-or`` names a fallback), ``data-picture="@media"`` ``@photo`` ``@art`` (either one).
+* ``data-tone="@cycle"`` ``@checker`` ``@first``: a tone by position; ``@bar``: the longest bar stands out. ``@index`` as the only text: the point's
+  number, drawn by the sheet and not typed as copy. ``data-each="lines"`` repeats for the lines of a talk and ``data-from="@who"`` names the speaker.
+
+Nothing here writes copy: a template that would leave one of the slide's fields out, or show it twice, does not fit that slide.
+"""
+from __future__ import annotations
+
+import copy
+import re
+from html import escape
+from html.parser import HTMLParser
+
+from . import CSError, canon, free, icons, paths, text
+
+KINDS = ("step", "number", "versus", "list", "tiles", "check", "quote", "statement", "bars", "menu", "prices", "shot", "photo", "timeline", "chat", "poster", "closing")
+CTA_ICONS = {"save": "bookmark", "send": "send", "question": "message-circle", "keyword-dm": "message-circle", "follow": "user-plus"}
+TONES = {"@cycle": ("field", "s1", "invert"), "@checker": ("field", None, None, "s1", None, "field"), "@first": ("field", None, "s1", None)}  # None = a plain card
+WIDE = 1.15  # width over height from which a picture counts as a wide one
+COPY = ("title", "headline", "body", "sub", "kicker", "bridge", "attribution", "number", "ord")  # the fields a page must show when the slide has them
+_VOID = ("br",)
+_cache: dict = {}
+
+
+def shipped() -> dict:
+    """``data/identity-templates.json`` with every html and css joined: ``{"base": css, "templates": [...]}``."""
+    if "shipped" not in _cache:
+        doc = paths.read_json(paths.data_path("identity-templates.json"))
+        doc["base"] = "".join(doc["base"])
+        doc["templates"] = [dict(t, html="".join(t["html"]), css="".join(t["css"])) for t in doc["templates"]]
+        _cache["shipped"] = doc
+    return _cache["shipped"]
+
+
+# ---- the small tree a template is rewritten in ------------------------------------------------------------------------
+
+class _Node:
+    __slots__ = ("tag", "attrs", "kids", "text")
+
+    def __init__(self, tag="", attrs=None, text=None):
+        self.tag, self.attrs, self.kids, self.text = tag, attrs or {}, [], text
+
+    def clone(self):
+        n = _Node(self.tag, dict(self.attrs), self.text)
+        n.kids = [k.clone() for k in self.kids]
+        return n
+
+    def html(self) -> str:
+        if self.text is not None:
+            return escape(self.text, quote=False)
+        inner = "".join(k.html() for k in self.kids)
+        if not self.tag:
+            return inner
+        head = self.tag + "".join(' %s="%s"' % (k, escape(v or "", quote=True)) for k, v in self.attrs.items())
+        return "<%s>" % head if self.tag in _VOID else "<%s>%s</%s>" % (head, inner, self.tag)
+
+    def add_class(self, name: str) -> None:
+        self.attrs["class"] = (self.attrs.get("class", "") + " " + name).strip()
+
+
+class _Reader(HTMLParser):
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.root = _Node()
+        self.stack = [self.root]
+
+    def handle_starttag(self, tag, attrs):
+        node = _Node(tag, {k: v or "" for k, v in attrs})
+        self.stack[-1].kids.append(node)
+        if tag not in _VOID:
+            self.stack.append(node)
+
+    def handle_endtag(self, tag):
+        if len(self.stack) < 2 or self.stack[-1].tag != tag:
+            raise CSError("E_TEMPLATE", "a template's elements are not nested well near </%s>" % tag)
+        self.stack.pop()
+
+    def handle_data(self, data):
+        if data.strip():
+            self.stack[-1].kids.append(_Node(text=data))
+
+
+def _read(html: str) -> _Node:
+    r = _Reader()
+    r.feed(html)
+    r.close()
+    if len(r.stack) != 1:
+        raise CSError("E_TEMPLATE", "a template leaves <%s> open" % r.stack[-1].tag)
+    return r.root
+
+
+# ---- the slide ----------------------------------------------------------------------------------------------------------
+
+def _full(v) -> bool:
+    return v not in (None, "", [], {}) and str(v).strip() != ""
+
+
+def rows_of(slide: dict) -> list:
+    """The slide's points as ``[{"title": path, "text": path, "value": path, "icon": name}]``."""
+    out = []
+    for n, item in enumerate(slide.get("items") or []):
+        row = {k: "items.%d.%s" % (n, k) for k in ("title", "text", "value") if _full(item.get(k))}
+        out.append(dict(row, icon=item.get("icon"), words=text.word_count(" ".join(str(item.get(k) or "") for k in ("title", "text")))))
+    if not out:
+        named = (slide.get("visual") or {}).get("rowIcons") or []
+        for n, line in enumerate(slide.get("bullets") or []):
+            out.append({"title": "bullets.%d" % n, "icon": named[n] if n < len(named) else None, "words": text.word_count(line)})
+    return out
+
+
+def _number(value) -> float | None:
+    m = re.fullmatch(r"\s*([0-9]+(?:[.,][0-9]+)?)\s*(%|٪|)\s*", text.convert_digits(str(value or ""), "western"))
+    return float(m.group(1).replace(",", ".")) if m else None
+
+
+def topic_art(slide: dict, dialect: str = "eg") -> dict:
+    """The drawing of the slide's subject: the plan's own choice, else the icon pack's best match for the title. ``{}`` when nothing fits."""
+    a = (slide.get("visual") or {}).get("anchor") or {}
+    if a.get("object"):
+        return {"data-object": a["object"]}
+    if a.get("icon") and icons.has(a["icon"]):
+        return {"data-icon": a["icon"]}
+    words = text.strip_markup(" ".join(str(slide.get(k) or "") for k in ("title", "headline")))
+    hit = icons.find(words, dialect, 1) if words else []
+    return {"data-icon": hit[0]["name"]} if hit else {}
+
+
+def kind_of(slide: dict) -> str:
+    """The template family of a slide, from its type and the fields it has."""
+    t, rows, media = slide.get("type"), rows_of(slide), slide.get("media") or {}
+    if t == "cta":
+        return "closing"
+    if t == "poster":
+        return "poster"
+    if (slide.get("demo") or {}).get("lines"):
+        return "chat"
+    if media.get("assetId"):
+        return "shot" if media.get("slot") in ("screenshot", "ui") else "photo"
+    if t in ("compare", "myth-fact"):
+        return "versus"
+    if t in ("quote", "testimonial"):
+        return "quote"
+    if t in ("rehook", "share"):
+        return "statement"
+    if t == "timeline":
+        return "timeline"
+    if t == "offer":
+        return "prices"
+    if rows and all(r.get("value") for r in rows):
+        return "bars" if all(_number(i.get("value")) is not None for i in slide["items"]) else "menu"
+    if t == "checklist":
+        return "check"
+    if t == "grid":
+        return "tiles"
+    if rows:
+        return "list"
+    return "number" if slide.get("number") else "step"
+
+
+class _Slide:
+    """What a template may ask about one slide."""
+
+    def __init__(self, slide: dict, ctx: dict):
+        self.slide, self.ctx, self.rows = slide, ctx, rows_of(slide)
+        self.art = topic_art(slide, ctx.get("dialect", "eg"))
+        self.lines = (slide.get("demo") or {}).get("lines") or []
+        self.media = (slide.get("media") or {}).get("assetId")
+        self.person = bool(ctx.get("photo")) and ctx.get("photoKind") == "person" and not self.media
+        self.size = (ctx.get("assets") or {}).get(ctx["photo"] if self.person else self.media) or {}
+        self.ratio = self.size["width"] / self.size["height"] if self.size.get("width") and self.size.get("height") else None
+        values = [_number(i.get("value")) for i in slide.get("items") or []]
+        self.top = values.index(max(values)) if values and None not in values else None
+
+    def path(self, ref: str, row: dict | None = None):
+        """The real field of a reference, or None when the slide has no such value."""
+        s = self.slide
+        if ref.startswith("@row."):
+            return (row or {}).get(ref[5:])
+        for name in {"@title": ("title", "headline"), "@body": ("body", "sub")}.get(ref, (ref,)):
+            if name == "ord" and s.get("ord") is not None or _full(free.field_value(s, name)):
+                return name
+        return None
+
+    def has(self, ref: str, row: dict | None = None) -> bool:
+        if ref.startswith("!"):
+            return not self.has(ref[1:], row)
+        if ref == "@topic":
+            return bool(self.art)
+        if ref == "@photo":
+            return bool(self.ctx.get("photo"))
+        if ref in ("@media", "@art"):
+            return bool(self.media or ref == "@art" and self.ctx.get("photo"))
+        if ref in ("@wide", "@tall"):
+            return bool(self.media and self.ratio) and (self.ratio >= WIDE) == (ref == "@wide")
+        if ref in ("rows", "@row"):
+            return bool(self.rows if ref == "rows" else (row or {}).get("icon"))
+        return self.path(ref, row) is not None
+
+    def drawing(self, ref: str, row: dict | None = None) -> dict:
+        if ref == "@topic":
+            return self.art
+        if ref == "@next":
+            return {"data-icon": "arrow-right" if self.ctx.get("dir") == "ltr" else "arrow-left"}
+        name = (row or {}).get("icon") if ref == "@row" else CTA_ICONS.get((self.slide.get("cta") or {}).get("kind")) if ref == "@cta" else ref
+        return {"data-icon": name} if name and icons.has(name) else {}
+
+
+# ---- a template on a slide ----------------------------------------------------------------------------------------------
+
+def expand(template: dict, slide: dict, ctx: dict) -> dict:
+    """``{"html", "css", "fields"}``: the template filled for this slide. The result holds only what the free lane allows."""
+    s, digits, used, rules = _Slide(slide, ctx), ctx.get("digits", "western"), [], []
+
+    def walk(node: _Node, row, index, out: list) -> None:
+        if node.text is not None:
+            out.append(node)
+            return
+        a = node.attrs
+        each = a.pop("data-each", None)
+        if each:
+            for i, r in enumerate(s.rows if each == "rows" else [{"title": "demo.lines.%d.text" % n, "who": x.get("who")} for n, x in enumerate(s.lines)]):
+                walk(node.clone(), r, i, out)
+            return
+        cond = a.pop("data-if", None)
+        if cond and not s.has(cond, row):
+            return
+        if "data-field" in a:
+            path = s.path(a["data-field"], row)
+            if path is None:
+                return
+            a["data-field"] = path
+            used.append(path)
+        spare = a.pop("data-or", None)
+        if a.get("data-icon"):
+            art = s.drawing(a["data-icon"], row) or ({"data-icon": spare} if spare else {})
+            if not art:
+                return
+            del a["data-icon"]
+            a.update(art)
+        if a.get("data-picture", "").startswith("@"):
+            asset = {"@media": s.media, "@photo": ctx.get("photo"), "@art": s.media or ctx.get("photo")}.get(a["data-picture"])
+            if not asset:
+                return
+            a["data-picture"] = asset
+        tone = a.get("data-tone", "")
+        if tone.startswith("@"):
+            pick = ("field" if index == s.top else "s1") if tone == "@bar" else TONES[tone][(index or 0) % len(TONES[tone])]
+            if pick:
+                a["data-tone"] = pick
+            else:
+                del a["data-tone"]
+                node.add_class("f-card")
+        if a.get("data-from") == "@who":
+            a["data-from"] = "me" if (row or {}).get("who") == "me" else "them"
+        if len(node.kids) == 1 and node.kids[0].text is not None and node.kids[0].text.strip() == "@index":
+            node.kids, n = [], (index or 0) + 1
+            node.add_class("f-i%d" % n)
+            rules.append('.f-i%d::before{content:"%s"}' % (n, text.convert_digits(str(n), digits)))
+        kids: list = []
+        for kid in node.kids:
+            walk(kid, row, index, kids)
+        node.kids = kids
+        out.append(node)
+
+    root = _Node()
+    for kid in _read(template["html"]).kids:
+        walk(kid, None, None, root.kids)
+    if len(root.kids) != 1 or "f-root" not in root.kids[0].attrs.get("class", "").split():
+        raise CSError("E_TEMPLATE", "template %s: one .f-root holds the whole page" % template.get("id"))
+    if s.rows:
+        root.kids[0].add_class("f-n%d" % len(s.rows))
+    if s.person:
+        root.kids[0].add_class("f-person")  # a cut-out person stands on the edge of the panel; an object floats in it
+    return {"html": root.html(), "css": ctx.get("base", "") + template["css"] + "".join(rules) + _measured(template, s), "fields": used}
+
+
+def _measured(template: dict, s: _Slide) -> str:
+    """The rules that carry a number of this slide: the length of a bar, the shape of a picture."""
+    out = ""
+    if template["kind"] == "bars":
+        values = [_number(i.get("value")) or 0 for i in s.slide.get("items") or []]
+        share = all("%" in str(i.get("value")) or "٪" in str(i.get("value")) for i in s.slide["items"])
+        top, up = 100 if share else max(values + [1]), template.get("shape") == "columns"
+        if up:
+            top = max(values + [1])  # upright bars compare with the longest one; the figure stands on top of each
+        for n, v in enumerate(values, 1):
+            out += (".f-col:nth-child(%d) .f-fill{block-size:%d%%}" if up else ".f-row:nth-child(%d) .f-fill{inline-size:%d%%}") % (n, max(4, round((80 if up else 100) * v / top)))
+    if s.ratio and (template["kind"] == "shot" or s.person and 'data-picture="@' in template["html"]):
+        out += ".f-pic{aspect-ratio:%d / %d}" % (s.size["width"], s.size["height"])
+    return out
+
+
+def shown(slide: dict) -> set:
+    """Every field of the slide whose words a page must carry."""
+    want = {k for k in COPY if (slide.get("ord") is not None if k == "ord" else _full(free.field_value(slide, k)))}
+    want |= {r[k] for r in rows_of(slide) for k in ("title", "text", "value") if r.get(k)}
+    want |= {"sides.%d.%s" % (n, k) for n, side in enumerate(slide.get("sides") or []) for k in ("label", "text") if _full(side.get(k))}
+    want |= {"demo.lines.%d.text" % n for n, _ in enumerate((slide.get("demo") or {}).get("lines") or [])}
+    return want | ({"cta.text"} if _full((slide.get("cta") or {}).get("text")) else set())
+
+
+def misfit(template: dict, slide: dict, ctx: dict) -> str | None:
+    """Why this template cannot carry this slide, or None."""
+    s, limits, rep = _Slide(slide, ctx), template.get("limits") or {}, template.get("repeat")
+    for need in template.get("needs") or []:
+        if not s.has(need):
+            return "needs " + need
+    if rep and not rep["min"] <= len(s.rows) <= rep["max"]:
+        return "%d points" % len(s.rows)
+    count = lambda ref: text.word_count(str(free.field_value(slide, s.path(ref)) or "")) if s.path(ref) else 0
+    for ref in ("title", "body"):
+        if count("@" + ref) > limits.get(ref, 99):
+            return "%s: %d words" % (ref, count("@" + ref))
+    if any(r["words"] > limits.get("row", 99) for r in s.rows):
+        return "a long point"
+    if any(text.word_count(x.get("text") or "") > limits.get("side", 99) for x in slide.get("sides") or []):
+        return "a long side"
+    got, want = expand(template, slide, ctx)["fields"], shown(slide)
+    if set(got) != want or len(got) != len(set(got)):
+        return "fields: " + " ".join(sorted(want.symmetric_difference(got)) or ["twice"])
+    return None
+
+
+def choose(slide: dict, templates: list, ctx: dict, previous: str | None = None, used: dict | None = None) -> tuple:
+    """``(template, reasons)``: the one that fits, is not the page before it again, and was used least. The same input always gives the same answer."""
+    kind, used, reasons, fits = kind_of(slide), used or {}, {}, []
+    for order, t in enumerate(templates):
+        if t["kind"] == kind:
+            why = misfit(t, slide, ctx)
+            if why:
+                reasons[t["id"]] = why
+            else:
+                fits.append((t.get("shape", t["id"]) == previous, used.get(t["id"], 0), order, t))
+    return (min(fits, key=lambda f: f[:3])[3] if fits else None), reasons

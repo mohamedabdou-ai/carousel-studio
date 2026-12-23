@@ -2669,6 +2669,8 @@ function gatePaintedLayout(rc, S) {
     if (["Top", "Right", "Bottom", "Left"].some(s => parseFloat(frame["border" + s + "Width"]) > 0 && parseCssColor(frame["border" + s + "Color"])?.a > 0)) return;
     const x = S.rel(a.getBoundingClientRect()), y = S.rel(b.getBoundingClientRect());
     const dx = Math.max(x.x, y.x) - Math.min(x.x + x.w, y.x + y.w), dy = Math.max(x.y, y.y) - Math.min(x.y + x.h, y.y + y.h);
+    // The same holds for the bands of a painted card without a line, when they meet exactly and the card cuts its corners.
+    if (Math.abs(Math.max(dx, dy)) < 1 && frame.overflowX !== "visible" && paintedBox(a.parentElement)) return;
     if (dx < 0 && dy < gap || dy < 0 && dx < gap) emitOnce("D2.block-gap", a);
   }));
   const tol = unit * p.toleranceShare;

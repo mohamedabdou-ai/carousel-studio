@@ -1,0 +1,996 @@
+{
+ "schemaVersion": 1,
+ "base": [
+  ".f-root{height:100%;display:flex;flex-direction:column;gap:36px}",
+  ".f-title,.f-h{margin:0;font-family:var(--cs-font-heading);font-weight:var(--cs-wght-heading);line-height:var(--cs-lh-heading);text-wrap:balance}",
+  ".f-title{font-size:var(--cs-id-title);padding-block-end:.06em}",
+  ".f-h{font-size:var(--cs-id-h)}",
+  ".f-body{margin:0;font-size:var(--cs-id-body);line-height:var(--cs-lh-body);text-wrap:pretty}",
+  ".f-box{box-sizing:border-box;border:var(--cs-art-outline) solid var(--cs-tone-base-ink);border-radius:var(--cs-art-r-card);box-shadow:var(--cs-art-shadow);overflow:hidden}",
+  ".f-card{background:var(--cs-surface);color:var(--cs-ink)}",
+  ".f-grow{flex:1 1 0;min-block-size:0;min-inline-size:0}",
+  ".f-mid{display:flex;align-items:center;justify-content:center}",
+  ".f-chip{display:flex;align-items:center;justify-content:center;box-sizing:border-box;padding:16px 32px;border-radius:var(--cs-art-r-chip);font-size:42px;font-weight:700;line-height:1.25}",
+  ".f-cta{padding:28px 40px;border-radius:var(--cs-art-r-chip);text-align:center}",
+  ".f-next{display:flex;align-items:center;gap:20px;font-size:var(--cs-fs-small);font-weight:700;line-height:1.5}"
+ ],
+ "templates": [
+  {
+   "id": "step-a",
+   "kind": "step",
+   "needs": [
+    "@topic"
+   ],
+   "limits": {
+    "title": 7,
+    "body": 24
+   },
+   "shape": "panel-top",
+   "html": [
+    "<div class=\"f-root\">",
+    "<div class=\"f-box f-art f-mid\" data-tone=\"field\">",
+    "<div class=\"f-tile f-mid\" data-tone=\"s1\"><span data-icon=\"@topic\" data-size=\"hero\"></span></div>",
+    "<div class=\"f-num f-mid\" data-tone=\"invert\" data-role=\"number\" data-field=\"ord\"></div>",
+    "</div>",
+    "<h2 class=\"f-title\" data-field=\"@title\"></h2>",
+    "<p class=\"f-body\" data-field=\"@body\"></p>",
+    "<div class=\"f-next\" data-if=\"bridge\"><span data-field=\"bridge\"></span><span data-icon=\"@next\" data-size=\"sm\"></span></div>",
+    "</div>"
+   ],
+   "css": [
+    ".f-art{position:relative;flex:1 1 0;min-block-size:470px}",
+    ".f-tile{block-size:84%;aspect-ratio:1 / 1;border-radius:var(--cs-art-r-card);transform:rotate(-5deg)}",
+    ".f-num{position:absolute;inset-block-start:32px;inset-inline-start:32px;inline-size:136px;block-size:136px;border-radius:var(--cs-art-r-tile);font-family:var(--cs-font-display);font-size:84px;line-height:1}"
+   ]
+  },
+  {
+   "id": "step-b",
+   "kind": "step",
+   "needs": [
+    "@topic"
+   ],
+   "limits": {
+    "title": 6,
+    "body": 30
+   },
+   "shape": "sheet",
+   "html": [
+    "<div class=\"f-root\">",
+    "<div class=\"f-box f-card f-sheet\">",
+    "<div class=\"f-head\"><div class=\"f-num f-mid\" data-tone=\"field\" data-role=\"number\" data-field=\"ord\"></div><h2 class=\"f-title f-grow f-tt\" data-field=\"@title\"></h2></div>",
+    "<div class=\"f-text f-grow\"><p class=\"f-body\" data-field=\"@body\"></p></div>",
+    "<div class=\"f-foot\" data-tone=\"invert\"><span data-icon=\"@topic\" data-size=\"xl\"></span><div class=\"f-bridge\"><span data-field=\"bridge\"></span><span data-icon=\"@next\" data-size=\"sm\" data-if=\"bridge\"></span></div></div>",
+    "</div>",
+    "</div>"
+   ],
+   "css": [
+    ".f-sheet{flex:1 1 0;min-block-size:0;display:flex;flex-direction:column}",
+    ".f-head{display:flex;align-items:center;gap:40px;padding:48px}",
+    ".f-tt{font-size:calc(var(--cs-id-title) * .84)}",
+    ".f-num{flex:none;inline-size:180px;block-size:180px;border-radius:var(--cs-art-r-tile);font-family:var(--cs-font-display);font-size:120px;line-height:1}",
+    ".f-text{display:flex;flex-direction:column;justify-content:center;padding:16px 48px 40px;border-block-start:max(3px,var(--cs-art-outline)) solid var(--cs-line)}",
+    ".f-foot{display:flex;align-items:center;justify-content:space-between;gap:40px;padding:40px 48px;min-block-size:240px;box-sizing:border-box}",
+    ".f-bridge{display:flex;align-items:center;gap:20px;font-size:var(--cs-fs-small);font-weight:700;line-height:1.5}"
+   ]
+  },
+  {
+   "id": "step-c",
+   "kind": "step",
+   "needs": [
+    "@topic"
+   ],
+   "limits": {
+    "title": 7,
+    "body": 24
+   },
+   "shape": "panel-bottom",
+   "html": [
+    "<div class=\"f-root\">",
+    "<h2 class=\"f-title\" data-field=\"@title\"></h2>",
+    "<p class=\"f-body\" data-field=\"@body\"></p>",
+    "<div class=\"f-box f-art\" data-tone=\"invert\">",
+    "<div class=\"f-num\" data-role=\"number\" data-field=\"ord\"></div>",
+    "<div class=\"f-tile f-mid\" data-tone=\"field\"><span data-icon=\"@topic\" data-size=\"hero\"></span></div>",
+    "</div>",
+    "<div class=\"f-next\" data-if=\"bridge\"><span data-field=\"bridge\"></span><span data-icon=\"@next\" data-size=\"sm\"></span></div>",
+    "</div>"
+   ],
+   "css": [
+    ".f-art{position:relative;flex:1 1 0;min-block-size:360px;display:flex;align-items:stretch;justify-content:space-between}",
+    ".f-num{align-self:center;padding-inline-start:64px;font-family:var(--cs-font-display);font-weight:var(--cs-wght-display);font-size:300px;line-height:1.1;color:var(--cs-id-em)}",
+    ".f-tile{flex:1 1 0;max-inline-size:520px;margin-inline-start:auto;border-inline-start:var(--cs-art-outline) solid var(--cs-tone-base-ink)}"
+   ]
+  },
+  {
+   "id": "step-d",
+   "kind": "step",
+   "needs": [
+    "ord"
+   ],
+   "limits": {
+    "title": 8,
+    "body": 30
+   },
+   "shape": "panel-top",
+   "html": [
+    "<div class=\"f-root\">",
+    "<div class=\"f-box f-hero f-grow\" data-tone=\"field\"><div class=\"f-num\" data-role=\"number\" data-field=\"ord\"></div><h2 class=\"f-title\" data-field=\"@title\"></h2></div>",
+    "<p class=\"f-body\" data-field=\"@body\"></p>",
+    "<div class=\"f-next\" data-if=\"bridge\"><span data-field=\"bridge\"></span><span data-icon=\"@next\" data-size=\"sm\"></span></div>",
+    "</div>"
+   ],
+   "css": [
+    ".f-hero{display:flex;flex-direction:column;justify-content:space-between;gap:24px;padding:40px 56px 48px}",
+    ".f-num{font-family:var(--cs-font-display);font-weight:var(--cs-wght-display);font-size:calc(var(--cs-id-num) * .9);line-height:1}"
+   ]
+  },
+  {
+   "id": "number-a",
+   "kind": "number",
+   "limits": {
+    "title": 8,
+    "body": 24
+   },
+   "shape": "panel-top",
+   "html": [
+    "<div class=\"f-root\">",
+    "<div class=\"f-box f-art f-mid\" data-tone=\"field\"><p class=\"f-fig\" data-role=\"number\" data-field=\"number\"></p></div>",
+    "<h2 class=\"f-title\" data-field=\"@title\"></h2>",
+    "<p class=\"f-body\" data-field=\"@body\"></p>",
+    "<div class=\"f-next\" data-if=\"bridge\"><span data-field=\"bridge\"></span><span data-icon=\"@next\" data-size=\"sm\"></span></div>",
+    "</div>"
+   ],
+   "css": [
+    ".f-art{flex:1 1 0;min-block-size:420px;padding:32px 40px}",
+    ".f-fig{margin:0;max-inline-size:100%;font-family:var(--cs-font-display);font-weight:var(--cs-wght-display);font-size:var(--cs-id-h);line-height:1.25;text-align:center;white-space:nowrap}",
+    ".f-fig .cs-fig-v{display:block;font-size:var(--cs-id-num);line-height:1.05}"
+   ]
+  },
+  {
+   "id": "number-b",
+   "kind": "number",
+   "limits": {
+    "title": 8,
+    "body": 24
+   },
+   "shape": "sheet",
+   "html": [
+    "<div class=\"f-root\">",
+    "<div class=\"f-box f-card f-sheet\">",
+    "<div class=\"f-head\" data-tone=\"invert\"><h2 class=\"f-title\" data-field=\"@title\"></h2></div>",
+    "<div class=\"f-grow f-mid f-mid2\"><p class=\"f-fig\" data-role=\"number\" data-field=\"number\"></p></div>",
+    "<div class=\"f-foot\" data-tone=\"s1\" data-if=\"@body\"><p class=\"f-body\" data-field=\"@body\"></p></div>",
+    "</div>",
+    "<div class=\"f-next\" data-if=\"bridge\"><span data-field=\"bridge\"></span><span data-icon=\"@next\" data-size=\"sm\"></span></div>",
+    "</div>"
+   ],
+   "css": [
+    ".f-sheet{flex:1 1 0;min-block-size:0;display:flex;flex-direction:column}",
+    ".f-head{padding:44px 48px}",
+    ".f-mid2{min-block-size:420px;padding:32px 40px}",
+    ".f-fig{margin:0;max-inline-size:100%;font-family:var(--cs-font-display);font-weight:var(--cs-wght-display);font-size:var(--cs-id-h);line-height:1.25;text-align:center;white-space:nowrap;color:var(--cs-id-em)}",
+    ".f-fig .cs-fig-v{display:block;font-size:var(--cs-id-num);line-height:1.05}",
+    ".f-foot{padding:40px 48px}"
+   ]
+  },
+  {
+   "id": "versus-a",
+   "kind": "versus",
+   "limits": {
+    "title": 7,
+    "side": 16
+   },
+   "shape": "stack",
+   "html": [
+    "<div class=\"f-root\">",
+    "<h2 class=\"f-title\" data-field=\"@title\"></h2>",
+    "<div class=\"f-box f-card f-side\"><div class=\"f-top\"><span class=\"f-chip\" data-tone=\"invert\" data-field=\"sides.0.label\"></span><span data-icon=\"x\" data-size=\"md\"></span></div><p class=\"f-h\" data-field=\"sides.0.text\"></p></div>",
+    "<div class=\"f-box f-side\" data-tone=\"field\"><div class=\"f-top\"><span class=\"f-chip\" data-tone=\"s1\" data-field=\"sides.1.label\"></span><span data-icon=\"check\" data-size=\"md\"></span></div><p class=\"f-h\" data-field=\"sides.1.text\"></p></div>",
+    "<div class=\"f-next\" data-if=\"bridge\"><span data-field=\"bridge\"></span><span data-icon=\"@next\" data-size=\"sm\"></span></div>",
+    "</div>"
+   ],
+   "css": [
+    ".f-side{flex:1 1 0;min-block-size:280px;display:flex;flex-direction:column;justify-content:space-between;gap:24px;padding:40px 48px}",
+    ".f-top{display:flex;align-items:center;justify-content:space-between}"
+   ]
+  },
+  {
+   "id": "versus-b",
+   "kind": "versus",
+   "limits": {
+    "title": 7,
+    "side": 9
+   },
+   "shape": "columns",
+   "html": [
+    "<div class=\"f-root\">",
+    "<h2 class=\"f-title\" data-field=\"@title\"></h2>",
+    "<div class=\"f-pair f-grow\">",
+    "<div class=\"f-box f-card f-side\"><div class=\"f-top f-mid\" data-tone=\"invert\"><span class=\"f-h\" data-field=\"sides.0.label\"></span></div><div class=\"f-text f-grow\"><span data-icon=\"x\" data-size=\"xl\"></span><p class=\"f-h\" data-field=\"sides.0.text\"></p></div></div>",
+    "<div class=\"f-box f-side\" data-tone=\"s1\"><div class=\"f-top f-mid\" data-tone=\"field\"><span class=\"f-h\" data-field=\"sides.1.label\"></span></div><div class=\"f-text f-grow\"><span data-icon=\"check\" data-size=\"xl\"></span><p class=\"f-h\" data-field=\"sides.1.text\"></p></div></div>",
+    "</div>",
+    "<div class=\"f-next\" data-if=\"bridge\"><span data-field=\"bridge\"></span><span data-icon=\"@next\" data-size=\"sm\"></span></div>",
+    "</div>"
+   ],
+   "css": [
+    ".f-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:32px}",
+    ".f-side{display:flex;flex-direction:column}",
+    ".f-top{padding:20px 24px;border-block-end:var(--cs-art-outline) solid var(--cs-tone-base-ink)}",
+    ".f-text{display:flex;flex-direction:column;align-items:center;justify-content:space-evenly;gap:24px;padding:32px;text-align:center}"
+   ]
+  },
+  {
+   "id": "list-a",
+   "kind": "list",
+   "repeat": {
+    "field": "rows",
+    "min": 2,
+    "max": 5
+   },
+   "limits": {
+    "title": 7,
+    "row": 9
+   },
+   "shape": "table",
+   "html": [
+    "<div class=\"f-root\">",
+    "<h2 class=\"f-title\" data-field=\"@title\"></h2>",
+    "<div class=\"f-box f-card f-rows f-grow\">",
+    "<div class=\"f-row\" data-each=\"rows\"><div class=\"f-num f-mid\" data-tone=\"@cycle\">@index</div><div class=\"f-text f-grow\"><p class=\"f-h\" data-field=\"@row.title\"></p><p class=\"f-sub\" data-field=\"@row.text\"></p></div></div>",
+    "</div>",
+    "<div class=\"f-next\" data-if=\"bridge\"><span data-field=\"bridge\"></span><span data-icon=\"@next\" data-size=\"sm\"></span></div>",
+    "<div class=\"f-box f-cta f-mid\" data-tone=\"field\" data-if=\"cta.text\"><p class=\"f-h\" data-field=\"cta.text\"></p></div>",
+    "</div>"
+   ],
+   "css": [
+    ".f-rows{display:flex;flex-direction:column}",
+    ".f-row{flex:1 1 0;min-block-size:128px;display:flex;align-items:stretch;border-block-start:max(3px,var(--cs-art-outline)) solid var(--cs-tone-base-ink)}",
+    ".f-row:first-child{border-block-start:0}",
+    ".f-num{flex:none;inline-size:168px;font-family:var(--cs-font-display);font-size:84px;line-height:1;border-inline-end:max(3px,var(--cs-art-outline)) solid var(--cs-tone-base-ink)}",
+    ".f-text{display:flex;flex-direction:column;justify-content:center;gap:16px;padding:20px 40px}",
+    ".f-sub{margin:0;font-size:var(--cs-id-body);line-height:1.4}"
+   ]
+  },
+  {
+   "id": "list-b",
+   "kind": "list",
+   "repeat": {
+    "field": "rows",
+    "min": 2,
+    "max": 5
+   },
+   "limits": {
+    "title": 7,
+    "row": 8
+   },
+   "shape": "stairs",
+   "html": [
+    "<div class=\"f-root\">",
+    "<h2 class=\"f-title\" data-field=\"@title\"></h2>",
+    "<div class=\"f-rows f-grow\">",
+    "<div class=\"f-box f-card f-row\" data-each=\"rows\"><div class=\"f-text f-grow\"><p class=\"f-h\" data-field=\"@row.title\"></p><p class=\"f-sub\" data-field=\"@row.text\"></p></div><div class=\"f-num f-mid\" data-tone=\"s1\">@index</div></div>",
+    "</div>",
+    "<div class=\"f-next\" data-if=\"bridge\"><span data-field=\"bridge\"></span><span data-icon=\"@next\" data-size=\"sm\"></span></div>",
+    "<div class=\"f-box f-cta f-mid\" data-tone=\"field\" data-if=\"cta.text\"><p class=\"f-h\" data-field=\"cta.text\"></p></div>",
+    "</div>"
+   ],
+   "css": [
+    ".f-rows{display:flex;flex-direction:column;gap:28px}",
+    ".f-row{flex:1 1 0;min-block-size:128px;display:flex;align-items:center;gap:32px;padding:20px 40px}",
+    ".f-row:nth-child(odd){margin-inline-end:64px}",
+    ".f-row:nth-child(even){margin-inline-start:64px}",
+    ".f-num{flex:none;inline-size:104px;block-size:104px;border-radius:var(--cs-art-r-chip);font-family:var(--cs-font-display);font-size:60px;line-height:1}",
+    ".f-text{display:flex;flex-direction:column;gap:16px}",
+    ".f-sub{margin:0;font-size:var(--cs-id-body);line-height:1.4}"
+   ]
+  },
+  {
+   "id": "tiles-a",
+   "kind": "tiles",
+   "repeat": {
+    "field": "rows",
+    "min": 3,
+    "max": 6
+   },
+   "limits": {
+    "title": 7,
+    "row": 9
+   },
+   "shape": "tiles",
+   "html": [
+    "<div class=\"f-root\">",
+    "<h2 class=\"f-title\" data-field=\"@title\"></h2>",
+    "<div class=\"f-grid f-grow\">",
+    "<div class=\"f-box f-cell\" data-each=\"rows\" data-tone=\"@checker\"><span data-icon=\"@row\" data-size=\"lg\"></span><div class=\"f-text\"><p class=\"f-h\" data-field=\"@row.title\"></p><p class=\"f-sub\" data-field=\"@row.text\"></p></div></div>",
+    "</div>",
+    "<div class=\"f-next\" data-if=\"bridge\"><span data-field=\"bridge\"></span><span data-icon=\"@next\" data-size=\"sm\"></span></div>",
+    "</div>"
+   ],
+   "css": [
+    ".f-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:28px}",
+    ".f-cell{display:flex;flex-direction:column;justify-content:space-between;gap:20px;padding:36px}",
+    ".f-n3 .f-cell:first-child,.f-n5 .f-cell:first-child{grid-column:1 / 3}",
+    ".f-text{display:flex;flex-direction:column;gap:16px}",
+    ".f-sub{margin:0;font-size:var(--cs-id-body);line-height:1.4}"
+   ]
+  },
+  {
+   "id": "check-a",
+   "kind": "check",
+   "repeat": {
+    "field": "rows",
+    "min": 2,
+    "max": 6
+   },
+   "limits": {
+    "title": 7,
+    "row": 8
+   },
+   "shape": "sheet",
+   "html": [
+    "<div class=\"f-root\">",
+    "<div class=\"f-box f-card f-sheet f-grow\">",
+    "<div class=\"f-head\" data-tone=\"field\"><h2 class=\"f-title f-grow\" data-field=\"@title\"></h2><span data-icon=\"@topic\" data-size=\"lg\" data-or=\"clipboard-check\"></span></div>",
+    "<div class=\"f-row\" data-each=\"rows\"><span class=\"f-tick f-mid\"><span data-icon=\"check\" data-size=\"md\"></span></span><p class=\"f-h f-grow\" data-field=\"@row.title\"></p></div>",
+    "</div>",
+    "<div class=\"f-next\" data-if=\"bridge\"><span data-field=\"bridge\"></span><span data-icon=\"@next\" data-size=\"sm\"></span></div>",
+    "<div class=\"f-box f-cta f-mid\" data-tone=\"field\" data-if=\"cta.text\"><p class=\"f-h\" data-field=\"cta.text\"></p></div>",
+    "</div>"
+   ],
+   "css": [
+    ".f-sheet{display:flex;flex-direction:column}",
+    ".f-head{display:flex;align-items:center;gap:32px;padding:44px 48px}",
+    ".f-row{flex:1 1 0;min-block-size:120px;display:flex;align-items:center;gap:36px;padding:16px 48px;border-block-start:max(3px,var(--cs-art-outline)) solid var(--cs-line)}",
+    ".f-tick{flex:none;inline-size:92px;block-size:92px;box-sizing:border-box;border:max(5px,var(--cs-art-outline)) solid var(--cs-tone-base-ink);border-radius:var(--cs-art-r-tile);color:var(--cs-accent)}"
+   ]
+  },
+  {
+   "id": "check-b",
+   "kind": "check",
+   "repeat": {
+    "field": "rows",
+    "min": 2,
+    "max": 6
+   },
+   "limits": {
+    "title": 7,
+    "row": 8
+   },
+   "shape": "cards",
+   "html": [
+    "<div class=\"f-root\">",
+    "<h2 class=\"f-title\" data-field=\"@title\"></h2>",
+    "<div class=\"f-rows f-grow\">",
+    "<div class=\"f-box f-card f-row\" data-each=\"rows\"><span class=\"f-tick f-mid\" data-tone=\"field\"><span data-icon=\"check\" data-size=\"md\"></span></span><p class=\"f-h f-grow\" data-field=\"@row.title\"></p></div>",
+    "</div>",
+    "<div class=\"f-next\" data-if=\"bridge\"><span data-field=\"bridge\"></span><span data-icon=\"@next\" data-size=\"sm\"></span></div>",
+    "<div class=\"f-box f-cta f-mid\" data-tone=\"field\" data-if=\"cta.text\"><p class=\"f-h\" data-field=\"cta.text\"></p></div>",
+    "</div>"
+   ],
+   "css": [
+    ".f-rows{display:flex;flex-direction:column;gap:24px}",
+    ".f-row{flex:1 1 0;min-block-size:120px;display:flex;align-items:stretch;gap:36px}",
+    ".f-tick{flex:none;inline-size:148px}",
+    ".f-h{align-self:center;padding:16px 0;padding-inline-end:36px}"
+   ]
+  },
+  {
+   "id": "quote-a",
+   "kind": "quote",
+   "tone": "invert",
+   "limits": {
+    "body": 24
+   },
+   "shape": "full",
+   "html": [
+    "<div class=\"f-root\">",
+    "<div class=\"f-mark\"><span data-icon=\"message-square-quote\" data-size=\"hero\"></span></div>",
+    "<div class=\"f-say f-grow\"><h3 class=\"f-t\" data-field=\"@body\"></h3></div>",
+    "<div class=\"f-by\" data-if=\"attribution\"><span class=\"f-bar\"></span><p class=\"f-h\" data-field=\"attribution\"></p></div>",
+    "</div>"
+   ],
+   "css": [
+    ".f-mark{color:var(--cs-accent)}",
+    ".f-say{display:flex;flex-direction:column;justify-content:center}",
+    ".f-t{margin:0;padding-block-end:.1em;font-family:var(--cs-font-heading);font-weight:var(--cs-wght-heading);font-size:var(--cs-id-hero);line-height:var(--cs-lh-heading)}",
+    ".f-by{display:flex;align-items:center;gap:32px}",
+    ".f-bar{flex:none;inline-size:120px;block-size:10px;background:var(--cs-accent)}"
+   ]
+  },
+  {
+   "id": "quote-b",
+   "kind": "quote",
+   "limits": {
+    "body": 26
+   },
+   "shape": "bubble",
+   "html": [
+    "<div class=\"f-root\">",
+    "<div class=\"f-box f-card f-say f-grow\"><h3 class=\"f-t\" data-field=\"@body\"></h3></div>",
+    "<div class=\"f-by\"><span class=\"f-face f-mid\" data-tone=\"field\"><span data-icon=\"user-round\" data-size=\"lg\"></span></span><p class=\"f-h f-grow\" data-field=\"attribution\"></p><span class=\"f-chip\" data-tone=\"s1\" data-field=\"number\"></span></div>",
+    "</div>"
+   ],
+   "css": [
+    ".f-say{display:flex;flex-direction:column;justify-content:center;padding:56px}",
+    ".f-t{margin:0;padding-block-end:.1em;font-family:var(--cs-font-heading);font-weight:var(--cs-wght-heading);font-size:var(--cs-id-hero);line-height:var(--cs-lh-heading)}",
+    ".f-by{display:flex;align-items:center;gap:36px}",
+    ".f-face{flex:none;inline-size:176px;block-size:176px;border-radius:var(--cs-art-r-chip)}"
+   ]
+  },
+  {
+   "id": "statement-a",
+   "kind": "statement",
+   "tone": "field",
+   "limits": {
+    "title": 12,
+    "body": 14
+   },
+   "shape": "full",
+   "html": [
+    "<div class=\"f-root\">",
+    "<div class=\"f-say f-grow\"><h3 class=\"f-t\" data-field=\"@title\"></h3><p class=\"f-body\" data-field=\"@body\"></p></div>",
+    "<div class=\"f-foot\"><div class=\"f-tile f-box f-mid\" data-tone=\"s1\"><span data-icon=\"@topic\" data-size=\"hero\"></span></div><div class=\"f-next\" data-if=\"bridge\"><span data-field=\"bridge\"></span><span data-icon=\"@next\" data-size=\"sm\"></span></div></div>",
+    "</div>"
+   ],
+   "css": [
+    ".f-say{display:flex;flex-direction:column;justify-content:center;gap:32px}",
+    ".f-t{margin:0;padding-block-end:.1em;font-family:var(--cs-font-display);font-weight:var(--cs-wght-display);font-size:var(--cs-id-hero);line-height:var(--cs-lh-display);text-wrap:balance}",
+    ".f-foot{display:flex;align-items:flex-end;justify-content:space-between;flex-direction:row-reverse;gap:40px}",
+    ".f-tile{inline-size:420px;block-size:400px;box-shadow:none}"
+   ]
+  },
+  {
+   "id": "statement-b",
+   "kind": "statement",
+   "limits": {
+    "title": 12,
+    "body": 14
+   },
+   "shape": "panel-top",
+   "html": [
+    "<div class=\"f-root\">",
+    "<div class=\"f-box f-say f-grow\" data-tone=\"invert\"><h3 class=\"f-t\" data-field=\"@title\"></h3><p class=\"f-body\" data-field=\"@body\"></p></div>",
+    "<div class=\"f-foot\"><div class=\"f-box f-tile f-mid\" data-tone=\"field\"><span data-icon=\"@topic\" data-size=\"xl\"></span></div><div class=\"f-box f-note f-mid f-grow\" data-tone=\"s1\" data-if=\"bridge\"><p class=\"f-h\" data-field=\"bridge\"></p></div></div>",
+    "</div>"
+   ],
+   "css": [
+    ".f-say{display:flex;flex-direction:column;justify-content:center;gap:32px;padding:56px}",
+    ".f-t{margin:0;padding-block-end:.1em;font-family:var(--cs-font-display);font-weight:var(--cs-wght-display);font-size:var(--cs-id-hero);line-height:var(--cs-lh-display);text-wrap:balance}",
+    ".f-foot{display:flex;gap:32px;min-block-size:320px}",
+    ".f-tile{flex:1 1 0;min-inline-size:320px}",
+    ".f-note{padding:32px 40px}"
+   ]
+  },
+  {
+   "id": "tiles-b",
+   "kind": "tiles",
+   "repeat": {
+    "field": "rows",
+    "min": 3,
+    "max": 3
+   },
+   "limits": {
+    "title": 7,
+    "row": 7
+   },
+   "shape": "bento",
+   "html": [
+    "<div class=\"f-root\">",
+    "<h2 class=\"f-title\" data-field=\"@title\"></h2>",
+    "<div class=\"f-grid f-grow\">",
+    "<div class=\"f-box f-cell\" data-each=\"rows\" data-tone=\"@first\"><span data-icon=\"@row\" data-size=\"lg\"></span><div class=\"f-text\"><p class=\"f-h\" data-field=\"@row.title\"></p><p class=\"f-sub\" data-field=\"@row.text\"></p></div></div>",
+    "</div>",
+    "<div class=\"f-next\" data-if=\"bridge\"><span data-field=\"bridge\"></span><span data-icon=\"@next\" data-size=\"sm\"></span></div>",
+    "</div>"
+   ],
+   "css": [
+    ".f-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:28px}",
+    ".f-cell{display:flex;flex-direction:column;justify-content:space-between;gap:20px;padding:36px}",
+    ".f-n3 .f-cell:first-child{grid-row:1 / 3}",
+    ".f-text{display:flex;flex-direction:column;gap:16px}",
+    ".f-sub{margin:0;font-size:var(--cs-id-body);line-height:1.4}"
+   ]
+  },
+  {
+   "id": "bars-a",
+   "kind": "bars",
+   "repeat": {
+    "field": "rows",
+    "min": 2,
+    "max": 5
+   },
+   "limits": {
+    "title": 8,
+    "row": 5,
+    "body": 16
+   },
+   "shape": "sheet",
+   "html": [
+    "<div class=\"f-root\">",
+    "<h2 class=\"f-title\" data-field=\"@title\"></h2>",
+    "<div class=\"f-box f-card f-chart f-grow\">",
+    "<div class=\"f-row\" data-each=\"rows\"><div class=\"f-line\"><p class=\"f-h f-grow\" data-field=\"@row.title\"></p><p class=\"f-h f-val\" data-role=\"number\" data-field=\"@row.value\"></p></div><div class=\"f-track\"><div class=\"f-fill\" data-tone=\"@bar\"></div></div></div>",
+    "</div>",
+    "<p class=\"f-body\" data-field=\"@body\"></p>",
+    "<div class=\"f-next\" data-if=\"bridge\"><span data-field=\"bridge\"></span><span data-icon=\"@next\" data-size=\"sm\"></span></div>",
+    "</div>"
+   ],
+   "css": [
+    ".f-chart{display:flex;flex-direction:column;justify-content:space-evenly;gap:28px;padding:40px 48px}",
+    ".f-row{display:flex;flex-direction:column;gap:16px}",
+    ".f-line{display:flex;align-items:baseline;gap:24px}",
+    ".f-val{flex:none;font-family:var(--cs-font-display)}",
+    ".f-track{block-size:64px;overflow:hidden;border-radius:var(--cs-art-r-chip);background:var(--cs-line)}",
+    ".f-fill{block-size:100%;border-radius:var(--cs-art-r-chip)}"
+   ]
+  },
+  {
+   "id": "bars-b",
+   "kind": "bars",
+   "repeat": {
+    "field": "rows",
+    "min": 2,
+    "max": 4
+   },
+   "limits": {
+    "title": 8,
+    "row": 3,
+    "body": 16
+   },
+   "shape": "columns",
+   "html": [
+    "<div class=\"f-root\">",
+    "<h2 class=\"f-title\" data-field=\"@title\"></h2>",
+    "<div class=\"f-cols f-grow\">",
+    "<div class=\"f-col\" data-each=\"rows\"><div class=\"f-well f-grow\"><p class=\"f-h f-val\" data-role=\"number\" data-field=\"@row.value\"></p><div class=\"f-box f-fill\" data-tone=\"@bar\"></div></div><p class=\"f-name\" data-field=\"@row.title\"></p></div>",
+    "</div>",
+    "<p class=\"f-body\" data-field=\"@body\"></p>",
+    "<div class=\"f-next\" data-if=\"bridge\"><span data-field=\"bridge\"></span><span data-icon=\"@next\" data-size=\"sm\"></span></div>",
+    "</div>"
+   ],
+   "css": [
+    ".f-cols{display:flex;align-items:stretch;gap:32px;min-block-size:440px}",
+    ".f-col{flex:1 1 0;min-inline-size:0;display:flex;flex-direction:column;gap:20px}",
+    ".f-well{display:flex;flex-direction:column;justify-content:flex-end;gap:16px}",
+    ".f-val{text-align:center;font-family:var(--cs-font-display)}",
+    ".f-fill{flex:0 1 auto;box-shadow:none}",
+    ".f-name{margin:0;text-align:center;font-weight:700;font-size:var(--cs-id-body);line-height:1.35}"
+   ]
+  },
+  {
+   "id": "menu-a",
+   "kind": "menu",
+   "repeat": {
+    "field": "rows",
+    "min": 2,
+    "max": 6
+   },
+   "limits": {
+    "title": 7,
+    "row": 8
+   },
+   "shape": "table",
+   "html": [
+    "<div class=\"f-root\">",
+    "<h2 class=\"f-title\" data-field=\"@title\"></h2>",
+    "<div class=\"f-box f-card f-rows f-grow\">",
+    "<div class=\"f-row\" data-each=\"rows\"><div class=\"f-text f-grow\"><p class=\"f-h\" data-field=\"@row.title\"></p><p class=\"f-sub\" data-field=\"@row.text\"></p></div><p class=\"f-price f-mid\" data-tone=\"@cycle\" data-role=\"number\" data-field=\"@row.value\"></p></div>",
+    "</div>",
+    "<div class=\"f-next\" data-if=\"bridge\"><span data-field=\"bridge\"></span><span data-icon=\"@next\" data-size=\"sm\"></span></div>",
+    "</div>"
+   ],
+   "css": [
+    ".f-rows{display:flex;flex-direction:column}",
+    ".f-row{flex:1 1 0;min-block-size:128px;display:flex;align-items:stretch;border-block-start:max(3px,var(--cs-art-outline)) solid var(--cs-tone-base-ink)}",
+    ".f-row:first-child{border-block-start:0}",
+    ".f-text{display:flex;flex-direction:column;justify-content:center;gap:16px;padding:20px 40px}",
+    ".f-sub{margin:0;font-size:var(--cs-id-body);line-height:1.4}",
+    ".f-price{flex:none;min-inline-size:240px;margin:0;padding-inline:32px;font-family:var(--cs-font-display);font-size:var(--cs-id-h);line-height:1.2;border-inline-start:max(3px,var(--cs-art-outline)) solid var(--cs-tone-base-ink)}"
+   ]
+  },
+  {
+   "id": "menu-b",
+   "kind": "menu",
+   "repeat": {
+    "field": "rows",
+    "min": 2,
+    "max": 6
+   },
+   "limits": {
+    "title": 7,
+    "row": 8
+   },
+   "shape": "tiles",
+   "html": [
+    "<div class=\"f-root\">",
+    "<h2 class=\"f-title\" data-field=\"@title\"></h2>",
+    "<div class=\"f-grid f-grow\">",
+    "<div class=\"f-box f-card f-cell\" data-each=\"rows\"><div class=\"f-text f-grow\"><p class=\"f-h\" data-field=\"@row.title\"></p><p class=\"f-sub\" data-field=\"@row.text\"></p></div><p class=\"f-price\" data-tone=\"@cycle\" data-role=\"number\" data-field=\"@row.value\"></p></div>",
+    "</div>",
+    "<div class=\"f-next\" data-if=\"bridge\"><span data-field=\"bridge\"></span><span data-icon=\"@next\" data-size=\"sm\"></span></div>",
+    "</div>"
+   ],
+   "css": [
+    ".f-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:28px}",
+    ".f-cell{display:flex;flex-direction:column}",
+    ".f-n3 .f-cell:first-child,.f-n5 .f-cell:first-child{grid-column:1 / 3}",
+    ".f-text{display:flex;flex-direction:column;justify-content:center;gap:16px;padding:28px 36px}",
+    ".f-sub{margin:0;font-size:var(--cs-id-body);line-height:1.4}",
+    ".f-price{margin:0;padding:24px 36px 32px;font-family:var(--cs-font-display);font-size:var(--cs-id-h);line-height:1.2}"
+   ]
+  },
+  {
+   "id": "prices-a",
+   "kind": "prices",
+   "repeat": {
+    "field": "rows",
+    "min": 0,
+    "max": 5
+   },
+   "limits": {
+    "title": 7,
+    "row": 7
+   },
+   "shape": "sheet",
+   "html": [
+    "<div class=\"f-root\">",
+    "<div class=\"f-box f-card f-sheet f-grow\">",
+    "<div class=\"f-head\" data-tone=\"field\"><h2 class=\"f-title\" data-field=\"@title\"></h2><p class=\"f-fig\" data-role=\"number\" data-field=\"number\"></p></div>",
+    "<div class=\"f-row\" data-each=\"rows\"><span data-icon=\"check\" data-size=\"md\"></span><p class=\"f-h f-grow\" data-field=\"@row.title\"></p></div>",
+    "<div class=\"f-foot\" data-tone=\"invert\" data-if=\"cta.text\"><p class=\"f-h f-grow\" data-field=\"cta.text\"></p><span data-icon=\"@next\" data-size=\"md\"></span></div>",
+    "</div>",
+    "</div>"
+   ],
+   "css": [
+    ".f-sheet{display:flex;flex-direction:column}",
+    ".f-head{flex:1 1 0;min-block-size:360px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:40px 48px;text-align:center}",
+    ".f-fig{margin:0;max-inline-size:100%;font-family:var(--cs-font-display);font-weight:var(--cs-wght-display);font-size:var(--cs-id-h);line-height:1.25;text-align:center;white-space:nowrap}",
+    ".f-fig .cs-fig-v{display:block;font-size:calc(var(--cs-id-num) * .7);line-height:1.05}",
+    ".f-row{min-block-size:116px;box-sizing:border-box;display:flex;align-items:center;gap:32px;padding:20px 48px;border-block-start:max(3px,var(--cs-art-outline)) solid var(--cs-line)}",
+    ".f-foot{display:flex;align-items:center;gap:32px;padding:36px 48px}"
+   ]
+  },
+  {
+   "id": "prices-b",
+   "kind": "prices",
+   "needs": [
+    "number"
+   ],
+   "repeat": {
+    "field": "rows",
+    "min": 0,
+    "max": 4
+   },
+   "limits": {
+    "title": 7,
+    "row": 7
+   },
+   "shape": "tag",
+   "html": [
+    "<div class=\"f-root\">",
+    "<h2 class=\"f-title\" data-field=\"@title\"></h2>",
+    "<div class=\"f-box f-tag f-mid\" data-tone=\"s1\"><p class=\"f-fig\" data-role=\"number\" data-field=\"number\"></p></div>",
+    "<div class=\"f-rows\" data-if=\"rows\"><div class=\"f-row\" data-each=\"rows\"><span class=\"f-tick f-mid\" data-tone=\"field\"><span data-icon=\"check\" data-size=\"sm\"></span></span><p class=\"f-h f-grow\" data-field=\"@row.title\"></p></div></div>",
+    "<div class=\"f-box f-ask f-mid\" data-tone=\"field\" data-if=\"cta.text\"><p class=\"f-h\" data-field=\"cta.text\"></p></div>",
+    "</div>"
+   ],
+   "css": [
+    ".f-tag{flex:1 1 0;min-block-size:340px;margin-inline:24px;padding:24px 40px;transform:rotate(-2deg)}",
+    ".f-fig{margin:0;max-inline-size:100%;font-family:var(--cs-font-display);font-weight:var(--cs-wght-display);font-size:var(--cs-id-h);line-height:1.25;text-align:center;white-space:nowrap}",
+    ".f-fig .cs-fig-v{display:block;font-size:calc(var(--cs-id-num) * .8);line-height:1.05}",
+    ".f-rows{display:flex;flex-direction:column;gap:24px}",
+    ".f-row{display:flex;align-items:center;gap:32px}",
+    ".f-tick{flex:none;inline-size:84px;block-size:84px;border-radius:var(--cs-art-r-tile)}",
+    ".f-ask{padding:32px 48px;border-radius:var(--cs-art-r-chip);text-align:center}"
+   ]
+  },
+  {
+   "id": "shot-a",
+   "kind": "shot",
+   "needs": [
+    "@wide"
+   ],
+   "limits": {
+    "title": 8,
+    "body": 20
+   },
+   "shape": "panel-bottom",
+   "html": [
+    "<div class=\"f-root\">",
+    "<h2 class=\"f-title\" data-field=\"@title\"></h2>",
+    "<p class=\"f-body\" data-field=\"@body\"></p>",
+    "<div class=\"f-box f-card f-win f-grow\"><div class=\"f-bar\" data-tone=\"invert\"><span class=\"f-dot\"></span><span class=\"f-dot\"></span><span class=\"f-dot\"></span></div><div class=\"f-view f-grow f-mid\"><div class=\"f-pic\" data-picture=\"@media\" data-fit=\"contain\"></div></div></div>",
+    "<div class=\"f-next\" data-if=\"bridge\"><span data-field=\"bridge\"></span><span data-icon=\"@next\" data-size=\"sm\"></span></div>",
+    "</div>"
+   ],
+   "css": [
+    ".f-win{display:flex;flex-direction:column;min-block-size:420px}",
+    ".f-bar{display:flex;align-items:center;gap:14px;padding:22px 36px}",
+    ".f-dot{display:block;inline-size:20px;block-size:20px;border-radius:var(--cs-art-r-chip);background:var(--cs-accent-2)}",
+    ".f-pic{inline-size:100%;max-block-size:100%}"
+   ]
+  },
+  {
+   "id": "shot-b",
+   "kind": "shot",
+   "needs": [
+    "@tall"
+   ],
+   "limits": {
+    "title": 8,
+    "body": 16
+   },
+   "shape": "panel-top",
+   "html": [
+    "<div class=\"f-root\">",
+    "<div class=\"f-box f-stage f-mid f-grow\" data-tone=\"field\"><div class=\"f-pic\" data-picture=\"@media\" data-fit=\"contain\"></div></div>",
+    "<h2 class=\"f-title\" data-field=\"@title\"></h2>",
+    "<p class=\"f-body\" data-field=\"@body\"></p>",
+    "<div class=\"f-next\" data-if=\"bridge\"><span data-field=\"bridge\"></span><span data-icon=\"@next\" data-size=\"sm\"></span></div>",
+    "</div>"
+   ],
+   "css": [
+    ".f-stage{min-block-size:560px;padding:40px}",
+    ".f-pic{block-size:100%;max-inline-size:100%}"
+   ]
+  },
+  {
+   "id": "photo-a",
+   "kind": "photo",
+   "limits": {
+    "title": 8,
+    "body": 24
+   },
+   "shape": "panel-top",
+   "html": [
+    "<div class=\"f-root\">",
+    "<div class=\"f-box f-view f-grow\"><div class=\"f-pic\" data-picture=\"@media\" data-fit=\"cover\"></div><div class=\"f-num f-mid\" data-tone=\"field\" data-role=\"number\" data-field=\"ord\"></div></div>",
+    "<h2 class=\"f-title\" data-field=\"@title\"></h2>",
+    "<p class=\"f-body\" data-field=\"@body\"></p>",
+    "<div class=\"f-next\" data-if=\"bridge\"><span data-field=\"bridge\"></span><span data-icon=\"@next\" data-size=\"sm\"></span></div>",
+    "</div>"
+   ],
+   "css": [
+    ".f-view{position:relative;min-block-size:460px}",
+    ".f-pic{position:absolute;inset:0}",
+    ".f-num{position:absolute;inset-block-start:32px;inset-inline-start:32px;inline-size:136px;block-size:136px;border-radius:var(--cs-art-r-tile);font-family:var(--cs-font-display);font-size:84px;line-height:1}"
+   ]
+  },
+  {
+   "id": "photo-b",
+   "kind": "photo",
+   "limits": {
+    "title": 6,
+    "body": 16
+   },
+   "shape": "full",
+   "html": [
+    "<div class=\"f-root\">",
+    "<div class=\"f-box f-view f-grow\"><div class=\"f-pic\" data-picture=\"@media\" data-fit=\"cover\"></div><div class=\"f-box f-card f-note\"><div class=\"f-num f-mid\" data-tone=\"field\" data-role=\"number\" data-field=\"ord\"></div><div class=\"f-text f-grow\"><h2 class=\"f-title\" data-field=\"@title\"></h2><p class=\"f-body\" data-field=\"@body\"></p></div></div></div>",
+    "<div class=\"f-next\" data-if=\"bridge\"><span data-field=\"bridge\"></span><span data-icon=\"@next\" data-size=\"sm\"></span></div>",
+    "</div>"
+   ],
+   "css": [
+    ".f-view{position:relative;display:flex;flex-direction:column;justify-content:flex-end;padding:400px 40px 40px}",
+    ".f-pic{position:absolute;inset:0}",
+    ".f-note{position:relative;display:flex;align-items:center;gap:36px;padding:40px;box-shadow:none}",
+    ".f-num{flex:none;inline-size:136px;block-size:136px;border-radius:var(--cs-art-r-tile);font-family:var(--cs-font-display);font-size:84px;line-height:1}",
+    ".f-text{display:flex;flex-direction:column;gap:20px}"
+   ]
+  },
+  {
+   "id": "timeline-a",
+   "kind": "timeline",
+   "repeat": {
+    "field": "rows",
+    "min": 2,
+    "max": 5
+   },
+   "limits": {
+    "title": 7,
+    "row": 9
+   },
+   "shape": "road",
+   "html": [
+    "<div class=\"f-root\">",
+    "<h2 class=\"f-title\" data-field=\"@title\"></h2>",
+    "<div class=\"f-road f-grow\"><div class=\"f-spine\"></div>",
+    "<div class=\"f-row\" data-each=\"rows\"><div class=\"f-num f-mid\" data-tone=\"@cycle\">@index</div><div class=\"f-box f-card f-text f-grow\"><p class=\"f-h\" data-field=\"@row.title\"></p><p class=\"f-sub\" data-field=\"@row.text\"></p></div></div>",
+    "</div>",
+    "<div class=\"f-next\" data-if=\"bridge\"><span data-field=\"bridge\"></span><span data-icon=\"@next\" data-size=\"sm\"></span></div>",
+    "</div>"
+   ],
+   "css": [
+    ".f-road{position:relative;display:flex;flex-direction:column;gap:28px}",
+    ".f-spine{position:absolute;inset-block-start:64px;inset-block-end:64px;inset-inline-start:54px;inline-size:10px;background:var(--cs-tone-base-ink)}",
+    ".f-row{flex:1 1 0;min-block-size:128px;display:flex;align-items:center;gap:32px}",
+    ".f-num{position:relative;flex:none;inline-size:118px;block-size:118px;border-radius:var(--cs-art-r-chip);font-family:var(--cs-font-display);font-size:64px;line-height:1}",
+    ".f-text{align-self:stretch;display:flex;flex-direction:column;justify-content:center;gap:16px;padding:20px 40px}",
+    ".f-sub{margin:0;font-size:var(--cs-id-body);line-height:1.4}"
+   ]
+  },
+  {
+   "id": "timeline-b",
+   "kind": "timeline",
+   "repeat": {
+    "field": "rows",
+    "min": 2,
+    "max": 4
+   },
+   "limits": {
+    "title": 7,
+    "row": 6
+   },
+   "shape": "stairs",
+   "html": [
+    "<div class=\"f-root\">",
+    "<h2 class=\"f-title\" data-field=\"@title\"></h2>",
+    "<div class=\"f-rows f-grow\">",
+    "<div class=\"f-box f-row\" data-each=\"rows\" data-tone=\"@checker\"><span data-icon=\"@row\" data-size=\"lg\"></span><div class=\"f-text f-grow\"><p class=\"f-h\" data-field=\"@row.title\"></p><p class=\"f-sub\" data-field=\"@row.text\"></p></div></div>",
+    "</div>",
+    "<div class=\"f-next\" data-if=\"bridge\"><span data-field=\"bridge\"></span><span data-icon=\"@next\" data-size=\"sm\"></span></div>",
+    "</div>"
+   ],
+   "css": [
+    ".f-rows{display:flex;flex-direction:column;gap:24px}",
+    ".f-row{flex:1 1 0;min-block-size:140px;display:flex;align-items:center;gap:32px;padding:20px 40px}",
+    ".f-row:nth-child(2){margin-inline-start:64px}",
+    ".f-row:nth-child(3){margin-inline-start:128px}",
+    ".f-row:nth-child(4){margin-inline-start:192px}",
+    ".f-text{display:flex;flex-direction:column;gap:16px}",
+    ".f-sub{margin:0;font-size:var(--cs-id-body);line-height:1.4}"
+   ]
+  },
+  {
+   "id": "chat-a",
+   "kind": "chat",
+   "limits": {
+    "title": 8,
+    "body": 20
+   },
+   "shape": "sheet",
+   "html": [
+    "<div class=\"f-root\">",
+    "<h2 class=\"f-title\" data-field=\"@title\"></h2>",
+    "<div class=\"f-box f-card f-phone f-grow\"><div class=\"f-bar\" data-tone=\"invert\"><span class=\"f-face f-mid\" data-tone=\"s1\"><span data-icon=\"user-round\" data-size=\"sm\"></span></span><span class=\"f-rule f-grow\"></span></div>",
+    "<div class=\"f-chat f-grow\"><p class=\"f-h\" data-each=\"lines\" data-from=\"@who\" data-field=\"@row.title\"></p></div></div>",
+    "<p class=\"f-body\" data-field=\"@body\"></p>",
+    "<div class=\"f-next\" data-if=\"bridge\"><span data-field=\"bridge\"></span><span data-icon=\"@next\" data-size=\"sm\"></span></div>",
+    "</div>"
+   ],
+   "css": [
+    ".f-phone{display:flex;flex-direction:column;min-block-size:420px}",
+    ".f-bar{display:flex;align-items:center;gap:28px;padding:20px 40px}",
+    ".f-face{flex:none;inline-size:80px;block-size:80px;border-radius:var(--cs-art-r-chip)}",
+    ".f-rule{block-size:16px;max-inline-size:240px;border-radius:var(--cs-art-r-chip);background:var(--cs-ink-muted)}",
+    ".f-chat{justify-content:space-evenly;padding:32px 48px}",
+    ".f-chat [data-from=\"me\"],.f-chat [data-from=\"them\"]{padding:28px 40px;border:var(--cs-art-outline) solid var(--cs-tone-base-ink);border-radius:var(--cs-art-r-tile)}",
+    ".f-chat [data-from=\"them\"]{background:var(--cs-tone-s1-bg);color:var(--cs-tone-s1-ink)}"
+   ]
+  },
+  {
+   "id": "poster-a",
+   "kind": "poster",
+   "repeat": {
+    "field": "rows",
+    "min": 0,
+    "max": 3
+   },
+   "limits": {
+    "title": 8,
+    "body": 16,
+    "row": 6
+   },
+   "shape": "panel-bottom",
+   "html": [
+    "<div class=\"f-root\">",
+    "<p class=\"f-chip f-kick\" data-tone=\"s1\" data-role=\"small\" data-field=\"kicker\"></p>",
+    "<h3 class=\"f-t\" data-field=\"@title\"></h3>",
+    "<p class=\"f-body\" data-field=\"@body\"></p>",
+    "<div class=\"f-rows\" data-if=\"rows\"><div class=\"f-row\" data-each=\"rows\"><span class=\"f-tick f-mid\" data-tone=\"field\"><span data-icon=\"check\" data-size=\"sm\"></span></span><p class=\"f-h f-grow\" data-field=\"@row.title\"></p></div></div>",
+    "<div class=\"f-box f-stage f-grow f-mid\" data-tone=\"field\"><div class=\"f-pic\" data-picture=\"@art\" data-fit=\"contain\"></div><span data-icon=\"@topic\" data-size=\"hero\" data-if=\"!@art\"></span></div>",
+    "<div class=\"f-box f-ask f-mid\" data-tone=\"invert\" data-if=\"cta.text\"><p class=\"f-h\" data-field=\"cta.text\"></p></div>",
+    "</div>"
+   ],
+   "css": [
+    ".f-kick{align-self:flex-start;margin:0}",
+    ".f-t{margin:0;padding-block-end:.1em;font-family:var(--cs-font-display);font-weight:var(--cs-wght-display);font-size:max(118px,var(--cs-id-hero));line-height:var(--cs-lh-display);text-wrap:balance}",
+    ".f-rows{display:flex;flex-direction:column;gap:24px}",
+    ".f-row{display:flex;align-items:center;gap:32px}",
+    ".f-tick{flex:none;inline-size:84px;block-size:84px;border-radius:var(--cs-art-r-tile)}",
+    ".f-stage{min-block-size:300px;padding:32px}",
+    ".f-pic{inline-size:100%;block-size:100%}",
+    ".f-person .f-stage{align-items:flex-end;padding-block-end:0}",
+    ".f-person .f-pic{inline-size:auto}",
+    ".f-ask{padding:32px 48px;border-radius:var(--cs-art-r-chip);text-align:center}"
+   ]
+  },
+  {
+   "id": "poster-b",
+   "kind": "poster",
+   "repeat": {
+    "field": "rows",
+    "min": 0,
+    "max": 3
+   },
+   "limits": {
+    "title": 7,
+    "body": 12,
+    "row": 6
+   },
+   "shape": "panel-top",
+   "html": [
+    "<div class=\"f-root\">",
+    "<div class=\"f-box f-say f-grow\" data-tone=\"field\">",
+    "<div class=\"f-lead\"><p class=\"f-chip f-kick\" data-tone=\"s1\" data-role=\"small\" data-field=\"kicker\"></p><span data-icon=\"@topic\" data-size=\"md\"></span></div>",
+    "<h3 class=\"f-t\" data-field=\"@title\"></h3>",
+    "<p class=\"f-body\" data-field=\"@body\"></p>",
+    "</div>",
+    "<div class=\"f-box f-card f-rows\" data-if=\"rows\"><div class=\"f-row\" data-each=\"rows\"><span data-icon=\"check\" data-size=\"sm\"></span><p class=\"f-h f-grow\" data-field=\"@row.title\"></p></div></div>",
+    "<div class=\"f-box f-ask f-mid\" data-tone=\"invert\" data-if=\"cta.text\"><p class=\"f-h\" data-field=\"cta.text\"></p></div>",
+    "</div>"
+   ],
+   "css": [
+    ".f-root{gap:24px}",
+    ".f-say{display:flex;flex-direction:column;justify-content:space-between;gap:12px;padding:36px 48px 40px}",
+    ".f-lead{display:flex;align-items:center;justify-content:space-between;gap:32px}",
+    ".f-kick{margin:0}",
+    ".f-t{margin:0;padding-block-end:.1em;font-family:var(--cs-font-display);font-weight:var(--cs-wght-display);font-size:max(118px,var(--cs-id-hero));line-height:var(--cs-lh-display);text-wrap:balance}",
+    ".f-rows{display:flex;flex-direction:column;gap:16px;padding:24px 48px}",
+    ".f-row{display:flex;align-items:center;gap:32px}",
+    ".f-ask{padding:24px 48px;border-radius:var(--cs-art-r-chip);text-align:center}"
+   ]
+  },
+  {
+   "id": "closing-a",
+   "kind": "closing",
+   "limits": {
+    "title": 9,
+    "body": 16
+   },
+   "shape": "panel-top",
+   "html": [
+    "<div class=\"f-root\">",
+    "<div class=\"f-box f-say f-grow\" data-tone=\"field\"><div class=\"f-tile f-mid\" data-tone=\"s1\"><span data-icon=\"@cta\" data-size=\"xl\"></span></div><h3 class=\"f-t\" data-field=\"@title\"></h3><p class=\"f-body\" data-field=\"@body\"></p></div>",
+    "<div class=\"f-box f-card f-ask\"><p class=\"f-h f-grow\" data-field=\"cta.text\"></p><span class=\"f-go f-mid\" data-tone=\"invert\"><span data-icon=\"@next\" data-size=\"md\"></span></span></div>",
+    "</div>"
+   ],
+   "css": [
+    ".f-say{display:flex;flex-direction:column;justify-content:space-between;gap:44px;padding:56px}",
+    ".f-tile{flex:none;inline-size:264px;block-size:264px;border-radius:var(--cs-art-r-card);transform:rotate(-5deg)}",
+    ".f-t{margin:0;padding-block-end:.1em;margin-block-start:auto;font-family:var(--cs-font-display);font-weight:var(--cs-wght-display);font-size:var(--cs-id-hero);line-height:var(--cs-lh-display);text-wrap:balance}",
+    ".f-ask{display:flex;align-items:center;gap:32px;padding:28px 40px;min-block-size:168px;border-radius:var(--cs-art-r-chip)}",
+    ".f-go{flex:none;inline-size:112px;block-size:112px;border-radius:var(--cs-art-r-chip)}"
+   ]
+  },
+  {
+   "id": "closing-b",
+   "kind": "closing",
+   "needs": [
+    "@photo"
+   ],
+   "limits": {
+    "title": 9,
+    "body": 14
+   },
+   "shape": "panel-bottom",
+   "html": [
+    "<div class=\"f-root\">",
+    "<h3 class=\"f-t\" data-field=\"@title\"></h3>",
+    "<p class=\"f-body\" data-field=\"@body\"></p>",
+    "<div class=\"f-box f-stage\" data-tone=\"field\">",
+    "<div class=\"f-pic\" data-picture=\"@photo\" data-fit=\"contain\"></div>",
+    "<div class=\"f-box f-ask\" data-tone=\"s1\"><span data-icon=\"@cta\" data-size=\"md\"></span><p class=\"f-h\" data-field=\"cta.text\"></p></div>",
+    "</div>",
+    "</div>"
+   ],
+   "css": [
+    ".f-t{margin:0;padding-block-end:.1em;font-family:var(--cs-font-display);font-weight:var(--cs-wght-display);font-size:var(--cs-id-hero);line-height:var(--cs-lh-display);text-wrap:balance}",
+    ".f-stage{position:relative;flex:1 1 0;min-block-size:440px;display:flex;align-items:center}",
+    ".f-pic{position:absolute;inset-block-start:32px;inset-block-end:0;inset-inline-end:16px;inline-size:49%;block-size:auto}",
+    ".f-person .f-pic{inset-block-start:auto;max-block-size:92%}",
+    ".f-ask{margin-inline-start:40px;inline-size:43%;display:flex;flex-direction:column;gap:16px;padding:36px;box-shadow:none}"
+   ]
+  }
+ ]
+}

@@ -48,9 +48,9 @@ export async function runPresenceMatrix(page, showcase, { variants, surfaces, sh
   const spec = presenceCatalog(showcase, { library });
   const poses = library ? presenceLibrary().presenter : null;
   const catalog = await page.evaluate(() => {
-    const reg = CS.core.registry, styled = reg.getPreset("presence").variants;
+    const reg = CS.core.registry, look = reg.getPreset("presence"), styled = look.variants;
     for (const type of CS.core.constants.SLIDE_TYPES) {
-      const layout = reg.getArchetype(type).variants;
+      const layout = reg.getArchetype(type).variants.filter(v => reg.offersVariant(look, type, v));   // the identity covers belong to one look only
       if (layout.length !== styled[type]?.length || layout.some(v => !styled[type].includes(v)))
         throw new Error("Presence layout coverage drifted for " + type);
     }

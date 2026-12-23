@@ -62,7 +62,7 @@
   /** Fit (or apply the frozen layout) and, for exports, break the text into physical lines. */
   function layout(el, tokens, spec, opts, frozenOk) {
     var mode = opts.mode || "export", report;
-    if (tokens.identity) CS.identity.fit(el, tokens);
+    if (tokens.identity) CS.identity.fit(el, tokens, frozenOk && mode !== "edit" && spec.frozen);
     if (frozenOk && mode !== "edit") {
       core.freeze.apply(el, spec.frozen);
       report = core.fit.fitSlide(el, tokens, { frozenSizes: spec.frozen.sizes });
