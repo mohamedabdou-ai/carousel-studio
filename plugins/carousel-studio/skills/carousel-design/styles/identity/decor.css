@@ -151,6 +151,11 @@
   background: var(--cs-tone-field-bg);
 }
 
+/* A bare drawing needs one ground behind the full stroke, including its top edge. */
+.cs-slide[data-preset="identity"][data-variant="id-stage"] .cs-id-photo[data-media-kind="drawing"] {
+  inset-block-start: 124px;
+}
+
 /* Band: the accent is the ground; a person stands on the bottom edge at the end side, the topic's object at the start. */
 .cs-slide[data-preset="identity"][data-variant="id-band"] .cs-id-subject[data-pair] > .cs-id-photo {
   inset-inline: 300px calc(var(--cs-pad-x) * -1);
@@ -175,6 +180,9 @@
 .cs-slide[data-preset="identity"][data-variant="id-frame"] .cs-id-photo > :is(img, video) {
   object-fit: cover;
   object-position: 50% 30%;
+}
+.cs-slide[data-preset="identity"][data-variant="id-frame"] .cs-id-photo[data-slot="media"] > img {
+  object-position: 50% 55%;
 }
 .cs-slide[data-preset="identity"][data-variant="id-frame"] .cs-id-photo[data-cut] {
   padding: 44px 44px 0;

@@ -155,6 +155,7 @@ def load_brand(args, slug):
 
 def save_brand(args, brand, look_change=False):
     p = brand_path(args, brand["slug"])
+    refuse_unchecked_identity(p, brand, importing=getattr(args, "cmd", None) == "import")
     if not look_change:
         refuse_unchecked_look(p, brand, importing=getattr(args, "cmd", None) == "import")
     try:
@@ -444,6 +445,8 @@ def cmd_save_section(args):
         fail("E_SCHEMA", "cannot parse %s: %s" % (src, exc), EXIT_DATA)
     if not isinstance(patch, dict):
         fail("E_SCHEMA", "the section file must hold a JSON object", EXIT_DATA)
+    if isinstance(patch.get("ext"), dict) and "identity" in patch["ext"]:
+        identity_hint(brand)
     allowed = SECTION_KEYS[args.section]
     stray = [k for k in patch if k not in allowed]
     if stray:
@@ -1247,6 +1250,37 @@ def import_look_hint(brand):
         "msa-white": "انسخ مجلد العلامة %s كاملًا من مساحة العمل الأصلية إلى مجلد brands/ في مساحة عمل لا تحتوي على مجلد بالاسم نفسه.",
         "en": "Copy the entire brand folder %s from the original workspace into the destination's brands/ directory, where that folder name must be free.",
     }[look_dialect(brand)] % folder
+
+
+def identity_hint(brand):
+    fail("E_USAGE", {
+        "eg": "احفظ الشكل بعد معاينته، وللاسترجاع انسخ مجلد الهوية مع ملف البراند.",
+        "gulf": "احفظ الشكل بعد ما تعاينه، وللاسترجاع انسخ مجلد الهوية مع ملف العلامة.",
+        "levant": "احفظ الشكل بعد ما تشوفه، وللاسترجاع انسخ مجلد الهوية مع ملف العلامة.",
+        "msa-white": "احفظ الشكل بعد معاينته، وللاستعادة انسخ مجلد الهوية مع ملف العلامة.",
+        "en": "Save the look after previewing it, or restore the identity folder with the brand file.",
+    }[look_dialect(brand)], EXIT_USAGE)
+
+
+def refuse_unchecked_identity(path, brand, *, importing=False):
+    """The file is local. An import can reattach its exact pointer, never replace a different one."""
+    old = (paths.read_json(path).get("ext") or {}) if path.exists() else {}
+    new = brand.get("ext") or {}
+    changed = ("identity" in new) != ("identity" in old) or canon.canonical_json(new.get("identity")) != canon.canonical_json(old.get("identity"))
+    if importing and "identity" in new:
+        try:
+            file = paths.confine(path.parent / "identity" / "identity.json", path.parent)
+            saved = paths.read_json(file, strict_keys=True)
+            pointer = {"id": saved["id"], "rev": saved["rev"], "hash": canon.identity_hash(saved)}
+            if (not schema.validate_named("identity", saved) and (saved.get("approved") or {}).get("look") == pointer["hash"]
+                    and canon.canonical_json(new["identity"]) == canon.canonical_json(pointer)
+                    and ("identity" not in old or not changed)):
+                return
+        except (OSError, ValueError, TypeError, KeyError, CSError):
+            pass
+        identity_hint(brand)
+    if changed:
+        identity_hint(brand)
 
 
 def refuse_unchecked_look(path, brand, *, importing=False):

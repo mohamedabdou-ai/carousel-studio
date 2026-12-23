@@ -1,0 +1,666 @@
+{
+  "type": "object",
+  "properties": {
+    "schemaVersion": {
+      "const": 1
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]{1,47}$"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 60
+    },
+    "rev": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "source": {
+      "type": "string",
+      "enum": [
+        "kit",
+        "post",
+        "images"
+      ]
+    },
+    "base": {
+      "const": "identity@1.0"
+    },
+    "tokens": {
+      "type": "object",
+      "properties": {
+        "roles": {
+          "type": "object",
+          "properties": {
+            "bg": {
+              "type": "string",
+              "pattern": "^#[0-9A-Fa-f]{6}$"
+            },
+            "surface": {
+              "type": "string",
+              "pattern": "^#[0-9A-Fa-f]{6}$"
+            },
+            "ink": {
+              "type": "string",
+              "pattern": "^#[0-9A-Fa-f]{6}$"
+            },
+            "inkMuted": {
+              "type": "string",
+              "pattern": "^#[0-9A-Fa-f]{6}$"
+            },
+            "accent": {
+              "type": "string",
+              "pattern": "^#[0-9A-Fa-f]{6}$"
+            },
+            "accent2": {
+              "type": "string",
+              "pattern": "^#[0-9A-Fa-f]{6}$"
+            }
+          },
+          "required": [
+            "bg",
+            "ink",
+            "accent"
+          ],
+          "additionalProperties": false
+        },
+        "type": {
+          "type": "object",
+          "properties": {
+            "display": {
+              "$ref": "#/$defs/identityFont"
+            },
+            "heading": {
+              "$ref": "#/$defs/identityFont"
+            },
+            "body": {
+              "$ref": "#/$defs/identityFont"
+            },
+            "latin": {
+              "$ref": "#/$defs/identityFont"
+            },
+            "scale": {
+              "type": "object",
+              "properties": {
+                "hero": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "minimum": 96,
+                    "maximum": 240
+                  },
+                  "minItems": 2,
+                  "maxItems": 2
+                },
+                "title": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "minimum": 56,
+                    "maximum": 160
+                  },
+                  "minItems": 2,
+                  "maxItems": 2
+                },
+                "body": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "minimum": 42,
+                    "maximum": 72
+                  },
+                  "minItems": 2,
+                  "maxItems": 2
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "display",
+            "body"
+          ],
+          "additionalProperties": false
+        },
+        "art": {
+          "type": "object",
+          "properties": {
+            "radius": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 80
+            },
+            "outline": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 8
+            },
+            "shadow": {
+              "type": "string",
+              "enum": [
+                "none",
+                "hard",
+                "soft"
+              ]
+            },
+            "fill": {
+              "type": "string",
+              "enum": [
+                "solid",
+                "tint"
+              ]
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "roles",
+        "type"
+      ],
+      "additionalProperties": false
+    },
+    "chrome": {
+      "type": "object",
+      "properties": {
+        "arrangement": {
+          "type": "string",
+          "enum": [
+            "bar",
+            "pill",
+            "split"
+          ]
+        },
+        "ground": {
+          "type": "string",
+          "enum": [
+            "bg",
+            "surface",
+            "ink",
+            "accent"
+          ],
+          "description": "What the marks sit on: the bar, the capsule, or the plate a split header adds on a coloured cover."
+        },
+        "own": {
+          "type": "string",
+          "enum": [
+            "logo",
+            "logo+name",
+            "name"
+          ]
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "logo": {
+          "$ref": "#/$defs/shortId"
+        },
+        "handle": {
+          "type": "string",
+          "enum": [
+            "footer",
+            "none"
+          ]
+        },
+        "counter": {
+          "type": "string",
+          "enum": [
+            "dots",
+            "fraction",
+            "none"
+          ]
+        }
+      },
+      "required": [
+        "arrangement",
+        "own"
+      ],
+      "additionalProperties": false
+    },
+    "cover": {
+      "type": "object",
+      "properties": {
+        "variant": {
+          "type": "string",
+          "enum": [
+            "id-stage",
+            "id-band",
+            "id-frame"
+          ]
+        },
+        "photo": {
+          "$ref": "#/$defs/shortId"
+        },
+        "photoKind": {
+          "type": "string",
+          "enum": [
+            "person",
+            "object"
+          ]
+        },
+        "face": {
+          "type": "object",
+          "description": "Where the face is in the photo (0..1 of its box); nothing may cover it.",
+          "properties": {
+            "x": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "y": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "w": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "h": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            }
+          },
+          "required": [
+            "x",
+            "y",
+            "w",
+            "h"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "variant"
+      ],
+      "additionalProperties": false
+    },
+    "closing": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 40,
+      "pattern": "^[a-z0-9][a-z0-9-]{0,39}$"
+    },
+    "templates": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/template"
+      },
+      "minItems": 6,
+      "maxItems": 150
+    },
+    "products": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/product"
+      },
+      "minItems": 0,
+      "maxItems": 12
+    },
+    "assets": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/asset"
+      },
+      "minItems": 0,
+      "maxItems": 36
+    },
+    "approved": {
+      "type": "object",
+      "properties": {
+        "at": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 48
+        },
+        "look": {
+          "$ref": "#/$defs/hash16"
+        },
+        "via": {
+          "type": "string",
+          "enum": [
+            "render",
+            "page",
+            "post"
+          ]
+        }
+      },
+      "required": [
+        "at",
+        "look",
+        "via"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "schemaVersion",
+    "id",
+    "name",
+    "rev",
+    "source",
+    "base",
+    "tokens",
+    "chrome",
+    "cover",
+    "closing",
+    "templates",
+    "products",
+    "assets"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "identityFont": {
+      "type": "object",
+      "properties": {
+        "family": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]{1,47}$"
+        },
+        "wght": {
+          "type": "integer",
+          "minimum": 100,
+          "maximum": 900
+        },
+        "lh": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 2.2
+        }
+      },
+      "required": [
+        "family"
+      ],
+      "additionalProperties": false
+    },
+    "shortId": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9_-]{0,31}$",
+      "description": "Short local identifier (source, asset, prompt, angle, pillar, slot)."
+    },
+    "hash16": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{16}$",
+      "description": "FNV-1a 64-bit of canonical JSON, 16 lowercase hex digits (see CONTRACT section 3.2)."
+    },
+    "asset": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/shortId"
+        },
+        "file": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 96,
+          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.-]*[.](png|jpg|jpeg|svg|webp)$"
+        },
+        "mime": {
+          "type": "string",
+          "enum": [
+            "image/png",
+            "image/svg+xml",
+            "image/jpeg",
+            "image/webp"
+          ]
+        },
+        "width": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16384
+        },
+        "height": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16384
+        }
+      },
+      "required": [
+        "id",
+        "file",
+        "mime",
+        "width",
+        "height"
+      ],
+      "additionalProperties": false
+    },
+    "template": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "pattern": "^[a-z0-9][a-z0-9-]{0,39}$"
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "step",
+            "number",
+            "versus",
+            "list",
+            "tiles",
+            "check",
+            "quote",
+            "statement",
+            "bars",
+            "menu",
+            "prices",
+            "shot",
+            "photo",
+            "timeline",
+            "chat",
+            "poster",
+            "closing"
+          ]
+        },
+        "html": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 12000
+        },
+        "css": {
+          "type": "string",
+          "maxLength": 6000
+        },
+        "shape": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "pattern": "^[a-z0-9][a-z0-9-]{0,39}$"
+        },
+        "tone": {
+          "type": "string",
+          "enum": [
+            "base",
+            "field",
+            "invert"
+          ]
+        },
+        "repeat": {
+          "type": "object",
+          "properties": {
+            "field": {
+              "const": "rows"
+            },
+            "min": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 12
+            },
+            "max": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 12
+            }
+          },
+          "required": [
+            "field",
+            "min",
+            "max"
+          ],
+          "additionalProperties": false
+        },
+        "limits": {
+          "type": "object",
+          "properties": {
+            "title": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200
+            },
+            "body": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200
+            },
+            "row": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200
+            },
+            "side": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200
+            },
+            "line": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200
+            },
+            "at": {
+              "type": "object",
+              "properties": {
+                "1": {
+                  "$ref": "#/$defs/room"
+                },
+                "2": {
+                  "$ref": "#/$defs/room"
+                },
+                "3": {
+                  "$ref": "#/$defs/room"
+                },
+                "4": {
+                  "$ref": "#/$defs/room"
+                },
+                "5": {
+                  "$ref": "#/$defs/room"
+                },
+                "6": {
+                  "$ref": "#/$defs/room"
+                }
+              },
+              "required": [],
+              "additionalProperties": false
+            }
+          },
+          "required": [],
+          "additionalProperties": false
+        },
+        "needs": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40
+          },
+          "minItems": 0,
+          "maxItems": 12
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "html",
+        "css"
+      ],
+      "additionalProperties": false
+    },
+    "product": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "aliases": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40
+          },
+          "minItems": 0,
+          "maxItems": 24
+        },
+        "assetId": {
+          "$ref": "#/$defs/shortId"
+        },
+        "show": {
+          "type": "string",
+          "enum": [
+            "logo",
+            "logo+name",
+            "name"
+          ]
+        },
+        "ground": {
+          "type": "string",
+          "enum": [
+            "light",
+            "dark"
+          ]
+        }
+      },
+      "required": [
+        "name",
+        "aliases",
+        "assetId",
+        "show",
+        "ground"
+      ],
+      "additionalProperties": false
+    },
+    "room": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 200
+        },
+        "body": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 200
+        },
+        "row": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 200
+        },
+        "side": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 200
+        },
+        "line": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 200
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    }
+  }
+}

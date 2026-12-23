@@ -1962,7 +1962,7 @@ CS.visual._.register("settle",settle)})();
     art = (a.object && A.object?.(a.object, o)) || (a.icon && A.icon?.(a.icon, o));
     if (!art) return null;
     n = box("cs-media-slot " + (main ? "cs-id-photo" : "cs-id-object"), "media");
-    n.dataset.slot = "media"; n.dataset.kind = "media"; n.dataset.mediaKind = "drawing"; n.appendChild(art);
+    n.dataset.slot = "media"; n.dataset.kind = "media"; n.dataset.mediaKind = "drawing"; n.dataset.drawingInk = tone.ink; n.appendChild(art);
     return n;
   }
 
@@ -1983,7 +1983,7 @@ CS.visual._.register("settle",settle)})();
     }
     if (clip) { clip.classList.add(first ? "cs-id-object" : "cs-id-photo"); if (first) second = clip; else first = clip; }
     if (!first && own.photo) first = photo(cx, own.photo, "object", "main");
-    if (!first) first = drawing(cx, v === "id-stage" ? tones.base : v === "id-band" ? tones.field : tones.field, 620, true);
+    if (!first) first = drawing(cx, tones.field, 620, true);
     else if (!second && person) second = drawing(cx, tones.invert, 220, false);
     if (first) subject.appendChild(first);
     if (second) { subject.appendChild(second); subject.dataset.pair = "1"; }

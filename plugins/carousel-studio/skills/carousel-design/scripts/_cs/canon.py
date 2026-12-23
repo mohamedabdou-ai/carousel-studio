@@ -93,6 +93,11 @@ def hash16(obj) -> str:
     return fnv1a64(canonical_json(obj))
 
 
+def identity_hash(identity: dict) -> str:
+    """Visible look only. Also available to the brand importer, which has no template compiler."""
+    return hash16({k: identity.get(k) for k in ("tokens", "chrome", "cover", "closing", "templates")})
+
+
 def brand_snapshot(brand: dict) -> dict:
     """The brand without ``updatedAt createdAt ext onboarding creativeMemory hooks.history visual.logo.dataUri`` (a copy)."""
     snap = copy.deepcopy(brand)

@@ -93,7 +93,7 @@ _ICON_DATA = ("pack.json", "index.json", "concepts.json", "objects.json", "stem.
 # CONTRACT 2.4. Paths are relative to carousel-design/ (source) and to the consumer skill (destination).
 MANIFEST: dict[str, tuple[Entry, ...]] = {
     "carousel-create": (
-        Entry("schemas", ("spec.schema.json", "hook.schema.json", "handoff.schema.json"), "data/schemas", managed=True),
+        Entry("schemas", ("spec.schema.json", "hook.schema.json", "handoff.schema.json", "identity.schema.json"), "data/schemas", managed=True),
         Entry("data", ("qa-rules.json", "platform-instagram.json", "locale-defaults.json", "glossary.json", "approval-inputs.json", "publish-card.json"), "data"),
         _FREE_DESIGN,
         Entry("data/rules", ("copy.json", "ortho.json"), "data/rules", managed=True),
@@ -112,7 +112,7 @@ MANIFEST: dict[str, tuple[Entry, ...]] = {
         _cs("__init__", "paths", "text"),
     ),
     "brand-setup": (
-        Entry("schemas", ("brand.schema.json", "hook.schema.json"), "data/schemas", managed=True),
+        Entry("schemas", ("brand.schema.json", "hook.schema.json", "identity.schema.json"), "data/schemas", managed=True),
         Entry("scripts", ("chromium.mjs", "pose_image.mjs", "presenter_assets.py"), "scripts"),
         # the personal look is linted at the point it is saved (brand_io.py look-save): the lint, the six base presets' tokens and the font registry it reads
         Entry("scripts", ("preset_lint.py",), "scripts"),
