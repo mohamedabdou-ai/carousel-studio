@@ -22,7 +22,7 @@
 
 <p align="center">
   <a href="README.md"><b>العربية</b></a> ·
-  <a href="#new">New in 2.0</a> ·
+  <a href="#new">New in 2.1</a> ·
   <a href="#why">The story</a> ·
   <a href="#maker">The maker</a> ·
   <a href="#features">Features</a> ·
@@ -32,7 +32,7 @@
   <a href="#faq">FAQ</a>
 </p>
 
-**Write your idea in your dialect. Get an Arabic carousel that's ready to post.** A hook that stops the thumb mid-scroll, slides designed for your topic instead of a template, a cover that moves, the caption, hashtags and alt text, all from one conversation with Claude, without opening a design tool. In 2.0 your own photo can appear on the slides, news from your niche arrives ready to turn into posts, and you can publish with one word in Claude Code.
+**Write your idea in your dialect. Get an Arabic carousel that's ready to post.** A hook that stops the thumb mid-scroll, slides designed for your topic instead of a template, a cover that moves, the caption, hashtags and alt text, all from one message to Claude, without opening a design tool. In 2.1 your posts get a fixed look of your own, the whole carousel arrives at once, and you publish it the way you choose.
 
 Start from whatever you have: a one-line idea, scattered notes, an article link, a PDF or an episode transcript. The team does the rest.
 
@@ -40,9 +40,26 @@ Free and open source, and it runs in the Claude app on desktop, web and phone, i
 
 <a id="new"></a>
 
-## New in 2.0
+## New in 2.1
 
-Thirteen things you can do now:
+Four things change from your first post:
+
+1. **A look of your own, on every post.** Send your logo, photo and colours once, see two proposals on a topic from your field and pick one. Or say «الشكل ده شكلي» (this is my look) after a post you like, or send pictures of your old posts. From then on every carousel comes out with your cover, colours, type and cards, while the words, the kind of each slide and the logo of the product you talk about change with the topic.
+2. **A whole carousel from one message.** Write "a carousel about this" with a link, an idea, a picture or a PDF. You get every slide in one picture, the moving cover, the caption, two alternative cover headlines and the source of each number. Answer with a word: «تمام» (fine), «غيّر كذا» (change this) or «انشر» (publish).
+3. **Publish the way you choose.** In Claude Code on a computer: from your own browser while you are signed in, through a publishing service you connect, or by hand. You see one card with exactly what will go out, and nothing is posted before you say «انشر».
+4. **Asked once.** Your look, how you publish, the cover's motion and how posts end are settled while you set up your brand and never asked again. Change any of them with a sentence, such as «غيّر هويتي» (change my look) or «غيّر طريقة النشر» (change how I publish).
+
+**Sharper and lighter too:**
+
+- A Studio page is more than a third lighter and holds this post only. Your brand notes and your other pictures stay in your files.
+- Screenshots are cropped exactly where you say and stay that way after every edit.
+- A figure you vouched for does not come back as a warning when you reword the sentence around it.
+- English words, brackets and slashes inside an Arabic sentence sit where they should, version names included.
+
+<details>
+<summary><b>Everything that came in 2.0</b></summary>
+
+Thirteen more things you can do:
 
 1. **Presence, a look with your own photo.** Add up to five photos of yourself once (arms crossed, presenting, pointing, thinking, talking). The post picks the pose that fits each slide, and the text stays real Arabic text you can edit.
 2. **The news desk.** Ask «إيه الجديد النهارده؟» and get one page with up to 12 fresh stories from your niche, each with its source and date, the strongest three first, a suggested hook beside each, and a button that copies a ready request you paste into the chat to start the carousel.
@@ -63,6 +80,8 @@ Thirteen things you can do now:
 - The Studio is rebuilt for the phone first: the slide on top, the tools in a bottom sheet.
 - In Claude Code, you get the kit check in one line and alt text written from the exported slides.
 - A personal look shows first on the Style tab.
+
+</details>
 
 <a id="why"></a>
 
@@ -102,7 +121,8 @@ You don't type at a tool; you brief a team.
 
 | Feature | What it means for you |
 | --- | --- |
-| **A full creative team** | A creative director reads your request and pitches two directions, one safe and one bold. Then 12 or more hooks compete for the cover, and a panel of three personas cast from your audience says where they would stop and where they would keep scrolling. |
+| **A look of your own** | Your cover, colours, type, header and card shape are kept in your brand and appear on every post. It is a look, not one repeated template: two slides in a row never share a layout, and the key slide is designed for your topic. |
+| **A full creative team** | For a post that matters say «بالفريق كله» (the whole team): a creative director pitches two directions, one safe and one bold. Then 12 or more hooks compete for the cover, and a panel of three personas cast from your audience says where they would stop and where they would keep scrolling. |
 | **Your dialect** | Egyptian, simple "white" Arabic and English, with Gulf and Levantine in beta. One dialect per post, in your own voice, learned from your brand, so it reads as if you wrote it. |
 | **Correct Arabic** | Joined letters, English words and numbers in the right order, one digit system per design, and no number split from its unit. An independent Arabic editor can veto the copy before it reaches design. |
 | **A cover that moves** | A 6-second MP4 that loops without a jump. Its first frame is the finished design, so it also works as a still in your grid. See your cover in every motion that suits it, fifteen in all, and pick one. The video is made in your browser with nothing to install, and the Studio checks the video file itself before it leaves, offering the still cover when a video cannot meet the bar. |
@@ -118,8 +138,8 @@ You don't type at a tool; you brief a team.
 **Start here in three steps:**
 
 1. **Install it** from the Claude app's settings (steps below).
-2. **Tell it about your brand, once.** Say «براند جديد» (new brand) and it asks about your voice, colours and audience; add your photos if you want the Presence look.
-3. **Ask for your first post.** Write the idea in your dialect, pick a direction, review it in the Studio and export.
+2. **Tell it about your brand, once.** Say «براند جديد» (new brand) and it asks about your voice, your audience, your fixed look and how you publish. Send your logo and colours, and your photo if you like.
+3. **Ask for your first post.** Write the idea in your dialect in one message, look over what arrives and answer with a word.
 
 **Install from the Claude app, on desktop or the web:**
 
@@ -153,14 +173,13 @@ For automatic updates, open `/plugin`, go to the **Marketplaces** tab, select `m
 
 </details>
 
-## Coming from 1.2?
+## Coming from an earlier version?
 
 - **The update reaches you on its own** if you turned on **Sync automatically**, or click **Check for updates**.
-- **The four new looks work at once.** No setting and no extra command.
-- **Your brand stays as it is.** You don't set it up again, and the team only asks what it is missing.
-- **If you approved the design in 1.2,** open the post and approve the design again with one tap before export. If the Studio also asks for the text, approve it once.
-- **Cover videos are encoded differently**, so a video exported by 2.0 differs from the one 1.2 made.
-- **Three new commands:** `/news`, `/arabize` and `/ad`.
+- **Your brand stays as it is.** Under your first post you find what is new and the choices you were never asked about. Answer what matters to you; the question does not come back.
+- **Your posts do not change their look on their own.** The style you chose stays until you ask for a look of your own.
+- **What you approved in 2.0 stays approved.** For posts from 1.2 the Studio asks you to approve the design again with one tap before export.
+- **Sharing an old Studio page?** Rebuild it first: pages made with 2.0 and earlier carry your full brand notes.
 - **The slide limit is still 10.**
 
 ## Just ask
@@ -170,13 +189,15 @@ No commands or special wording. Write the way you talk:
 - «اعملي كاروسيل عن أخطاء أول شهر في الشغل الحر» (Egyptian)
 - «سوّ لي كاروسيل من هالمقال، وخلّه للمبتدئين» (Gulf)
 - «بدّي كاروسيل من تفريغ الحلقة هاي، خمس أفكار بس» (Levantine)
+- «اعمل هويتي» with your logo and colours (a look of your own)
+- «الشكل ده شكلي» after a post you like (keep this look)
 - «ده السكريبت، صمّمه بستايل دفتر الملاحظات» (a finished script)
 - «إيه الجديد النهارده في مجالي؟» (the news desk)
 - «عرّب البوست ده» with the slides attached (Arabize a post)
 - «اعمل إعلان عن المنتج ده» with its page (a product ad)
 - "Make a carousel about pricing your first freelance project"
 
-In a hurry? Say «بسرعة» (quick) and a smaller team works in fewer steps.
+Want to choose the cover first? Say «وريني أغلفة» (show me covers). For a post that matters say «بالفريق كله» (the whole team): two directions to choose from, the script to review before design, and the design before export.
 
 <a id="studio"></a>
 
@@ -257,7 +278,13 @@ Never. Every Arabic letter is set in real fonts by the engine. Image tools, if y
 
 <details><summary><b>Does it post to Instagram for me?</b></summary>
 
-In the Claude app and Cowork, export the kit from the Studio and post the files yourself. In Claude Code, the plugin checks the kit and remembers how you post. If you choose a connected tool, you see the account, files and caption on one card. Reply «انشر» (publish) to that card and Claude uses your tool to post, checks the live post and records its address. The plugin never asks for your keys or tokens.
+Yes, in Claude Code on a computer, the way you choose once:
+
+- **From your browser:** Claude opens Instagram while you are signed in, uploads the slides in order and writes the caption. You only need to connect Claude to your browser. For your information, Instagram's terms do not allow automated posting from the site, so the choice is yours.
+- **Through a publishing service:** connect your account to a service such as Upload-Post once.
+- **By hand:** you get the files in order with the caption and the steps. This is how it works in the Claude app and Cowork.
+
+Every time you see one card with the account, the files and the caption, and nothing is posted before you say «انشر» (publish). Claude then opens the live post and checks it. The plugin never asks for your password, keys or tokens.
 
 </details>
 
@@ -273,8 +300,8 @@ You do. You own everything you create with Carousel Studio, and nothing you expo
 
 ## Coming soon
 
-- **In a later version:** handoff to Canva, competitor analysis and a trend radar.
-- **After that:** Maghrebi Darija, and Stories and LinkedIn sizes.
+- **In the next version:** a version of the same post for each platform, and turning a carousel into a Reel.
+- **After that:** handoff to Canva, competitor analysis and a trend radar, and Maghrebi Darija.
 
 Install it now and every new feature reaches you with one update. What changed in each version is in the [changelog](CHANGELOG.md).
 

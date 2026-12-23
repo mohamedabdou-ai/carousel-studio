@@ -6,13 +6,54 @@ All notable changes to Carousel Studio (كاروسيل ستوديو) are recorde
 
 ### What is new for you
 
-- **Rebuild before sharing.** Studio pages made with 2.0 or earlier include your full brand notes and may contain unused photos. Keep those pages within your trusted circle. Rebuild the post in 2.1 for a page that leaves private notes and unused photos in your folders. Brand Home still holds your full profile.
-- **Lighter pages.** Studio packs the pictures your post uses, checks the quality of smaller copies and keeps your originals for local export. Rewrite suggestions take their cue from the post itself.
+1. **A look of your own, on every post.** Send your logo, photo and colours once and pick one of two proposals made on a topic from your field. Or say «الشكل ده شكلي» after a post you like, or send pictures of your old posts. From then on the header, cover, colours, type, cards and closing stay yours, while the words, the kind of each slide and the logo of the product you talk about change with the topic.
+2. **A whole carousel from one message.** Send an idea, a link, notes, a picture or a PDF. One message comes back with every slide in one picture, the moving cover, the caption, two alternative cover headlines, the source of each number and the Studio link. Answer «تمام», «غيّر كذا» or «انشر». Say «وريني أغلفة» to choose the cover first, or «بالفريق كله» for the whole team.
+3. **Publish the way you choose.** In Claude Code on a computer: from your own browser while you are signed in, through a publishing service you connect, or by hand. The card shows what will go out and nothing is posted before your «انشر». Instagram is the default; TikTok is posted only when you name it.
+4. **Asked once.** Your look, how you publish, the cover's motion, the logo on slides, how posts end and the first comment are settled in onboarding and never asked again. One sentence changes any of them, such as «غيّر طريقة النشر» or «غيّر هويتي».
+5. **Lighter pages that hold this post only.** A Studio page is more than a third lighter. It packs the pictures the post uses and leaves your brand notes and unused photos in your folders, and exports on your computer still use your original pictures.
+6. **Rebuild before sharing.** Studio pages made with 2.0 or earlier include your full brand notes and may contain unused photos. Keep those pages within your trusted circle, or rebuild the post in 2.1. Brand Home still holds your full profile.
 
 ### الجديد ليك
 
-- **قبل ما تشارك الصفحة، ابنيها من جديد.** صفحات 2.0 والإصدارات الأقدم فيها ملاحظات البراند كاملة، وممكن يكون فيها صور ما استخدمتهاش. خلّيها في دايرة ثقتك. لما تبني صفحة البوست بإصدار 2.1، ملاحظاتك الخاصة وصورك الزيادة بتفضل في مجلداتك. صفحة البراند لسه فيها الملف كامل.
-- **صفحات أخف.** الاستوديو بيضمّن الصور المستخدمة في البوست وبيفحص جودة النسخ الأخف، والتصدير من جهازك بيستخدم الصور الأصلية. واقتراحات إعادة الصياغة بتاخد أسلوبها من كلامك في نفس البوست.
+1. **شكل ثابت يخصك في كل بوست.** ابعت اللوجو والصورة والألوان مرة واحدة واختار من اقتراحين على موضوع من مجالك. أو قول «الشكل ده شكلي» بعد بوست عجبك، أو ابعت صور بوستاتك القديمة. بعدها الغلاف والألوان والخطوط والكروت والسلايد الأخيرة ثابتين، والكلام ونوع كل سلايد ولوجو المنتج بيتغيّروا مع الموضوع.
+2. **كاروسيل كامل من رسالة واحدة.** ابعت فكرة أو لينك أو ملاحظات أو صورة أو PDF، وهتستلم رسالة واحدة فيها كل السلايدات والغلاف المتحرك والكابشن وعنوانين بديلين ومصدر كل رقم. رد بـ«تمام» أو «غيّر كذا» أو «انشر». ولو عايز تختار الغلاف الأول قول «وريني أغلفة»، ولو البوست مهم قول «بالفريق كله».
+3. **انشر بالطريقة اللي تختارها.** في Claude Code على الكمبيوتر: من متصفحك وإنت داخل بحسابك، أو عن طريق خدمة نشر بتوصّلها، أو بإيدك. بتشوف كارت باللي هينزل، ومفيش حاجة بتنزل قبل ما تقول «انشر».
+4. **بتتسأل مرة واحدة.** شكلك وطريقة النشر وحركة الغلاف واللوجو وخاتمة البوست وأول كومنت بيتعرفوا وإنت بتعرّف البراند، ومحدش بيسألك عليهم تاني. وأي حاجة منهم بتتغيّر بجملة.
+5. **صفحة أخف فيها البوست ده بس.** صفحة الاستوديو بقت أخف بأكتر من التلت، وملاحظات البراند والصور الزيادة بتفضل في مجلداتك.
+6. **قبل ما تشارك صفحة قديمة، ابنيها من جديد.** صفحات 2.0 والإصدارات الأقدم فيها ملاحظات البراند كاملة، وممكن يكون فيها صور ما استخدمتهاش. خلّيها في دايرة ثقتك. صفحة البراند لسه فيها الملف كامل.
+
+### New
+
+- **The fixed look.** `identity.py` proposes two looks from a brand's logo, photo and colours, shows them on the same script, saves the approved one beside the brand and compiles any script into it. A look holds colours as roles, type with its size range, the header (bar, capsule or split), the cover arrangement, the art and a set of page templates (steps, big number, versus, bars, menu, timeline, quote, screenshot and more). Two pages in a row never share a layout, one signature page per post is designed for its topic, and a page that does not fit its words is reported instead of squeezed. Approval belongs to the look that was shown. A finished post in one of the seven looks can become the fixed look too, with its own slide designs and cover.
+- **Product logos.** A product's logo is asked for once, kept by name with the brand and used whenever a post is about it. Without one the product's name is written instead.
+- **The one-message lane.** One recipe of under 8 KB replaces about 150 KB of reading for an ordinary post. It keeps the Arabic editor, a source for every claimed number (an unsupported figure is cut and named), every gate, the opened pictures and the approval card. Two agents work on an ordinary post, three when a claim needs checking; the pitch, the hook duel, the panel and the Creative Director stay in the guided lane.
+- **Publishing routes.** `browser`, `tool` or `manual`, saved per brand with the account or profile name. Written recipes cover a signed-in browser and connecting a service. The approval card carries a code: a change of word, account, file, order or time after the card asks for a new one. The scripts of the plugin still publish nothing and make no network request, and nobody asks for a password, code or key.
+- **What is new, once.** A brand from an earlier version gets one short note under its first post, with the choices it was never asked about. Skipping them saves the defaults.
+
+### Fixed
+
+- A screenshot cropped again keeps the edges you named, and a picture that is no longer used can be removed without touching the original.
+- A figure you vouched for stays settled when the sentence around it is reworded, and comes back for review only when the figure, its unit or its subject changes.
+- A free design with a rule the page does not allow is refused before it is saved, with the slide, the line and what to write instead.
+- The closing slide prints one call to action in all seven looks.
+- A circled word stays readable on its own chip, and the marked words of a cover leave with their tails whole when it moves.
+- Brackets, slashes and version names keep their place inside an Arabic sentence.
+- A headline that fills the width is no longer reported as cut.
+- `remember` writes to the brand you point at when two workspaces hold a brand of the same name.
+
+### Under the hood
+
+- Engine `cs-2.1.0`. The seven looks draw every slide as 2.0 did.
+- A page carries its static parts compressed and its pictures as WebP when the copy cannot be told from the original. `--fonts current` keeps only the fonts of the post.
+- A skill carries only the shared modules its scripts use.
+- The browser steps of the checks on GitHub run independently, so one failure no longer hides the rest.
+
+### How old posts carry over
+
+- Nothing to set. The style a brand fixed stays until its creator asks for a look of their own, and all seven looks are still one sentence away.
+- Script and design approvals given in 2.0 stay valid. A post from 1.2 asks for its design approval again, as in 2.0.
+- A brand whose look was never set up gets one proposed from its own colours on its next post instead of a shipped style.
+- Rebuild a Studio page made with 2.0 or earlier before you share it.
 
 ## [2.0.0] - 2026-12-07
 
