@@ -22,6 +22,7 @@ import argparse
 import contextlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -143,7 +144,9 @@ def run_render(args, post, spec_file, brand_file, staging):
     try:
         summary = json.loads(lines[-1])
     except (IndexError, ValueError):
-        raise CSError("E_INTERNAL", "the export did not finish: %s" % (done.stderr.strip().splitlines() or ["no output"])[-1], {"exit": EXIT["internal"]})
+        said = re.findall(r"(?m)^cs-error: (E_[A-Z0-9_]+): (.+)$", done.stderr)     # not simply the last line: Node adds warnings of its own
+        code, why = said[-1] if said else ("E_INTERNAL", "the export did not finish: " + (done.stderr.strip().splitlines() or ["no output"])[-1])
+        raise CSError(code, why, {"exit": done.returncode if done.returncode in (64, 65, 66, 73) else EXIT["internal"]})
     return summary
 
 

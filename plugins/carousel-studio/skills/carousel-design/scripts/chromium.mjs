@@ -19,7 +19,7 @@ export function run(cmd, args, opts = {}) {
 }
 
 function globalNodeModules() {
-  const r = run("npm", ["root", "-g"], { shell: process.platform === "win32" });
+  const r = process.platform === "win32" ? run("npm root -g", [], { shell: true }) : run("npm", ["root", "-g"]);   // one string: Node warns about a list with a shell
   return r.code === 0 ? r.stdout.trim() : "";
 }
 
@@ -68,11 +68,11 @@ export async function launchChromium({ chromium: exe, headed = false, channelFir
   const installed = findInstalledChromium();
   if (installed) tries.push({ executablePath: installed });
   if (!channelFirst) tries.push({ channel: "chrome" }, { channel: "msedge" });
-  let lastError = null;
+  let why = null;     // a browser that is here and did not start says more than one that is not here
   for (const t of tries) {
-    try { return await engine.launch({ headless: !headed, ...t }); } catch (e) { lastError = e; }
+    try { return await engine.launch({ headless: !headed, ...t }); } catch (e) { if (!why || /is not found|doesn't exist/.test(why.message)) why = e; }
   }
-  throw new LaneError("E_NO_CAPABILITY", `No Chromium could be started (${String(lastError && lastError.message).split("\n")[0]}). Fix: pass --chromium PATH, or install Chrome.`, EXIT.INTERNAL);
+  throw new LaneError("E_NO_CAPABILITY", `No Chromium could be started (${String(why && why.message).split("\n")[0]}). Fix: pass --chromium PATH, or install Chrome.`, EXIT.INTERNAL);
 }
 
 /** True when `target` is `base` or sits inside it. Both are resolved first (links followed, as far as the target exists), then

@@ -1573,6 +1573,22 @@ class FixRound1(unittest.TestCase):
         finally:
             publish_kit.subprocess.run, publish_kit.shutil.which, publish_kit.usage.step = orig_run, orig_which, orig_step
 
+    def test_an_export_that_could_not_run_gives_the_renderers_own_reason(self):
+        import publish_kit
+        post = Post(self)
+        (post.dir / "spec.json").write_text(json.dumps(post.spec, ensure_ascii=False), encoding="utf-8")
+        brand = post.dir / "brand.json"
+        brand.write_text(json.dumps(post.brand, ensure_ascii=False), encoding="utf-8")
+        node = "(node:1) [DEP0190] DeprecationWarning: Passing args\n(Use `node --trace-deprecation ...` to show where the warning was created)\n"
+        for status, said, exit_code, words in ((70, "cs-error: E_NO_CAPABILITY: playwright-core is not installed.\n" + node, 70, "cs-error: E_NO_CAPABILITY: playwright-core is not installed."),
+                                               (65, "cs-error: E_SCHEMA: slide 3\n", 65, "cs-error: E_SCHEMA: slide 3"),
+                                               (3221225477, "", 70, "cs-error: E_INTERNAL: the export did not finish: no output")):
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err), patch.object(publish_kit.shutil, "which", return_value="node"), \
+                    patch.object(publish_kit.subprocess, "run", side_effect=lambda cmd, **kw: subprocess.CompletedProcess(cmd, status, "", said)):
+                self.assertEqual(publish_kit.main(["export", "--post", str(post.dir), "--brand", str(brand), "--video", "none"]), exit_code)
+            self.assertEqual(err.getvalue().strip(), words)
+
     def test_seal_from_takes_only_a_folder_inside_the_posts_own_folder(self):
         post = Post(self)
         (post.dir / "spec.json").write_text(json.dumps(post.spec, ensure_ascii=False), encoding="utf-8")

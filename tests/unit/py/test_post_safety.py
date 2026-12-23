@@ -164,6 +164,21 @@ class PathBoundaryTests(unittest.TestCase):
         for bad in ("../x.png", "/etc/x", "C:/x.png", "a\\b.png", "3x4//x.png", "", "3x4/../../x"):
             self.assertEqual(got[bad], "E_SCHEMA", repr(bad))
 
+    def test_when_no_browser_starts_the_message_names_the_one_that_is_here(self):
+        import shutil
+        for name in ("chromium.mjs", "usage.mjs"):
+            shutil.copy(DESIGN / name, self.root / name)
+        fake = self.root / "node_modules" / "playwright-core"
+        fake.mkdir(parents=True)
+        (fake / "package.json").write_text('{"name": "playwright-core", "type": "module", "main": "index.js"}', encoding="utf-8")
+        (fake / "index.js").write_text(
+            "const say = { chrome: 'Timeout 30000ms exceeded.\\nCall log', msedge: \"Chromium distribution 'msedge' is not found at C:/x\" };\n"
+            "export const chromium = { launch: async (o) => { throw new Error(say[o.channel] || \"Executable doesn't exist at C:/y\"); } };\n", encoding="utf-8")
+        got = self.node("import {launchChromium} from %s; try { await launchChromium(); } catch (e) { console.log(JSON.stringify([e.code, e.message])); }"
+                        % json.dumps((self.root / "chromium.mjs").as_uri()))
+        self.assertEqual(got[0], "E_NO_CAPABILITY")
+        self.assertIn("(Timeout 30000ms exceeded.)", got[1])
+
     def test_the_preview_server_refuses_a_sibling_folder_with_the_same_first_letters(self):
         base = self.root / "post"
         sibling = self.root / "post-secret"

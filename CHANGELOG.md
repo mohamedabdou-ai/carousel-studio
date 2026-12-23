@@ -58,6 +58,7 @@ All notable changes to Carousel Studio (كاروسيل ستوديو) are recorde
 - A figure can be confirmed by the place written in the post file, and short ids for hook candidates are accepted.
 - A circled word stays readable on its own chip, and the marked words of a cover leave with their tails whole when it moves.
 - Brackets, slashes and version names keep their place inside an Arabic sentence.
+- An export that cannot start says why and what to do. It used to show a line about Node.js warnings.
 - A numbered step on a hand-designed slide no longer blocks a post that uses Arabic-Indic digits (١٢٣).
 - A headline that fills the width is no longer reported as cut.
 - `remember` writes to the brand you point at when two workspaces hold a brand of the same name.
