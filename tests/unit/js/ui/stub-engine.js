@@ -29,6 +29,7 @@
   function lum(h) { var c = rgb(h).map(function (v) { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; }
   function contrast(a, b) { var x = lum(a), y = lum(b); if (x < y) { var t = x; x = y; y = t; } return (x + 0.05) / (y + 0.05); }
   function onColor(bg) { return contrast("#111111", bg) >= contrast("#FFFFFF", bg) ? "#111111" : "#FFFFFF"; }
+  function ensureContrast(fg, bg, min) { return contrast(fg, bg) >= min ? { hex: fg, changed: false, steps: 0 } : { hex: onColor(bg), changed: true, steps: 1 }; }
 
   /* ---- text ------------------------------------------------------------------------------------------------------ */
   var T = {};
@@ -307,7 +308,7 @@
   CS.core = {
     text: T, format: format, registry: R, patch: P, freeze: F, spec: S,
     schema: { validate: function () { return { ok: true, errors: [] }; } },
-    color: { contrast: contrast, mix: mix, onColor: onColor },
+    color: { contrast: contrast, mix: mix, onColor: onColor, ensureContrast: ensureContrast },
     resolve: { post: resolvePost, explain: function (tokens, path) { return { path: path, value: tokens.roles.accent, layer: "preset", steps: ["Style default"], msg: { ar: "اللون جاي من الستايل الحالي.", en: "The colour comes from the current style." } }; } },
     compose: { slots: function (el) { return Array.prototype.map.call(el.querySelectorAll('[data-edit="text"]'), function (n) { var holder = n.closest("[data-field]"); var field = holder.getAttribute("data-field"); var index = null; var li = n.closest("[data-m-i]"); if (field === "bullets" && li) index = +li.getAttribute("data-m-i"); var side = n.closest("[data-side]"); if (side) index = +side.getAttribute("data-side"); return { key: slotKey(el.getAttribute("data-cs-slide"), field, index), slot: field, el: n, role: n.getAttribute("data-role"), field: field, index: index }; }); } },
     render: { slide: renderSlide, deck: renderDeck },

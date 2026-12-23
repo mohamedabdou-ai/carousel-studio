@@ -193,7 +193,10 @@ if (realEngine) for (const from of ["cs-1.2.0", "cs-2.0.0", "current"]) await sc
       await page.evaluate(() => CS.ui.current._ctx.approve("design", { save: false }));
       saved = await spec(page);
       eq(saved.frozen.engine, await page.evaluate(() => CS.version), "current fixture");
-      if (from !== "current") saved.frozen.engine = from; // 2.0 froze the same lines and sizes
+      if (from !== "current") {   // 2.0 froze the same lines and sizes; the code is the one the released 2.0.0 Studio writes when it approves this post
+        saved.frozen.engine = from;
+        saved.approvals.design.fingerprint = "1faa34292e30a878";
+      }
       await page.evaluate(() => { sessionStorage.clear(); localStorage.clear(); });
       await page.reload();
       await page.waitForFunction(() => window.__csReady === true);
@@ -390,6 +393,19 @@ await scenario("the team log: a card under the script summary and under the desi
 /* ---- Studio 2b-1: the phone editor, the one-row top bar, three covers -------------------------------------------------------------------------- */
 const box = (page, sel) => page.locator(sel).first().boundingBox();
 const inView = (b, vw, vh) => b && b.x >= -1 && b.y >= -1 && b.x + b.width <= vw + 1 && b.y + b.height <= vh + 1;
+
+for (const [width, height, least] of [[390, 844, 250], [390, 664, 200], [360, 640, 200]]) await scenario(`first open on a ${width} by ${height} phone: the steps sit above the cover and the cover stays large`, { width, height }, async (page) => {
+  await ready(page, "/studio.html?mock=");
+  await page.click('.ui-nav-btn[data-screen="design"]');
+  await page.waitForSelector(".ui-big");
+  await page.waitForTimeout(400);
+  const [hint, slide, sheet, nav] = [await box(page, ".ui-firstrun"), await box(page, ".ui-big"), await box(page, ".ui-panel"), await box(page, ".ui-nav")];
+  if (hint.y + hint.height > slide.y || slide.height < least || slide.y + slide.height > sheet.y + 1 || sheet.y + sheet.height > nav.y + 2) throw new Error("the first screen does not fit: " + JSON.stringify([hint, slide, sheet, nav]));
+  await page.click('[data-cs-action="dismiss-hint"]');
+  await page.waitForTimeout(400);
+  eq(await page.locator(".ui-firstrun").count(), 0, "the steps are closed");
+  eq(await page.locator(".ui-quick").isVisible(), true, "the looks are back");
+});
 
 await scenario("phone Design: a look is chosen while the whole slide stays in view; the sheet pulls up, keeps the slide, works with the keyboard and reduced motion", { width: 390, height: 844 }, async (page) => {
   await ready(page, "/studio.html?mock=");

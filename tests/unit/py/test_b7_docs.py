@@ -114,7 +114,7 @@ class PublishingGuides(unittest.TestCase):
         design = support.SKILLS / "carousel-design"
         create = support.SKILLS / "carousel-create"
         root = support.REPO
-        docs = [design / "SKILL.md", create / "SKILL.md", root / "PRIVACY.md", root / "docs/CONTRACT.md",
+        docs = [design / "SKILL.md", create / "SKILL.md", root / "PRIVACY.md", root / "docs/CONTRACT-identity-publishing.md",
                 *(support.SKILLS.parent / "commands").glob("*.md"), support.SKILLS / "product-ad/references/product-source.md",
                 design / "references/posting-guide.md", design / "references/publish-flow.md",
                 *(design / "references/routes").glob("*.md"), *(root / "team").rglob("*.md"),
@@ -124,8 +124,6 @@ class PublishingGuides(unittest.TestCase):
                               r"after the first design approval[^\n.]*ask|manual\|tool(?!\|browser)|a connected publishing tool only after", re.I)
         for file in docs:
             text = file.read_text(encoding="utf-8")
-            if file.name == "CONTRACT.md":
-                text = text.split("### 8.10 ", 1)[1].split("\n---", 1)[0]
             self.assertIsNone(obsolete.search(text), file)
         flow = read("carousel-design/references/publish-flow.md")
         for word in ("routes/browser.md", "routes/connect.md", "routes/manual.md", "«انشر»", "--for-approval", "--same", "onboarding",

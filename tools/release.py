@@ -129,7 +129,7 @@ def version_sources(root: Path, version: str) -> list[tuple[str, str | None, str
     # describe their recorded engine, not this release, so they are deliberately outside this scan.
     engine_literal = re.compile(r'\bcs-[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?')
     python_version = re.compile(r'__version__\s*=\s*[\'"]([^\'"]+)')
-    candidates = {root / "docs/CONTRACT.md", root / "docs/examples/qa-report.example.json"}
+    candidates = {root / "docs/CONTRACT.md", root / "docs/CONTRACT-identity-publishing.md", root / "docs/examples/qa-report.example.json"}
     for folder in (root / "src", root / "tools", root / PLUGIN_DIR):
         candidates.update(path for path in folder.rglob("*") if path.is_file()
                           and path.suffix in {".js", ".mjs", ".py", ".html", ".css", ".json"}

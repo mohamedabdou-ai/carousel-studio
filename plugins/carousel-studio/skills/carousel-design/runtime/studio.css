@@ -1160,16 +1160,21 @@ textarea.ui-input:not(.ui-text) { resize: vertical; }
   .ui-hook-covers .ui-covers { display: flex; overflow-x: auto; gap: var(--ui-s-3); padding-block-end: var(--ui-s-1); scroll-snap-type: x proximity; }
   .ui-hook-covers .ui-cover { flex: 0 0 var(--ui-cover-card); scroll-snap-align: start; }
   .ui-hook-covers .ui-cover.is-chosen { order: -1; }
-  /* first visit: the hint is a strip over the slide, closed once and remembered */
-  /* Let the hint size the first row. The cover and the phone sheet share the space below it. */
-  .ui-app[data-ui-screen="design"] .ui-main:has(> .ui-firstrun) {
+  /* first visit: the hint is a strip above the slide, closed once and remembered. It sizes the first row; the cover and the phone sheet
+     share the space below it, and the row of small slides waits until the hint is closed, so the cover stays large enough to read.
+     While the keyboard is up the hint is out of the way. */
+  .ui-app[data-ui-screen="design"]:not(.is-keyboard) .ui-main:has(> .ui-firstrun) {
     position: fixed; inset-inline: 0; top: calc(var(--ui-sticky-height, var(--ui-top-h)) + env(safe-area-inset-top, 0px));
-    bottom: var(--ui-dock); display: grid; grid-template-rows: auto minmax(400px, 1fr); gap: 0; overflow-y: auto;
+    bottom: var(--ui-dock); display: grid; grid-template-rows: auto minmax(280px, 1fr); gap: 0; overflow-y: auto;
   }
-  .ui-main:has(> .ui-firstrun) > .ui-screen--design { grid-row: 2; grid-template-rows: minmax(0, 1fr); }
-  .ui-main:has(> .ui-firstrun) .ui-screen--design .ui-design { position: relative; inset: auto; }
+  .ui-app:not(.is-keyboard) .ui-main:has(> .ui-firstrun) > .ui-screen--design { grid-row: 2; grid-template-rows: minmax(0, 1fr); }
+  .ui-app:not(.is-keyboard) .ui-main:has(> .ui-firstrun) .ui-screen--design .ui-design { position: relative; inset: auto; }
+  .ui-app[data-ui-screen="design"].is-keyboard .ui-main > .ui-firstrun { display: none; }
+  .ui-main:has(> .ui-firstrun) .ui-stage > .ui-film { display: none; }
   .ui-app[data-ui-screen="design"]:has(.ui-design-reason:not([hidden])) .ui-main > .ui-firstrun { display: none; }
 }
+/* on a short phone, or one whose browser bars take their share, the sheet shows only its tabs until the hint is closed */
+@media (max-width: 759px) and (max-height: 780px) { .ui-main:has(> .ui-firstrun) .ui-design .ui-quick { display: none; } }
 
 /* ---- Studio 2b-2: the facts panel, what the team added, the sketch ------------------------------------------------------------------------ */
 .ui-fchk { display: grid; gap: var(--ui-s-4); max-width: 920px; padding: var(--ui-s-5); background: var(--ui-surface); border: 1px solid var(--ui-line); border-radius: var(--ui-r-3); min-width: 0; }
