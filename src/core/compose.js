@@ -258,7 +258,9 @@
   }
 
   
-  function vis(kind,cx,arg){var v=(cx.tokens.art||CS.visual?.free?.active(cx.slide))&&cx.type!=="cover"&&CS.visual;return v?.[kind]?.(...kind==="fill"?[arg.kind,cx,arg.index]:kind==="decorate"?[arg,cx]:[cx,arg]);}
+  /* A cover draws what its page asks for; one approved before 2.1 stays the way it was approved. */
+  function draws(cx){return cx.type!=="cover"||cx.slide.visual?.anchor&&!(cx.opts.frozenOk&&/-2\.0/.test(cx.spec.frozen.engine));}
+  function vis(kind,cx,arg){var v=(cx.tokens.art||CS.visual?.free?.active(cx.slide))&&draws(cx)&&CS.visual;return v?.[kind]?.(...kind==="fill"?[arg.kind,cx,arg.index]:kind==="decorate"?[arg,cx]:[cx,arg]);}
   function label(n,t,cx,o){
     o=o||{};
     var s=o.slot||"art",r=o.role||"small",f=cx.rules.platform.plugin.visual.artLabel;

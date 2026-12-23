@@ -90,7 +90,7 @@
     if (field === "bullets") v = (slide.bullets || [])[i];
     else if (field === "sides") v = ((slide.sides || [])[i] || {}).text;
     else if (field === "cta") v = slide.cta && slide.cta.text;
-    else v = slide[field];
+    else v = slide[field] ?? CS.occasion?.greets?.(spec, slide, field);
     return typeof v === "string" ? v : null;
   }
 

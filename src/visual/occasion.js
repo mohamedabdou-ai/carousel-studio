@@ -78,10 +78,15 @@
   }
 
   var occ = CS.occasion = {
+    /** The greeting line a slide carries though its spec does not: an approved layout is checked against it. */
+    greets: function (spec, slide, field) {
+      var pack = field === { cover: "kicker", cta: "bridge" }[slide.type] && CS.core.registry.getOccasion((spec.style || {}).occasionId);
+      return pack ? greetingOf(pack, { spec: spec, dialect: (spec.locale || {}).dialect || "eg" }) : null;
+    },
     /** Greeting as the cover's kicker (when the creator wrote none) and as the closing slide's bridge line. */
     prepare: function (cx, pack) {
       var g = greetingOf(pack, cx), s = cx.slide, patch, pal = pack.palette;
-      if (pal && cx.type === "cta" && cx.tokens.tones) {   // the art kit reads the tone bundle: give every tone the pack's night-and-gold bundle on the closing slide
+      if (pal && (cx.type === "cta" || cx.type === "cover" && s.visual && s.visual.anchor) && cx.tokens.tones) {   // the art kit reads the tone bundle: give every tone the pack's night-and-gold bundle on the closing slide and on a cover with a drawing
         var t = Object.assign({}, cx.tokens), b = { bg: pal.ground, surface: pal.surface, ink: pal.ink, inkMuted: pal.inkMuted, accent: pal.accent, accent2: pal.accent, onAccent: pal.onAccent, line: pal.line };
         t.tones = {}; Object.keys(cx.tokens.tones).forEach(function (k) { t.tones[k] = Object.assign({}, cx.tokens.tones[k], b); });
         cx.tokens = t;
@@ -109,7 +114,7 @@
         var dec = root.querySelector(".cs-decor"); if (dec && dec.nextSibling) root.insertBefore(gm, dec.nextSibling); else root.appendChild(gm);
       }
       var counter = root.querySelector(".cs-counter");
-      if (pal && cx.type === "cta" && counter) counter.style.color = pal.ink;
+      if (pal && counter && (cx.type === "cta" || cx.type === "cover" && counter.style.color)) counter.style.color = pal.ink;   // on a cover only where the drawing kit has coloured it
       if (cx.type === "cover" && cx.variant !== "presenter") {
         var content = root.querySelector(".cs-content");
         if (content) content.style.paddingBlockStart = (BAND_H + 16) + "px";

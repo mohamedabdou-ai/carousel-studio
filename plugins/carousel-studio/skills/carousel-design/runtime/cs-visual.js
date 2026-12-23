@@ -115,7 +115,9 @@ V.decorate=(r,c)=>{
 if(V.free?.active(c.slide)){r.dataset.free="1";r.dataset.tone="base";return;}
 var q=s=>r.querySelector(s),m=q(".cs-content");M.set(m,c);
 var sl=q(".cs-anchor-slot"),k=kind(c);c.o=[];
-if(sl){m.dataset.recipe=c.recipe;r.dataset.anchorKind=c.v.anchor.kind;if(c.anchorMin)sl.style.minHeight=c.anchorMin+"px"}
+if(sl){m.dataset.recipe=c.recipe;r.dataset.anchorKind=c.v.anchor.kind;if(c.anchorMin)sl.style.minHeight=c.anchorMin+"px";
+// The faint number stands where the drawing now stands: it goes back above the title, and only its foot never shows.
+if(c.variant==="ghost-number"&&!(c.opts.frozenOk&&/-2\.0/.test(c.spec.frozen.engine)))r.dataset.variant="base"}
 r.dataset.tone=c.tone;
 if(c.tone!=="base")["bg","surface","ink","inkMuted","accent","accent2","onAccent","line"].forEach(k=>r.style.setProperty("--cs-"+({inkMuted:"ink-muted",accent2:"accent-2",onAccent:"on-accent"}[k]||k),c.a.tokens[k]));
 var counter=q(".cs-counter");if(counter)counter.style.color=C.color.onColor(c.a.tokens.bg);
@@ -137,12 +139,21 @@ V.anchorSync=(r,o)=>{var m=r.querySelector(".cs-content"),c=M.get(m),n=r.querySe
 var f=o.frozen,b=f?c.box:{w:n.clientWidth,h:n.clientHeight},changed=!f&&b.w>0&&b.h>0&&(Math.abs(b.w-c.box.w)>2||Math.abs(b.h-c.box.h)>2);
 if(changed){c.box=b;var a=build(c);if(a)n.replaceChildren(a.el);else{back(c,r);n.remove();delete m.dataset.recipe;delete r.dataset.anchorKind}}C.freeze.visual.set(c.id,{anchor:c.box});return changed;
 };
+// A cover's words come first: its drawing leaves when it alone keeps the headline under the size a thumbnail needs.
+function crowds(r,c,n){
+if(c.type!=="cover")return false;
+var h=r.querySelector('[data-slot="headline"]'),t=c.rules.platform.plugin.thumbnail,reads=()=>parseFloat(getComputedStyle(h).fontSize)*t.widthPx/r.offsetWidth>=t.heroPassPx;
+if(reads())return false;
+var p=n.parentNode,x=n.nextSibling;
+n.remove();C.fit.fitSlide(r,c.tokens);
+if(reads())return p.insertBefore(n,x);
+p.insertBefore(n,x);C.fit.fitSlide(r,c.tokens)}
 // Prediction cannot guarantee that a display word or plate fits the real font.
 // If the measured composition fails at its floors, restore the native slots.
 // A demo has no native twin, so its mock must stay and report a genuine failure.
 V.anchorFit=(r,report,o)=>{var m=r.querySelector('.cs-content'),c=M.get(m),n=r.querySelector('.cs-anchor-slot');
-if(o.frozen||report.ok||!c||!n||c.slide.demo?.lines?.length&&/^mock:/.test(kind(c)))return false;
-back(c,r);n.remove();delete m.dataset.recipe;delete r.dataset.anchorKind;
+if(o.frozen||!c||!n||report.ok&&!crowds(r,c,n)||c.slide.demo?.lines?.length&&/^mock:/.test(kind(c)))return false;
+back(c,r);n.remove();delete m.dataset.recipe;delete r.dataset.anchorKind;r.dataset.variant=c.variant;
 r.querySelectorAll('[data-widened]').forEach(n=>{n.style.removeProperty('inline-size');delete n.dataset.widened});
 C.freeze.visual.set(c.id,null);return true;
 };
@@ -747,7 +758,7 @@ V.begin(c);return(c.v.anchor&&build(c,true)?.labels?.find(x=>x.index===+m[2])?.t
   }
 
   function keywords(t) {
-    const S = V._.stem, st = S ? S.tbl().stop : {}, skip = /^(?:و|ف)?(?:عايز|عاوز|محتاج|احفظها|احفظ|ابعت|اكتب|ابدأ|حط|اقطع|الخلاصة|لازم|مفيش|اللي|عشان|علشان|كده|أول|آخر|أقل|أكتر|ده|دي|بس|مش|the|and|your|this|that|with|want|save|send|start|write)$/i;
+    const S = V._.stem, st = S ? S.tbl().stop : {}, skip = /^(?:و|ف)?(?:عايز|عاوز|محتاج|احفظها|احفظ|ابعت|اكتب|ابدأ|حط|اقطع|الخلاصة|لازم|مفيش|اللي|عشان|علشان|كده|أول|آخر|أقل|أكتر|ده|دي|بس|مش|[اأإتنيهب]{0,2}رجع\S*|شارك\S*|تابع\S*|the|and|your|this|that|with|want|save|send|start|write|come|back|again|later|when|then|them|need|keep|have|from|into|before|after|share|follow|here|you|why|how|what|who|where|which)$/i;
     return clean(t).split(SPLIT).filter((x) => x.length > 2 && !skip.test(x) && !S.cands(S.norm(x)).some((w) => st[w] || skip.test(w)) && !/^[0-9]+$/.test(x)).sort((a, b) => b.length - a.length);
   }
 
@@ -1767,10 +1778,15 @@ CS.visual._.register("settle",settle)})();
   }
 
   var occ = CS.occasion = {
+    /** The greeting line a slide carries though its spec does not: an approved layout is checked against it. */
+    greets: function (spec, slide, field) {
+      var pack = field === { cover: "kicker", cta: "bridge" }[slide.type] && CS.core.registry.getOccasion((spec.style || {}).occasionId);
+      return pack ? greetingOf(pack, { spec: spec, dialect: (spec.locale || {}).dialect || "eg" }) : null;
+    },
     /** Greeting as the cover's kicker (when the creator wrote none) and as the closing slide's bridge line. */
     prepare: function (cx, pack) {
       var g = greetingOf(pack, cx), s = cx.slide, patch, pal = pack.palette;
-      if (pal && cx.type === "cta" && cx.tokens.tones) {   // the art kit reads the tone bundle: give every tone the pack's night-and-gold bundle on the closing slide
+      if (pal && (cx.type === "cta" || cx.type === "cover" && s.visual && s.visual.anchor) && cx.tokens.tones) {   // the art kit reads the tone bundle: give every tone the pack's night-and-gold bundle on the closing slide and on a cover with a drawing
         var t = Object.assign({}, cx.tokens), b = { bg: pal.ground, surface: pal.surface, ink: pal.ink, inkMuted: pal.inkMuted, accent: pal.accent, accent2: pal.accent, onAccent: pal.onAccent, line: pal.line };
         t.tones = {}; Object.keys(cx.tokens.tones).forEach(function (k) { t.tones[k] = Object.assign({}, cx.tokens.tones[k], b); });
         cx.tokens = t;
@@ -1798,7 +1814,7 @@ CS.visual._.register("settle",settle)})();
         var dec = root.querySelector(".cs-decor"); if (dec && dec.nextSibling) root.insertBefore(gm, dec.nextSibling); else root.appendChild(gm);
       }
       var counter = root.querySelector(".cs-counter");
-      if (pal && cx.type === "cta" && counter) counter.style.color = pal.ink;
+      if (pal && counter && (cx.type === "cta" || cx.type === "cover" && counter.style.color)) counter.style.color = pal.ink;   // on a cover only where the drawing kit has coloured it
       if (cx.type === "cover" && cx.variant !== "presenter") {
         var content = root.querySelector(".cs-content");
         if (content) content.style.paddingBlockStart = (BAND_H + 16) + "px";

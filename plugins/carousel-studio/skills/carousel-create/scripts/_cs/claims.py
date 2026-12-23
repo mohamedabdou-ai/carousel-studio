@@ -241,6 +241,9 @@ def parse_ref(spec: dict, ref: str) -> dict:
 
 def add_manual(spec: dict, where: str, text: str, kind: str) -> dict:
     fields = present_texts(spec)
+    spelt = re.fullmatch(r"(s[0-9]+\.[a-z]+)\.([0-9]+)\.([a-z]+)", where)   # "s04.items.2.text", the way the spec spells the place
+    if spelt:
+        where = next((w for w in ("%s-%s.%s" % spelt.group(1, 3, 2), "%s.%s" % spelt.group(1, 2)) if w in fields), where)
     if where not in fields:
         raise ValueError("no text at %s; valid places: %s" % (where, ", ".join(sorted(fields)[:12])))
     if " ".join(text.split()) not in fields[where]:

@@ -1,9 +1,10 @@
 // The creator's identity on real pixels (CONTRACT 6.4b): every page template that ships, with its fewest and its most words at every number of points, in three invented looks.
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import { spawnSync } from 'node:child_process';
-import { ROOT, withFreeStudio } from '../../../visual/free-harness.mjs';
+import { ROOT, SK, withFreeStudio } from '../../../visual/free-harness.mjs';
 
 const made = spawnSync(process.env.PYTHON || 'python', ['-B', '-X', 'utf8', path.join(ROOT, 'tests/fixtures/identity/pages.py')], { encoding: 'utf8', maxBuffer: 1 << 28 });
 
@@ -128,6 +129,78 @@ test('the creator\'s identity', { concurrency: 4 }, async t => {
         if (chosen) assert.deepEqual(lines, ['ليه عجينتك', 'مش بتخمر؟'], name);
         else assert.ok(lines.length > 1 && lines.join(' ') === 'ليه عجينتك مش بتخمر؟', name + ' ' + lines);
         assert.notEqual(status, 'overflow', name);
+      }
+    });
+
+    await t.test('the cover of a ready look draws what its post is about, and only where the page asks for it', async () => {
+      const covers = { ar: ['ليه عجينتك\nمش ==بتخمر==؟', 'ليه عجينتك مش بتخمر حتى ==دلوقتي==؟', 'خبز البيت', 'السبب مش في الدقيق'], en: ['Why your dough\n==will not rise==', 'The one reason your dough ==stays flat==', 'Home baking', 'It is not the flour'] };
+      const rows = await page.evaluate(async covers => {
+        const rows = [], visual = { anchor: { kind: 'field', icon: 'croissant' } };
+        for (const look of ['creator', 'heritage', 'interface', 'notebook', 'poster', 'presence', 'swiss']) for (const [lang, [short, long, kicker, sub]] of Object.entries(covers)) for (const words of [{ headline: short }, { headline: long, kicker, sub }]) {
+          const spec = { specVersion: 1, id: 'post-20261223-0009', rev: 1, format: 'carousel', locale: { dialect: lang === 'en' ? 'en' : 'eg', digits: 'western' }, canvas: { preset: 'ig-3x4', w: 1080, h: 1440 }, style: { presetId: look + '@1.0' },
+            slides: [{ id: 's01', n: 1, type: 'cover', ...words, visual }, { id: 's02', n: 2, type: 'cta', title: 'x', cta: { kind: 'save', text: 'x' } }] };
+          const tokens = CS.core.resolve.post(spec, null), row = { name: [look, lang, words.sub ? 'full' : 'short'].join(' ') };
+          const draw = async (key, opts) => {
+            const deck = await CS.core.render.deck(spec, null, { mode: 'export', ...opts });
+            try {
+              const root = deck.slides[0].el, slot = root.querySelector('.cs-anchor-slot'), hero = root.querySelector('[data-slot="headline"]');
+              row[key] = { counter: getComputedStyle(root.querySelector('.cs-counter') || root).color, box: slot && [slot.offsetWidth, slot.offsetHeight], art: !!slot?.querySelector('svg'), size: parseFloat(getComputedStyle(hero).fontSize), lines: CS.core.fit.measureLines(hero).text.map(t => t.trim()) };
+              if (!words.sub && (key === 'fresh' || key === 'none')) row[key + 'Bad'] = Array.from(await CS.qa.runRendered({ spec, deck }, {})).filter(f => f.slide === 's01' && f.sev !== 'NOTE').map(f => [f.sev, f.rule, f.el, f.msg.en].join(' '));
+              if (key === 'fresh') spec.frozen = CS.core.freeze.capture(deck.slides, spec, tokens);
+            } finally { deck.dispose(); }
+          };
+          await draw('fresh', { useFrozen: false });
+          await draw('again', {});
+          const held = JSON.stringify(spec.frozen);
+          for (const v of Object.values(spec.frozen.visual || {})) if (v && typeof v === 'object') delete v.s01;
+          for (const k of Object.keys(spec.frozen.sizes)) if (k.startsWith('s01.art.')) delete spec.frozen.sizes[k];
+          spec.frozen.engine = 'cs-2.0.0';
+          await draw('before', {});          // approved by a version that drew nothing on a cover
+          spec.frozen = JSON.parse(held); delete spec.slides[0].visual;
+          await draw('none', { useFrozen: false });
+          rows.push(row);
+        }
+        return rows;
+      }, covers);
+      assert.equal(rows.length, 28);
+      const rules = list => list.map(x => x.split(' ').slice(0, 3).join(' ')).filter(x => x !== 'FIX T1.hero-small s01.headline'), pass = 14 * 1080 / 130;
+      for (const { name, fresh, again, before, none, freshBad = [], noneBad = [] } of rows) {
+        assert.deepEqual(again, fresh, name + ': an approved cover is the cover that was approved');
+        assert.deepEqual([before.box, before.counter], [null, none.counter], name + ': approved before covers carried drawings');
+        assert.equal(none.box, null, name + ': nothing is drawn that the page did not ask for');
+        assert.deepEqual(rules(freshBad).filter(x => !rules(noneBad).includes(x)), [], name + ': the drawing brings no fault of its own');
+        if (none.size >= pass) assert.ok(fresh.size >= pass, name + ': the headline still reads on a thumbnail ' + fresh.size);
+        if (name.endsWith('short')) assert.ok(fresh.art && fresh.box[0] >= 800 && fresh.box[1] >= 260, name + ' ' + fresh.box);
+      }
+    });
+
+    await t.test('a drawing wears the colours of its season, and takes the place of the faint number behind it', async () => {
+      const pack = JSON.parse(fs.readFileSync(path.join(SK, 'occasions/ramadan-2027/pack.json'), 'utf8'));
+      const rows = await page.evaluate(async pack => {
+        CS.core.registry.registerOccasion(pack);
+        const rows = [], anchor = { kind: 'field', icon: 'croissant' }, words = { title: 'جرّب كوب المية', body: 'حط معلقة خميرة في كوباية مية.' };
+        for (const look of ['creator', 'interface', 'notebook', 'presence', 'swiss']) {
+          const spec = { specVersion: 1, id: 'post-20261223-0010', rev: 1, format: 'carousel', locale: { dialect: 'eg', digits: 'western' }, canvas: { preset: 'ig-3x4', w: 1080, h: 1440 }, style: { presetId: look + '@1.0', occasionId: pack.id },
+            slides: [{ id: 's01', n: 1, type: 'cover', headline: 'ليه عجينتك\nمش ==بتخمر==؟', visual: { anchor } }, { id: 's02', n: 2, type: 'item', variant: 'ghost-number', ...words, visual: { anchor, recipe: 'under', tone: 'base' } },
+              { id: 's03', n: 3, type: 'item', variant: 'ghost-number', ...words, visual: { anchor: { kind: 'none' } } }, { id: 's04', n: 4, type: 'cta', title: 'x', cta: { kind: 'save', text: 'x' } }] };
+          const look2 = async opts => {
+            const deck = await CS.core.render.deck(spec, null, { mode: 'export', ...opts });
+            try {
+              const bad = opts.useFrozen === false ? Array.from(await CS.qa.runRendered({ spec, deck }, { gates: ['D4', 'D2', 'D9'] })).filter(f => f.sev === 'BLOCK' || f.sev === 'FIX').map(f => [f.slide, f.rule, f.el].join(' ')) : [];
+              if (opts.useFrozen === false) spec.frozen = CS.core.freeze.capture(deck.slides, spec, CS.core.resolve.post(spec, null));
+              return { ok: deck.frozenOk, variants: deck.slides.slice(1, 3).map(s => s.el.dataset.variant), art: deck.slides[0].el.querySelector('.cs-anchor-slot')?.innerHTML.toLowerCase().includes(pack.palette.accent.toLowerCase()), bad };
+            } finally { deck.dispose(); }
+          };
+          const fresh = await look2({ useFrozen: false }), again = await look2({});
+          spec.frozen.engine = 'cs-2.0.0';
+          rows.push({ look, fresh, again, old: (await look2({})).variants });
+        }
+        return rows;
+      }, pack);
+      for (const { look, fresh, again, old } of rows) {
+        assert.deepEqual([fresh.bad, fresh.art, fresh.variants[0], again.ok], [[], true, 'base', true], look);
+        assert.deepEqual([again.art, again.variants], [fresh.art, fresh.variants], look);
+        assert.deepEqual(old, [fresh.variants[1], fresh.variants[1]], look + ': a page approved in 2.0 stays as it was approved');
       }
     });
 

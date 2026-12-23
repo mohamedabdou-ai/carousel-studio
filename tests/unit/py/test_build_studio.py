@@ -192,6 +192,11 @@ class BuilderCase(unittest.TestCase):
 
 
 class TestBuild(BuilderCase):
+    def test_a_post_without_a_brand_still_opens(self):
+        run = self.build("--view", "design", brand=False)
+        self.assertEqual(run.code, 0, run.err)
+        self.assertNotIn("stillCover", self.block(run.page, "cs-config"))
+
     def test_studio_page_has_every_block_of_the_contract(self):
         run = self.build("--view", "design")
         self.assertEqual(run.code, 0, run.err)

@@ -10,7 +10,6 @@ from __future__ import annotations
 import ast
 import json
 import os
-import re
 import shutil
 import subprocess
 import sys
@@ -80,7 +79,7 @@ class Interface(unittest.TestCase):
         text = SCRIPT.read_text(encoding="utf-8")
         modules = {a.name.split(".")[0] for n in ast.walk(ast.parse(text)) if isinstance(n, ast.Import) for a in n.names}
         modules |= {n.module.split(".")[0] for n in ast.walk(ast.parse(text)) if isinstance(n, ast.ImportFrom) and n.module}
-        self.assertEqual(modules, {"argparse", "json", "sys", "pathlib", "_cs"})
+        self.assertEqual(modules, {"argparse", "json", "re", "sys", "pathlib", "_cs"})
         for bad in ("urllib", "socket", "requests", "analytics", "random", "datetime", "input("):
             self.assertNotIn(bad, text)
 
@@ -88,10 +87,11 @@ class Interface(unittest.TestCase):
         support.prepare("carousel-design")
         try:
             from _cs import lint  # noqa: PLC0415
-            lines = re.findall("[ء-ي][ء-ي ]*[ء-ي]", SCRIPT.read_text(encoding="utf-8"))
-            self.assertTrue(lines)
-            for line in lines:
-                self.assertEqual(lint.lint_text(line, dialect="msa-white", digits="western"), [], line)
+            # the script has no Arabic of its own: the reason it shows is a sentence of the data, one per dialect (Maghrebi has no linter)
+            shown = json.loads((support.SKILLS / "carousel-design/data/icons/stem.json").read_text(encoding="utf-8"))["why"]
+            for dialect, name in (("eg", "eg"), ("gulf", "gulf"), ("lev", "levant"), ("msa", "msa-white")):
+                line = shown[dialect].replace("{n}", "wallet").replace("{w}", "فلوس")
+                self.assertEqual(lint.lint_text(line, dialect=name, digits="western"), [], line)
         finally:
             support.cleanup()
 

@@ -50,7 +50,7 @@ from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 try:
-    from _cs import CSError, __version__, approval, claims as csclaims, hook_history, paths, qa as csqa, report as csreport, rules as cs_rules, schema, text as cstext
+    from _cs import CSError, __version__, approval, claims as csclaims, drawing, hook_history, paths, qa as csqa, report as csreport, rules as cs_rules, schema, text as cstext
 except ImportError as exc:  # the shared package is synced next to the scripts
     sys.stderr.write("cs-error: E_DEP_LOAD: the shared _cs package is missing next to this script: %s\n" % exc)
     sys.exit(70)
@@ -707,6 +707,13 @@ def next_id(out_dir: Path) -> str:
     return out_dir.name if m else "post-%s-0001" % _dt.date.today().strftime("%Y%m%d")
 
 
+def ready_look(brand: dict, named: str | None) -> bool:
+    """Does this post wear one of the ready looks: the one its creator named now, or the one they keep and have no look of their own beside it?"""
+    ext = brand.get("ext") or {}
+    kept = ext.get("styleChoice") not in (None, "", "ask") or ((brand.get("onboarding") or {}).get("sections") or {}).get("visual") == "done"
+    return bool(named) or kept and not ext.get("identity")
+
+
 def make_spec(args, raw: str, brand: dict) -> tuple[dict, list]:
     loc = dict(brand.get("locale") or {})
     digits = loc.get("digits") or "western"
@@ -769,6 +776,9 @@ def make_spec(args, raw: str, brand: dict) -> tuple[dict, list]:
     spec["locale"].setdefault("digits", digits)
     spec["locale"].setdefault("appLanguage", "en" if en else "ar")
     spec["locale"].setdefault("swipeCue", "arrow-ltr" if spec["locale"]["appLanguage"] == "en" else "arrow-rtl")
+    if getattr(args, "lane", None) == "one" and ready_look(brand, args.style) and not (preset_id.startswith("presence@") and (brand.get("visual") or {}).get("presenter")):
+        # One message has nobody to dress the cover of a ready look: it shows what the post is about under its words. A photo or a portrait takes that place.
+        cover["visual"] = {"anchor": dict({"kind": "field"}, **drawing.cover_art(spec, spec["locale"]["dialect"]))}
     spec["cover"] = {"motion": pick_motion(spec, load_preset(preset_id), Path(args.out), notes)}
     standing = {k: (brand.get("ext") or {}).get(k) for k in ("coverKind", "logoChoice", "ctaKind", "firstComment") if (brand.get("ext") or {}).get(k) not in (None, "", "ask")}
     if standing:
@@ -1196,6 +1206,10 @@ def capture_design(previous: dict, fresh: dict, record: dict, explicit_style: bo
         apply_fill(predicted, copy.deepcopy(record["fill"]))
     replay_edits(predicted, record, managed)
     live, then = authored_design(previous, managed), authored_design(predicted, managed)
+    # The drawing on the cover is the script's own: as long as nobody touched it, it follows the words.
+    first = previous["slides"][0]["id"]
+    if record.get("coverArt") and live["slides"].get(first, {}).get("visual") == record["coverArt"]:
+        live["slides"][first]["visual"] = then["slides"].get(first, {}).get("visual")
     change = {"post": {}, "slides": {}}
     for sid, row in live["slides"].items():
         old, diff = then["slides"].get(sid, {}), {}
@@ -1756,7 +1770,8 @@ def main(argv=None) -> int:
             raise CSError("E_INPUT", "the brand must be a JSON object")
         with post_lock(spec_path):
             budget_file = spec_path.with_name("team-budget.json")
-            if a.lane and budget_file.exists() and read_json(budget_file).get("lane") != a.lane:
+            lane = read_json(budget_file).get("lane") if budget_file.exists() else a.lane
+            if a.lane and lane != a.lane:
                 raise CSError("E_CONFLICT", "This post already has a different lane. Record a creator decision with team_budget.py change-lane first.")
             before = spec_path.read_bytes() if spec_path.exists() else None
             previous = read_json(spec_path) if before is not None else None
@@ -1780,7 +1795,10 @@ def main(argv=None) -> int:
                 # because a changed cover would clear the script approval of a post that was fine.
                 # In one, a deliberate headline break belongs to the hero. The creator-script importer still splits two beats.
                 a.first_import = not a.lane and previous is None and not record_path(spec_path).exists()
+                if lane == "one":
+                    a.lane = lane   # a post written again keeps the lane it was made in
                 spec, notes = make_spec(a, raw, brand)
+                drawn = copy.deepcopy(spec["slides"][0].get("visual"))
                 if previous is not None and previous.get("slides") and spec.get("slides"):
                     # The same words keep the shape the post already has (a rebuild never re-splits an old cover, nor joins a split one).
                     old, new = previous["slides"][0], spec["slides"][0]
@@ -1809,6 +1827,8 @@ def main(argv=None) -> int:
                 reconcile_fill(previous, record, managed)
                 if a.script:
                     capture_design(previous, spec, record, bool(a.style), managed)
+            if a.script:
+                record["coverArt"] = drawn
             if a.fill:
                 fill = read_json(Path(a.fill))
                 if not isinstance(fill, dict):

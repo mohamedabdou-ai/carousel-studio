@@ -51,6 +51,20 @@ class ClaimTests(unittest.TestCase):
             for key in ("id", "where", "text", "status"):
                 self.assertIn(row[key], line)
 
+    def test_a_claim_is_found_where_the_spec_spells_its_place(self):
+        sys.path.insert(0, str(SCRIPTS))
+        try:
+            from _cs import claims
+        finally:
+            sys.path.remove(str(SCRIPTS))
+        spec = {"slides": [{"id": "s04", "n": 4, "type": "step", "title": "t", "items": [{"title": "One", "text": "saved 37%", "value": "5"}]}]}
+        for where, text, key in (("s04.items.0.text", "saved 37%", "s04.items-text.0"), ("s04.items.0.title", "One", "s04.items.0"),
+                                 ("s04.items.0.value", "5", "s04.items-value.0"), ("s04.items-text.0", "saved 37%", "s04.items-text.0")):
+            self.assertEqual(claims.add_manual(spec, where, text, "number")["where"], key)
+        for where in ("s04.items.3.text", "s09.items.0.text"):
+            with self.assertRaisesRegex(ValueError, "no text at"):
+                claims.add_manual(spec, where, "saved 37%", "number")
+
     def test_review_preserves_creator_words_and_resets_when_copy_changes(self):
         listing = self.edit("claim", "list")
         candidate = next(c for c in listing["claims"] if "37%" in c["text"])

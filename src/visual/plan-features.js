@@ -48,7 +48,7 @@
   }
 
   function keywords(t) {
-    const S = V._.stem, st = S ? S.tbl().stop : {}, skip = /^(?:و|ف)?(?:عايز|عاوز|محتاج|احفظها|احفظ|ابعت|اكتب|ابدأ|حط|اقطع|الخلاصة|لازم|مفيش|اللي|عشان|علشان|كده|أول|آخر|أقل|أكتر|ده|دي|بس|مش|the|and|your|this|that|with|want|save|send|start|write)$/i;
+    const S = V._.stem, st = S ? S.tbl().stop : {}, skip = /^(?:و|ف)?(?:عايز|عاوز|محتاج|احفظها|احفظ|ابعت|اكتب|ابدأ|حط|اقطع|الخلاصة|لازم|مفيش|اللي|عشان|علشان|كده|أول|آخر|أقل|أكتر|ده|دي|بس|مش|[اأإتنيهب]{0,2}رجع\S*|شارك\S*|تابع\S*|the|and|your|this|that|with|want|save|send|start|write|come|back|again|later|when|then|them|need|keep|have|from|into|before|after|share|follow|here|you|why|how|what|who|where|which)$/i;
     return clean(t).split(SPLIT).filter((x) => x.length > 2 && !skip.test(x) && !S.cands(S.norm(x)).some((w) => st[w] || skip.test(w)) && !/^[0-9]+$/.test(x)).sort((a, b) => b.length - a.length);
   }
 

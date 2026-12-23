@@ -26,7 +26,7 @@ import re
 from html import escape
 from html.parser import HTMLParser
 
-from . import CSError, canon, free, icons, paths, text
+from . import CSError, canon, drawing, free, icons, paths, text
 
 KINDS = ("step", "number", "versus", "list", "tiles", "check", "quote", "statement", "bars", "menu", "prices", "shot", "photo", "timeline", "chat", "poster", "closing")
 CTA_ICONS = {"save": "bookmark", "send": "send", "question": "message-circle", "keyword-dm": "message-circle", "follow": "user-plus"}
@@ -135,40 +135,9 @@ def _number(value) -> float | None:
     return float(m.group(1).replace(",", ".")) if m else None
 
 
-# Marks that say yes, no, again or why, and nothing about the subject: drawn only when the words name nothing better.
-SIGNS = frozenset("check check-check circle-check x circle-x circle-question-mark circle-alert info octagon repeat repeat-2 refresh-cw ellipsis type hash".split())
-
-
-def said(slide: dict) -> list:
-    """What a slide says, as the icon search reads it: the title in full, the line under it for less."""
-    pairs = (("title", "headline"), 100), (("body", "sub"), 60)
-    return [{"text": text.strip_markup(str(v)), "w": w} for keys, w in pairs for v in [next((slide[k] for k in keys if _full(slide.get(k))), None)] if v]
-
-
 def topic_art(slide: dict, dialect: str = "eg", topic=()) -> dict:
-    """The drawing of the slide's subject: the plan's own choice, else the icon pack's best match for its words. ``{}`` when nothing fits.
-
-    ``topic`` is the subject of the whole post (``icons.topic``): it settles a word with two meanings, and it is what a slide draws when its own words name nothing.
-    """
-    a = (slide.get("visual") or {}).get("anchor") or {}
-    if a.get("object"):
-        return {"data-object": a["object"]}
-    if a.get("icon") and icons.has(a["icon"]):
-        return {"data-icon": a["icon"]}
-    words = said(slide)
-    hits = icons.find(words, dialect, 30, topic=topic) if words else []
-    if not hits:
-        return {}
-    top = max(h["score"] for h in hits)
-    named = [h for h in hits if h["name"] not in SIGNS and h["score"] >= 0.4 * top] or hits
-    line, drawn = " ".join(w["text"] for w in words), {c["id"]: c["icons"] for c in icons.concepts(words, dialect, topic)}
-
-    def order(hit):
-        """The strongest match; of equals, the word the reader meets first, then the drawing that shows it best."""
-        at, own = line.find(hit["via"]) if hit["via"] else -1, drawn.get(hit["concept"]) or []
-        return -hit["score"], at if at >= 0 else len(line), own.index(hit["name"]) if hit["name"] in own else 0
-
-    return {"data-icon": min(named, key=order)["name"]}
+    """The drawing of the slide's subject (``drawing.art``), as the attribute a template writes. ``{}`` when nothing fits."""
+    return {"data-" + k: v for k, v in drawing.art(slide, dialect, topic).items()}
 
 
 def kind_of(slide: dict) -> str:
@@ -561,7 +530,7 @@ def compile_post(spec: dict, identity: dict, *, product: dict | None = None, ass
            "assets": {a.get("id"): a for a in out["assets"]}}
     ctx["preset"] = preset
     ctx["dir"] = "ltr" if ctx["dialect"] == "en" else "rtl"
-    ctx["topic"] = icons.topic([f for slide in out["slides"] for f in said(slide)], ctx["dialect"])
+    ctx["topic"] = icons.topic([f for slide in out["slides"] for f in drawing.said(slide)], ctx["dialect"])
     used = {}
     for row in recent[-2:]:
         for i in row:
@@ -583,12 +552,8 @@ def compile_post(spec: dict, identity: dict, *, product: dict | None = None, ass
                 continue
             has_picture = cover.get("photo") or (slide.get("media") or {}).get("assetId") or (out.get("cover") or {}).get("presenter")
             if not named and not has_picture:
-                # The headline, then what the post is about, then the line under the headline, then the other slides.
-                about = {"title": slide.get("headline")}, {"title": (out.get("brief") or {}).get("topic")}, slide
-                art = next((a for a in (topic_art(s, ctx["dialect"]) for s in about) if a), None) or topic_art(slide, ctx["dialect"], ctx["topic"])
-                # A legible, replaceable mark even for an unfamiliar proper name.
-                art = art or {"data-icon": "lightbulb"}
-                slide["visual"] = dict(visual, anchor=dict({"kind": "icon"}, **{k[5:]: v for k, v in art.items()}))
+                art = drawing.cover_art(out, ctx["dialect"], ctx["topic"])
+                slide["visual"] = dict(visual, anchor=dict({"kind": "icon"}, **art))
                 report["guessed"].append({"id": slide["id"], "icon": next(iter(art.values()))})
             previous = "full"
             continue

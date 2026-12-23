@@ -313,6 +313,7 @@
 
   const DEFAULT_CLITICS = ["و", "ف", "ب", "ل", "ك", "ال", "وال", "بال", "كال", "فال", "لل", "ولل"];
   const DEFAULT_BIND_LABELS = ["خطوة", "رقم", "نصيحة", "جزء", "حلقة", "فكرة", "أداة", "مرحلة", "درس", "قاعدة", "فصل", "سلايد", "صفحة", "خيار", "طريقة", "غلطة", "خطأ", "مثال", "نسخة", "إصدار", "يوم", "أسبوع", "مستوى", "مرتبة", "ترتيب"];
+  const RE_TO = /^(إلى|الى|لحد|حتى)$/;
   let bindCache = { source: null, set: null };
 
   function bindLabelSet() {
@@ -344,10 +345,12 @@
 
   /** In place: the single ordinary space between "number + Arabic word" and "bind-label + number" becomes U+00A0. */
   function bindTokens(tokens) {
+    const num = i => tokens[i]?.kind === "number";
     for (let i = 0; i + 2 < tokens.length; i++) {
       const a = tokens[i], sp = tokens[i + 1], b = tokens[i + 2];
       if (sp.kind !== "space" || sp.text !== " ") continue;
-      if ((a.kind === "number" && b.kind === "ar") || (a.kind === "ar" && b.kind === "number" && isBindLabel(a.text))) sp.text = NBSP;
+      /* a range breaks before "to" */
+      if (num(i) ? b.kind === "ar" && !(RE_TO.test(b.text) && num(i + 4)) : a.kind === "ar" && num(i + 2) && (isBindLabel(a.text) || RE_TO.test(a.text) && num(i - 2))) sp.text = NBSP;
     }
     return tokens;
   }

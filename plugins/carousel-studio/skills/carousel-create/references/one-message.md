@@ -11,7 +11,7 @@ Only supplied links. Unreadable? Ask for copy. W/brief.md, 5 lines — audience 
 
 ## 3 Write once
 5–9 slides with cover. IDs via `python C/hook_features.py --catalog --brand BFILE --dialect L`. W/hooks.json — ≥8 distinct {id,family,templateId,cover,slide2} from ≥3 families. Prefer linked packs. Match skeleton exactly. No fit? Swap templateId for freeReason. Score `python C/hook_features.py --batch W/hooks.json --lane one --brand BFILE --dialect L`. Fix until summary.ok.
-W/script.md — “Slide 1 — الغلاف” above headline, “Slide 2 — Title” above body (≤12 words total). W/fill.json = {bridges:[one per inner],caption:{firstLine,keywordLine,body,cta,hashtags:["#…"]},perSlide:[],alt:[],edits:{s03:{...}}}. Mirror the action. One caption ≤100 chars and alt per slide. Use edits. Title alone? Set type rehook and headline, clear title/body via apply (null). Drawings via `python C/icon_search.py --query TITLE --body BODY`. Set visual.anchor={kind:"icon",icon:NAME}. Titles 2–6 words, bridges 2–8.
+W/script.md — “Slide 1 — الغلاف” above headline, “Slide 2 — Title” above body (≤12 words total). W/fill.json = {bridges:[one per inner],caption:{firstLine,keywordLine,body,cta,hashtags:["#…"]},perSlide:[],alt:[],edits:{s03:{...}}}. Mirror the action. One caption ≤100 chars and alt per slide. Use edits. Title alone? Type rehook + headline, clear title/body via apply (null). Drawings: `python C/icon_search.py --query TITLE --body BODY`, visual.anchor={kind:"icon",icon:NAME}. Headline 3–6 words, titles 2–6, bridges 2–8.
 
 | Page | type and fields | Words |
 |---|---|---|
@@ -32,16 +32,16 @@ W/script.md — “Slide 1 — الغلاف” above headline, “Slide 2 — Ti
 Break headline once at phrase boundary (newline in script, `\n` in JSON). Keep ==emphasis== whole.
 `python C/script_to_spec.py --script W/script.md --brand BFILE --out W --team-mode fast --lane one`
 `python C/script_to_spec.py --spec F --fill W/fill.json --brand BFILE`
-Exit 1/2 may save drafts. Edit via `python C/spec_edit.py apply --spec F --brand BFILE --file W/change.json` shaped {"post":{"ext":{}},"slides":{"s03":{}}}.
+Exit 1/2 may save. Edit: `python C/spec_edit.py apply --spec F --brand BFILE --file W/change.json` shaped {"post":{"ext":{}},"slides":{"s03":{}}}.
 
 First match
-1. Named look via branch below.
+1. Named look — `--style NAME` on the first command, then as 3.
 2. Saved identity — `python D/identity.py compile --spec F --brand BFILE --signature s03 --format json`.
-3. Shipped ext.styleChoice or pre-2.1 onboarding.sections.visual=done — default to visual.presetId. Dispatch cs-art-director once for inner slides except signature.
+3. Shipped ext.styleChoice or pre-2.1 onboarding.sections.visual=done — set already, cover drawn. cs-art-director once for inner slides except signature.
 4. Else `python D/identity.py propose --slug S --count 1 --out W/look` then `python D/identity.py compile --spec F --file W/look/1.identity.json --signature s03 --format json`. Keep compile’s look.
 s03 = signature ID. Fix guessed icons. Saved preset? Keep good native pages in left, design rest by hand.
 
-W/covers.json = [{id,headline}] for all ranked hooks with breaks. Save `node D/render.mjs --covers W/covers.json --spec F --brand BFILE --out W/lab --format json` stdout as W/lab.json. Re-score adding `--lab W/lab.json` and F’s --intent and --awareness. Review. W/checks.json maps IDs to {concrete:true,reader:true,payoff:true,open:true}. Eligible = scored, matching render, no BLOCK/FIX, ≥14 px at 130 px, all checks true. Pick from top 3 eligible by rank, distinct families first (≥2 covers). Only on request, pause for three covers together in their look, one shock (loss/contradiction). Accept «زي ما تشوف» and finish.
+W/covers.json = [{id,headline}] for all ranked hooks with breaks. Save `node D/render.mjs --covers W/covers.json --spec F --brand BFILE --out W/lab --format json` stdout as W/lab.json. Re-score adding `--lab W/lab.json` and F’s --intent and --awareness. Review. W/checks.json maps IDs to {concrete:true,reader:true,payoff:true,open:true}. Eligible: scored, matching render, no BLOCK/FIX, ≥14 px at 130 px, all checks true. Pick from top 3 eligible by rank, distinct families first (≥2 covers). Only on request, pause for three covers together in their look, one shock (loss/contradiction). Accept «زي ما تشوف» and finish.
 `python C/spec_edit.py choose-hook --spec F --brand BFILE --batch W/hooks.json --lab W/lab.json --checks W/checks.json --pick ID`
 
 ## 5 Parallel passes

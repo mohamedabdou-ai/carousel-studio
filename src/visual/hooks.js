@@ -51,7 +51,9 @@ V.decorate=(r,c)=>{
 if(V.free?.active(c.slide)){r.dataset.free="1";r.dataset.tone="base";return;}
 var q=s=>r.querySelector(s),m=q(".cs-content");M.set(m,c);
 var sl=q(".cs-anchor-slot"),k=kind(c);c.o=[];
-if(sl){m.dataset.recipe=c.recipe;r.dataset.anchorKind=c.v.anchor.kind;if(c.anchorMin)sl.style.minHeight=c.anchorMin+"px"}
+if(sl){m.dataset.recipe=c.recipe;r.dataset.anchorKind=c.v.anchor.kind;if(c.anchorMin)sl.style.minHeight=c.anchorMin+"px";
+// The faint number stands where the drawing now stands: it goes back above the title, and only its foot never shows.
+if(c.variant==="ghost-number"&&!(c.opts.frozenOk&&/-2\.0/.test(c.spec.frozen.engine)))r.dataset.variant="base"}
 r.dataset.tone=c.tone;
 if(c.tone!=="base")["bg","surface","ink","inkMuted","accent","accent2","onAccent","line"].forEach(k=>r.style.setProperty("--cs-"+({inkMuted:"ink-muted",accent2:"accent-2",onAccent:"on-accent"}[k]||k),c.a.tokens[k]));
 var counter=q(".cs-counter");if(counter)counter.style.color=C.color.onColor(c.a.tokens.bg);
@@ -73,12 +75,21 @@ V.anchorSync=(r,o)=>{var m=r.querySelector(".cs-content"),c=M.get(m),n=r.querySe
 var f=o.frozen,b=f?c.box:{w:n.clientWidth,h:n.clientHeight},changed=!f&&b.w>0&&b.h>0&&(Math.abs(b.w-c.box.w)>2||Math.abs(b.h-c.box.h)>2);
 if(changed){c.box=b;var a=build(c);if(a)n.replaceChildren(a.el);else{back(c,r);n.remove();delete m.dataset.recipe;delete r.dataset.anchorKind}}C.freeze.visual.set(c.id,{anchor:c.box});return changed;
 };
+// A cover's words come first: its drawing leaves when it alone keeps the headline under the size a thumbnail needs.
+function crowds(r,c,n){
+if(c.type!=="cover")return false;
+var h=r.querySelector('[data-slot="headline"]'),t=c.rules.platform.plugin.thumbnail,reads=()=>parseFloat(getComputedStyle(h).fontSize)*t.widthPx/r.offsetWidth>=t.heroPassPx;
+if(reads())return false;
+var p=n.parentNode,x=n.nextSibling;
+n.remove();C.fit.fitSlide(r,c.tokens);
+if(reads())return p.insertBefore(n,x);
+p.insertBefore(n,x);C.fit.fitSlide(r,c.tokens)}
 // Prediction cannot guarantee that a display word or plate fits the real font.
 // If the measured composition fails at its floors, restore the native slots.
 // A demo has no native twin, so its mock must stay and report a genuine failure.
 V.anchorFit=(r,report,o)=>{var m=r.querySelector('.cs-content'),c=M.get(m),n=r.querySelector('.cs-anchor-slot');
-if(o.frozen||report.ok||!c||!n||c.slide.demo?.lines?.length&&/^mock:/.test(kind(c)))return false;
-back(c,r);n.remove();delete m.dataset.recipe;delete r.dataset.anchorKind;
+if(o.frozen||!c||!n||report.ok&&!crowds(r,c,n)||c.slide.demo?.lines?.length&&/^mock:/.test(kind(c)))return false;
+back(c,r);n.remove();delete m.dataset.recipe;delete r.dataset.anchorKind;r.dataset.variant=c.variant;
 r.querySelectorAll('[data-widened]').forEach(n=>{n.style.removeProperty('inline-size');delete n.dataset.widened});
 C.freeze.visual.set(c.id,null);return true;
 };

@@ -105,7 +105,7 @@ MANIFEST: dict[str, tuple[Entry, ...]] = {
         # scripts/art_direct.py is not shipped in 2.0.
         Entry("scripts", ("icon_search.py",), "scripts", optional=True),
         _cs("__init__", "paths", "schema", "canon", "text", "free", "hook_history", "approval", "route", "publish", "claims", "qa", "rules", "lint",
-            "report", "icons"),
+            "report", "icons", "drawing"),
     ),
     "content-angles": (
         _FREE_DESIGN,

@@ -8,6 +8,7 @@ import json
 import argparse
 import copy
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -486,6 +487,42 @@ class ScriptToSpecTests(unittest.TestCase):
                 brand["ext"] = {"styleChoice": choice} if choice else {}
                 self.brand.write_text(json.dumps(brand, ensure_ascii=False), encoding="utf-8")
                 self.assertEqual(self.step1(NUMBERED, *extra)[1]["style"]["presetId"], want)
+
+    def test_one_message_in_a_ready_look_draws_the_topic_on_its_cover(self) -> None:
+        dough = "ليه عجينتك مش بتخمر؟\n---\nالخميرة ضعيفة\nغذّيها قبل العجن بست ساعات.\n---\nالمية ساقعة\nدفّي المية قبل ما تعجن.\n---\nاحفظ البوست"
+        kept, own, old = {"styleChoice": "notebook"}, {"id": "a", "rev": 1, "hash": "b"}, {"sections": {"visual": "done"}}
+
+        def fresh(*args: str) -> dict:
+            shutil.rmtree(self.dir / "post-20261024-0007", ignore_errors=True)
+            return self.step1(*args)[1]["slides"][0]
+
+        rows = [("named", {}, {}, ("--style", "poster"), True), ("kept", kept, {}, (), True), ("chosen before 2.1", {}, old, (), True),
+                ("named beside an own look", {"identity": own}, {}, ("--style", "swiss"), True), ("own look", dict(kept, identity=own), old, (), False),
+                ("nothing chosen", {}, {}, (), False), ("asked every time", {"styleChoice": "ask"}, {}, (), False)]
+        for name, ext, onboarding, extra, want in rows:
+            for lane in (("--lane", "one", "--team-mode", "fast"), ()):
+                with self.subTest(name, lane=bool(lane)):
+                    brand = json.loads(self.brand.read_text(encoding="utf-8"))
+                    brand.update(ext=ext, onboarding=onboarding)
+                    self.brand.write_text(json.dumps(brand, ensure_ascii=False), encoding="utf-8")
+                    cover = fresh(dough, *lane, *extra)
+                    self.assertEqual(cover.get("visual"), {"anchor": {"kind": "field", "icon": "croissant"}} if want and lane else None)
+        brand["visual"] = dict(brand.get("visual") or {}, presenter={"src": "me.png"})
+        self.brand.write_text(json.dumps(brand, ensure_ascii=False), encoding="utf-8")
+        one = ("--lane", "one", "--team-mode", "fast", "--style")
+        self.assertNotIn("visual", fresh(dough, *one, "presence"), "a portrait stands there")
+        self.assertEqual(fresh(dough, *one, "poster")["visual"]["anchor"]["icon"], "croissant")
+        coffee = self.step1(dough.replace("ليه عجينتك مش بتخمر؟", "ليه قهوتك طعمها مر؟"), *one, "poster")[1]["slides"][0]
+        self.assertEqual(coffee["visual"]["anchor"]["icon"], "coffee", "the drawing follows a cover written again")
+        post = self.dir / "post-20261024-0007" / "spec.json"
+        spec = json.loads(post.read_text(encoding="utf-8"))
+        spec["slides"][0]["visual"] = {"anchor": {"kind": "field", "icon": "star"}}
+        spec["rev"] += 1
+        post.write_text(json.dumps(spec, ensure_ascii=False), encoding="utf-8")
+        for words in ("ليه عجينتك مش بتخمر؟", "ليه قهوتك طعمها مر؟"):
+            with self.subTest("a drawing someone chose", words=words):
+                again = self.step1(dough.replace("ليه عجينتك مش بتخمر؟", words), "--style", "poster")[1]["slides"][0]
+                self.assertEqual(again["visual"]["anchor"]["icon"], "star")
 
     def test_no_split2_keeps_slide_2_as_written(self) -> None:
         _, spec = self.step1(OWNER, "--no-split2")

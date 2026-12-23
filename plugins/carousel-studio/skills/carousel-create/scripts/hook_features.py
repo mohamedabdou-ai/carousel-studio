@@ -874,6 +874,8 @@ def read_batch(path):
         for key in ("id", "text", "cover", "family", "templateId", "hookId", "entry", "pack", "slide2"):
             if key in row and not isinstance(row[key], str):
                 fail("E_USAGE", "candidate %d: %s must be a string" % (i + 1, key), 65)
+        if row.get("id") and not re.fullmatch("[A-Za-z0-9][A-Za-z0-9_-]{0,63}", row["id"]):
+            fail("E_USAGE", "candidate %d: the id %r may hold only English letters, digits, - and _ (h1, h2)" % (i + 1, row["id"]), 65)
         for key, values in (("dialect", DIALECTS), ("intent", INTENTS), ("awareness", AWARENESS), ("role", ROLES)):
             if key in row and row[key] not in values:
                 fail("E_USAGE", "candidate %d: unknown %s" % (i + 1, key), 65)

@@ -1,0 +1,55 @@
+"""Which drawing a slide gets when nobody named one: the subject its words name, found with ``_cs/icons.py``.
+
+``art`` is one slide's, ``cover_art`` is the cover's. Both answer ``{"icon": name}`` or ``{"object": name}``, the shape ``visual.anchor`` takes."""
+from . import icons, text
+
+# Marks that say yes, no, again or why, and nothing about the subject: drawn only when the words name nothing better.
+SIGNS = frozenset("check check-check circle-check x circle-x circle-question-mark circle-alert info octagon repeat repeat-2 refresh-cw ellipsis type hash".split())
+
+
+def said(slide):
+    """What a slide says, as the search reads it: the title in full, the line under it for less."""
+    pairs = (("title", "headline"), 100), (("body", "sub"), 60)
+    words = ((next((str(slide[k]) for k in keys if str(slide.get(k) or "").strip()), None), w) for keys, w in pairs)
+    return [{"text": text.strip_markup(v), "w": w} for v, w in words if v]
+
+
+def art(slide, dialect="eg", topic=()):
+    """The drawing of a slide's subject: the plan's own choice, else the pack's best match for its words. {} when nothing fits.
+
+    ``topic`` is the subject of the whole post: it settles a word with two meanings, and it is what a slide draws when its own words name nothing.
+    """
+    a = (slide.get("visual") or {}).get("anchor") or {}
+    if a.get("object"):
+        return {"object": a["object"]}
+    if a.get("icon") and icons.has(a["icon"]):
+        return {"icon": a["icon"]}
+    words = said(slide)
+    hits = icons.find(words, dialect, 30, topic=topic) if words else []
+    if not hits:
+        return {}
+    top = max(h["score"] for h in hits)
+    named = [h for h in hits if h["name"] not in SIGNS and h["score"] >= 0.4 * top] or hits
+    line, drawn = " ".join(w["text"] for w in words), {c["id"]: c["icons"] for c in icons.concepts(words, dialect, topic)}
+
+    def order(hit):
+        """The strongest match; of equals, the word the reader meets first, then the drawing that shows it best."""
+        at, own = line.find(hit["via"]) if hit["via"] else -1, drawn.get(hit["concept"]) or []
+        return -hit["score"], at if at >= 0 else len(line), own.index(hit["name"]) if hit["name"] in own else 0
+
+    return {"icon": min(named, key=order)["name"]}
+
+
+def cover_art(spec, dialect="eg", subject=None):
+    """The drawing of a post's cover: what its headline names, then what the post is about, then the line under the headline, then the other slides.
+
+    A light bulb, legible and easy to replace, when no word names a thing to draw.
+    """
+    slides = spec.get("slides") or []
+    cover = next((s for s in slides if s.get("type") == "cover"), {})
+    if subject is None:
+        subject = icons.topic([f for s in slides for f in said(s)], dialect)
+    for about in {"title": cover.get("headline")}, {"title": (spec.get("brief") or {}).get("topic")}, cover:
+        if found := art(about, dialect):
+            return found
+    return art(cover, dialect, subject) or {"icon": "lightbulb"}

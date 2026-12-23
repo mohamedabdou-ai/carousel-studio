@@ -73,6 +73,18 @@ class ChoiceTests(unittest.TestCase):
         self.assertEqual(set(out["ranking"]), {r["id"] for r in free})
         self.assertTrue(out["summary"]["ok"])
 
+    def test_a_candidate_id_is_one_a_post_can_hold(self):
+        rows = [dict(r, id="h%d" % n) for n, r in enumerate(self.fast)]
+        self.assertEqual(self.score(rows)[0], 0)
+        schema = json.loads((SKILLS / "carousel-design/schemas/spec.schema.json").read_text(encoding="utf-8"))
+        for kind in ("hook", "hookRef"):
+            for row in rows:
+                self.assertRegex(row["id"], schema["$defs"][kind]["properties"]["id"]["pattern"])
+        rows[0]["id"] = "الهوك الأول"
+        r = run(CREATE / "hook_features.py", "--batch", self.save("batch.json", rows), "--lane", "fast", "--dialect", "en", "--brand", self.brand)
+        self.assertEqual(r.returncode, 65, r.stdout[:200])
+        self.assertIn("English letters", r.stderr)
+
     def test_one_needs_eight_candidates_and_three_families(self):
         limits = json.loads((CREATE.parent / "data/hooks/scoring.json").read_text(encoding="utf-8"))
         self.assertEqual(limits["selection"]["lanes"]["one"], {"minCandidates": 8, "minFamilies": 3})

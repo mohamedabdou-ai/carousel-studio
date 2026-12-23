@@ -184,7 +184,7 @@ def jpeg_info(data: bytes):
 
 def still_cover(spec, brand):
     ext = spec.get("ext") or {}
-    choice = ext.get("coverKind") or (ext.get("standing") or {}).get("coverKind") or (brand.get("ext") or {}).get("coverKind")
+    choice = ext.get("coverKind") or (ext.get("standing") or {}).get("coverKind") or ((brand or {}).get("ext") or {}).get("coverKind")
     return choice == "still"
 
 

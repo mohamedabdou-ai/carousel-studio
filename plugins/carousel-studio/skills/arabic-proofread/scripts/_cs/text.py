@@ -435,6 +435,7 @@ _DEFAULT_CLITICS = ("\u0648", "\u0641", "\u0628", "\u0644", "\u0643", "\u0627\u0
                     "\u0643\u0627\u0644", "\u0641\u0627\u0644", "\u0644\u0644", "\u0648\u0644\u0644")
 _DEFAULT_BIND_LABELS = ("خطوة", "رقم", "نصيحة", "جزء", "حلقة", "فكرة", "أداة", "مرحلة", "درس", "قاعدة", "فصل", "سلايد", "صفحة",
                         "خيار", "طريقة", "غلطة", "خطأ", "مثال", "نسخة", "إصدار", "يوم", "أسبوع", "مستوى", "مرتبة", "ترتيب")
+_RANGE_TO = ("إلى", "الى", "لحد", "حتى")
 _bind_cache: dict = {}
 
 
@@ -475,18 +476,26 @@ def _bind_label_set() -> frozenset:
 
 def _bind_tokens(tokens: list[dict]) -> list[dict]:
     labels = _bind_label_set()
+
+    def num(i: int) -> bool:
+        return 0 <= i < len(tokens) and tokens[i]["kind"] == "number"
+
     for i in range(len(tokens) - 2):
         a, sp, b = tokens[i], tokens[i + 1], tokens[i + 2]
         if sp["kind"] != "space" or sp["text"] != " ":
             continue
-        if (a["kind"] == "number" and b["kind"] == "ar") or (
-                a["kind"] == "ar" and b["kind"] == "number" and _SKEL_DROP.sub("", a["text"]) in labels):
+        # a range breaks before "to"
+        if num(i):
+            joined = b["kind"] == "ar" and not (b["text"] in _RANGE_TO and num(i + 4))
+        else:
+            joined = a["kind"] == "ar" and num(i + 2) and (_SKEL_DROP.sub("", a["text"]) in labels or a["text"] in _RANGE_TO and num(i - 2))
+        if joined:
             sp["text"] = NBSP
     return tokens
 
 
 def bind(s) -> str:
-    """Applies the NBSP bindings only (a space between a number and an Arabic word, or a bind-label and a number); plain text out."""
+    """Applies the NBSP bindings only (a space between a number and an Arabic word, a bind-label and a number, or "to" and the end of a range); plain text out."""
     return "".join(t["text"] for t in _bind_tokens(tokenize(s)))
 
 

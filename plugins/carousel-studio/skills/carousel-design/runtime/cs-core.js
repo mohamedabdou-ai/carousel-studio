@@ -1005,6 +1005,7 @@ CS.core.format = function format(template, params) {
 
   const DEFAULT_CLITICS = ["و", "ف", "ب", "ل", "ك", "ال", "وال", "بال", "كال", "فال", "لل", "ولل"];
   const DEFAULT_BIND_LABELS = ["خطوة", "رقم", "نصيحة", "جزء", "حلقة", "فكرة", "أداة", "مرحلة", "درس", "قاعدة", "فصل", "سلايد", "صفحة", "خيار", "طريقة", "غلطة", "خطأ", "مثال", "نسخة", "إصدار", "يوم", "أسبوع", "مستوى", "مرتبة", "ترتيب"];
+  const RE_TO = /^(إلى|الى|لحد|حتى)$/;
   let bindCache = { source: null, set: null };
 
   function bindLabelSet() {
@@ -1036,10 +1037,12 @@ CS.core.format = function format(template, params) {
 
   /** In place: the single ordinary space between "number + Arabic word" and "bind-label + number" becomes U+00A0. */
   function bindTokens(tokens) {
+    const num = i => tokens[i]?.kind === "number";
     for (let i = 0; i + 2 < tokens.length; i++) {
       const a = tokens[i], sp = tokens[i + 1], b = tokens[i + 2];
       if (sp.kind !== "space" || sp.text !== " ") continue;
-      if ((a.kind === "number" && b.kind === "ar") || (a.kind === "ar" && b.kind === "number" && isBindLabel(a.text))) sp.text = NBSP;
+      /* a range breaks before "to" */
+      if (num(i) ? b.kind === "ar" && !(RE_TO.test(b.text) && num(i + 4)) : a.kind === "ar" && num(i + 2) && (isBindLabel(a.text) || RE_TO.test(a.text) && num(i - 2))) sp.text = NBSP;
     }
     return tokens;
   }
@@ -2576,7 +2579,9 @@ CS.core.format = function format(template, params) {
   }
 
   
-  function vis(kind,cx,arg){var v=(cx.tokens.art||CS.visual?.free?.active(cx.slide))&&cx.type!=="cover"&&CS.visual;return v?.[kind]?.(...kind==="fill"?[arg.kind,cx,arg.index]:kind==="decorate"?[arg,cx]:[cx,arg]);}
+  /* A cover draws what its page asks for; one approved before 2.1 stays the way it was approved. */
+  function draws(cx){return cx.type!=="cover"||cx.slide.visual?.anchor&&!(cx.opts.frozenOk&&/-2\.0/.test(cx.spec.frozen.engine));}
+  function vis(kind,cx,arg){var v=(cx.tokens.art||CS.visual?.free?.active(cx.slide))&&draws(cx)&&CS.visual;return v?.[kind]?.(...kind==="fill"?[arg.kind,cx,arg.index]:kind==="decorate"?[arg,cx]:[cx,arg]);}
   function label(n,t,cx,o){
     o=o||{};
     var s=o.slot||"art",r=o.role||"small",f=cx.rules.platform.plugin.visual.artLabel;
@@ -3867,7 +3872,7 @@ CS.core.format = function format(template, params) {
     if (field === "bullets") v = (slide.bullets || [])[i];
     else if (field === "sides") v = ((slide.sides || [])[i] || {}).text;
     else if (field === "cta") v = slide.cta && slide.cta.text;
-    else v = slide[field];
+    else v = slide[field] ?? CS.occasion?.greets?.(spec, slide, field);
     return typeof v === "string" ? v : null;
   }
 
@@ -3985,7 +3990,7 @@ CS.core.format = function format(template, params) {
         report = core.fit.fitSlide(el, tokens, sizes);
       }
     }
-    var v=(tokens.art||el.dataset.free)&&el.dataset.type!=="cover"&&CS.visual;
+    var v=(tokens.art||el.dataset.free)&&(el.dataset.type!=="cover"||el.dataset.anchorKind)&&CS.visual;
     if(v?.anchorSync?.(el,{frozen:frozenOk&&spec.frozen}))report=core.fit.fitSlide(el,tokens);
     if(v?.anchorFit?.(el,report,{frozen:frozenOk&&spec.frozen}))report=core.fit.fitSlide(el,tokens);
     if(!frozenOk&&mode==="export"){wrapAllLines(el);core.fit.settleLines(el,tokens,report);}

@@ -340,6 +340,8 @@ class VisualTextTests(unittest.TestCase):
         self.assertEqual(html.count('<bdi dir="ltr"'), 1)
         self.assertIn(">2,500</bdi></span>" + NBSP, html)
         self.assertEqual(cs.text.bind("2,500 خطوة"), "2,500" + NBSP + "خطوة")
+        self.assertEqual(cs.text.bind("نام من 7 إلى 9 ساعات"), "نام من 7 إلى" + NBSP + "9" + NBSP + "ساعات")   # a range breaks before "to"
+        self.assertEqual(cs.text.bind("وصل إلى 9 ساعات"), "وصل إلى 9" + NBSP + "ساعات")
         self.assertEqual(cs.text.to_html("2,500" + NBSP + "خطوة"), html, "an existing NBSP is kept, not doubled")
 
 
