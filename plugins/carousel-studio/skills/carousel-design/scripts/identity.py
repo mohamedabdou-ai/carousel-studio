@@ -357,18 +357,24 @@ def verify_post(post, brand, doc, images):
         snap = style.get("identity") or {}
         if style.get("presetId") != doc["base"] or spec.get("brand", {}).get("slug") != brand["slug"]:
             raise Refusal("kit")
-        if "look" in doc:
-            # A finished 2.0 post has no pointer. Reconstruct the reviewed templates from its bindings.
-            recovered, _ = recover(spec)
-            originals = {t["id"]: t for t in recovered["templates"]}
-            same = I.preset_settings(spec) == doc["look"] and all(originals.get(t["id"]) == t for t in doc["templates"])
-            if not same:
-                if (spec.get("ext", {}).get("look") or {}).get("hash") != I.look_hash(doc):
-                    raise Refusal("kit")
-                replay, _ = I.compile_post(spec, doc)
-                if replay != spec:
-                    raise Refusal("kit")
-        else:
+        # A finished 2.0 post has no pointer, and ``from-post`` lists the pages of the post first, so its code is a new one.
+        # Read the look out of the post again and compare what the creator saw.
+        recovered, _ = recover(spec)
+        originals = {t["id"]: t for t in recovered["templates"]}
+        parts = ("look",) if "look" in doc else ("tokens", "chrome", "cover")
+        closing = recovered.get("closing")
+        same = (
+            all(recovered[k] == doc[k] for k in parts)
+            and all(originals.get(t["id"]) == t for t in doc["templates"])
+            and (doc.get("closing") == closing or closing not in {t["id"] for t in doc["templates"]})
+        )
+        if not same and "look" in doc:
+            if (spec.get("ext", {}).get("look") or {}).get("hash") != I.look_hash(doc):
+                raise Refusal("kit")
+            replay, _ = I.compile_post(spec, doc)
+            if replay != spec:
+                raise Refusal("kit")
+        elif not same:
             expected = I.snapshot(doc)
             if any(snap.get(k) != expected[k] for k in ("hash", "tokens", "chrome", "cover")):
                 raise Refusal("kit")
@@ -920,10 +926,12 @@ def run(args, profile, brand):
                 "، ".join(p["name"] for p in result["products"]) or say(lang, "noProducts")
             ) if args.action == "list" else say(lang, "product")
     if cmd == "propose":
+        saved = identity_path(profile)
         drafts = proposals(
             brand,
             count=args.count,
             pair=args.pair,
+            current=load(saved) if (brand.get("ext") or {}).get("identity") and saved.exists() else None,
             colors=args.colors.split(",") if args.colors else None,
             logo=args.logo,
             photo=args.photo,

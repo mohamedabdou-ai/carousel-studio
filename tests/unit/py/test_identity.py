@@ -148,6 +148,11 @@ class Identity(unittest.TestCase):
 
                 self.assertNotEqual(value(a), value(b), path)
             seen.add(I.look_hash(a))
+            # «غيّر هويتي» offers neither the saved look again nor the one it was chosen over.
+            for saved in (a, b):
+                again = art.proposals(self.brand, current=saved)
+                self.assertEqual(len(again), 2)
+                self.assertFalse({a["name"], b["name"]} & {d["name"] for d in again})
         self.assertGreaterEqual(len(seen), 6)
 
     def test_middle_values_need_one_text_color_for_both_panel_grounds(self):
@@ -404,6 +409,16 @@ class Identity(unittest.TestCase):
             kit.alt()
             self.assertEqual(publish.kit_state(kit.dir, kit.spec, self.brand)["state"], "current")
             original = self.post.read_bytes()
+            # «الشكل ده شكلي»: the look read out of the post puts its pages first, so its code differs from the proposal's.
+            taken = self.cli("from-post", "--spec", self.post, "--out", self.out / "taken")
+            self.assertNotEqual(taken["look"], kit.spec["style"]["identity"]["hash"])
+            unseen = read(Path(taken["file"]))
+            unseen["tokens"]["art"]["radius"] = 34
+            put(self.root / "unseen.json", unseen)
+            for file, code, ok in ((self.root / "unseen.json", I.look_hash(unseen), False), (taken["file"], taken["look"], True)):
+                self.cli("save", "--slug", self.slug, "--file", file, "--approved", code, "--via", "post", "--post", kit.dir, ok=ok)
+            self.assertEqual(read(self.profile)["ext"]["identity"]["hash"], taken["look"])
+            self.assertEqual(self.post.read_bytes(), original)
             self.save("--via", "post", "--post", kit.dir)
             self.assertEqual(self.post.read_bytes(), original)
             self.assertEqual(read(self.profile)["ext"]["identity"]["hash"], kit.spec["style"]["identity"]["hash"])
@@ -642,6 +657,8 @@ class Identity(unittest.TestCase):
                          "--out", page, script=SK / "scripts/build_studio.py")
                 self.assertNotIn('id="cs-identity"', page.read_text(encoding="utf8"))
             self.save("--via", "page")
+            again = self.cli("propose", "--slug", self.slug, "--out", self.out / "again", "--logo", self.logo)
+            self.assertFalse({d["name"] for d in pair["drafts"]} & {d["name"] for d in again["drafts"]})
             self.cli("product", "add", "--slug", self.slug, "--name", "Fruit", "--logo", self.logo)
             args = build.make_parser().parse_args(["--brand-home", "--brand", str(self.profile)])
             html, info = build.build_page(args)

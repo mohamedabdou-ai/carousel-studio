@@ -284,7 +284,8 @@ def roles(palette, tint=False):
     return dict(bg=bg, surface="#FFFFFF", ink=ink, inkMuted=mix(ink, bg, 0.23), accent=primary, accent2=second)
 
 
-def proposals(brand, *, count=2, pair=None, colors=None, logo=None, photo=None, photo_kind=None, out=None):
+def proposals(brand, *, count=2, pair=None, current=None, colors=None, logo=None, photo=None, photo_kind=None, out=None):
+    """One or two looks for a brand. A creator who asks for another look (``current`` is the saved one) sees neither it nor the one shown beside it."""
     recipes = paths.read_json(paths.data_path("identity-recipes.json"))
     vis, voice = brand.get("visual", {}), brand.get("voice", {})
     palette = vis.get("palette") or {}
@@ -332,12 +333,15 @@ def proposals(brand, *, count=2, pair=None, colors=None, logo=None, photo=None, 
         if len(ranked) != 2 or len(set(ranked)) != 2 or any(k not in recipes for k in ranked):
             raise Refusal("pair")
     else:
-        first = recipes[ranked[0]]
-        ranked = [ranked[0]] + [
-            k
-            for k in ranked[1:]
-            if recipes[k]["variant"] != first["variant"] and recipes[k]["chrome"]["arrangement"] != first["chrome"]["arrangement"]
-        ]
+        def apart(keys):
+            first = recipes[keys[0]]
+            return [keys[0]] + [k for k in keys[1:] if recipes[k]["variant"] != first["variant"]
+                                and recipes[k]["chrome"]["arrangement"] != first["chrome"]["arrangement"]]
+
+        font = ((current or {}).get("tokens") or {}).get("type", {}).get("display", {}).get("family")
+        now = next((k for k in ranked if recipes[k]["type"]["display"]["family"] == font), None)
+        shown = apart(ranked)[:2]
+        ranked = apart([k for k in ranked if k != now and not (now in shown and k in shown)])
     chosen = [recipes[k] for k in ranked[:2]]
     variants = [r["variant"] for r in chosen]
     if filled:
