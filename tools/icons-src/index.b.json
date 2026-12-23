@@ -51,7 +51,7 @@
     "brain-circuit": { "remove": ["خوارزمية"] },
     "scan-face": { "remove": ["كاميرا"] },
     "backpack": { "remove": ["رحلة"] },
-    "footprints": { "remove": ["رحلة"], "ar": ["جري", "ركض"] },
+    "footprints": { "remove": ["رحلة"], "ar": ["جري", "ركض"], "en": ["shoes", "sneakers"] },
     "face-slightly-smiling": { "remove": ["حلو"] },
     "graduation-cap": { "ar": ["خريج", "كلية"] },
     "school": { "ar": ["تلميذ", "حصة"] },

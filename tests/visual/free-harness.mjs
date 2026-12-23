@@ -14,7 +14,9 @@ export const PRIVATE = path.join(os.tmpdir(), 'cs-r3', 'free-' + process.pid);
 process.on('exit', () => fs.rmSync(PRIVATE, { recursive: true, force: true }));
 const read = p => fs.readFileSync(p, 'utf8'), json = p => JSON.parse(read(p));
 /** `internal`: also carry the looks of styles/index.json that no gallery lists (the creator's identity). */
+const built = {}; // one build per process: pages that open side by side never read a file that is being written
 export function buildFreeStudio({ internal = false } = {}) {
+  if (built[internal]) return built[internal];
   execFileSync(process.execPath, [path.join(ROOT, 'tools/build.mjs'), '--out', PRIVATE], { windowsHide: true });
   const { CS } = loadPlanner({ runtimeDir: PRIVATE });
   const registry = json(path.join(SK, 'fonts/registry.json'));
@@ -43,9 +45,9 @@ export function buildFreeStudio({ internal = false } = {}) {
   const replacements = { NOTICE: '', STUDIO_CSS: read(path.join(SK, 'runtime/studio.css')), ICONS: read(path.join(SK, 'runtime/icons.svg')), FONTS: faces, BLOCKS: Object.entries(blocks).map(([k, v]) => block(k, v)).join('\n') + decors + arch, CHUNKS: chunks };
   for (const [k, v] of Object.entries(replacements)) page = page.replace(`<!--CS:${k}-->`, () => v);
   page = page.replace(/\{\{dir\}\}/g, 'rtl').replace(/\{\{lang\}\}/g, 'ar').replace(/\{\{t:([a-z0-9.-]+)\}\}/g, (_, k) => strings.strings[k]?.eg || k);
-  const file = path.join(PRIVATE, 'studio.html');
+  const file = path.join(PRIVATE, internal ? 'studio-internal.html' : 'studio.html');
   fs.writeFileSync(file, '<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"></head><body>' + page + '</body></html>');
-  return file;
+  return built[internal] = file;
 }
 
 export async function withFreeStudio(fn, opts) {

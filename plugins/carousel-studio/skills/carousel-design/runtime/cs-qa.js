@@ -3178,7 +3178,9 @@ function gateD6(rc) {
       const p = param(rc, "D6.headline-width");
       const lines = groupLines(slotWordRects(S, "headline"));
       if (lines.length) {
-        const share = Math.max.apply(null, lines.map((l) => l.width)) / p.contentWidth;
+        // In a free design the headline is judged against its own column, when that is nearly the page's.
+        const own = S.el.querySelector('.cs-free [data-field="headline"]'), column = own ? Math.min(p.contentWidth, Math.max(0.85 * p.contentWidth, own.offsetWidth)) : p.contentWidth;
+        const share = Math.max.apply(null, lines.map((l) => l.width)) / column;
         const lo = S.tokens.layout.headlineWidth[0];
         const hi = S.tokens.layout.headlineWidth[1];
         // Fit may widen a headline past the preset's preferred measure. Judge actual slide coordinates.

@@ -56,6 +56,33 @@ class OneBuilderTests(unittest.TestCase):
             result = subprocess.run(cmd[:-3] + ["guided", "--lane", "one"], capture_output=True, encoding="utf-8", env=ENV)
             self.assertEqual(result.returncode, 64)
 
+    def test_one_keeps_the_slides_that_were_planned_and_reports_a_long_slide_two(self):
+        for text in ("""1. Why is your dough flat?
+2. Your starter is not ready
+A weak starter cannot lift the dough, so wait until it doubles before you mix.
+3. Feed it early
+The night before.
+4. Save this for bake day
+""", """1. عجينتك مش بتخمر؟
+2. الخميرة لسه ضعيفة
+الخميرة الضعيفة مش بترفع العجينة، فاستنى لحد ما حجمها يتضاعف قبل العجن.
+3. غذيها بدري
+من الليل.
+4. احفظ الخطوات
+"""):
+            with self.subTest(text=text[3:15]), tempfile.TemporaryDirectory() as tmp:
+                post = Path(tmp)
+                (post / "script.md").write_text(text, encoding="utf-8")
+                for lane, count in (("one", 4), (None, 5)):
+                    out = post / ("post-%s" % lane)
+                    cmd = [sys.executable, str(SCRIPT), "--script", str(post / "script.md"), "--out", str(out), "--brand", str(BRAND), "--dialect", "en" if "dough" in text else "eg"]
+                    result = subprocess.run(cmd + (["--team-mode", "fast", "--lane", lane] if lane else []), capture_output=True, encoding="utf-8", env=ENV)
+                    self.assertIn(result.returncode, (0, 1, 2), result.stderr)
+                    slides = json.loads((out / "spec.json").read_text(encoding="utf-8"))["slides"]
+                    self.assertEqual(len(slides), count, [x["type"] for x in slides])
+                    if lane:
+                        self.assertIn("C3.words", result.stdout)
+
 
 class PastedFormatsTests(unittest.TestCase):
     def parse(self, text, digits="western", **options):
@@ -450,6 +477,15 @@ class ScriptToSpecTests(unittest.TestCase):
         self.assertEqual(spec["id"], "post-20261024-0007")
         self.assertEqual((spec["mode"], spec["checkpoint"]), ("fast", "design"))
         self.assertIn("bridges for s02, s03, s04, s05, s06, s07, s08", res.stdout)
+
+    def test_the_post_starts_in_the_look_the_brand_keeps(self) -> None:
+        brand = json.loads(self.brand.read_text(encoding="utf-8"))
+        for choice, extra, want in (("notebook", (), "notebook@1.0"), ("ask", (), "swiss@1.0"), (None, (), "swiss@1.0"), ("notebook", ("--style", "poster"), "poster@1.0")):
+            with self.subTest(choice=choice, extra=extra):
+                brand["visual"] = dict(brand.get("visual") or {}, presetId="swiss")
+                brand["ext"] = {"styleChoice": choice} if choice else {}
+                self.brand.write_text(json.dumps(brand, ensure_ascii=False), encoding="utf-8")
+                self.assertEqual(self.step1(NUMBERED, *extra)[1]["style"]["presetId"], want)
 
     def test_no_split2_keeps_slide_2_as_written(self) -> None:
         _, spec = self.step1(OWNER, "--no-split2")

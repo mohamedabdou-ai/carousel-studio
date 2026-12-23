@@ -135,16 +135,40 @@ def _number(value) -> float | None:
     return float(m.group(1).replace(",", ".")) if m else None
 
 
-def topic_art(slide: dict, dialect: str = "eg") -> dict:
-    """The drawing of the slide's subject: the plan's own choice, else the icon pack's best match for the title. ``{}`` when nothing fits."""
+# Marks that say yes, no, again or why, and nothing about the subject: drawn only when the words name nothing better.
+SIGNS = frozenset("check check-check circle-check x circle-x circle-question-mark circle-alert info octagon repeat repeat-2 refresh-cw ellipsis type hash".split())
+
+
+def said(slide: dict) -> list:
+    """What a slide says, as the icon search reads it: the title in full, the line under it for less."""
+    pairs = (("title", "headline"), 100), (("body", "sub"), 60)
+    return [{"text": text.strip_markup(str(v)), "w": w} for keys, w in pairs for v in [next((slide[k] for k in keys if _full(slide.get(k))), None)] if v]
+
+
+def topic_art(slide: dict, dialect: str = "eg", topic=()) -> dict:
+    """The drawing of the slide's subject: the plan's own choice, else the icon pack's best match for its words. ``{}`` when nothing fits.
+
+    ``topic`` is the subject of the whole post (``icons.topic``): it settles a word with two meanings, and it is what a slide draws when its own words name nothing.
+    """
     a = (slide.get("visual") or {}).get("anchor") or {}
     if a.get("object"):
         return {"data-object": a["object"]}
     if a.get("icon") and icons.has(a["icon"]):
         return {"data-icon": a["icon"]}
-    words = text.strip_markup(" ".join(str(slide.get(k) or "") for k in ("title", "headline")))
-    hit = icons.find(words, dialect, 1) if words else []
-    return {"data-icon": hit[0]["name"]} if hit else {}
+    words = said(slide)
+    hits = icons.find(words, dialect, 30, topic=topic) if words else []
+    if not hits:
+        return {}
+    top = max(h["score"] for h in hits)
+    named = [h for h in hits if h["name"] not in SIGNS and h["score"] >= 0.4 * top] or hits
+    line, drawn = " ".join(w["text"] for w in words), {c["id"]: c["icons"] for c in icons.concepts(words, dialect, topic)}
+
+    def order(hit):
+        """The strongest match; of equals, the word the reader meets first, then the drawing that shows it best."""
+        at, own = line.find(hit["via"]) if hit["via"] else -1, drawn.get(hit["concept"]) or []
+        return -hit["score"], at if at >= 0 else len(line), own.index(hit["name"]) if hit["name"] in own else 0
+
+    return {"data-icon": min(named, key=order)["name"]}
 
 
 def kind_of(slide: dict) -> str:
@@ -204,7 +228,7 @@ class _Slide:
 
     def __init__(self, slide: dict, ctx: dict):
         self.slide, self.ctx, self.rows = slide, ctx, rows_of(slide)
-        self.art = topic_art(slide, ctx.get("dialect", "eg"))
+        self.art = topic_art(slide, ctx.get("dialect", "eg"), ctx.get("topic") or ())
         visual = slide.get("visual") or {}
         subjects = (visual.get("anchor") or {}).get("icons") or visual.get("rowIcons") or []
         self.named = [name for name in subjects if icons.has(name)]
@@ -537,6 +561,7 @@ def compile_post(spec: dict, identity: dict, *, product: dict | None = None, ass
            "assets": {a.get("id"): a for a in out["assets"]}}
     ctx["preset"] = preset
     ctx["dir"] = "ltr" if ctx["dialect"] == "en" else "rtl"
+    ctx["topic"] = icons.topic([f for slide in out["slides"] for f in said(slide)], ctx["dialect"])
     used = {}
     for row in recent[-2:]:
         for i in row:
@@ -550,7 +575,7 @@ def compile_post(spec: dict, identity: dict, *, product: dict | None = None, ass
         visual = slide.get("visual") or {}
         anchor = visual.get("anchor") or {}
         named = anchor.get("object") or (anchor.get("icon") and icons.has(anchor["icon"]))
-        art = {} if named else topic_art(slide, ctx["dialect"])
+        art = {} if named or slide.get("type") == "cover" else topic_art(slide, ctx["dialect"], ctx["topic"])
         if slide.get("type") == "cover":
             if preset:
                 apply_cover(slide, cover)
@@ -558,7 +583,9 @@ def compile_post(spec: dict, identity: dict, *, product: dict | None = None, ass
                 continue
             has_picture = cover.get("photo") or (slide.get("media") or {}).get("assetId") or (out.get("cover") or {}).get("presenter")
             if not named and not has_picture:
-                art = art or topic_art({"title": (out.get("brief") or {}).get("topic")}, ctx["dialect"])
+                # The headline, then what the post is about, then the line under the headline, then the other slides.
+                about = {"title": slide.get("headline")}, {"title": (out.get("brief") or {}).get("topic")}, slide
+                art = next((a for a in (topic_art(s, ctx["dialect"]) for s in about) if a), None) or topic_art(slide, ctx["dialect"], ctx["topic"])
                 # A legible, replaceable mark even for an unfamiliar proper name.
                 art = art or {"data-icon": "lightbulb"}
                 slide["visual"] = dict(visual, anchor=dict({"kind": "icon"}, **{k[5:]: v for k, v in art.items()}))

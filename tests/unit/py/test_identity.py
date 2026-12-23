@@ -431,6 +431,24 @@ class Identity(unittest.TestCase):
         spec["brief"]["topic"] = "بايثون"
         self.assertEqual(I.compile_post(spec, doc)[0]["slides"][0]["visual"]["anchor"]["icon"], "code-xml")
 
+    def test_a_slide_draws_what_it_is_about(self):
+        from _cs import icons
+
+        def drawn(title, body="", topic=(), lang="eg"):
+            return I.topic_art({"type": "item", "title": title, "body": body}, lang, topic).get("data-icon")
+
+        self.assertEqual(drawn("Why your bread stays flat", "A weak starter cannot lift dough", lang="en"), "wheat")
+        self.assertEqual(drawn("إزاي تختاري العباية المناسبة؟"), "tb-hanger", "a question mark says nothing about an abaya")
+        self.assertEqual(drawn("ليه ابني مش بينام؟", "الروتين قبل النوم أهم من الساعة"), "baby", "the first of two equal words wins")
+        self.assertIsNone(drawn("الرف"))
+        spec = read(self.post)
+        for slide, title in zip(spec["slides"], ("إزاي تختاري الفستان؟", "القصة أهم من اللون", "القماش والمقاس")):
+            slide.pop("visual", None)
+            slide["headline" if slide["type"] == "cover" else "title"] = title
+        topic = icons.topic([part for slide in spec["slides"] for part in I.said(slide)], "eg")
+        self.assertEqual([drawn("القصة", topic=t) for t in ((), topic)], ["book-open", "scissors"], "the post settles a word with two meanings")
+        self.assertNotIn(drawn("الرف", topic=topic), I.SIGNS | {None})
+
     def test_products(self):
         prods = [{"name": "Python", "aliases": ["بايثون"]}, {"name": "Python Pro", "aliases": ["المحترف"]}]
 

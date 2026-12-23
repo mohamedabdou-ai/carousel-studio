@@ -78,14 +78,22 @@
   background: var(--cs-id-em);
 }
 
+/* A drawing on a page takes the room of the drawing alone: no line of text is kept under it. */
+.cs-slide[data-preset="identity"] .cs-free :is([data-icon], [data-object]):not(svg) {
+  display: inline-flex;
+  vertical-align: middle;
+}
+
 /* Emphasis: large words take the accent that reads on their ground; small ones keep the ink and gain a rule. */
-.cs-slide[data-preset="identity"] .cs-em {
+.cs-slide[data-preset="identity"] .cs-em,
+.cs-slide[data-preset="identity"][data-tone][data-hl] .cs-em {
   color: inherit;
   text-decoration: underline var(--cs-accent) .1em;
   text-decoration-skip-ink: none;
   text-underline-offset: .22em;
 }
-.cs-slide[data-preset="identity"] :is([data-role="hero"], [data-role="h1"], [data-role="h2"]) .cs-em {
+.cs-slide[data-preset="identity"] :is([data-role="hero"], [data-role="h1"], [data-role="h2"]) .cs-em,
+.cs-slide[data-preset="identity"][data-tone][data-hl] :is([data-role="hero"], [data-role="h1"], [data-role="h2"]) .cs-em {
   color: var(--cs-id-em);
   text-decoration: underline var(--cs-id-em-line) .08em;
   text-underline-offset: .2em;

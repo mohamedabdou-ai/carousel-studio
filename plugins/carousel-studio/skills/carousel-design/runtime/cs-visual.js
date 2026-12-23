@@ -1862,10 +1862,10 @@ CS.visual._.register("settle",settle)})();
     st.chromeRows = ROWS[snap.chrome.arrangement];
   }
 
-  /* An emphasised word in large type: the accent where it reads on the ground (3:1), else the second accent, else the accent moved until it does. */
+  /* An emphasised word in large type: the accent where it reads on the ground (over 3:1, as a thumbnail softens it), else the second accent, else the accent moved until it does. */
   function emphasis(tone) {
-    var hit = [tone.accent, tone.accent2].filter(function (c) { return c && C.color.contrast(c, tone.bg) >= 3 && C.color.contrast(c, tone.ink) >= 1.6; })[0];
-    return hit || C.color.ensureContrast(tone.accent, tone.bg, 3).hex;
+    var hit = [tone.accent, tone.accent2].filter(function (c) { return c && C.color.contrast(c, tone.bg) >= 3.3 && C.color.contrast(c, tone.ink) >= 1.6; })[0];
+    return hit || C.color.ensureContrast(tone.accent, tone.bg, 3.3).hex;
   }
 
   /* A panel in the second accent (data-tone s1). */
@@ -2100,12 +2100,25 @@ CS.visual._.register("settle",settle)})();
     }
     return out;
   }
-  /* How much of the text column the widest line of a text takes. */
-  function across(n) {
+  /* A drawing alone in a box that cuts its overflow is drawn as large as the box shows whole. */
+  function drawings(free) {
+    free.querySelectorAll("[data-icon]").forEach(function (n) {
+      var box = n.parentElement, cs = getComputedStyle(box), art = n.firstElementChild, room;
+      if (!art || art.localName !== "svg" || box.childElementCount !== 1 || cs.overflowY === "visible") return;
+      room = Math.floor(Math.min(box.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight), box.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom)));
+      if (room > 0 && room < parseFloat(getComputedStyle(art).width)) art.style.width = art.style.height = room + "px";
+    });
+  }
+  /* The widths of a text's lines, in the slide's own pixels. */
+  function widths(n) {
     var lines = {}, s = n.getBoundingClientRect().width / n.offsetWidth || 1;
     wordsOf(n).forEach(function (w) { var k = Math.round(w.mid / s / 24), l = lines[k] || (lines[k] = [w.left, w.right]); l[0] = Math.min(l[0], w.left); l[1] = Math.max(l[1], w.right); });
-    return Math.max.apply(null, [0].concat(Object.keys(lines).map(function (k) { return (lines[k][1] - lines[k][0]) / s; }))) / ROWS.bar.body.w;
+    return Object.keys(lines).map(function (k) { return (lines[k][1] - lines[k][0]) / s; });
   }
+  /* How much of its column the widest line of a poster's headline takes. */
+  function across(n) { return Math.max.apply(null, [0].concat(widths(n))) / Math.max(0.85 * ROWS.bar.body.w, n.offsetWidth); }
+  /* A title of three lines or more with a short word alone on one of them. */
+  function ragged(n) { var w = widths(n), most = Math.max.apply(null, w); return w.length > 2 && w.some(function (x) { return x < 0.55 * most; }); }
   /* A picture with a clear edge is a cut-out: a frame shows it whole and does not crop it. */
   function cutout(img) {
     try {
@@ -2166,16 +2179,20 @@ CS.visual._.register("settle",settle)})();
     var free = el.querySelector(".cs-free"), q = STEPS, k = STEPS, sc = tokens.type.scale, id = el.getAttribute("data-cs-slide"), was = frozen && C.freeze.visual.get(id, frozen).type;
     if (!free || !/--cs-id-/.test(free.querySelector("style")?.textContent || "")) return;
     function set() { var z = sizes(sc, k, q); Object.keys(z).forEach(function (x) { free.style.setProperty("--cs-id-" + x, z[x]); }); }
-    if (was) { k = was[0]; q = was[1]; set(); open(el); return; }
+    if (was) { k = was[0]; q = was[1]; set(); open(el); drawings(free); return; }
     for (set(); q > 0 && spills(free); set()) q--;
     var texts = boxed(free, function () { k = 0; set(); }, function () { k = STEPS; set(); }), poster = free.querySelector('[data-field="headline"]'), best;
     for (; k > 0 && spills(free, texts); set()) k--;
     if (open(el)) for (; k > 0 && spills(free, texts); set()) k--;
-    // A poster's headline runs across the page (D6.headline-width): a smaller step that gives it fewer, wider lines is taken; when none does, the size stays.
-    if (poster && el.dataset.type === "poster" && across(poster) < 0.66) {
-      for (best = k; k > 0 && across(poster) < 0.66; set()) k--;
-      if (across(poster) < 0.66 || spills(free, texts)) { k = best; set(); }
+    // A poster's headline runs across the page (D6.headline-width) and no title leaves a short word alone between its lines: a smaller step that gives fewer, wider
+    // lines is taken; when none does, the size stays.
+    function broken() { return poster && el.dataset.type === "poster" && across(poster) < 0.61 || titles.some(ragged); }
+    var titles = Array.from(free.querySelectorAll("h2,h3"));
+    if (broken()) {
+      for (best = k; k > (poster ? 0 : LOW) && broken(); set()) k--;
+      if (broken() || spills(free, texts)) { k = best; set(); }
     }
+    drawings(free);
     C.freeze.visual.set(id, { type: [k, q] });
   }
 

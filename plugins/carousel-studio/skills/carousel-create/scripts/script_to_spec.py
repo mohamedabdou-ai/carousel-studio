@@ -18,7 +18,8 @@ Guided preserves the approved angle/hook and stays at checkpoint script until th
 
 What step 1 does, and says it did: section 1 is the cover (a label such as «الغلاف» or «Cover» is not copy: the first paragraph is
 the headline, the next one the sub); each middle section is an item (title + body), or a checklist when it holds two or more bullet
-lines; slide 2 over 12 words is split into a rehook (its title and the first lines that fit) and a story-beat, in the creator's order (unless --no-split2);
+lines; slide 2 over 12 words is split into a rehook (its title and the first lines that fit) and a story-beat, in the creator's order (unless --no-split2,
+or --lane one, where the team wrote the words and shortens them instead);
 any other slide whose text is longer than a slide holds (bodyMaxWords in the platform data) runs on into the next slide at a paragraph or
 sentence end, every word kept and in order (unless --no-split, which keeps every slide as written);
 in the last section a question becomes the cta slide's title and a «احفظ / شارك / تابع / save / follow …» line its call to action.
@@ -718,13 +719,16 @@ def make_spec(args, raw: str, brand: dict) -> tuple[dict, list]:
     if len(sections) < 2:
         fail("E_SCRIPT", "found %d section(s); number the slides (①, 1., Slide 1) or split them with a line of ---" % len(sections))
     post_dialect = args.dialect or (brand.get("locale") or {}).get("dialect") or "eg"
-    slides = build_slides(sections, not (args.no_split2 or args.no_split), notes, not args.no_split, post_dialect == "en", getattr(args, "first_import", True))
+    # In one, the team wrote the words: a slide 2 that is too long is reported and shortened, so the post keeps the slides that were planned.
+    split2 = not (args.no_split2 or args.no_split or getattr(args, "lane", None) == "one")
+    slides = build_slides(sections, split2, notes, not args.no_split, post_dialect == "en", getattr(args, "first_import", True))
     if removed:
         notes.append("emoji removed from the slides (no emoji on slides; keep them for the caption)")
     warn_below = int(cs_rules.platform("plugin.slides.warnBelow", 4))
     if len(slides) < warn_below:
         notes.append("%d slides: fewer than %d slides can read thin; consider another useful slide, without padding" % (len(slides), warn_below))
-    style = args.style or ((brand.get("visual") or {}).get("presetId")) or "creator"
+    fixed = (brand.get("ext") or {}).get("styleChoice")  # the look the creator keeps for every post; "ask" means none
+    style = args.style or (fixed if fixed != "ask" else None) or ((brand.get("visual") or {}).get("presetId")) or "creator"
     preset_id = style if "@" in style else style + "@1.0"
     arch = args.architecture or guess_architecture(slides)
     cover = slides[0]
@@ -1725,7 +1729,7 @@ def main(argv=None) -> int:
     p.add_argument("--spec", help="step 2: the spec.json written by step 1")
     p.add_argument("--fill", help="step 2: a JSON file with bridges, caption, perSlide, alt and optional emphasis / edits / motion")
     p.add_argument("--brand", help="brand.json (locale, digits, preset; also used by the check)")
-    p.add_argument("--style", help="preset id, e.g. notebook or notebook@1.0 (default: the brand's, else creator)")
+    p.add_argument("--style", help="preset id, e.g. notebook or notebook@1.0 (default: the look the brand keeps, then its preset, else creator)")
     p.add_argument("--architecture", choices=ARCHITECTURES, help="the post's shape (default: guessed: steps, myth-fact, listicle or story)")
     p.add_argument("--intent", default="save", choices=("reach", "save", "send", "sell"))
     p.add_argument("--awareness", default="problem", choices=("unaware", "problem", "solution", "product"))

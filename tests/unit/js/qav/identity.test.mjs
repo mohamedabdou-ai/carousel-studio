@@ -5,7 +5,7 @@ import test from 'node:test';
 import { spawnSync } from 'node:child_process';
 import { ROOT, withFreeStudio } from '../../../visual/free-harness.mjs';
 
-const made = spawnSync(process.env.PYTHON || 'python', ['-B', '-X', 'utf8', path.join(ROOT, 'tests/fixtures/identity/pages.py')], { encoding: 'utf8', maxBuffer: 1 << 26 });
+const made = spawnSync(process.env.PYTHON || 'python', ['-B', '-X', 'utf8', path.join(ROOT, 'tests/fixtures/identity/pages.py')], { encoding: 'utf8', maxBuffer: 1 << 28 });
 
 // Contrast reads every pixel and takes most of a minute for one look, so it runs on the pages with the most words of the look with tinted fills on a dark ground.
 const SHAPE = ['D1', 'D2', 'D3', 'D5', 'D6', 'D7', 'D9', 'D10', 'D11', 'T1'];
@@ -27,11 +27,15 @@ async function faults({ name, brand, spec, ids }, gates, only = '') {
   return rows;
 }
 
-test('the creator\'s identity', async t => {
+test('the creator\'s identity', { concurrency: 4 }, async t => {
   assert.equal(made.status, 0, made.stderr);
   const looks = JSON.parse(made.stdout);
-  for (const look of looks) await t.test(look.name + ': every template carries its fewest and its most words, at any number of points', async () => assert.deepEqual(await faults(look, SHAPE), []));
-  await t.test('every template can be read on tinted fills', async () => assert.deepEqual(await faults(looks[2], ['D4'], ':most'), []));
+  assert.equal(looks.length, 9);
+  const work = looks.map(look => [look.name + ': every template carries its fewest and its most words, at any number of points', look, SHAPE]);
+  work.unshift(['every template can be read on tinted fills', looks[2], ['D4'], ':most']);
+  const drawn = Promise.all([1, 2, 3].map(async () => { // three browsers at a time
+    for (let job; (job = work.shift());) { const [name, ...rest] = job; await t.test(name, async () => assert.deepEqual(await faults(...rest), [])); }
+  }));
 
   await withFreeStudio(async ({ page }) => {
     await t.test('an approved page keeps its two type steps, whatever would fit here', async () => {
@@ -77,7 +81,7 @@ test('the creator\'s identity', async t => {
         assert.deepEqual(r.found, [], r.look + ': ' + r.text);
         assert.equal(r.high, 1, r.look + ': the name stays on one line, ' + r.text);
         if (r.name === 'نور') assert.match(r.text, /نور/);
-        if (/\|/.test(r.name)) assert.doesNotMatch(r.text, /[|]/);
+        if (/\|/.test(r.name) && !r.text.includes(r.name)) assert.doesNotMatch(r.text, /[|]/); // a name that is cut is cut at its separator
       }
     });
 
@@ -107,6 +111,26 @@ test('the creator\'s identity', async t => {
       for (const r of rows) assert.ok(r.settled && r.opened && r.needs > 0.8 && r.drawn >= r.needs - 0.02, JSON.stringify(r));
     });
 
+    await t.test('a cover keeps the lines its writer chose, and is broken for the reader when there are none', async () => {
+      const rows = await page.evaluate(async looks => {
+        const rows = [];
+        for (const { name, brand, spec } of looks) for (const headline of ['ليه عجينتك\nمش بتخمر؟', 'ليه عجينتك مش بتخمر؟']) {
+          const some = { ...spec, slides: [{ ...spec.slides[0], headline }, ...spec.slides.slice(1, 2)] };
+          const { el, report } = await CS.core.render.slide(some, brand, 0, { mode: 'export', useFrozen: false });
+          const lines = CS.core.fit.measureLines(el.querySelector('[data-slot="headline"]')).text.map(t => t.replace(/\s+/g, ' ').trim());
+          rows.push([name, headline.includes('\n'), lines, report?.slots?.headline?.status]);
+          el.remove();
+        }
+        return rows;
+      }, looks);
+      assert.equal(rows.length, 18);
+      for (const [name, chosen, lines, status] of rows) {
+        if (chosen) assert.deepEqual(lines, ['ليه عجينتك', 'مش بتخمر؟'], name);
+        else assert.ok(lines.length > 1 && lines.join(' ') === 'ليه عجينتك مش بتخمر؟', name + ' ' + lines);
+        assert.notEqual(status, 'overflow', name);
+      }
+    });
+
     await t.test('a cut-out stands whole in the framed cover, a filled picture fills it', async () => {
       const { brand, spec } = looks[2];
       const rows = await page.evaluate(async ({ spec, brand }) => {
@@ -122,4 +146,5 @@ test('the creator\'s identity', async t => {
       assert.deepEqual(rows, { cut: ['1', 'contain'], scene: ['', 'cover'] });
     });
   }, { internal: true });
+  await drawn;
 });

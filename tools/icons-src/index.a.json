@@ -16,8 +16,8 @@
   "eye": {"ar":["ريتش","انطباعات","فيوز"],"en":["views","impressions"]},
   "flag": {"ar":["معلم","محطه"],"remove":["علامه"]},
   "flame": {"ar":["فيروسي","فايرال"],"en":["viral","trend"]},
-  "gallery-vertical": {"ar":["ستوري","ستوريز"],"en":["story","post"]},
-  "gem": {"ar":["ثمين","غالي","لوكس"],"en":["premium"]},
+  "gallery-vertical": {"ar":["ستوري","ستوريز"],"en":["story","post","your feed","instagram feed"],"removeEn":["feed"]},
+  "gem": {"ar":["ثمين","غالي","لوكس"],"en":["premium","jewelry","jewellery"]},
   "gift": {"ar":["مفاجاه","جوايز"],"en":["giveaway"]},
   "hand-coins": {"ar":["دين","سداد","اقساط","دفع شهري"],"en":["debt","loan","installment"]},
   "handshake": {"ar":["شريك","تعاون"],"en":["partner","client","collaboration"]},
@@ -67,5 +67,6 @@
   "users": {"ar":["الناس","زملاء","متابعين","فولورز","فولو"],"en":["audience"]},
   "video": {"ar":["فيديوهات","كليب"]},
   "wallet": {"ar":["جزدان","رصيدك"]},
-  "warehouse": {"ar":["جمله","بالجمله"],"en":["wholesale"]}
+  "warehouse": {"ar":["جمله","بالجمله"],"en":["wholesale"]},
+  "scissors":{"en":["hair","haircut"]}
 }}

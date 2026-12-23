@@ -270,7 +270,7 @@
       num = d && d.dataset.run === "number" && d.textContent === ws[0].textContent && getComputedStyle(d).display === "block";
     m.maxLines = p.cover.maxLines + !!num;
     h.dataset.maxLines = m.maxLines;
-    var sub = ctx.slide.querySelector('[data-slot="sub"]'), flow = ctx.flow.slice(), best = null, attempts = 0;
+    var sub = ctx.slide.querySelector('[data-slot="sub"]'), flow = ctx.flow.slice(), best = null, attempts = 0, mine = ctx.slide.dataset.preset === "identity";
 
     // Forced breaks are required boundaries; a bound number and noun may never be split.
     for (var i = 1; i < n; i++) {
@@ -334,14 +334,15 @@
         legal = !r.overflow && !r.stackLimited && ownOK(m, mm, ctx) && stackOK(ctx);
       var pass = legal && px >= p.thumbnail.heroPassPx && width >= hw[0] - .05 && width <= hw[1] + .05 && !isLone(mm);
       // A single word alone on the last line costs as much as two bad breaks, so it loses even when no candidate passes.
-      var bad = badBreaks(mm) + (isLone(mm) ? 2 : 0), score = r.size * (1 - 0.1 * bad);
-      if (!best || +pass > +best.pass || pass === best.pass && (+legal > +best.legal || legal === best.legal && score > best.score)) {
-        best = { cut: cut, counts: counts, size: r.size, score: score, bad: bad, legal: legal, pass: pass, px: px, result: r, wide: h.hasAttribute("data-widened") };
+      // In the creator's look the lines the writer chose win over a bigger size, as long as they pass.
+      var bad = badBreaks(mm) + (isLone(mm) ? 2 : 0), score = r.size * (1 - 0.1 * bad), own = mine && pass && required.length > 0 && mm.lines.length === required.length + 1;
+      if (!best || +own > +best.own || own === best.own && (+pass > +best.pass || pass === best.pass && (+legal > +best.legal || legal === best.legal && score > best.score))) {
+        best = { cut: cut, counts: counts, size: r.size, own: own, score: score, bad: bad, legal: legal, pass: pass, px: px, result: r, wide: h.hasAttribute("data-widened") };
       }
     }
 
     consider(n, null);
-    if (n > 1 && n <= 16 && !(best.pass && best.size === u.max && !best.bad)) cuts.forEach(function (cut) {
+    if (n > 1 && n <= 16 && !(best.pass && best.size === u.max && !best.bad && (best.own || !mine || !required.length))) cuts.forEach(function (cut) {
       function partition(at, counts) {
         if (at === cut) { consider(cut, counts); return; }
         if (counts.length >= m.maxLines) return;

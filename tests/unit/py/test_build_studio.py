@@ -129,7 +129,7 @@ def make_root(base: Path, chunk_overrides: dict | None = None, chunks: list | No
     (root / "styles" / "index.json").write_text(json.dumps({"schemaVersion": 1, "default": "swiss", "presets": [
         {"id": "swiss", "version": "1.0", "dir": "swiss", "ships": "1.0", "fonts": ["ibm-plex-sans-arabic"]},
         {"id": "creator", "version": "1.0", "dir": "creator", "ships": "1.0", "fonts": ["alexandria"]},
-        {"id": "editorial", "version": "1.1", "dir": "swiss", "ships": "2.1", "fonts": ["cairo"]}]}), encoding="utf-8")
+        {"id": "editorial", "version": "1.1", "dir": "swiss", "ships": "99.0", "fonts": ["cairo"]}]}), encoding="utf-8")
     (root / "occasions").mkdir()
     (root / "occasions" / "index.json").write_text('{"schemaVersion":1,"packs":[]}', encoding="utf-8")
     data = root / "data"
@@ -737,7 +737,7 @@ class TestHelpers(unittest.TestCase):
     def test_a_look_held_back_for_a_later_release_loads_only_with_the_switch(self):
         from unittest.mock import patch
         index = json.loads((SKILL / "styles" / "index.json").read_text(encoding="utf-8"))
-        held = {**next(p for p in index["presets"] if p["id"] == "swiss"), "ships": "2.1"}
+        held = {**next(p for p in index["presets"] if p["id"] == "swiss"), "ships": "99.0"}
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             shutil.copytree(SKILL / "styles", root / "styles")

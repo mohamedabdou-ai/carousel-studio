@@ -1,7 +1,8 @@
-"""Every shipped page template with its shortest and its longest words, in three invented looks. Prints ``[{"name", "brand", "spec", "ids"}]`` as JSON.
+"""Every shipped page template with its shortest and its longest words, in nine looks. Prints ``[{"name", "brand", "spec", "ids"}]`` as JSON.
 
-The looks are the corners of what an identity may ask for: a bar with outlines and square corners, a capsule with round cards and hard shadows, and a split
-header with soft cards. Nothing here is a real brand. Used by tests/unit/js/qav/identity.test.mjs."""
+Three invented looks are the corners of what an identity may ask for: a bar with outlines and square corners, a capsule with round cards and hard shadows, and a
+split header with soft cards. The other six are the looks people are offered, as the proposals draw them for a brand without a picture, two of them on the brand's own
+dark ground. Nothing here is a real brand. Used by tests/unit/js/qav/identity.test.mjs."""
 import base64
 import copy
 import json
@@ -13,7 +14,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "plugins/carousel-studio/skills/carousel-design/scripts"))
 
-from _cs import free, identity, text  # noqa: E402
+from _cs import free, identity, identity_art, text  # noqa: E402
 
 TITLES = ["القهوة", "قهوتك المظبوطة", "تظبط قهوتك بنفسك", "إزاي تظبط طعم قهوتك", "إزاي تظبط قهوتك في البيت", "إزاي تظبط طعم القهوة المختصة", "إزاي تظبط طعم القهوة في مطبخك",
           "إزاي تظبط طعم القهوة المختصة في مطبخك", "إزاي تظبط طعم القهوة المختصة في مطبخك بنفسك", "إزاي تظبط طعم القهوة المختصة في مطبخك كل يوم",
@@ -76,6 +77,22 @@ LOOKS = [
          {"radius": 24, "outline": 0, "shadow": "soft", "fill": "tint"}, {"arrangement": "split", "ground": "bg", "own": "name", "name": "مكتب الواحة", "counter": "fraction"},
          {"variant": "id-frame", "photo": "scene", "photoKind": "object"}),
 ]
+
+
+NIGHT = {"bg": "#180D0E", "ink": "#FFEAEC", "accent": "#6D1F2F", "accent2": "#D8B260"}
+OFFERED = {"crisp": ["#D7263D", "#F2B8B5"], "soft": NIGHT, "bold": ["#3527C9", "#C8F031"], "calm": NIGHT, "editorial": ["#8C3B2A", "#E7C9A9"], "playful": ["#F26419", "#33658A"]}
+
+
+def offered(key: str) -> dict:
+    """The look a proposal gives a brand with these colours and no logo or photo."""
+    mine = OFFERED[key]
+    brand = {"slug": "warda", "name": "ورشة وردة", "handle": "@example.page", "locale": {"dialect": "eg", "digits": "western"}, "voice": {}, "visual": {"palette": mine if mine is NIGHT else {}}}
+    draft = identity_art.proposals(brand, count=2, pair=key + ("," + ("crisp" if key != "crisp" else "soft")), colors=None if mine is NIGHT else mine)[0]
+    snap = {k: copy.deepcopy(draft[k]) for k in ("tokens", "chrome", "cover")}
+    return dict(snap, id=key, rev=1, hash="0" * 14 + "a1")
+
+
+LOOKS += [offered(key) for key in OFFERED]
 
 
 def slide(template: dict, most: bool, size: dict | None = None) -> dict:
@@ -141,8 +158,10 @@ def main() -> list:
         spec, ids = copy.deepcopy(base), []
         spec["style"], spec["assets"] = {"presetId": "identity@1.0", "identity": snap, "visualMode": "manual"}, ASSETS
         spec["slides"] = [{"id": "s01", "n": 1, "type": "cover", "kicker": "قهوة البيت", "headline": "3 غلطات\nبتبوّظ ==قهوتك==", "sub": "وتصليح كل واحدة في دقيقة"}]
-        ctx = {"base": lib["base"], "digits": "western", "dialect": "eg", "dir": "rtl", "photo": snap["cover"]["photo"], "photoKind": snap["cover"]["photoKind"], "assets": {a["id"]: a for a in ASSETS}}
+        ctx = {"base": lib["base"], "digits": "western", "dialect": "eg", "dir": "rtl", "photo": snap["cover"].get("photo"), "photoKind": snap["cover"].get("photoKind"), "assets": {a["id"]: a for a in ASSETS}}
         for template in lib["templates"]:
+            if "@photo" in (template.get("needs") or []) and not ctx["photo"]:
+                continue
             rep = template.get("repeat") or {"min": 0, "max": 0}
             for size in ("least", "most", *range(rep["min"] + 1, rep["max"])):  # and with the most words at every number of points in between
                 n, name = len(spec["slides"]) + 1, "%s:%s" % (template["id"], size)
@@ -158,7 +177,7 @@ def main() -> list:
                     s["visual"] = dict(s.get("visual") or {}, tone=template["tone"])
                 spec["slides"].append(s)
                 ids.append(name)
-        out.append({"name": snap["id"], "brand": {"name": snap["chrome"]["name"], "handle": "@example.page"}, "spec": spec, "ids": ids})
+        out.append({"name": snap["id"], "brand": {"name": snap["chrome"].get("name") or "ورشة وردة", "handle": "@example.page"}, "spec": spec, "ids": ids})
     if faults:
         raise SystemExit("\n".join(faults))
     return out
