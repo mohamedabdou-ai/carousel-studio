@@ -49,6 +49,9 @@ Four things change from your first post:
 3. **Publish the way you choose.** In Claude Code on a computer: from your own browser while you are signed in, through a publishing service you connect, or by hand. You see one card with exactly what will go out, and nothing is posted before you say «انشر».
 4. **Asked once.** Your look, how you publish, the cover's motion and how posts end are settled while you set up your brand and never asked again. Change any of them with a sentence, such as «غيّر هويتي» (change my look) or «غيّر طريقة النشر» (change how I publish).
 
+<p align="center"><img src="docs/readme/identity.png" alt="Three sample brands: a coffee roastery, a teacher and a clinic. Each row shows two covers and two slides from two different posts; the topic changes while the colours, type, header and card shapes stay" width="900"></p>
+<p align="center"><sub>Three sample brands, two different posts each. The topic changes and the look stays.</sub></p>
+
 **Sharper and lighter too:**
 
 - A Studio page is more than a third lighter and holds this post only. Your brand notes and your other pictures stay in your files.
