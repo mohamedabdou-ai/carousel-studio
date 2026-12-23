@@ -2141,7 +2141,27 @@ CS.visual._.register("settle",settle)})();
     return moved;
   }
   /* The chosen steps go into the approved layout (frozen.visual.type), so another machine's font metrics never pick another size for an approved post. */
+  /* A long name gives way until the marks stand inside their row: the wider name first, at its first separator («محمصة ريحان | قهوة مختصة») or else a word at a time. */
+  function shorten(n) {
+    var dots = n.querySelector("i"), walk = document.createTreeWalker(n, 4), text, at, part, node, len;
+    if (dots) dots.remove();
+    text = n.textContent.replace(/\s+$/, ""); at = part = text.search(/\s*[|:(\u060C\u2013\u2014]|\s-\s/);
+    if (part < 3) { at = text.search(/\s+\S+$/); if (at < 1) at = text.length - 1; }
+    while ((node = walk.nextNode())) { len = node.length; node.data = node.data.slice(0, Math.max(0, at)); at -= len; }
+    if (part < 3) n.appendChild(document.createElement("i")).textContent = "\u2026";
+  }
+  function marks(el) {
+    var head = el.querySelector(".cs-header"), names = head ? Array.from(head.querySelectorAll(":is(.cs-own, .cs-product) > bdi")) : [], turns = 60;
+    function over(n) {
+      var box = n.closest(".cs-id-pill") || head, b = box.getBoundingClientRect(), r = n.getBoundingClientRect(), s = b.width / box.offsetWidth || 1, pad = (parseFloat(getComputedStyle(box).paddingInlineEnd) - 1) * s;
+      return r.left < b.left + pad || r.right > b.right - pad;
+    }
+    names.forEach(function (n) { n.querySelectorAll("bdi").forEach(function (b) { b.style.whiteSpace = "nowrap"; }); }); // a Latin name in an Arabic row may wrap elsewhere
+    while (turns-- && names.some(over)) shorten(names.sort(function (a, b) { return b.offsetWidth - a.offsetWidth; })[0]);
+  }
+
   function fit(el, tokens, frozen) {
+    marks(el);
     if (el.dataset.variant === "id-frame") el.querySelectorAll(".cs-id-photo > img").forEach(function (i) { if (cutout(i)) i.parentElement.dataset.cut = "1"; });
     var free = el.querySelector(".cs-free"), q = STEPS, k = STEPS, sc = tokens.type.scale, id = el.getAttribute("data-cs-slide"), was = frozen && C.freeze.visual.get(id, frozen).type;
     if (!free || !/--cs-id-/.test(free.querySelector("style")?.textContent || "")) return;

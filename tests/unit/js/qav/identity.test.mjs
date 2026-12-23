@@ -54,6 +54,33 @@ test('the creator\'s identity', async t => {
       assert.equal(new Set(rows.third.slice(1)).size, 1, 'the approved steps decide the sizes');
     });
 
+    await t.test('a long name stays inside the header, alone and beside a product', async () => {
+      const names = ['أكاديمية الشرق الأوسط لتعليم صناعة المحتوى والتسويق الرقمي للمبتدئين والمحترفين', 'محمصة ريحان | قهوة مختصة وأدوات تحضير في القاهرة والإسكندرية', 'The Northern Sourdough and Slow Fermentation Baking School of Leeds', 'نور'];
+      const cases = looks.flatMap(({ name, brand, spec, ids }) => names.flatMap(long => [false, true].map(beside => {
+        const some = structuredClone({ ...spec, slides: [spec.slides[0], spec.slides[ids.indexOf('step-a:least') + 1]] });
+        delete some.style.identity.chrome.name;
+        if (!beside) delete some.style.identity.product;
+        else if (some.style.identity.product) some.style.identity.product.name = long.slice(0, 40).trim();
+        return { look: name, spec: some, brand: { ...brand, name: long } };
+      })));
+      const rows = await page.evaluate(async cases => {
+        const out = [];
+        for (const { look, spec, brand } of cases) {
+          const deck = await CS.core.render.deck(spec, brand, { mode: 'export', useFrozen: false }), marks = deck.slides[1].el.querySelector('.cs-header');
+          const found = Array.from(await CS.qa.runRendered({ spec, deck }, { gates: ['D2'] })).filter(f => f.sev === 'BLOCK' || f.sev === 'FIX').map(f => [f.slide, f.rule, f.el].join(' '));
+          out.push({ look, name: brand.name, text: marks.innerText.replace(/\s+/g, ' ').trim(), high: Math.max(...[...marks.querySelectorAll('bdi')].map(b => b.getClientRects().length)), found });
+          deck.dispose();
+        }
+        return out;
+      }, cases);
+      for (const r of rows) {
+        assert.deepEqual(r.found, [], r.look + ': ' + r.text);
+        assert.equal(r.high, 1, r.look + ': the name stays on one line, ' + r.text);
+        if (r.name === 'نور') assert.match(r.text, /نور/);
+        if (/\|/.test(r.name)) assert.doesNotMatch(r.text, /[|]/);
+      }
+    });
+
     await t.test('the page count in Arabic-Indic digits is drawn with the Arabic font', async () => {
       const { brand, spec } = looks[0], rows = await page.evaluate(async ({ spec, brand }) => {
         const some = structuredClone({ ...spec, locale: { ...spec.locale, digits: 'arabic-indic' }, slides: spec.slides.slice(0, 2) });

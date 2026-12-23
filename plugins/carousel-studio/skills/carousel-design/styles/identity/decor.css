@@ -41,6 +41,9 @@
   max-inline-size: 248px;
   object-fit: contain;
 }
+.cs-slide[data-preset="identity"] :is(.cs-own, .cs-product) i {
+  font-style: normal;
+}
 .cs-slide[data-preset="identity"] [data-plate] > img {
   padding: 6px;
   border-radius: 12px;
