@@ -27,3 +27,5 @@ Use pictures of the creator’s **own** old posts, including any they already su
 ## Later changes
 
 Use `identity.py show` to inspect the saved look and `identity.py clear` only on an explicit request to forget it. For the brand’s product pictures use `identity.py product list`, `identity.py product add` or `identity.py product remove` for the product the creator named. Check each command’s help for its brand and file arguments. Keep the brand in its usual home. Never ask for the same logo, photo or colours again.
+
+**An occasion** (Ramadan, an Eid, a national day) keeps the fixed look. Say it with the greeting words and a fitting drawing such as a lantern or a crescent, and leave the occasion pack for posts in one of the seven looks.

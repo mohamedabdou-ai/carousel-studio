@@ -3,14 +3,14 @@
 Work silently. Aim for ≤15 working minutes. Create W.
 
 ## 1 Load
-Run `python C/team_budget.py --post W --lane one clock start`. Repeat with `clock wait` before a question, `clock resume` on reply. Run `python C/team_budget.py --post W --lane one round post`.
+Run `python C/team_budget.py --post W --lane one clock start`. `clock wait` before a question, `clock resume` on reply. Run `python C/team_budget.py --post W --lane one round post`.
 Use attached brand or `python B/brand_io.py list --format json` and the named or default brand. No brand? Ask for missing dialect and handle together. Derive name and slug from handle. Run `python B/brand_io.py new --slug S --name N --dialect L --handle H` with defaults. Load brands/S/brand.json, ext.identity (identity/identity.json) and `python B/brand_io.py memory --slug S`. Avoid repeated hooks, moves and CTA.
 
 ## 2 Source
-Open only supplied links. Unreadable? Ask for a usable copy. Write W/brief.md in five lines — audience and moment, goal, tension, payoff, evidence and limits. Use relevant product/person photos and screenshots.
+Open only supplied links. Unreadable? Ask for a copy. Write W/brief.md in five lines — audience and moment, goal, tension, payoff, evidence and limits. Use relevant product/person photos and screenshots.
 
 ## 3 Write once
-Write 5–9 slides including cover. Get IDs via `python C/hook_features.py --catalog --brand BFILE --dialect L`. W/hooks.json lists ≥8 distinct {id,family,templateId,cover,slide2} rows from ≥3 families. Prefer linked packs. If none fit use freeReason instead of templateId. Score `python C/hook_features.py --batch W/hooks.json --lane one --brand BFILE --dialect L`. Repair until summary.ok. Pick from top3. Keep the other two.
+Write 5–9 slides including cover. Get IDs via `python C/hook_features.py --catalog --brand BFILE --dialect L`. W/hooks.json lists ≥8 distinct {id,family,templateId,cover,slide2} rows from ≥3 families. Prefer linked packs. If none fit use freeReason instead of templateId. Score `python C/hook_features.py --batch W/hooks.json --lane one --brand BFILE --dialect L`. Repair until summary.ok. Pick from top3, keep the others.
 Start W/script.md with “Slide 1 — الغلاف” on its own line, then headline. Continue “Slide 2 — Title” then body on next line (≤12 words combined for slide 2). W/fill.json = {bridges:[one per inner],caption:{firstLine,keywordLine,body,cta,hashtags:[]},perSlide:[],alt:[],edits:{s03:{...}}}. Mirror the action. One caption ≤100 chars and alt per slide. Use edits. For a title alone set type rehook and headline, then clear title/body with apply (null). Name each drawing via `python C/icon_search.py --query TITLE --body BODY`. Set visual.anchor={kind:"icon",icon:NAME}. Titles 2–6 words, bridges 2–8.
 
 | Page | type and fields | Words |
@@ -34,7 +34,7 @@ Break the headline once at a phrase boundary (real newline in script, `\n` in JS
 `python C/script_to_spec.py --spec F --fill W/fill.json --brand BFILE`
 Exit 1/2 can save a draft. Edit via `python C/spec_edit.py apply --spec F --brand BFILE --file W/change.json` shaped {"post":{"ext":{}},"slides":{"s03":{}}}.
 
-Use the first match
+First match wins
 1. Named look, using the matching branch below.
 2. Saved identity — `python D/identity.py compile --spec F --brand BFILE --signature s03 --format json`.
 3. Shipped ext.styleChoice or pre-2.1 onboarding.sections.visual=done — use visual.presetId if no fixed choice. Dispatch cs-art-director once for inner slides except the signature.
@@ -55,5 +55,5 @@ At most one `round fix`. Recompile failures with `--not s03=template`, cut overf
 
 ## 7 Deliver
 Make a sheet with `node D/review_sheet.mjs --dir W/kit/3x4 --out W/slides.png --cols 3`. Run `python C/spec_edit.py claim present --spec F`. Publish `python D/build_studio.py --spec F --brand BFILE --view design --out W/studio.html` as Studio. Run `python D/publish_kit.py card --for-approval --post W --brand BFILE`. Send message with attachments from `python C/delivery.py --post W --brand BFILE --studio URL --format json [--no-card]`. Under it add what `python B/brand_io.py whats-new --slug S` prints (once). End with `clock deliver`, read `report` privately.
-No local browser (Claude app, Cowork)? Apply post.hook with {id,family,cover,alternates:[two such rows]}. Preview and save in Studio. Skip local renders, seals, export checks and card. Use the no-card flag here.
+No local browser (Claude app, Cowork)? Apply post.hook with {id,family,cover,alternates:[two such rows]}. Preview and save in Studio. Skip local renders, seals, export checks, card. Pass --no-card, and `--host app|cowork` to whats-new.
 «تمام» or «انشر» — `python C/spec_edit.py approve script --spec F --brand BFILE` then `python C/spec_edit.py approve design --spec F --brand BFILE` (chat). Only «انشر» authorizes publishing after `python D/publish_kit.py card --same CODE --post W --brand BFILE` exits 0. Reuse matching export. For «ثبّت الشكل ده» run `python D/identity.py save --slug S --file W/look/1.identity.json --approved LOOKCODE --via post --post W`.

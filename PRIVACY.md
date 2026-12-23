@@ -19,7 +19,7 @@ This page describes what runs where, so you can check the claim yourself. The `t
 
 From 2.1, a post page and the kit’s `studio-source.html` carry the editable post, including its sources, review decisions and pictures. They also carry the brand details the Studio needs to draw and check it. These include your display name, handle, website, other publishing names, language settings, proofreading exceptions, logo, style and saved look, the presenter photos used here, and recent hook families, calls to action and comment keywords for repeat warnings. Those warnings have no other post’s ID, link or cover text. Review the post itself before sharing, including anything you put in its copy or sources.
 
-**Brand Home is private.** It still includes your full profile. Keep the brand and post folders private too. A page may use lighter WebP copies. The original pictures and the local picture cache stay in the post folder.
+**Brand Home is private.** It still includes your full profile. Once you save a fixed look, it also carries that look with its photo and product logos, so the look comes back with the brand. Keep the brand and post folders private too. A page may use lighter WebP copies. The original pictures and the local picture cache stay in the post folder.
 
 Claude itself processes what you type and attach in a conversation. That processing is governed by Anthropic's terms and privacy policy for the Claude product you use. Installing this plugin does not change it, and the plugin adds no second copy of your conversation.
 
@@ -68,7 +68,7 @@ Open an issue at <https://github.com/mohamedabdou-ai/carousel-studio/issues>.
 - كل شيء يعمل داخل Claude أو في متصفحك أو على جهازك في Claude Code.
 - **صفحات الإصدار 2.0 وما قبله فيها ملف البراند كامل.** أي حد معاه الصفحة أو يقدر يفتح الرابط يقدر يقرأ ملاحظاتك عن الجمهور وخطتك ونماذج كتابتك وسجل الهوكات وإجاباتك المحفوظة. وممكن يشوف صور ما استخدمتهاش. خلّي الصفحات والحزم القديمة في دايرة ثقتك، وابني الصفحة من جديد بإصدار 2.1 أو أحدث قبل ما تشاركها. التحديث وحده ما بيغيّرش النسخ القديمة.
 - من 2.1، صفحة البوست ونسختها جوّه الحزمة فيها البوست القابل للتعديل بمصادره ومراجعاته، وصوره ووقفاته المستخدمة، وبيانات العرض والتدقيق زي الاسم والحساب والرابط والأسماء التانية واللغة والكلمات المستثناة والشعار والستايل المحفوظ. عشان تنبيه التكرار، فيها كمان أنواع الهوكات والدعوات وكلمات التعليق الأخيرة من غير نصوص الأغلفة أو روابط البوستات السابقة أو أرقامها. راجع محتوى البوست نفسه قبل المشاركة.
-- **صفحة البراند خاصة بيك** وفيها الملف كامل. احتفظ بمجلد البراند ومجلد البوست عندك. الصور الأصلية بتفضل في المجلد حتى لو الصفحة استخدمت نسخة أخف.
+- **صفحة البراند خاصة بيك** وفيها الملف كامل. ولما تثبّت شكلك، بتشيل كمان الشكل بصورته ولوجوهات منتجاتك عشان يرجع مع البراند. احتفظ بمجلد البراند ومجلد البوست عندك. الصور الأصلية بتفضل في المجلد حتى لو الصفحة استخدمت نسخة أخف.
 - لما تطلب إعادة صياغة، بيستخدم Claude عيّنة من كلامك في نفس البوست.
 - لعمل وقفة جديدة، يرسل Claude بموافقتك صورتين أو ثلاثًا من صورك إلى أداة الصور التي ربطتها.
 - يلتقط Claude لقطات الشاشة من الصفحة التي تحددها فقط. ويقرأ الاستوديو صور البوست من المكان نفسه الذي فتحت منه صفحته.
