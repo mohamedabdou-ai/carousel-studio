@@ -1240,6 +1240,7 @@ function gateB1Rendered(rc) {
           const x = a.textContent.trim(), y = b.textContent.trim();
           const pair = number.test(x) && /^[\u0621-\u064A]/.test(y) || labels.has(x) && number.test(y) || /^[A-Za-z][A-Za-z0-9._-]*$/.test(x) && number.test(y);
           if (!pair) return;
+          if (/^(إلى|الى|لحد|حتى)$/.test(y) && number.test(words[i + 2]?.textContent.trim())) return; // a range breaks before "to"
           // The big numeral of a number cover is a line of its own by design.
           const run = a.closest('[data-run="number"]') || a.querySelector('[data-run="number"]');
           if (i === 0 && (run && getComputedStyle(run).display === "block" || S.el.getAttribute("data-type") === "cover" && S.el.getAttribute("data-variant") === "number")) return;

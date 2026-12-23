@@ -2361,7 +2361,9 @@ CS.core.format = function format(template, params) {
       id: slide.id, type: slide.type, index: index, total: Math.max(slides.length, 1), dialect: dialect, lang: lang, dir: lang === "en" ? "ltr" : "rtl",
       digits: tokens.digits || locale.digits || "western", swipe: swipe, archetype: archetype,
       variant: core.resolve.variantFor(tokens, slide).variant, kashidaOwner: kashidaOwner, steps: steps,
-      isEdit: (opts && opts.mode) === "edit", kashida: false
+      isEdit: (opts && opts.mode) === "edit", kashida: false,
+      // A cover draws what its page asks for. One approved before 2.1 stays the way it was approved, and a creator's own look draws its covers itself.
+      draws: slide.type !== "cover" || !tokens.identity && !!slide.visual?.anchor && slide.visual.anchor.kind !== "none" && !(opts?.frozenOk && /-2\.0/.test(spec.frozen.engine))
     };
   }
 
@@ -2579,9 +2581,7 @@ CS.core.format = function format(template, params) {
   }
 
   
-  /* A cover draws what its page asks for; one approved before 2.1 stays the way it was approved. */
-  function draws(cx){return cx.type!=="cover"||cx.slide.visual?.anchor&&!(cx.opts.frozenOk&&/-2\.0/.test(cx.spec.frozen.engine));}
-  function vis(kind,cx,arg){var v=(cx.tokens.art||CS.visual?.free?.active(cx.slide))&&draws(cx)&&CS.visual;return v?.[kind]?.(...kind==="fill"?[arg.kind,cx,arg.index]:kind==="decorate"?[arg,cx]:[cx,arg]);}
+  function vis(kind,cx,arg){var v=(cx.tokens.art||CS.visual?.free?.active(cx.slide))&&cx.draws&&CS.visual;return v?.[kind]?.(...kind==="fill"?[arg.kind,cx,arg.index]:kind==="decorate"?[arg,cx]:[cx,arg]);}
   function label(n,t,cx,o){
     o=o||{};
     var s=o.slot||"art",r=o.role||"small",f=cx.rules.platform.plugin.visual.artLabel;

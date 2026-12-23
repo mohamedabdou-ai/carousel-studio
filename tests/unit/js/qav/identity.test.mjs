@@ -132,6 +132,20 @@ test('the creator\'s identity', { concurrency: 4 }, async t => {
       }
     });
 
+    await t.test('a creator\'s own look draws the topic on its cover itself, once', async () => {
+      const rows = await page.evaluate(async looks => {
+        const rows = [], cover = { id: 's01', n: 1, type: 'cover', headline: 'ليه عجينتك\nمش بتخمر؟', visual: { anchor: { kind: 'icon', icon: 'croissant' } } };
+        for (const { name, brand, spec } of looks) {
+          const { el } = await CS.core.render.slide({ ...spec, slides: [cover, spec.slides[1]] }, brand, 0, { mode: 'export', useFrozen: false });
+          rows.push([name, el.querySelectorAll('.cs-id-subject svg').length, el.querySelectorAll('.cs-anchor-slot').length]);
+          el.remove();
+        }
+        return rows;
+      }, looks);
+      assert.deepEqual(rows.filter(([, , second]) => second), []);
+      assert.equal(rows.filter(([, own]) => own === 1).length, 7, 'two of the looks show their own photo there');
+    });
+
     await t.test('the cover of a ready look draws what its post is about, and only where the page asks for it', async () => {
       const covers = { ar: ['ليه عجينتك\nمش ==بتخمر==؟', 'ليه عجينتك مش بتخمر حتى ==دلوقتي==؟', 'خبز البيت', 'السبب مش في الدقيق'], en: ['Why your dough\n==will not rise==', 'The one reason your dough ==stays flat==', 'Home baking', 'It is not the flour'] };
       const rows = await page.evaluate(async covers => {

@@ -206,7 +206,7 @@ LATER_PRESETS = {"editorial": "1.1", "scrapbook": "1.2"}
 GATED_PRESETS = {"presence": "2.0"}
 INTERNAL_PRESETS = {"identity": "2.1"}    # drawn from a saved identity (CONTRACT 6.4b): listed under "internal" in styles/index.json, never offered as a look
 PRESENCE_CLASSES = {"cs-presence-" + name for name in ("glass", "plate", "chip", "tile", "portrait", "pose")}
-IDENTITY_CLASSES = {"cs-own", "cs-product", "cs-id-pill", "cs-id-join", "cs-id-dots", "cs-id-subject", "cs-id-photo", "cs-id-object"}
+IDENTITY_CLASSES = {"cs-own", "cs-product", "cs-id-pill", "cs-id-join", "cs-id-dots", "cs-id-subject", "cs-id-photo", "cs-id-object", "cs-free"}
 OWN_CLASSES = {"presence": PRESENCE_CLASSES, "identity": IDENTITY_CLASSES}
 
 

@@ -269,6 +269,7 @@ test("B1: a Latin run split over lines and Latin text outside an isolate", opts,
   assert.ok(has("raw-ltr", "B1.raw-ltr", "s01.body"));
   assert.equal(sev("atomic-isolation", "B1.isolation"), "BLOCK");
   assert.equal(sev("broken-version", "B1.unbound-pair"), "FIX");
+  assert.deepEqual([has("broken-range", "B1.unbound-pair", "s01.body"), has("broken-range", "B1.unbound-pair", "s02.body")], [false, true], "a range breaks before its middle word; a number stays with its noun");
 });
 
 test("T1: the cover hero at 130 px wide", opts, () => {

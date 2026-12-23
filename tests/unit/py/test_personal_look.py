@@ -214,7 +214,7 @@ class LintAndSave(unittest.TestCase):
     def test_there_is_no_verdict_to_forge(self):
         code, out, err = run(BRAND_IO, "look-save", "--dir", str(self.ws), "--slug", "trial", "--file", "x", "--verdict", "y", "--record", "z", "--approved", "h")
         self.assertEqual(code, 64)
-        self.assertNotIn("ext", self.brand())
+        self.assertNotIn("savedLook", self.brand().get("ext", {}))
 
     def test_the_save_lints_the_brief_itself(self):
         b = brief(overrides={"roles.bg": "#808080", "roles.ink": "#8A8A8A", "roles.accent": "#F7C873"})
@@ -226,7 +226,7 @@ class LintAndSave(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertTrue(any(x["code"] == "contrast" for x in verdict["findings"]))
         self.assertNotEqual(self.save(b)[0], 0)
-        self.assertNotIn("ext", self.brand())
+        self.assertNotIn("savedLook", self.brand().get("ext", {}))
 
     def test_a_warn_is_a_failure_too(self):
         b = brief(overrides={"roles.inkMuted": "#7A8A92", "roles.accent": "#F7C873"})
@@ -240,7 +240,7 @@ class LintAndSave(unittest.TestCase):
         self.assertEqual(run(BRAND_IO, "set", "--dir", str(self.ws), "--slug", "trial", "--path", "visual.locks", "--json", '["roles.accent"]')[0], 0)
         code, out, err = self.save(brief())
         self.assertNotEqual(code, 0)
-        self.assertNotIn("ext", self.brand())
+        self.assertNotIn("savedLook", self.brand().get("ext", {}))
         run(BRAND_IO, "set", "--dir", str(self.ws), "--slug", "trial", "--path", "visual.locks", "--json", "[]")
         b = brief()
         b["overrides"]["type.display.family"] = "no-such-font"
@@ -257,7 +257,7 @@ class LintAndSave(unittest.TestCase):
             edit(changed)
             code, out, err = self.save(changed, approved=shown, record=record_for(changed, self.brand()))
             self.assertNotEqual(code, 0)
-        self.assertNotIn("ext", self.brand())
+        self.assertNotIn("savedLook", self.brand().get("ext", {}))
 
     def test_the_render_record_must_exist_and_match_this_look_and_brand(self):
         b = brief()

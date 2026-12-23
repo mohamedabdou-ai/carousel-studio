@@ -1786,7 +1786,7 @@ CS.visual._.register("settle",settle)})();
     /** Greeting as the cover's kicker (when the creator wrote none) and as the closing slide's bridge line. */
     prepare: function (cx, pack) {
       var g = greetingOf(pack, cx), s = cx.slide, patch, pal = pack.palette;
-      if (pal && (cx.type === "cta" || cx.type === "cover" && s.visual && s.visual.anchor) && cx.tokens.tones) {   // the art kit reads the tone bundle: give every tone the pack's night-and-gold bundle on the closing slide and on a cover with a drawing
+      if (pal && (cx.type === "cta" || cx.type === "cover" && cx.draws) && cx.tokens.tones) {   // the art kit reads the tone bundle: give every tone the pack's night-and-gold bundle on the closing slide and on a cover with a drawing
         var t = Object.assign({}, cx.tokens), b = { bg: pal.ground, surface: pal.surface, ink: pal.ink, inkMuted: pal.inkMuted, accent: pal.accent, accent2: pal.accent, onAccent: pal.onAccent, line: pal.line };
         t.tones = {}; Object.keys(cx.tokens.tones).forEach(function (k) { t.tones[k] = Object.assign({}, cx.tokens.tones[k], b); });
         cx.tokens = t;

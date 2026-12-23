@@ -593,7 +593,7 @@ class TestFreeBlockMerge(unittest.TestCase):
         self.doc = {"rev": 8, "cover": {"motion": {"recipe": "stamp"}}, "captionPack": {"body": "آخر تعديل"},
                     "slides": [{"id": "s01", "type": "cover", "headline": "غلاف اختاره المبدع"},
                                {"id": "s02", "type": "item", "body": "نص حديث"},
-                               {"id": "s03", "type": "item", "free": {"html": "kept", "css": ""}}]}
+                               {"id": "s03", "type": "item", "body": "نص تالت", "free": {"html": "kept", "css": ""}}]}
         self.spec.write_text(json.dumps(self.doc, ensure_ascii=False), encoding="utf-8", newline="\n")
         for sid in ("s01", "s02", "s03", "s99"):
             (self.free / (sid + ".html")).write_text('<div class="f-root"><p data-field="body"></p></div>', encoding="utf-8", newline="\n")

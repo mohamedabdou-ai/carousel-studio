@@ -449,6 +449,7 @@
   await runCase("direction-controls", [makeSlide("s01", "item", { bodyHtml: '\u2066' + w(["نص"]) + '\u2069' })], null, null, { gates: ["D2"] });
   await runCase("atomic-isolation", [makeSlide("s01", "item", { bodyStyle: 'width:150px;word-break:break-all', bodyHtml: '<bdi dir="ltr" class="cs-ltr" data-run="url">https://example.invalid/long-path</bdi>' })], null, null, { gates: ["B1"] });
   await runCase("broken-version", [makeSlide("s01", "item", { bodyHtml: '<bdi dir="ltr" class="cs-ltr">' + w(['Opus']) + '</bdi><br><bdi dir="ltr" class="cs-ltr">' + w(['5.5']) + '</bdi>' })], null, null, { gates: ["B1"] });
+  await runCase("broken-range", [makeSlide("s01", "item", { bodyHtml: w(['من', '7']) + '<br>' + w(['إلى', '9', 'ساعات']) }), makeSlide("s02", "item", { bodyHtml: w(['نام', '9']) + '<br>' + w(['ساعات', 'كاملة']) })], null, null, { gates: ["B1"] });
   await runCase("connector-tatweel", [makeSlide("s01", "item", { bodyHtml: w(["الـAPI،", "بـ@الاسم", "بـ50%", "وبـ50%"]) })], null, null, { gates: ["D5"] });
   await runCase("cover-sub-contrast", [makeSlide("s01", "cover", { rootBg: "#FFFFFF", bgStyle: "background:#555555", extra: '<p data-slot="sub" data-role="body" style="font-size:44px;color:#5A5A5A">سطر توضيحي واضح</p>' })], null, null, { gates: ["D4"] });
 
