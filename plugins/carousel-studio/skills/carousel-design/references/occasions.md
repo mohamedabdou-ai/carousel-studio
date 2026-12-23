@@ -2,6 +2,8 @@
 
 An occasion pack is a dated layer a creator can turn on over any shipped look. It is not a preset and adds no layout. Files: `occasions/index.json` (the registry; a registered pack is what makes the Studio's switch appear on the Style tab), `occasions/<id>/pack.json` (schema: `schemas/occasion.schema.json`), an optional `occasions/<id>/decor.css`.
 
+A creator with a fixed look of their own keeps it on an occasion: the greeting goes in the words and the drawings follow the occasion. The pack is for posts in one of the seven looks.
+
 ## What a pack carries
 - **Dates.** One entry per country and moment (`dates[].moment`): start, end, `rule`, `confidence`. The Hijri dates are looked up with `content-plan/scripts/calendar.py`, never computed. Sighting decides the day, so every entry is `±1d`: say once that the creator confirms the day for their country after the announcement.
 - **Palette.** `palette` (night ground, surface, cream ink, muted ink, gold accent, ink on the accent, hairline). The cover and the closing slide take it, through the same custom properties a tone sets (the art kit reads it too, so tiles and icons follow); inner slides keep the look's own grounds. `preset_lint.py --occasion` checks every pair (text 4.5:1, ornament 3:1). `overlay.tokens["roles.accent2"]` is the gold.

@@ -1663,7 +1663,8 @@ const DIGIT_SYSTEM_NAMES = {
 
 function gateN1(ctx, out) {
   const fields = [];
-  ctx.slides.forEach((s) => slideFields(s).forEach((f) => fields.push(f)));
+  // A step number is stored as a number and drawn in the post's digits.
+  ctx.slides.forEach((s) => slideFields(s).forEach((f) => f.field === "ord" || fields.push(f)));
   captionFields(ctx.spec, true).forEach((f) => fields.push(f));
   const names = DIGIT_SYSTEM_NAMES[ctx.digits] || DIGIT_SYSTEM_NAMES.western;
   fields.forEach((f) => {

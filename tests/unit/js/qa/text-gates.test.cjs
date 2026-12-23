@@ -546,6 +546,14 @@ test("N1: mixed, Persian, wrong system and percent signs", () => {
   assert.ok(ids(run(pct)).includes("N1.percent"));
 });
 
+test("N1: the step number of a hand-designed page is drawn in the post's digits, so it is never a digit fault", () => {
+  const spec = cleanSpec();
+  spec.locale.digits = "arabic-indic";
+  Object.assign(slide(spec, "s03"), { ord: 1, free: { html: '<div class="f-root"><b data-field="ord"></b><h2 data-field="title"></h2></div>' } });
+  CS.visual = { free: { active: (s) => !!s.free, literals: () => [] } };
+  try { assert.deepEqual(find(run(spec), "N1.system").map((r) => r.el), ["s01.headline", "s02.headline"]); } finally { delete CS.visual; }
+});
+
 test("N1: digits inside handles, tags and Latin tokens are ignored", () => {
   const spec = cleanSpec();
   slide(spec, "s03").body = "تابع @user_1990 على #tag٣ مع GPT4 و4K";

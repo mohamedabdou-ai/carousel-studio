@@ -1364,7 +1364,7 @@ home: <Brand Home URL or ->
 - `rev` increments on **every** write by any party; `meta.updatedBy` records who.
 
 ### 8.7 Brand Home
-Same runtime (`CS.ui.mountBrandHome`, `CS.ui.brandBook.mount`). Tabs: Brand Book, Plan, Ideas, Posts (links to Post Studios). It embeds the canonical `brand.json`; approving the Brand Book stamps `version` and `approvedAt`. Logo, photos and owned fonts are kept in the `assets` capability; the ≤ 60 KB logo data URI in `brand.visual.logo.dataUri` makes every spec self-sufficient. The Brand Book PDF and “copy brand card” (the capsule) are credit-free.
+Same runtime (`CS.ui.mountBrandHome`, `CS.ui.brandBook.mount`). Tabs: Brand Book, Plan, Ideas, Posts (links to Post Studios). It embeds the canonical `brand.json` and, when the brand has one, the approved look with its pictures (`cs-identity`, 8.4); approving the Brand Book stamps `version` and `approvedAt`. Logo, photos and owned fonts are kept in the `assets` capability; the ≤ 60 KB logo data URI in `brand.visual.logo.dataUri` makes every spec self-sufficient. The Brand Book PDF and “copy brand card” (the capsule) are credit-free.
 
 ### 8.8 Privacy
 Anyone who can open a post page can inspect its editable post, sources, review decisions, pictures and the display and checking data in 8.4. Keep Brand Home private. **Pages built with 2.0 and earlier include the full brand notes.** Keep old copies within your trusted circle and rebuild with 2.1 or later before sharing. Updating the plugin does not rewrite old files or links.
