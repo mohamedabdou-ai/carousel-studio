@@ -9,6 +9,15 @@ function getLayer() { return layerEl || document.body; }
 var TOAST_ICON = { ok: "circle-check", warn: "triangle-alert", error: "circle-alert", info: "info" };
 
 /** Show a short message. opts: {ttl, action: {label, fn}}. Returns a dismiss function. */
+/** The form where a creator tells the author what went wrong. Its address carries the version, the code and the part of the tool, nothing of the
+ * post. A credit-free build has no such address, so it has no link. */
+function problemLink(cls, label, code) {
+  if (!hasStr("about.url.problem")) return null;
+  var at = label ? ("studio_" + label).toLowerCase().replace(/[^a-z0-9]+/g, "_").slice(0, 40) : "studio";
+  return h("a", { class: cls, target: "_blank", rel: "noopener noreferrer", dataset: { csProblem: at }, href: t("about.url.problem") +
+    "?v=" + String(CS.version || "").replace(/^cs-/, "") + (/^E_[A-Z0-9_]{2,30}$/.test(code || "") ? "&c=" + code : "") + "&at=" + at }, t("about.report"));
+}
+
 function toast(message, kind, opts) {
   kind = kind || "info";
   opts = opts || {};
@@ -18,11 +27,12 @@ function toast(message, kind, opts) {
     host = h("div", { class: "ui-toasts", "aria-live": "polite" });
     layer.appendChild(host);
   }
-  var timer = null;
+  var timer = null, fault = Date.now() - lastFault.t < 3000 ? lastFault : {};
   var node = h("div", { class: "ui-toast ui-toast--" + kind, role: kind === "error" ? "alert" : "status" },
     icon(TOAST_ICON[kind] || "info"),
     h("span", { class: "ui-toast-msg", html: bidi(message) }),
-    opts.action ? h("button", { class: "ui-toast-act", type: "button", onclick: function () { dismiss(); opts.action.fn(); } }, opts.action.label) : null,
+    opts.action ? h("button", { class: "ui-toast-act", type: "button", onclick: function () { dismiss(); opts.action.fn(); } }, opts.action.label)
+      : kind === "error" ? problemLink("ui-toast-act", fault.label, fault.code) : null,
     h("button", { class: "ui-toast-x", type: "button", "aria-label": t("common.close"), onclick: function () { dismiss(); } }, icon("x")));
   function dismiss() {
     clearTimeout(timer);

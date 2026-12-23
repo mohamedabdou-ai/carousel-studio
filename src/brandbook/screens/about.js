@@ -35,7 +35,8 @@ function AboutScreen(ctx) {
       el.appendChild(h("div", { class: "ui-card", dataset: { csCredit: "" } },
         h("p", { class: "ui-credit-line" }, t("about.credit")),
         hasStr("about.thanks") ? h("p", { class: "ui-p" }, t("about.thanks")) : null,
-        links.children.length ? links : null));
+        links.children.length ? links : null,
+        problemLink("ui-link")));
     }
 
     el.appendChild(h("div", { class: "ui-card" }, h("h2", { class: "ui-h2" }, t("legal.privacy.title")), h("p", { class: "ui-p", html: bidi(t("legal.privacy")) })));

@@ -163,6 +163,8 @@ function ExportScreen(ctx) {
     if (last.reason) {
       var key = last.reason.indexOf("E_") === 0 ? "export.err." + last.reason : "export.result." + last.reason;
       card.appendChild(h("p", {}, t(key)));
+      var ask = last.reason === "error" || last.reason.indexOf("E_") === 0 ? problemLink("ui-link", "export", last.code) : null;
+      if (ask) card.appendChild(ask);
       if (last.reason === "ready-to-share") card.appendChild(button(t("export.share-files"), ctx.sharePrepared));
       if (last.reason === "pack") {
         if (ctx.qa.fileFindings?.some(function (r) { return r.sev === "BLOCK" && !r.overridden; })) {

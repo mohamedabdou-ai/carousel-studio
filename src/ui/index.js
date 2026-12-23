@@ -17,7 +17,7 @@ Object.assign(CS.ui, {
     uiNumber: uiNumber, setUiDigits: setUiDigits, postTitle: postTitle,
     t: t, hasStr: hasStr, msgOf: msgOf, uiLang: uiLang, uiDir: uiDir, dialectLabel: dialectLabel, dialect: function () { return uiDialect; }, UI_DIALECTS: UI_DIALECTS,
     guard: guard, guardAsync: guardAsync, reportError: reportError, cleanText: cleanText, autosize: autosize, readJsonBlock: readJsonBlock, jsonForScript: jsonForScript,
-    toast: toast, dialog: dialog, askText: askText, openMenu: openMenu, copyWithFeedback: copyWithFeedback, setLayer: setLayer,
+    toast: toast, problemLink: problemLink, dialog: dialog, askText: askText, openMenu: openMenu, copyWithFeedback: copyWithFeedback, setLayer: setLayer,
     pill: pill, segmented: segmented, switchBox: switchBox, ltr: ltr, markSvg: markSvg, makeFrame: makeFrame, releaseFrames: releaseFrames,
     filmDirection: filmDirection, guidesLayer: guidesLayer, makeStageNav: makeStageNav, designApproval: designApproval,
     fontPairings: fontPairings, local: local, applyTheme: applyTheme, currentTheme: currentTheme, captureBoot: captureBoot, loadUiStrings: loadUiStrings, setUiDialect: setUiDialect,

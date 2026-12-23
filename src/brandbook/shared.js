@@ -12,6 +12,6 @@ var U = CS.ui._;
 var h = U.h, icon = U.icon, clear = U.clear, bidi = U.bidi, clone = U.clone, same = U.same, uid = U.uid, isoNow = U.isoNow, pad2 = U.pad2;
 var t = U.t, hasStr = U.hasStr, msgOf = U.msgOf, uiLang = U.uiLang, uiDir = U.uiDir;
 var guard = U.guard, reportError = U.reportError, raf = U.raf, fmtDate = U.fmtDate, cleanText = U.cleanText, autosize = U.autosize;
-var toast = U.toast, dialog = U.dialog, askText = U.askText, openMenu = U.openMenu, copyWithFeedback = U.copyWithFeedback;
+var toast = U.toast, problemLink = U.problemLink, dialog = U.dialog, askText = U.askText, openMenu = U.openMenu, copyWithFeedback = U.copyWithFeedback;
 var pill = U.pill, segmented = U.segmented, switchBox = U.switchBox, ltr = U.ltr, markSvg = U.markSvg;
 var makeFrame = U.makeFrame, releaseFrames = U.releaseFrames, filmDirection = U.filmDirection, guidesLayer = U.guidesLayer, makeStageNav = U.makeStageNav;

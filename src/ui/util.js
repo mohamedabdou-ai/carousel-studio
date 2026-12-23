@@ -181,7 +181,9 @@ function guard(label, fn, fallback) {
 async function guardAsync(label, fn, fallback) {
   try { return await fn(); } catch (e) { reportError(label, e); return fallback; }
 }
+var lastFault = { label: "", code: "", t: 0 };
 function reportError(label, e) {
+  lastFault = { label: label, code: e && e.code, t: Date.now() };
   try { console.error("[carousel-studio] " + label, e); } catch (x) { /* no console */ }
   try { CS.emit("cs:error", { code: (e && e.code) || "E_USAGE", message: String((e && e.message) || e), detail: label }); } catch (x) { /* ignore */ }
 }

@@ -144,7 +144,7 @@ function attachExport(ctx) {
       return await fn(exportCtx(ctrl && ctrl.signal), ctrl && ctrl.signal);
     } catch (e) {
       var code = e && e.code;
-      ctx.exp.last = outcome({ reason: code === "E_ABORTED" ? "cancelled" : EXPORT_ERRORS.indexOf(code) >= 0 ? code : "error" });
+      ctx.exp.last = outcome({ reason: code === "E_ABORTED" ? "cancelled" : EXPORT_ERRORS.indexOf(code) >= 0 ? code : "error", code: code });
       if (code !== "E_ABORTED") { reportError("export", e); CS.emit("cs:export-error", { code: code || "E_USAGE", message: String((e && e.message) || e) }); }
       return null;
     } finally {

@@ -186,7 +186,9 @@ function guard(label, fn, fallback) {
 async function guardAsync(label, fn, fallback) {
   try { return await fn(); } catch (e) { reportError(label, e); return fallback; }
 }
+var lastFault = { label: "", code: "", t: 0 };
 function reportError(label, e) {
+  lastFault = { label: label, code: e && e.code, t: Date.now() };
   try { console.error("[carousel-studio] " + label, e); } catch (x) { /* no console */ }
   try { CS.emit("cs:error", { code: (e && e.code) || "E_USAGE", message: String((e && e.message) || e), detail: label }); } catch (x) { /* ignore */ }
 }
@@ -393,6 +395,15 @@ function getLayer() { return layerEl || document.body; }
 var TOAST_ICON = { ok: "circle-check", warn: "triangle-alert", error: "circle-alert", info: "info" };
 
 /** Show a short message. opts: {ttl, action: {label, fn}}. Returns a dismiss function. */
+/** The form where a creator tells the author what went wrong. Its address carries the version, the code and the part of the tool, nothing of the
+ * post. A credit-free build has no such address, so it has no link. */
+function problemLink(cls, label, code) {
+  if (!hasStr("about.url.problem")) return null;
+  var at = label ? ("studio_" + label).toLowerCase().replace(/[^a-z0-9]+/g, "_").slice(0, 40) : "studio";
+  return h("a", { class: cls, target: "_blank", rel: "noopener noreferrer", dataset: { csProblem: at }, href: t("about.url.problem") +
+    "?v=" + String(CS.version || "").replace(/^cs-/, "") + (/^E_[A-Z0-9_]{2,30}$/.test(code || "") ? "&c=" + code : "") + "&at=" + at }, t("about.report"));
+}
+
 function toast(message, kind, opts) {
   kind = kind || "info";
   opts = opts || {};
@@ -402,11 +413,12 @@ function toast(message, kind, opts) {
     host = h("div", { class: "ui-toasts", "aria-live": "polite" });
     layer.appendChild(host);
   }
-  var timer = null;
+  var timer = null, fault = Date.now() - lastFault.t < 3000 ? lastFault : {};
   var node = h("div", { class: "ui-toast ui-toast--" + kind, role: kind === "error" ? "alert" : "status" },
     icon(TOAST_ICON[kind] || "info"),
     h("span", { class: "ui-toast-msg", html: bidi(message) }),
-    opts.action ? h("button", { class: "ui-toast-act", type: "button", onclick: function () { dismiss(); opts.action.fn(); } }, opts.action.label) : null,
+    opts.action ? h("button", { class: "ui-toast-act", type: "button", onclick: function () { dismiss(); opts.action.fn(); } }, opts.action.label)
+      : kind === "error" ? problemLink("ui-toast-act", fault.label, fault.code) : null,
     h("button", { class: "ui-toast-x", type: "button", "aria-label": t("common.close"), onclick: function () { dismiss(); } }, icon("x")));
   function dismiss() {
     clearTimeout(timer);
@@ -4547,7 +4559,7 @@ Object.assign(CS.ui, {
     uiNumber: uiNumber, setUiDigits: setUiDigits, postTitle: postTitle,
     t: t, hasStr: hasStr, msgOf: msgOf, uiLang: uiLang, uiDir: uiDir, dialectLabel: dialectLabel, dialect: function () { return uiDialect; }, UI_DIALECTS: UI_DIALECTS,
     guard: guard, guardAsync: guardAsync, reportError: reportError, cleanText: cleanText, autosize: autosize, readJsonBlock: readJsonBlock, jsonForScript: jsonForScript,
-    toast: toast, dialog: dialog, askText: askText, openMenu: openMenu, copyWithFeedback: copyWithFeedback, setLayer: setLayer,
+    toast: toast, problemLink: problemLink, dialog: dialog, askText: askText, openMenu: openMenu, copyWithFeedback: copyWithFeedback, setLayer: setLayer,
     pill: pill, segmented: segmented, switchBox: switchBox, ltr: ltr, markSvg: markSvg, makeFrame: makeFrame, releaseFrames: releaseFrames,
     filmDirection: filmDirection, guidesLayer: guidesLayer, makeStageNav: makeStageNav, designApproval: designApproval,
     fontPairings: fontPairings, local: local, applyTheme: applyTheme, currentTheme: currentTheme, captureBoot: captureBoot, loadUiStrings: loadUiStrings, setUiDialect: setUiDialect,

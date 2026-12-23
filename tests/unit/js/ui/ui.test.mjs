@@ -122,6 +122,30 @@ test("Studio add, duplicate and split refuse the eleventh slide with a localized
   }
 });
 
+test("a failure offers the form for reporting it, and its address says nothing about the post", () => {
+  const page = "https://store.pyraai.cloud/carousel-studio/problem/";
+  const quiet = loadChunks({ coreOnly: true, console: { ...console, error() {} } });
+  quiet.CS.version = "cs-9.8.7";
+  quiet.CS.ui._.loadUiStrings();
+  const link = quiet.CS.ui._.problemLink("ui-link", "brand save", "E_CONFLICT");
+  assert.equal(link.attrs.href, page + "?v=9.8.7&c=E_CONFLICT&at=studio_brand_save");
+  assert.deepEqual([link.attrs.target, link.attrs.rel], ["_blank", "noopener noreferrer"]);
+  assert.equal(quiet.CS.ui._.problemLink("ui-link", "", "not a code: \u0643\u0644\u0627\u0645").attrs.href, page + "?v=9.8.7&at=studio");
+  // an error toast carries the code and the place of the failure that was just reported; another kind of toast has no link
+  const layer = new Element("div"); layer.querySelector = () => layer.host || null;
+  quiet.document.querySelector = () => null; quiet.setTimeout = () => 0; quiet.CS.ui._.setLayer(layer);
+  const add = layer.appendChild.bind(layer); layer.appendChild = (node) => { layer.host = node; return add(node); };
+  const links = () => layer.host.children.at(-1).children.filter((n) => n.tagName === "a").map((n) => n.attrs.href);
+  quiet.CS.ui._.reportError("save", Object.assign(new Error("a private sentence"), { code: "E_WRITE" }));
+  quiet.CS.ui.toast("x", "warn"); assert.deepEqual(links(), []);
+  layer.host = null; quiet.CS.ui.toast("x", "error"); assert.deepEqual(links(), [page + "?v=9.8.7&c=E_WRITE&at=studio_save"]);
+  // a credit-free build drops every about.* string, the address with them
+  const bare = { schemaVersion: 1, strings: Object.fromEntries(Object.entries(strings.strings).filter(([k]) => !k.startsWith("about."))) };
+  const free = loadChunks({ coreOnly: true, blocks: { "cs-ui-strings": { textContent: JSON.stringify(bare) } } });
+  free.CS.ui._.loadUiStrings();
+  assert.equal(free.CS.ui._.problemLink("ui-link", "save", "E_WRITE"), null);
+});
+
 test("Design split at ten slides shows only the limit toast", () => {
   const messages = [], w = loadChunks({ internals: true, toasts: messages, coreOnly: true });
   vm.runInContext(fs.readFileSync(path.join(root, "src/core/spec.js"), "utf8"), w);

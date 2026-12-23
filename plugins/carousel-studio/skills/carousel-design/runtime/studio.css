@@ -219,9 +219,10 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
 .ui-main { min-width: 0; display: grid; gap: var(--ui-s-5); outline: none; }
 .ui-main > .ui-screen { display: grid; gap: var(--ui-s-5); align-content: start; min-width: 0; }
 .ui-main > .ui-screen[hidden] { display: none; }
-.ui-foot { display: flex; justify-content: center; padding-block: var(--ui-s-2) 0; }
+.ui-foot { display: flex; flex-wrap: wrap; justify-content: center; padding-block: var(--ui-s-2) 0; }
 .ui-credit { background: none; border: 0; padding: var(--ui-s-1) var(--ui-s-2); font-size: var(--ui-fs-meta); color: var(--ui-muted); border-radius: var(--ui-r-0); }
 .ui-credit:hover { color: var(--ui-ink); }
+a.ui-credit { white-space: nowrap; }
 
 /* navigation: bottom bar on phones, side rail from 760px */
 .ui-nav {
@@ -774,7 +775,7 @@ textarea.ui-input:not(.ui-text) { resize: vertical; }
 .ui-toast { pointer-events: auto; display: flex; gap: var(--ui-s-3); align-items: center; max-width: min(520px, 100%); padding: var(--ui-s-3) var(--ui-s-3) var(--ui-s-3) var(--ui-s-4); padding-inline: var(--ui-s-4) var(--ui-s-2); border-radius: var(--ui-r-2); background: var(--ui-toast-bg); color: var(--ui-toast-ink); border: 1px solid var(--ui-toast-line); box-shadow: var(--ui-shadow-lg); font-size: var(--ui-fs-small); line-height: 1.5; animation: ui-rise var(--ui-t) var(--ui-ease); }
 .ui-toast.is-out { opacity: 0; transform: translateY(6px); transition: opacity var(--ui-t-fast), transform var(--ui-t-fast); }
 .ui-toast--ok .ui-i:first-child { color: var(--ui-toast-ok); } .ui-toast--warn .ui-i:first-child { color: var(--ui-toast-hl); } .ui-toast--error .ui-i:first-child { color: var(--ui-toast-bad); }
-.ui-toast-act { background: none; border: 0; color: var(--ui-toast-hl); font-weight: 700; padding: var(--ui-s-1) var(--ui-s-2); border-radius: var(--ui-r-0); white-space: nowrap; }
+.ui-toast-act { display: inline-flex; align-items: center; background: none; border: 0; color: var(--ui-toast-hl); font-weight: 700; padding: var(--ui-s-1) var(--ui-s-2); border-radius: var(--ui-r-0); white-space: nowrap; }
 .ui-toast-x { background: none; border: 0; color: inherit; opacity: .7; padding: var(--ui-s-1); border-radius: var(--ui-r-0); display: grid; }
 @keyframes ui-rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 .ui-overlay { position: fixed; inset: 0; z-index: 95; display: grid; place-items: center; padding: var(--ui-s-4); background: rgba(8, 16, 12, .55); animation: ui-fade var(--ui-t-fast) ease-out; }

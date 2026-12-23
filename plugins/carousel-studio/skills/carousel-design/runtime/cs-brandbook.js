@@ -17,7 +17,7 @@ var U = CS.ui._;
 var h = U.h, icon = U.icon, clear = U.clear, bidi = U.bidi, clone = U.clone, same = U.same, uid = U.uid, isoNow = U.isoNow, pad2 = U.pad2;
 var t = U.t, hasStr = U.hasStr, msgOf = U.msgOf, uiLang = U.uiLang, uiDir = U.uiDir;
 var guard = U.guard, reportError = U.reportError, raf = U.raf, fmtDate = U.fmtDate, cleanText = U.cleanText, autosize = U.autosize;
-var toast = U.toast, dialog = U.dialog, askText = U.askText, openMenu = U.openMenu, copyWithFeedback = U.copyWithFeedback;
+var toast = U.toast, problemLink = U.problemLink, dialog = U.dialog, askText = U.askText, openMenu = U.openMenu, copyWithFeedback = U.copyWithFeedback;
 var pill = U.pill, segmented = U.segmented, switchBox = U.switchBox, ltr = U.ltr, markSvg = U.markSvg;
 var makeFrame = U.makeFrame, releaseFrames = U.releaseFrames, filmDirection = U.filmDirection, guidesLayer = U.guidesLayer, makeStageNav = U.makeStageNav;
 
@@ -1715,7 +1715,7 @@ function mountBrandHome(root, data) {
           icon(n === "book" ? "book-open" : n === "plan" ? "calendar" : n === "ideas" ? "lightbulb" : n === "team" ? "users" : "layout-grid"), h("span", {}, t("home.tab." + n)));
       }));
     chrome.panel = h("section", { class: "ui-screen ui-home-panel", role: "tabpanel", style: { gridTemplateColumns: "minmax(0,1fr)" } });
-    var foot = h("footer", { class: "ui-foot" }, hasStr("about.credit") ? h("span", { class: "ui-credit", dataset: { csCredit: "" } }, t("about.credit")) : null);
+    var foot = h("footer", { class: "ui-foot" }, hasStr("about.credit") ? h("span", { class: "ui-credit", dataset: { csCredit: "" } }, t("about.credit")) : null, problemLink("ui-credit"));
     var layer = h("div", { class: "ui-layer" });
     root.appendChild(h("header", { class: "ui-top" }, h("div", { class: "ui-top-in" },
       h("div", { class: "ui-wordmark" }, markSvg(), h("span", { class: "ui-wordmark-text" }, t("home.app"))),
@@ -2783,7 +2783,7 @@ function attachExport(ctx) {
       return await fn(exportCtx(ctrl && ctrl.signal), ctrl && ctrl.signal);
     } catch (e) {
       var code = e && e.code;
-      ctx.exp.last = outcome({ reason: code === "E_ABORTED" ? "cancelled" : EXPORT_ERRORS.indexOf(code) >= 0 ? code : "error" });
+      ctx.exp.last = outcome({ reason: code === "E_ABORTED" ? "cancelled" : EXPORT_ERRORS.indexOf(code) >= 0 ? code : "error", code: code });
       if (code !== "E_ABORTED") { reportError("export", e); CS.emit("cs:export-error", { code: code || "E_USAGE", message: String((e && e.message) || e) }); }
       return null;
     } finally {
@@ -3094,6 +3094,8 @@ function ExportScreen(ctx) {
     if (last.reason) {
       var key = last.reason.indexOf("E_") === 0 ? "export.err." + last.reason : "export.result." + last.reason;
       card.appendChild(h("p", {}, t(key)));
+      var ask = last.reason === "error" || last.reason.indexOf("E_") === 0 ? problemLink("ui-link", "export", last.code) : null;
+      if (ask) card.appendChild(ask);
       if (last.reason === "ready-to-share") card.appendChild(button(t("export.share-files"), ctx.sharePrepared));
       if (last.reason === "pack") {
         if (ctx.qa.fileFindings?.some(function (r) { return r.sev === "BLOCK" && !r.overridden; })) {
@@ -3202,7 +3204,8 @@ function AboutScreen(ctx) {
       el.appendChild(h("div", { class: "ui-card", dataset: { csCredit: "" } },
         h("p", { class: "ui-credit-line" }, t("about.credit")),
         hasStr("about.thanks") ? h("p", { class: "ui-p" }, t("about.thanks")) : null,
-        links.children.length ? links : null));
+        links.children.length ? links : null,
+        problemLink("ui-link")));
     }
 
     el.appendChild(h("div", { class: "ui-card" }, h("h2", { class: "ui-h2" }, t("legal.privacy.title")), h("p", { class: "ui-p", html: bidi(t("legal.privacy")) })));

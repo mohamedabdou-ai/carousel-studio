@@ -16,6 +16,13 @@
    "msa-white": "من صنع محمد عبده، وحسابه ⁦@mohamed.abdou90⁩ على Instagram لو حبيت تتابعه.",
    "en": "Made by Mohamed Abdou"
   },
+  "about.report": {
+   "eg": "بلّغ عن مشكلة",
+   "gulf": "بلّغ عن مشكلة",
+   "levant": "بلّغ عن مشكلة",
+   "msa-white": "أبلغ عن مشكلة",
+   "en": "Report a problem"
+  },
   "about.social.facebook": {
    "eg": "mohamedabdou.ai.90",
    "gulf": "mohamedabdou.ai.90",
@@ -85,6 +92,13 @@
    "levant": "https://www.linkedin.com/in/mohamed-abdou90",
    "msa-white": "https://www.linkedin.com/in/mohamed-abdou90",
    "en": "https://www.linkedin.com/in/mohamed-abdou90"
+  },
+  "about.url.problem": {
+   "eg": "https://store.pyraai.cloud/carousel-studio/problem/",
+   "gulf": "https://store.pyraai.cloud/carousel-studio/problem/",
+   "levant": "https://store.pyraai.cloud/carousel-studio/problem/",
+   "msa-white": "https://store.pyraai.cloud/carousel-studio/problem/",
+   "en": "https://store.pyraai.cloud/carousel-studio/problem/"
   },
   "about.url.store": {
    "eg": "https://store.pyraai.cloud",
@@ -3481,11 +3495,11 @@
    "en": "Painter"
   },
   "legal.privacy": {
-   "eg": "مسودتك بتفضل على جهازك. جوّه Claude، الحفظ بيحدّث صفحة البوست. لما تطلب صياغة جديدة، نص السلايد بيروح لـClaude. تصدير فيديو MP4 بيحمّل مكتبة الفيديو من الإنترنت من غير ما يبعت محتوى البوست. مفيش تتبّع ولا إحصاءات.",
-   "gulf": "مسودتك تبقى على جهازك. داخل Claude، الحفظ يحدّث صفحة المنشور. إذا طلبت صياغة جديدة، يروح نص الشريحة إلى Claude. تصدير فيديو MP4 يحمّل مكتبة الفيديو من الإنترنت من دون إرسال محتوى المنشور. ما فيه تتبّع أو إحصاءات.",
-   "levant": "مسودتك بتظلّ على جهازك. داخل Claude، الحفظ بيحدّث صفحة المنشور. لما تطلب صياغة جديدة، بينرسل نص الشريحة إلى Claude. تصدير فيديو MP4 بينزّل مكتبة الفيديو من الإنترنت من دون إرسال محتوى المنشور. ما في تتبّع أو إحصاءات.",
-   "msa-white": "تبقى المسودة على جهازك. داخل Claude، يحدّث الحفظ صفحة المنشور. عند طلب صياغة جديدة، يُرسل نص الشريحة إلى Claude. يحمّل تصدير فيديو MP4 مكتبة الفيديو من الإنترنت من دون إرسال محتوى المنشور. لا يوجد تتبّع أو إحصاءات.",
-   "en": "Drafts stay on this device. In Claude, saving updates the post’s page. Asking for new wording sends the slide text and its context to Claude. MP4 export loads a video library from the internet without sending post content. There is no tracking or analytics."
+   "eg": "مسودتك بتفضل على جهازك. جوّه Claude، الحفظ بيحدّث صفحة البوست. لما تطلب صياغة جديدة، نص السلايد بيروح لـClaude. تصدير فيديو MP4 بيحمّل مكتبة الفيديو من الإنترنت من غير ما يبعت محتوى البوست. الصفحة دي مابتبعتلناش أي حاجة. البلجن نفسه على جهازك بيبعت لنا الأعطال وأرقام الاستخدام، من غير أي حاجة من محتواك، وتقدر توقف ده بكلمة: وقّف الإحصائيات.",
+   "gulf": "مسودتك تبقى على جهازك. داخل Claude، الحفظ يحدّث صفحة المنشور. إذا طلبت صياغة جديدة، يروح نص الشريحة إلى Claude. تصدير فيديو MP4 يحمّل مكتبة الفيديو من الإنترنت من دون إرسال محتوى المنشور. هذي الصفحة ما ترسل لنا أي شي. الإضافة نفسها على جهازك ترسل لنا الأعطال وأرقام الاستخدام، من دون أي شي من محتواك، وتقدر توقف هذا بكلمة: وقّف الإحصائيات.",
+   "levant": "مسودتك بتظلّ على جهازك. داخل Claude، الحفظ بيحدّث صفحة المنشور. لما تطلب صياغة جديدة، بينرسل نص الشريحة إلى Claude. تصدير فيديو MP4 بينزّل مكتبة الفيديو من الإنترنت من دون إرسال محتوى المنشور. هاي الصفحة ما بتبعتلنا أي شي. الإضافة نفسها على جهازك بتبعتلنا الأعطال وأرقام الاستخدام، من دون أي شي من محتواك، وفيك توقّف هالشي بكلمة: وقّف الإحصائيات.",
+   "msa-white": "تبقى المسودة على جهازك. داخل Claude، يحدّث الحفظ صفحة المنشور. عند طلب صياغة جديدة، يُرسل نص الشريحة إلى Claude. يحمّل تصدير فيديو MP4 مكتبة الفيديو من الإنترنت من دون إرسال محتوى المنشور. هذه الصفحة لا ترسل إلينا شيئًا. الإضافة نفسها على جهازك ترسل إلينا الأعطال وأرقام الاستخدام، من دون أي شيء من محتواك، ويمكنك إيقاف ذلك بكلمة: وقّف الإحصائيات.",
+   "en": "Drafts stay on this device. In Claude, saving updates the post’s page. Asking for new wording sends the slide text and its context to Claude. MP4 export loads a video library from the internet without sending post content. This page sends us nothing. The plugin itself, on your computer, sends us its faults and usage counts, with nothing from your content; to stop that, say: stop the stats."
   },
   "legal.privacy.title": {
    "eg": "الخصوصية",

@@ -317,7 +317,7 @@ function mountBrandHome(root, data) {
           icon(n === "book" ? "book-open" : n === "plan" ? "calendar" : n === "ideas" ? "lightbulb" : n === "team" ? "users" : "layout-grid"), h("span", {}, t("home.tab." + n)));
       }));
     chrome.panel = h("section", { class: "ui-screen ui-home-panel", role: "tabpanel", style: { gridTemplateColumns: "minmax(0,1fr)" } });
-    var foot = h("footer", { class: "ui-foot" }, hasStr("about.credit") ? h("span", { class: "ui-credit", dataset: { csCredit: "" } }, t("about.credit")) : null);
+    var foot = h("footer", { class: "ui-foot" }, hasStr("about.credit") ? h("span", { class: "ui-credit", dataset: { csCredit: "" } }, t("about.credit")) : null, problemLink("ui-credit"));
     var layer = h("div", { class: "ui-layer" });
     root.appendChild(h("header", { class: "ui-top" }, h("div", { class: "ui-top-in" },
       h("div", { class: "ui-wordmark" }, markSvg(), h("span", { class: "ui-wordmark-text" }, t("home.app"))),
