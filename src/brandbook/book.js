@@ -19,17 +19,23 @@ function bbOnColor(bg) {
   return U.guard("color.onColor", function () { return CS.core.color.onColor(bg); }, "#FFFFFF");
 }
 
+/** The nearest shade of `fg` that reads as text on `bg`. */
+function bbRead(fg, bg) {
+  return U.guard("color.ensureContrast", function () { return CS.core.color.ensureContrast(fg, bg, 4.5).hex; }, fg);
+}
+
 /** Resolve palette and fonts for the book from the brand, falling back to its preset. */
 function bbTheme(brand) {
   var v = brand.visual || {};
   var preset = U.guard("getPreset", function () { return CS.core.registry.getPreset(v.presetId || CS.core.DEFAULT_PRESET); }, null);
   var pr = (preset && preset.roles) || {};
   var pal = v.palette || {};
+  if (bbHex(pal.bg)) pr = {};   // as in the posts: a colour the brand did not choose follows the ones it did, never the preset's
   var bg = bbHex(pal.bg, bbHex(pr.bg, "#F4F4F2"));
   var ink = bbHex(pal.ink, bbHex(pr.ink, "#111111"));
   var accent = bbHex(pal.accent, bbHex(pr.accent, "#0B6B52"));
   var surface = bbHex(pal.surface, bbHex(pr.surface, bbMix(bg, ink, 0.04)));
-  var inkMuted = bbHex(pal.inkMuted, bbHex(pr.inkMuted, bbMix(ink, bg, 0.4)));
+  var inkMuted = bbRead(bbHex(pal.inkMuted, bbHex(pr.inkMuted, bbMix(ink, bg, 0.4))), bg);
   var accent2 = bbHex(pal.accent2, bbHex(pr.accent2, accent));
   var fonts = v.fonts || {};
   var tp = (preset && preset.type) || {};
@@ -87,6 +93,10 @@ function secIdentity(brand) {
   ]);
 }
 
+function bbCountry(code) {
+  try { return new Intl.DisplayNames([U.uiLang()], { type: "region" }).of(code) || code; } catch (e) { return code; }
+}
+
 function secLocale(brand) {
   var l = brand.locale || {};
   var rules = U.guard("rules", function () { return CS.core.registry.rules(); }, null);
@@ -101,7 +111,7 @@ function secLocale(brand) {
       bbFact(U.t("bb.digits"), U.t("digits." + l.digits) + (l.digitsReason ? " — " + l.digitsReason : "")),
       bbFact(U.t("bb.swipe"), cueText + " — " + U.t("cue.reason." + l.swipeCue)),
       bbFact(U.t("bb.applang"), U.t("applang." + l.appLanguage)),
-      bbFact(U.t("bb.countries"), (l.countries || []).join(" · "))),
+      bbFact(U.t("bb.countries"), (l.countries || []).map(bbCountry).join(" · "))),
     l.latinTerms && l.latinTerms.length ? U.h("div", { class: "bb-block" }, U.h("h3", { class: "bb-h3" }, U.t("bb.latin")), U.h("p", { class: "bb-chips" }, l.latinTerms.map(function (x) { return U.h("span", { class: "bb-chip" }, U.ltr(x)); }))) : null
   ]);
 }
@@ -143,13 +153,22 @@ function secVoice(brand) {
     U.h("div", { class: "bb-cols bb-cols--2" },
       U.h("div", { class: "bb-block bb-block--do" }, U.h("h3", { class: "bb-h3" }, U.t("bb.say")), bbList(v.use, "bb-list--chips")),
       U.h("div", { class: "bb-block bb-block--dont" }, U.h("h3", { class: "bb-h3" }, U.t("bb.avoid")), bbList(v.avoid, "bb-list--chips"))),
-    v.ctaStyle ? U.h("dl", { class: "bb-facts" }, bbFact(U.t("bb.cta"), v.ctaStyle)) : null,
+    v.ctaStyle ? U.h("dl", { class: "bb-facts" }, bbFact(U.t("bb.cta"), U.hasStr("cta.kind." + v.ctaStyle) ? U.t("cta.kind." + v.ctaStyle) : v.ctaStyle)) : null,
     U.h("div", { class: "bb-block" }, U.h("h3", { class: "bb-h3" }, U.t("bb.fingerprint")), fingerprintChart(v.fingerprint)),
     samples.length ? U.h("div", { class: "bb-block" }, U.h("h3", { class: "bb-h3" }, U.t("bb.samples")), U.h("div", { class: "bb-quotes" }, samples.map(function (s) { return U.h("blockquote", { class: "bb-quote", html: U.bidi(s) }); }))) : null
   ]);
 }
 
-function fixedLook(brand) {
+/** Show a rendered slide in its frame and keep a picture of it for the printable copy. */
+function bbShot(host, el, state) {
+  host.inner.appendChild(el);
+  host.frame.classList.remove("is-loading");
+  var rec = { frame: host.frame, uri: null };
+  state.slides.push(rec);
+  setTimeout(function () { capture(el, rec); }, 450);
+}
+
+function fixedLook(brand, state) {
   var block = document.getElementById("cs-identity");
   var data = block && JSON.parse(block.textContent);
   if (!data) return h("p", { class: "bb-muted bb-fixed-empty" }, t("bb.fixed.make"));
@@ -172,13 +191,11 @@ function fixedLook(brand) {
   var pages = h("div", { style: { display: "grid", gap: "12px", justifyContent: "center",
     gridTemplateColumns: "repeat(auto-fit,minmax(min(100%,240px),1fr))" } });
   spec.slides.forEach(function (slide, i) {
-    var host = makeFrame(1080, 1440, "is-loading");
+    var host = makeFrame(1080, 1440, "bb-frame is-loading");
     Object.assign(host.frame.style, { width: "100%", maxWidth: "360px", justifySelf: "center", borderRadius: "8px", boxShadow: "0 0 0 1px var(--bb-line)" });
     pages.appendChild(host.frame);
     CS.core.render.slide(spec, brand, i, { mode: "thumb" }).then(function (r) {
-      if (!host.frame.isConnected) return;
-      host.inner.appendChild(r.el);
-      host.frame.classList.remove("is-loading");
+      if (host.frame.isConnected) bbShot(host, r.el, state);
     }, function () { host.frame.classList.replace("is-loading", "is-failed"); });
   });
   return h("div", { class: "bb-block bb-fixed", style: { gap: "14px", marginBlockEnd: "24px", overflowWrap: "anywhere" } },
@@ -202,9 +219,9 @@ function secVisual(brand, theme, state) {
       return U.h("tr", {}, U.h("td", {}, U.h("span", { class: "bb-pairchip", style: { background: p[3], color: p[2] } }, "Aa أب"), " " + U.t("bb.role." + p[0]) + " / " + U.t("bb.role." + p[1])),
         U.h("td", { dir: "ltr" }, r === null ? "–" : (Math.round(r * 10) / 10) + ":1"), U.h("td", {}, U.h("span", { class: "bb-grade bb-grade--" + (grade === "fail" ? "bad" : grade === "AA-large" ? "warn" : "ok") }, grade === "fail" ? U.t("bb.fail") : grade)));
     })));
-  var fonts = bbFontPicker(brand, theme, state);
+  var fonts = document.getElementById("cs-identity") ? null : bbFontPicker(brand, theme, state);   // a saved look carries its own fonts
   return bbSection("visual", U.t("bb.visual"), U.t("bb.n", { n: 4 }), [
-    fixedLook(brand),
+    fixedLook(brand, state),
     U.h("div", { class: "bb-cols bb-cols--2" },
       U.h("div", { class: "bb-block" }, U.h("h3", { class: "bb-h3" }, U.t("bb.palette")), swatches),
       U.h("div", { class: "bb-block" }, U.h("h3", { class: "bb-h3" }, U.t("bb.contrast")), matrix)),
@@ -265,6 +282,7 @@ function bbDemoSpec(brand, presetId, hook) {
 }
 
 function secPreset(brand, theme, state) {
+  if (document.getElementById("cs-identity")) return null;   // the posts wear the saved look, shown above
   var v = brand.visual || {};
   var presetId = v.presetId || CS.core.DEFAULT_PRESET;
   var alts = (v.presetAlternates || []).slice(0, 2);
@@ -276,12 +294,7 @@ function secPreset(brand, theme, state) {
   function show(spec, i, host) {
     U.guard("render", function () {
       CS.core.render.slide(spec, brand, i, { mode: "thumb" }).then(function (r) {
-        if (!host.frame.isConnected) return;
-        host.inner.appendChild(r.el);
-        host.frame.classList.remove("is-loading");
-        var rec = { frame: host.frame, uri: null };
-        state.slides.push(rec);
-        setTimeout(function () { capture(r.el, rec); }, 450);
+        if (host.frame.isConnected) bbShot(host, r.el, state);
       }, function () { host.frame.classList.remove("is-loading"); host.frame.classList.add("is-failed"); });
     });
   }
@@ -307,14 +320,14 @@ function secPreset(brand, theme, state) {
   ]);
 }
 
-function secStrategy(brand) {
+function secStrategy(brand, n) {
   var s = brand.strategy || {};
   var pillars = s.pillars || [];
   var mix = s.intentMix || {};
   var tools = (brand.tools && brand.tools.caps) || {};
   var capKeys = Object.keys(tools).filter(function (k) { return tools[k] && tools[k].length; });
   var best = s.bestHours;
-  return bbSection("strategy", U.t("bb.strategy"), U.t("bb.n", { n: 6 }), [
+  return bbSection("strategy", U.t("bb.strategy"), U.t("bb.n", { n: n }), [
     pillars.length ? U.h("div", { class: "bb-block" }, U.h("h3", { class: "bb-h3" }, U.t("bb.pillars")),
       U.h("div", { class: "bb-bars" }, pillars.map(function (p) {
         return U.h("div", { class: "bb-bar-row" }, U.h("span", {}, p.name), U.h("span", { class: "bb-bar", dir: "ltr" }, U.h("span", { style: { width: Math.round((p.share || 0) * 100) + "%" } })), U.h("b", { dir: "ltr" }, Math.round((p.share || 0) * 100) + "%"));
@@ -343,7 +356,8 @@ function mountBook(root, brand, opts) {
   var el = U.h("article", { class: "bb", dir: U.uiDir(), lang: U.uiLang() });
   bbApplyTheme(el, theme);
   el.appendChild(secCover(current, theme));
-  [secIdentity(current), secLocale(current), secVoice(current), secVisual(current, theme, state), secPreset(current, theme, state), secStrategy(current)].forEach(function (s) { el.appendChild(s); });
+  var ready = secPreset(current, theme, state);
+  [secIdentity(current), secLocale(current), secVoice(current), secVisual(current, theme, state), ready, secStrategy(current, ready ? 6 : 5)].forEach(function (s) { if (s) el.appendChild(s); });
   el.appendChild(U.h("footer", { class: "bb-foot" }, current.approvedAt ? U.t("bb.approved", { v: current.version, date: U.fmtDate(current.approvedAt, U.uiLang()) }) : U.t("bb.draft")));
   root.appendChild(el);
   return {
@@ -366,6 +380,7 @@ function bbApplyTheme(el, theme) {
   var st = el.style;
   st.setProperty("--bb-bg", r.bg); st.setProperty("--bb-surface", r.surface); st.setProperty("--bb-ink", r.ink); st.setProperty("--bb-muted", r.inkMuted);
   st.setProperty("--bb-accent", r.accent); st.setProperty("--bb-accent2", r.accent2); st.setProperty("--bb-on-accent", theme.onAccent);
+  st.setProperty("--bb-accent-text", bbRead(r.accent, r.bg)); st.setProperty("--bb-on-accent2", bbOnColor(r.accent2)); st.setProperty("--bb-on-muted", bbOnColor(r.inkMuted));
   st.setProperty("--bb-line", bbMix(r.ink, r.bg, 0.84));
   if (theme.display) st.setProperty("--bb-display", '"' + theme.display + '"'); else st.removeProperty("--bb-display");
   if (theme.body) st.setProperty("--bb-body", '"' + theme.body + '"'); else st.removeProperty("--bb-body");

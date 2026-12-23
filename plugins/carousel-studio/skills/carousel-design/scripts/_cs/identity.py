@@ -9,7 +9,7 @@ A template is the free lane's HTML and CSS (``data/free-design.json``) plus a fe
 * ``data-field="@title"`` ``@body`` ``@row.title`` ``@row.text`` ``@row.value``: the slide's field under whichever name its type uses.
 * ``data-each="rows"``: the element repeats for every point of the slide.
 * ``data-if="bridge"``: the element stays only when the slide has that field, picture or drawing. A bound element without a value always goes.
-* ``data-icon="@topic"`` ``@row`` ``@cta`` ``@next`` (``data-or`` names a fallback), ``data-picture="@media"`` ``@photo`` ``@art`` (either one).
+* ``data-icon="@topic"`` ``@row`` ``@sideA`` ``@sideB`` ``@cta`` ``@next`` (``data-or`` names a fallback), ``data-picture="@media"`` ``@photo`` ``@art`` (either one).
 * ``data-tone="@cycle"`` ``@checker`` ``@first``: a tone by position; ``@bar``: the longest bar stands out. ``@index`` as the only text: the point's
   number, drawn by the sheet and not typed as copy. ``data-each="lines"`` repeats for the lines of a talk and ``data-from="@who"`` names the speaker.
 * ``data-size="@rows"`` ``@steps`` ``@cells`` ``@lead``: the size of a drawing, smaller when the page has many points or long ones.
@@ -179,6 +179,26 @@ def kind_of(slide: dict) -> str:
     return "number" if slide.get("number") else "step"
 
 
+JUDGED = (
+    frozenset("قبل غلط خطا خاطي خرافه خرافات وهم بلاش لا ممنوع تجنب wrong myth before avoid no bad don't".split() + ["مش صح", "مو صح", "لا تعمل", "الخطا", "الغلط", "الخرافه"]),
+    frozenset("بعد صح صحيح صواب حقيقه نعم اعمل سوي افضل احسن right fact after do yes good better".split() + ["الصح", "الصحيح", "الصواب", "الحقيقه"]),
+)
+
+
+def side_marks(slide: dict, dialect: str = "eg", subjects=()) -> list:
+    """The drawing of each side of a comparison: ✗ and ✓ only when its words say which side is right, else what each side is about."""
+    sides = slide.get("sides") or []
+    if slide.get("type") == "myth-fact" or len(sides) == 2 and all(
+            icons.normalize(side.get("label")) in words for side, words in zip(sides, JUDGED)):
+        return ["x", "check"]
+    out: list = []
+    for n, side in enumerate(sides):
+        words = text.strip_markup(" ".join(str(side.get(k) or "") for k in ("label", "text")))
+        names = list(subjects)[n:n + 1] + [hit["name"] for hit in icons.find(words, dialect, 4)]
+        out.append(next((name for name in names if name not in out), None))
+    return out
+
+
 class _Slide:
     """What a template may ask about one slide."""
 
@@ -187,7 +207,8 @@ class _Slide:
         self.art = topic_art(slide, ctx.get("dialect", "eg"))
         visual = slide.get("visual") or {}
         subjects = (visual.get("anchor") or {}).get("icons") or visual.get("rowIcons") or []
-        self.subjects = iter(name for name in subjects if icons.has(name))
+        self.named = [name for name in subjects if icons.has(name)]
+        self.subjects = iter(self.named)
         self.lines = (slide.get("demo") or {}).get("lines") or []
         self.sides = slide.get("sides") or []
         self.media = (slide.get("media") or {}).get("assetId")
@@ -242,6 +263,10 @@ class _Slide:
             return topic_art({"title": words}, self.ctx.get("dialect", "eg")) or self.art
         if ref == "@next":
             return {"data-icon": "arrow-right" if self.ctx.get("dir") == "ltr" else "arrow-left"}
+        if ref in ("@sideA", "@sideB"):
+            marks = side_marks(self.slide, self.ctx.get("dialect", "eg"), self.named)
+            name = marks[ref == "@sideB"] if len(marks) == 2 else None
+            return {"data-icon": name} if name else {}
         name = (row or {}).get("icon") if ref == "@row" else CTA_ICONS.get((self.slide.get("cta") or {}).get("kind")) if ref == "@cta" else ref
         return {"data-icon": name} if name and icons.has(name) else {}
 

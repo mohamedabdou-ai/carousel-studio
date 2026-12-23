@@ -94,10 +94,10 @@ function loadChunks(extra = {}) {
 }
 
 const sha256 = (text) => createHash("sha256").update(text, "utf8").digest("hex");
-const BOOK_CSS_SHA = "dc87ff4572a239e432152a961a87728dcca50e7725810b32b7586362afbc72bc";
+const BOOK_CSS_SHA = "7d8216d3341b4870882e2e9cbeece8e37f6e896c1628558fc426f9d3bb2a2a7a";
 const PRINTABLE_PREFIX = '<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Fixture Brand</title><style>\n';
 const PRINTABLE_SUFFIX = "\nbody{margin:0;padding:clamp(12px,3vw,32px);background:#FFFFFF}</style></head><body><article class=\"bb\">book</article></body></html>";
-const PRINTABLE_SHA = "43e3162fdf10a1b170eccb3e21240e23921e36da6202c8cc83d3a1518e76f97c";
+const PRINTABLE_SHA = "d4bc083e31eed7603a7dcd975eec8722806b9f021eb42a54a8d65d2f105deb0d";
 
 const win = loadChunks();
 const U = win.CS.ui._;
@@ -1752,7 +1752,7 @@ test("export summary: all five dialect fields read as finished text (no placehol
 });
 
 test("the Brand Book style it mounts and the printable copy it returns keep their exact bytes", () => {
-  // The hashes were taken from the stylesheet before it left cs-brandbook.js; the page carries it byte for byte, in the book and in the printable copy.
+  // The page carries the stylesheet of src/bookcss byte for byte, in the book and in the printable copy. A change of the stylesheet changes both hashes.
   const w = loadChunks({ bookInternals: true }), mounted = [];
   w.document.head.appendChild = (node) => mounted.push(node);
   w.CS.ui.__book.ensureStyle();

@@ -284,15 +284,33 @@ def roles(palette, tint=False):
     return dict(bg=bg, surface="#FFFFFF", ink=ink, inkMuted=mix(ink, bg, 0.23), accent=primary, accent2=second)
 
 
+def night(palette):
+    """The roles of a brand whose own ground is dark: the ground stays, and the paint that shows best on it leads."""
+    bg = color.to_hex(color.parse(palette["bg"]))
+    ink = color.ensure_contrast(palette["ink"], bg, 11)["hex"]
+    surface = color.mix(bg, ink, 0.022)
+    paints = [color.to_hex(color.parse(palette[k])) for k in ("accent", "accent2") if palette.get(k)]
+    paints.sort(key=lambda paint: color.contrast(paint, bg) < 3)
+    accent = color.ensure_contrast(paints[0], bg, 3)["hex"]
+    if min(color.contrast(color.on_color(accent), ground) for ground in (accent, color.mix(accent, ink, 0.22))) < 4.5:
+        accent = color.ensure_contrast(accent, bg, 7)["hex"]
+    second = paints[1] if len(paints) > 1 else color.from_oklch(0.76, 0.14, (color.to_oklch(accent)[2] + 145) % 360)
+    second = color.ensure_contrast(second, accent, 1.25)["hex"]
+    muted = palette.get("inkMuted") or color.mix(ink, bg, 0.28)
+    return dict(bg=bg, surface=surface, ink=ink, inkMuted=color.ensure_contrast(muted, surface, 4.6)["hex"], accent=accent, accent2=second)
+
+
 def proposals(brand, *, count=2, pair=None, current=None, colors=None, logo=None, photo=None, photo_kind=None, out=None):
     """One or two looks for a brand. A creator who asks for another look (``current`` is the saved one) sees neither it nor the one shown beside it."""
     recipes = paths.read_json(paths.data_path("identity-recipes.json"))
     vis, voice = brand.get("visual", {}), brand.get("voice", {})
     palette = vis.get("palette") or {}
+    dark = False
     if colors:
         colors = [c.strip() for c in colors]
     else:
-        colors = [palette[k] for k in ("accent", "accent2", "bg") if palette.get(k)]
+        dark = bool(palette.get("bg")) and color.luminance(palette["bg"]) < 0.09
+        colors = [palette[k] for k in ("accent", "accent2", "bg")[:2 if dark else 3] if palette.get(k)]
     logo_row = photo_row = None
     filled = False
     builtin = (vis.get("logo") or {}).get("dataUri")
@@ -362,7 +380,7 @@ def proposals(brand, *, count=2, pair=None, current=None, colors=None, logo=None
             cover.update(photo=use_photo["id"], photoKind=photo_kind)
         prefs = r["prefer"]
         ordered = sorted(templates, key=lambda t: prefs.index(t["id"]) if t["id"] in prefs else len(prefs))
-        paint = roles(colors or r["palettes"][seed % len(r["palettes"])], bool(n))
+        paint = night(palette) if dark and not n else roles(colors or r["palettes"][seed % len(r["palettes"])], bool(n))
         if logo_row and color.contrast(paint["accent"], paint["bg"]) < 1.6:
             chrome["ground"] = "ink"
         drafts.append(

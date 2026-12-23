@@ -24,7 +24,7 @@
       ]
     },
     "evidence": {
-      "ar": "كل الأرقام على أغلفة الكاروسيل العربي الناجحة اللي حلّلناها (16 غلاف) كانت بالأرقام 123.",
+      "ar": "في 16 غلاف كاروسيل عربي ناجح راجعناهم، كل الأرقام كانت 123.",
       "en": "Every numeral on the 16 winning Arabic covers we analysed was Western (0-9)."
     },
     "rule": "One digit system per design. Conversion happens in one pass and never inside handles, hashtags, URLs or phone numbers.",

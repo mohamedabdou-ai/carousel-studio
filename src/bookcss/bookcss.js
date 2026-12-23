@@ -2,7 +2,7 @@
  *
  * It travels in cs-export.js because cs-brandbook.js is at its size ceiling and cs-export.js has room; cs-export.js loads first (CONTRACT, Load order).
  * brandbook/css.js reads it once, at load, and hands it to the book (the <style> it mounts) and to the printable copy.
- * Colours come only from the --bb-* tokens that mountBook sets from the brand palette. The text is moved as it was: the book and its printable copy stay byte for byte. */
+ * Colours come only from the --bb-* tokens that mountBook sets from the brand palette. The book and its printable copy carry the same text, byte for byte. */
 
 (CS.export = CS.export || {})._bookCss = [
   ".bb{background:var(--bb-bg);color:var(--bb-ink);font-family:var(--bb-body,'Readex Pro','Segoe UI',Tahoma,sans-serif);font-size:15px;line-height:1.75;border-radius:14px;overflow:hidden;box-shadow:0 0 0 1px var(--bb-line)}",
@@ -15,10 +15,10 @@
   ".bb-handle{margin:6px 0 0;font-family:var(--bb-latin,inherit);font-size:16px}",
   ".bb-meta{margin:10px 0 0;font-size:14px}",
   ".bb-logo{flex:none;width:88px;height:88px;border-radius:20px;background:#fff;object-fit:contain;padding:10px}",
-  ".bb-logo--mono{display:grid;place-items:center;font-family:var(--bb-display,inherit);font-weight:800;font-size:44px;color:var(--bb-accent)}",
+  ".bb-logo--mono{background:var(--bb-on-accent);display:grid;place-items:center;font-family:var(--bb-display,inherit);font-weight:800;font-size:44px;color:var(--bb-accent)}",
   ".bb-sec{padding:clamp(20px,4vw,40px);border-top:1px solid var(--bb-line);display:grid;gap:22px}",
   ".bb-sec-head{display:flex;flex-direction:column;gap:2px}",
-  ".bb-sec-head .bb-kicker{color:var(--bb-accent)}",
+  ".bb-sec-head .bb-kicker{color:var(--bb-accent-text)}",
   ".bb-h2{margin:0;font-family:var(--bb-display,inherit);font-weight:700;font-size:clamp(22px,3.4vw,30px);line-height:1.35}",
   ".bb-h3{margin:0 0 8px;font-size:14px;font-weight:600;color:var(--bb-muted)}",
   ".bb-lede{margin:0;font-size:16px}",
@@ -35,7 +35,7 @@
   ".bb-list--chips{display:flex;flex-wrap:wrap;gap:8px}",
   ".bb-list--chips li{padding:2px 12px;border:1px solid var(--bb-line);border-radius:999px;background:var(--bb-surface)}",
   ".bb-list--chips li::before{display:none}",
-  ".bb-block--do .bb-h3{color:var(--bb-accent)}",
+  ".bb-block--do .bb-h3{color:var(--bb-accent-text)}",
   ".bb-chips{display:flex;flex-wrap:wrap;gap:8px;margin:0;align-items:center}",
   ".bb-chip{padding:2px 12px;border:1px solid var(--bb-line);border-radius:999px;background:var(--bb-surface);font-size:14px}",
   ".bb-label{font-size:13px;color:var(--bb-muted)}",
@@ -44,7 +44,7 @@
   ".bb-tone-row span:last-child{text-align:end}",
   ".bb-dots{display:flex;gap:8px}",
   ".bb-dot{width:14px;height:14px;border-radius:50%;border:2px solid var(--bb-line)}",
-  ".bb-dot.is-on{background:var(--bb-accent);border-color:var(--bb-accent)}",
+  ".bb-dot.is-on{background:var(--bb-accent-text);border-color:var(--bb-accent-text)}",
   ".bb-quotes{display:grid;gap:10px}",
   ".bb-quote{margin:0;padding:12px 16px;border-inline-start:4px solid var(--bb-accent);background:var(--bb-surface);border-radius:8px}",
   ".bb-fp{display:grid;gap:10px}",
@@ -60,7 +60,7 @@
   ".bb-swatch{display:grid;gap:2px;font-size:13px}",
   ".bb-swatch-chip{display:block;height:56px;border-radius:10px;box-shadow:inset 0 0 0 1px rgba(127,127,127,.35)}",
   ".bb-swatch code{font-family:var(--bb-latin,ui-monospace,monospace);color:var(--bb-muted);font-size:12.5px}",
-  ".bb-matrix{width:100%;border-collapse:collapse;font-size:14px}",
+  ".bb-matrix{width:100%;border-collapse:collapse;font-size:14px;color:var(--bb-ink)}",
   ".bb-matrix th{text-align:start;font-weight:600;color:var(--bb-muted);padding:6px 8px;border-bottom:1px solid var(--bb-line)}",
   ".bb-matrix td{padding:8px;border-bottom:1px solid var(--bb-line);vertical-align:middle}",
   ".bb-pairchip{display:inline-block;padding:0 8px;border-radius:6px;font-weight:700;margin-inline-end:6px;box-shadow:inset 0 0 0 1px rgba(127,127,127,.35)}",
@@ -87,8 +87,8 @@
   ".bb-bar>span{display:block;height:100%;background:var(--bb-accent)}",
   ".bb-stack{display:flex;height:34px;border-radius:10px;overflow:hidden;font-size:13px;font-weight:700;color:var(--bb-on-accent)}",
   ".bb-stack-seg{display:grid;place-items:center;min-width:34px}",
-  ".bb-stack-seg--0,.bb-chip--k0{background:var(--bb-accent)}.bb-stack-seg--1,.bb-chip--k1{background:var(--bb-accent2);color:var(--bb-on-accent)}",
-  ".bb-stack-seg--2{background:var(--bb-muted)}.bb-stack-seg--3{background:var(--bb-ink);color:var(--bb-bg)}",
+  ".bb-stack-seg--0,.bb-chip--k0{background:var(--bb-accent)}.bb-stack-seg--1,.bb-chip--k1{background:var(--bb-accent2);color:var(--bb-on-accent2)}",
+  ".bb-stack-seg--2{background:var(--bb-muted);color:var(--bb-on-muted)}.bb-stack-seg--3{background:var(--bb-ink);color:var(--bb-bg)}",
   ".bb-chip--k0{color:var(--bb-on-accent);border-color:transparent}.bb-chip--k1{border-color:transparent}",
   ".bb-chip--k2{border-style:dashed}.bb-chip--k3{border-style:dotted}",
   ".bb-foot{padding:16px clamp(20px,4vw,40px);border-top:1px solid var(--bb-line);color:var(--bb-muted);font-size:13px}",

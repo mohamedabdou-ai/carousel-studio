@@ -60,8 +60,8 @@
     "<div class=\"f-root\">",
     "<div class=\"f-box f-card f-sheet\">",
     "<div class=\"f-head\"><div class=\"f-num f-mid\" data-tone=\"field\" data-role=\"number\" data-field=\"ord\"></div><h2 class=\"f-title f-grow f-tt\" data-field=\"@title\"></h2></div>",
-    "<div class=\"f-text f-grow\"><p class=\"f-body\" data-field=\"@body\"></p></div>",
-    "<div class=\"f-foot\" data-tone=\"invert\"><span data-icon=\"@topic\" data-size=\"xl\"></span><div class=\"f-bridge\"><span data-field=\"bridge\"></span><span data-icon=\"@next\" data-size=\"sm\" data-if=\"bridge\"></span></div></div>",
+    "<div class=\"f-text\"><p class=\"f-body\" data-field=\"@body\"></p></div>",
+    "<div class=\"f-foot f-grow\" data-tone=\"invert\"><span data-icon=\"@topic\" data-size=\"xl\"></span><div class=\"f-bridge\" data-if=\"bridge\"><span data-field=\"bridge\"></span><span data-icon=\"@next\" data-size=\"sm\"></span></div></div>",
     "</div>",
     "</div>"
    ],
@@ -71,7 +71,7 @@
     ".f-tt{font-size:calc(var(--cs-id-title) * .84)}",
     ".f-num{flex:none;inline-size:180px;block-size:180px;border-radius:var(--cs-art-r-tile);font-family:var(--cs-font-display);font-size:120px;line-height:1}",
     ".f-text{display:flex;flex-direction:column;justify-content:center;padding:var(--cs-id-pad) 48px calc(var(--cs-id-pad) + 20px);border-block-start:max(3px,var(--cs-art-outline)) solid var(--cs-line)}",
-    ".f-foot{display:flex;align-items:center;justify-content:space-between;gap:40px;padding:40px 48px;min-block-size:240px;box-sizing:border-box}",
+    ".f-foot{display:flex;align-items:center;justify-content:space-around;gap:40px;padding:40px 48px;min-block-size:320px;box-sizing:border-box}",
     ".f-bridge{display:flex;align-items:center;gap:20px;font-size:var(--cs-fs-small);font-weight:700;line-height:1.5}"
    ]
   },
@@ -99,8 +99,8 @@
    ],
    "css": [
     ".f-art{position:relative;flex:1 1 0;min-block-size:360px;display:flex;align-items:stretch;justify-content:space-between}",
-    ".f-num{align-self:center;padding-inline-start:64px;font-family:var(--cs-font-display);font-weight:var(--cs-wght-display);font-size:300px;line-height:1.1;color:var(--cs-id-em)}",
-    ".f-tile{flex:1 1 0;max-inline-size:520px;margin-inline-start:auto;border-inline-start:var(--cs-art-outline) solid var(--cs-tone-base-ink)}"
+    ".f-num{flex:none;inline-size:332px;box-sizing:border-box;align-self:center;padding-inline-start:64px;font-family:var(--cs-font-display);font-weight:var(--cs-wght-display);font-size:300px;line-height:1.1;color:var(--cs-id-em)}",
+    ".f-tile{flex:1 1 0;border-inline-start:var(--cs-art-outline) solid var(--cs-tone-base-ink)}"
    ]
   },
   {
@@ -186,8 +186,8 @@
    "html": [
     "<div class=\"f-root\">",
     "<h2 class=\"f-title\" data-field=\"@title\"></h2>",
-    "<div class=\"f-box f-card f-side\"><div class=\"f-top\"><span class=\"f-chip\" data-tone=\"invert\" data-field=\"sides.0.label\"></span><span data-icon=\"x\" data-size=\"md\"></span></div><p class=\"f-h\" data-field=\"sides.0.text\"></p></div>",
-    "<div class=\"f-box f-side\" data-tone=\"field\"><div class=\"f-top\"><span class=\"f-chip\" data-tone=\"s1\" data-field=\"sides.1.label\"></span><span data-icon=\"check\" data-size=\"md\"></span></div><p class=\"f-h\" data-field=\"sides.1.text\"></p></div>",
+    "<div class=\"f-box f-card f-side\"><div class=\"f-top\"><span class=\"f-chip\" data-tone=\"invert\" data-field=\"sides.0.label\"></span><span data-icon=\"@sideA\" data-size=\"md\"></span></div><p class=\"f-h\" data-field=\"sides.0.text\"></p></div>",
+    "<div class=\"f-box f-side\" data-tone=\"field\"><div class=\"f-top\"><span class=\"f-chip\" data-tone=\"s1\" data-field=\"sides.1.label\"></span><span data-icon=\"@sideB\" data-size=\"md\"></span></div><p class=\"f-h\" data-field=\"sides.1.text\"></p></div>",
     "<div class=\"f-next\" data-if=\"bridge\"><span data-field=\"bridge\"></span><span data-icon=\"@next\" data-size=\"sm\"></span></div>",
     "</div>"
    ],
@@ -208,8 +208,8 @@
     "<div class=\"f-root\">",
     "<h2 class=\"f-title\" data-field=\"@title\"></h2>",
     "<div class=\"f-pair f-grow\">",
-    "<div class=\"f-box f-card f-side\"><div class=\"f-top f-mid\" data-tone=\"invert\"><span class=\"f-h\" data-field=\"sides.0.label\"></span></div><div class=\"f-text f-grow\"><span data-icon=\"x\" data-size=\"xl\"></span><p class=\"f-h\" data-field=\"sides.0.text\"></p></div></div>",
-    "<div class=\"f-box f-side\" data-tone=\"s1\"><div class=\"f-top f-mid\" data-tone=\"field\"><span class=\"f-h\" data-field=\"sides.1.label\"></span></div><div class=\"f-text f-grow\"><span data-icon=\"check\" data-size=\"xl\"></span><p class=\"f-h\" data-field=\"sides.1.text\"></p></div></div>",
+    "<div class=\"f-box f-card f-side\"><div class=\"f-top f-mid\" data-tone=\"invert\"><span class=\"f-h\" data-field=\"sides.0.label\"></span></div><div class=\"f-text f-grow\"><span data-icon=\"@sideA\" data-size=\"xl\"></span><p class=\"f-h\" data-field=\"sides.0.text\"></p></div></div>",
+    "<div class=\"f-box f-side\" data-tone=\"s1\"><div class=\"f-top f-mid\" data-tone=\"field\"><span class=\"f-h\" data-field=\"sides.1.label\"></span></div><div class=\"f-text f-grow\"><span data-icon=\"@sideB\" data-size=\"xl\"></span><p class=\"f-h\" data-field=\"sides.1.text\"></p></div></div>",
     "</div>",
     "<div class=\"f-next\" data-if=\"bridge\"><span data-field=\"bridge\"></span><span data-icon=\"@next\" data-size=\"sm\"></span></div>",
     "</div>"

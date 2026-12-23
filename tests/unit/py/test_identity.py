@@ -167,6 +167,41 @@ class Identity(unittest.TestCase):
                 self.assertGreaterEqual(color.contrast(label, ground), 4.5)
         self.assertEqual(art.roles(["#F5FF00"])["accent"], "#F5FF00")
 
+    def test_a_dark_brand_keeps_its_ground_and_its_own_paint(self):
+        from _cs import color
+
+        for palette in (
+            {"bg": "#180D0E", "ink": "#FFEAEC", "inkMuted": "#B7A6A7", "accent": "#6D1F2F", "accent2": "#D8B260"},
+            {"bg": "#10141A", "ink": "#F4F6F8", "accent": "#333399"},
+            {"bg": "#0F1B16", "ink": "#EAF6EF", "accent": "#2FBF71", "accent2": "#F2A65A"},
+        ):
+            with self.subTest(palette=palette):
+                self.brand["visual"]["palette"] = palette
+                dark, light = [d["tokens"]["roles"] for d in art.proposals(self.brand)]
+                self.assertEqual(dark["bg"], palette["bg"])
+                self.assertGreater(color.luminance(light["bg"]), 0.6)
+                for ground in (dark["bg"], dark["surface"]):
+                    self.assertGreaterEqual(color.contrast(dark["ink"], ground), 7)
+                    self.assertGreaterEqual(color.contrast(dark["inkMuted"], ground), 4.5)
+                self.assertGreaterEqual(color.contrast(dark["accent"], dark["bg"]), 3)
+                self.assertGreaterEqual(color.contrast(color.on_color(dark["accent"]), dark["accent"]), 4.5)
+        self.brand["visual"]["palette"] = {"bg": "#180D0E", "ink": "#FFEAEC", "accent": "#6D1F2F", "accent2": "#D8B260"}
+        dark = art.proposals(self.brand, count=1)[0]["tokens"]["roles"]
+        self.assertEqual([dark["accent"], dark["accent2"]], ["#D8B260", "#6D1F2F"])  # the maroon is lost on its own ground, so the gold leads
+        self.assertGreater(color.luminance(art.proposals(self.brand, colors=["#6D1F2F"])[0]["tokens"]["roles"]["bg"]), 0.6)
+
+    def test_a_comparison_is_judged_only_when_its_words_judge(self):
+        def marks(first, second, kind="compare"):
+            return I.side_marks({"type": kind, "sides": [{"label": first, "text": "طرحة سادة"}, {"label": second, "text": "طرحة ملونة"}]}, "gulf")
+
+        for pair in (("قبل", "بعد"), ("خطأ", "صح"), ("الخرافة", "الحقيقة"), ("Before", "After")):
+            self.assertEqual(marks(*pair), ["x", "check"], pair)
+        self.assertEqual(marks("أول", "ثاني", "myth-fact"), ["x", "check"])
+        for pair in (("للدوام", "للطلعة"), ("قبل الأكل", "بعد الأكل"), ("", "بعد")):
+            got = marks(*pair)
+            self.assertFalse({"x", "check"} & set(got), pair)
+            self.assertNotEqual(got[0], got[1])
+
     def test_refusals(self):
         a = self.propose("--logo", self.logo)
         code = self.cli("check", "--file", self.draft)["look"]

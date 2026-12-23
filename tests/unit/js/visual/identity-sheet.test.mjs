@@ -109,6 +109,58 @@ test("private Brand Home draws the saved cover and two pages, with no horizontal
   assert.deepEqual(errors,[]);
 });
 
+test("the Brand Book reads with any palette, and a saved look replaces the ready-made style in it", { timeout: 120000 }, async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cs-book-"));
+  t.after(() => fs.rmSync(dir, {recursive:true,force:true}));
+  const browser = await launchChromium({chromium:process.env.CS_CHROME});
+  t.after(() => browser.close());
+  const dark = {bg:"#180D0E",ink:"#FFEAEC",accent:"#6D1F2F",accent2:"#D8B260"}, pale = {bg:"#FFFDF5",ink:"#1B1B1B",accent:"#F5D90A"};
+  for (const [i,[palette,saved]] of [[dark,true],[dark,false],[pale,false]].entries()) {
+    const home = path.join(dir,String(i)), file = path.join(home,"home.html");
+    const brand = read(path.join(root,"tests/fixtures/brand.eg.creator.json")), profile = path.join(home,"brands",brand.slug,"brand.json");
+    brand.visual.palette = palette;
+    brand.voice.ctaStyle = "save";
+    brand.locale.countries = ["KW"];
+    brand.strategy.intentMix = {save:0.3,send:0.2,reach:0.2,sell:0.3};
+    fs.mkdirSync(path.dirname(profile),{recursive:true});
+    write(profile,brand);
+    function run(script, ...args) {
+      const r = spawnSync(process.env.PYTHON || "python",[path.join(scripts,script),...args,"--format","json"],
+        {encoding:"utf8",env:{...process.env,CS_WORKSPACE:home,PYTHONUTF8:"1"}});
+      assert.equal(r.status,0,r.stdout + r.stderr);
+      return JSON.parse(r.stdout);
+    }
+    if (saved) {
+      const draft = run("identity.py","propose","--slug",brand.slug,"--count","1","--out",home).drafts[0];
+      const spec = read(path.join(scripts,"../data/look-sample.spec.json")), post = path.join(home,"demo-post.json");
+      spec.brand = {slug:brand.slug};
+      write(post,spec);
+      run("identity.py","demo","--file",draft.file,"--spec",post,"--brand",profile,"--out",home);
+      run("identity.py","save","--slug",brand.slug,"--file",draft.file,"--approved",draft.look,"--via","page");
+    }
+    run("build_studio.py","--brand-home","--brand",profile,"--standalone","--out",file);
+    const page = await browser.newPage({offline:true,viewport:{width:1100,height:900}});
+    await page.goto(pathToFileURL(file).href);
+    await page.locator(".bb-foot").waitFor({timeout:12000});
+    const seen = await page.evaluate(() => {
+      const hex = value => { const n = value.match(/[\d.]+/g).map(Number); return n.length > 3 && !n[3] ? null : "#" + n.slice(0,3).map(v => Math.round(v).toString(16).padStart(2,"0")).join(""); };
+      const faint = Array.from(document.querySelectorAll(".bb *")).filter(el => !el.closest(".ui-frame-in,.bb-pairchip") && el.getClientRects().length
+        && Array.from(el.childNodes).some(n => n.nodeType === 3 && n.textContent.trim())).filter(el => {
+        let at = el, ground = null;
+        while (at && !(ground = hex(getComputedStyle(at).backgroundColor))) at = at.parentElement;
+        return CS.core.color.contrast(hex(getComputedStyle(el).color), ground || "#ffffff") < 4.5;
+      }).map(el => el.className + ": " + el.textContent.trim().slice(0,40));
+      return {faint, text:document.querySelector(".bb").innerText, sections:document.querySelectorAll(".bb-sec").length, styled:!!document.getElementById("bb-preset"), fonts:document.querySelectorAll(".bb-fontbtn").length};
+    });
+    assert.deepEqual(seen.faint,[]);
+    assert.match(seen.text,/الكويت/);
+    assert.match(seen.text,/أسلوب الدعوة\s+احفظ/);
+    assert.deepEqual([seen.sections,seen.styled,seen.fonts > 0],saved ? [5,false,false] : [6,true,true]);
+    assert.match(seen.text,saved ? /القسم 5\s+الاستراتيجية/ : /القسم 6\s+الاستراتيجية/);
+    await page.close();
+  }
+});
+
 test("all seven saved presets paint the same PNG as a hand-written post", {timeout:160000}, async t => {
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),"cs-look-pixels-"));
   t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));

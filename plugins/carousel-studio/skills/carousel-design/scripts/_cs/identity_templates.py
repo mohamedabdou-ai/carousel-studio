@@ -43,6 +43,8 @@ MARKS = {
     "@art",
     "@topic",
     "@row",
+    "@sideA",
+    "@sideB",
     "@next",
     "@cta",
     "@cycle",
