@@ -222,14 +222,66 @@
       return false;
     });
   }
+  /* Two lines of large type never touch: where a tail (\u064A \u062C \u0642) comes down on a tall letter (\u0643 \u0623 \u0644) of the next line, the text opens by what is missing. It is read
+   * from the glyphs, column by column at 64 px to the em, once the words have their lines. An approved post has the same fonts and sizes, so it opens the same way. */
+  var pen;
+  function ink(line, left, z, w) {
+    var g = pen || (pen = document.createElement("canvas").getContext("2d", { willReadFrequently: true })), h = 96, up = [], down = [], d, x, y;
+    g.canvas.width = w; g.canvas.height = 2 * h; g.textAlign = "left";
+    line.forEach(function (n) {
+      var c = getComputedStyle(n);
+      g.font = c.fontWeight + " 64px " + c.fontFamily; g.direction = c.direction;
+      g.fillText(n.textContent, (n.getBoundingClientRect().left - left) * z, h);
+    });
+    d = g.getImageData(0, 0, w, 2 * h).data;
+    for (x = 0; x < w; x++) for (up[x] = down[x] = -h, y = 0; y < 2 * h; y++) if (d[(y * w + x) * 4 + 3] > 127) { up[x] = Math.max(up[x], h - y); down[x] = y + 1 - h; }
+    return { up: up, down: down };
+  }
+  /* A picture with a clear edge is a cut-out: a frame shows it whole and does not crop it. */
+  function cutout(img) {
+    try {
+      var g = document.createElement("canvas").getContext("2d"), d, k;
+      g.canvas.width = g.canvas.height = 16; g.drawImage(img, 0, 0, 16, 16); d = g.getImageData(0, 0, 16, 16).data;
+      for (k = 0; k < 16; k++) if (Math.min(d[k * 4 + 3], d[(k * 16) * 4 + 3], d[(k * 16 + 15) * 4 + 3]) > 200) return false; // the top row and both sides
+      return true;
+    } catch (e) { return false; }
+  }
+  function open(el) {
+    var moved = false;
+    el.querySelectorAll('.cs-content [data-slot="headline"], .cs-free h2, .cs-free h3').forEach(function (n) {
+      var cs = getComputedStyle(n), px = parseFloat(cs.fontSize), box = n.getBoundingClientRect(), z = 64 / px * (n.offsetWidth / box.width), w = Math.ceil(box.width * z), lines = [], last, need = 0;
+      n.querySelectorAll(".w").forEach(function (word) {
+        var r = word.getBoundingClientRect(), mid = (r.top + r.height / 2) * z;
+        if (!lines.length || mid - last > 32) { lines.push([]); last = mid; }
+        lines[lines.length - 1].push(word);
+      });
+      if (!lines.length || !(w > 0 && w < 4000)) return;
+      var tail = lines.map(function (line) { return ink(line, box.left, z, w); }).reduce(function (a, b) {
+        for (var x = 0, i; x < w; x++) for (i = Math.max(0, x - 3); i <= x + 3 && i < w; i++) need = Math.max(need, a.down[x] + b.up[i]);
+        return b;
+      });
+      // On the cover, a tail of the last line that hangs out of its line keeps the same distance from the words under it.
+      if (n.dataset.slot && !n.style.marginBlockEnd) {
+        var foot = n.appendChild(document.createElement("i")); foot.style.cssText = "display:inline-block;width:0;height:0";
+        var over = Math.max.apply(null, tail.down) + (foot.getBoundingClientRect().bottom - n.getBoundingClientRect().bottom) * z;
+        foot.remove();
+        if (over > 1) { n.style.marginBlockEnd = (over / 64).toFixed(2) + "em"; moved = true; }
+      }
+      need = Math.min(1.9, Math.ceil((need / 64 + 0.06) * 50) / 50);
+      if (need > parseFloat(cs.lineHeight) / px + 0.005) { n.style.lineHeight = String(need); moved = true; }
+    });
+    return moved;
+  }
   /* The chosen steps go into the approved layout (frozen.visual.type), so another machine's font metrics never pick another size for an approved post. */
   function fit(el, tokens, frozen) {
+    if (el.dataset.variant === "id-frame") el.querySelectorAll(".cs-id-photo > img").forEach(function (i) { if (cutout(i)) i.parentElement.dataset.cut = "1"; });
     var free = el.querySelector(".cs-free"), n = 10, q = n, k = n, sc = tokens.type.scale, id = el.getAttribute("data-cs-slide"), was = frozen && C.freeze.visual.get(id, frozen).type;
     if (!free || !/--cs-id-/.test(free.querySelector("style")?.textContent || "")) return;
     function set() { var z = sizes(sc, k / n, q / n); Object.keys(z).forEach(function (x) { free.style.setProperty("--cs-id-" + x, z[x]); }); }
-    if (was) { k = was[0]; q = was[1]; set(); return; }
+    if (was) { k = was[0]; q = was[1]; set(); open(el); return; }
     for (set(); q > 0 && spills(free, true); set()) q--;
     for (; k > 0 && spills(free); set()) k--;
+    if (open(el)) for (; k > 0 && spills(free); set()) k--;
     C.freeze.visual.set(id, { type: [k, q] });
   }
 
@@ -239,5 +291,5 @@
     return !!(id && lookup({ spec: spec, opts: {} }, id));
   }
 
-  CS.identity = { ROWS: ROWS, resolve: resolve, finish: finish, chrome: chrome, decorate: decorate, fit: fit, person: person };
+  CS.identity = { ROWS: ROWS, resolve: resolve, finish: finish, chrome: chrome, decorate: decorate, fit: fit, open: open, person: person };
 })();

@@ -3961,6 +3961,8 @@ CS.core.format = function format(template, params) {
     } else {
       report = core.fit.fitSlide(el, tokens);
     }
+    // An identity opens the lines of its headline where their letters would touch; the words are then placed again.
+    for (var again = 0; tokens.identity && again < 2 && CS.identity.open(el); again++) report = core.fit.fitSlide(el, tokens, frozenOk && mode !== "edit" ? { frozenSizes: spec.frozen.sizes } : undefined);
     // Compare the same words at full width. A portrait never buys its column by making type smaller.
     if (el.dataset.presenterLayout === "side" && (!report.ok || Object.values(report.slots).some(s => s.fontPx < s.maxPx))) {
       var sizes = frozenOk && mode !== "edit" ? { frozenSizes: spec.frozen.sizes } : {};
