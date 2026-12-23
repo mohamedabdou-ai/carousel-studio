@@ -107,7 +107,17 @@ function attachPersist(ctx) {
   };
 
   function envelope(next) {
-    return JSON.stringify(patchEnvelope(ctx.base, changes(ctx.base, next)));
+    var ops = changes(ctx.base, next), source = ctx.config.assetSource;
+    // The local spec retains its full registry. Remap only the outgoing patch, never the page's recovery journal.
+    if (source) ops = ops.filter(function (op) {
+      var m = /^\/assets\/(\d+)(.*)$/.exec(op.path);
+      if (!m) return true;
+      var i = Number(m[1]), slot = i < source.slots.length ? source.slots[i] : source.count + i - source.slots.length;
+      if (slot === null) return false;
+      op.path = "/assets/" + slot + m[2];
+      return true;
+    });
+    return JSON.stringify(patchEnvelope(ctx.base, ops));
   }
 
   async function copyForChat(text) {

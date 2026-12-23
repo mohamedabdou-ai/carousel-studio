@@ -2,6 +2,18 @@
 
 All notable changes to Carousel Studio (كاروسيل ستوديو) are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project follows [Semantic Versioning](https://semver.org/). The plugin version in `plugins/carousel-studio/.claude-plugin/plugin.json` and `.claude-plugin/marketplace.json` always matches the newest entry.
 
+## 2.1.0
+
+### What is new for you
+
+- **Rebuild before sharing.** Studio pages made with 2.0 or earlier include your full brand notes and may contain unused photos. Keep those pages within your trusted circle. Rebuild the post in 2.1 for a page that leaves private notes and unused photos in your folders. Brand Home still holds your full profile.
+- **Lighter pages.** Studio packs the pictures your post uses, checks the quality of smaller copies and keeps your originals for local export. Rewrite suggestions take their cue from the post itself.
+
+### الجديد ليك
+
+- **قبل ما تشارك الصفحة، ابنيها من جديد.** صفحات 2.0 والإصدارات الأقدم فيها ملاحظات البراند كاملة، وممكن يكون فيها صور ما استخدمتهاش. خلّيها في دايرة ثقتك. لما تبني صفحة البوست بإصدار 2.1، ملاحظاتك الخاصة وصورك الزيادة بتفضل في مجلداتك. صفحة البراند لسه فيها الملف كامل.
+- **صفحات أخف.** الاستوديو بيضمّن الصور المستخدمة في البوست وبيفحص جودة النسخ الأخف، والتصدير من جهازك بيستخدم الصور الأصلية. واقتراحات إعادة الصياغة بتاخد أسلوبها من كلامك في نفس البوست.
+
 ## [2.0.0] - 2026-12-07
 
 ### What is new for you

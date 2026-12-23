@@ -609,7 +609,7 @@ class TestPrimitives(BuilderCase):
 
 
 class TestPageSize(BuilderCase):
-    """The page warns above 12 MiB and refuses above 15 MiB. Real sizes: a font of the right weight stands in for the data."""
+    """The page warns above 8 MiB and refuses above 15 MiB."""
 
     def font(self, mib: float) -> None:
         (self.root / "fonts" / "alexandria" / "alexandria.ttf").write_bytes(b"\x00" * int(mib * 1024 * 1024))
@@ -617,13 +617,13 @@ class TestPageSize(BuilderCase):
     def test_a_normal_page_is_quiet(self):
         self.assertEqual(self.build("--view", "design").err, "")
 
-    def test_above_12_mib_it_warns_and_still_writes(self):
-        self.font(9.5)       # base64 makes it 4/3 larger: about 12.7 MiB
+    def test_above_8_mib_it_warns_and_still_writes(self):
+        self.font(6.5)
         run = self.build("--view", "design")
         self.assertEqual(run.code, 0, run.err)
         self.assertIn("cs-warning:", run.err)
-        self.assertIn("target 12 MiB", run.err)
-        self.assertGreater(len(run.page.encode("utf-8")), 12 * 1024 * 1024)
+        self.assertIn("target 8 MiB", run.err)
+        self.assertGreater(len(run.page.encode("utf-8")), 8 * 1024 * 1024)
 
     def test_above_15_mib_it_refuses_and_writes_nothing(self):
         self.font(11.5)      # about 15.3 MiB
@@ -632,8 +632,8 @@ class TestPageSize(BuilderCase):
         self.assertIn("hard limit is 15 MiB", run.err)
         self.assertIsNone(run.page)
 
-    def test_the_limits_are_12_and_15_mib(self):
-        self.assertEqual((BUILDER.LIMIT_WARN, BUILDER.LIMIT_FAIL), (12 * 1024 * 1024, 15 * 1024 * 1024))
+    def test_the_limits_are_8_and_15_mib(self):
+        self.assertEqual((BUILDER.LIMIT_WARN, BUILDER.LIMIT_FAIL), (8 * 1024 * 1024, 15 * 1024 * 1024))
 
 
 class TestBuildErrors(BuilderCase):

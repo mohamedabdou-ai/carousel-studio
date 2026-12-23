@@ -70,6 +70,8 @@ def read_json(path: Path):
 
 
 def extract_block(page: str, kind: str):
+    if kind == "brand" and page_config(page).get("brandEmbed") == "public":
+        raise ExtractError("E_USAGE", "This page contains only the post’s settings, and the full brand lives in the brand folder.", EX_INVALID)
     block_id = BLOCK_IDS[kind]
     pattern = re.compile(r"<script\b(?=[^>]*\btype=[\"']application/json[\"'])(?=[^>]*\bid=[\"']" + re.escape(block_id) + r"[\"'])[^>]*>(.*?)</script>", re.S | re.I)
     match = pattern.search(page)
@@ -79,6 +81,52 @@ def extract_block(page: str, kind: str):
         return json.loads(match.group(1))
     except json.JSONDecodeError as exc:
         raise ExtractError("E_SCHEMA", f"the '{block_id}' block is not valid JSON ({exc})", EX_DATA)
+
+
+def page_config(page):
+    if not re.search(r"""<script\b[^>]*\bid=["']cs-config["']""", page, re.I):
+        return {}  # early pages
+    return extract_block(page, "config") or {}
+
+
+def restore_post(doc, config, target):
+    """Restore omitted data only into its original local post. A standalone import remains portable."""
+    if config.get("brandEmbed") != "public" or not target.is_file():
+        return doc
+    from studio_page import POST_EXT, asset_prefix, design_assets
+    from _cs import canon
+    original = read_json(target)
+    if not isinstance(original, dict) or original.get("id") != doc.get("id"):
+        raise ExtractError("E_CONFLICT", "The destination belongs to another post. Choose a new file.", EX_CONFLICT)
+    local = original.get("assets") or []
+    visible = doc.get("assets") or []
+    source = config.get("assetSource")
+    if source:
+        slots = source["slots"]
+        if (source["prefix"] != asset_prefix(local[:source["count"]]) or
+                source["page"] != canon.hash16(design_assets(visible[:len(slots)]))):
+            raise ExtractError("E_CONFLICT", "The pictures changed. Rebuild the Studio from the post folder first.", EX_CONFLICT)
+        restored = local[:source["count"]]
+        for i, slot in enumerate(slots):
+            if slot is None:  # a portable copy of a photo from the brand library
+                continue
+            if type(slot) is not int or not 0 <= slot < len(restored) or restored[slot]["id"] != visible[i]["id"]:
+                raise ExtractError("E_CONFLICT", "These pictures belong to a different post revision.", EX_CONFLICT)
+            restored[slot]["aiGenerated"] = visible[i]["aiGenerated"]
+        restored.extend(visible[len(slots):])
+        if restored or "assets" in original:
+            doc["assets"] = restored
+        else:
+            doc.pop("assets", None)
+    # A page with no conversions has no assetSource. Its folder can still have acquired new
+    # originals since the page was built. Compare IDs and bytes, allowing edits to flags.
+    returned = {(a["id"], a["ref"]) for a in doc.get("assets") or []}
+    if any((a["id"], a["ref"]) not in returned for a in local):
+        raise ExtractError("E_CONFLICT", "The folder has newer pictures. Rebuild the Studio first.", EX_CONFLICT)
+    private = {k: v for k, v in (original.get("ext") or {}).items() if k not in POST_EXT}
+    if private:
+        doc["ext"] = {**private, **(doc.get("ext") or {})}
+    return doc
 
 
 # ---- JSON patch (RFC 6902 subset: add, remove, replace, test) ------------------------------------------------------------------------
@@ -254,7 +302,8 @@ def run_extract(args) -> int:
         else:
             if not args.page:
                 raise ExtractError("E_USAGE", "give the page to read, or --apply-patch with --spec", EX_USAGE)
-            doc = extract_block(read_text(Path(args.page)), args.kind)
+            page = read_text(Path(args.page))
+            doc = extract_block(page, args.kind)
             kind = args.kind
             problems = []
             if args.expect_rev is not None:
@@ -262,6 +311,8 @@ def run_extract(args) -> int:
                     raise ExtractError("E_USAGE", "--expect-rev only applies to --kind spec", EX_USAGE)
                 if doc.get("rev") != args.expect_rev:
                     raise ExtractError("E_CONFLICT", f"the page holds rev {doc.get('rev')}, expected {args.expect_rev}; read the page again", EX_CONFLICT)
+            if kind == "spec" and args.out:
+                doc = restore_post(doc, page_config(page), Path(args.out))
         if problems:  # validate before writing: a result that breaks the schema never reaches -o or stdout
             for line in problems[:10]:
                 print(f"cs-error: E_SCHEMA: {line}", file=sys.stderr)

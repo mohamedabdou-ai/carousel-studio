@@ -107,12 +107,13 @@ export async function presenterInputs(page, spec, brand, { prebuilt, brandFile }
   if (spec.style?.presetId?.split("@")[0] !== "presence" || (!prebuilt && !brand?.visual?.presenter)) return { spec, brand };
   const archived = await page.evaluate(({ brandId, slug, hash, postId }) => {
     const read = name => JSON.parse(document.getElementById("cs-" + name)?.textContent || "null");
-    const b = read("brand"), s = read("spec");
+    const b = read("brand"), s = read("spec"), config = read("config");
     if (!b?.visual?.presenter || !s) return null;
-    if (brandId ? b.id !== brandId : !slug || b.slug !== slug || s.id !== postId || s.brand?.snapshotHash !== hash) return null;
+    if (brandId && config?.brandEmbed !== "public" ? b.id !== brandId :
+        !slug || b.slug !== slug || s.id !== postId || s.brand?.snapshotHash !== hash) return null;
     return { brand: b, assets: s.assets || [] };
   }, { brandId: brand?.id, slug: spec.brand?.slug, hash: spec.brand?.snapshotHash, postId: spec.id });
-  if (!prebuilt) return archived ? { spec: { ...spec, assets: archived.assets }, brand: archived.brand } : { spec, brand };
+  // Keep the CLI's original registry and full brand. Only borrow prepared presenter files from the page.
   if (!archived) await page.evaluate(() => {
     // setSpec falls back to the page's own brand. A post that does not match it must not inherit that creator's photos.
     const node = document.getElementById("cs-brand");

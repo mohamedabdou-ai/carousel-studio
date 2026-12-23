@@ -86,7 +86,7 @@ function pageFragment(over, opts) {
         return;
       }
     }
-    out.push(n.outerHTML);
+    out.push(n.csPacked || n.outerHTML);
   });
   return out.join("\n");
 }

@@ -16,8 +16,27 @@ const approvalInputs = {"angle":["brief.topic","angle","intent","awareness","con
   function pick(object, group) {
     return Object.fromEntries(approvalInputs[group].map(key => [key, value(object, key.split("."))]));
   }
-  function brandKey(brand) {
-    return brand && Object.keys(brand).length ? C.hash(pick(brand, "brand")) : null;
+  // A snapshot hash identifies the full source. 2.0 design marks hash a different, smaller group of fields.
+  // Use the corresponding full design key only while the editable projection still has its built value.
+  function brandKey(brand, hash) {
+    const cfg = CS.core.publicPage?.config;
+    if (brand === undefined) return cfg && hash === cfg.brandHash ? cfg.designBrandHash : hash || null;
+    const key = brand && Object.keys(brand).length ? C.hash(pick(brand, "brand")) : null;
+    return cfg && key === cfg.pageBrandHash ? cfg.designBrandHash : key;
+  }
+
+  function designHash(spec, payload) {
+    const page = CS.core.publicPage, source = page?.config.assetSource;
+    if (!source || page.id !== spec.id) return C.hash(payload);
+    // "assets" sorts first in the canonical 2.0 payload. Continue the original byte stream after its last
+    // asset, before the closing bracket. A new upload appends, while a changed picture invalidates the prefix.
+    const n = source.slots.length;
+    if (C.hash(payload.assets.slice(0, n)) !== source.page) return C.hash(payload);
+    const added = payload.assets.slice(n).map(C.canonicalJSON);
+    const suffix = (added.length && source.count ? "," : "") + added.join(",") + "],";
+    const rest = Object.assign({}, payload);
+    delete rest.assets;
+    return C.fnv1a64(suffix + C.canonicalJSON(rest).slice(1), source.prefix);
   }
   /* The literal text of a free design, in document order: the twin of text.free_text in _cs/text.py (one parser per engine, tested against
    * each other on the same snippets). data-field subtrees, script and style are left out; comments are not text; whitespace collapses. */
@@ -151,8 +170,9 @@ const approvalInputs = {"angle":["brief.topic","angle","intent","awareness","con
       Object.assign(payload, {
         slides: slides.map(s => pick(s, "designSlide")), cover: pick(cover, "coverSlide"),
         hasFigure: slides.some(s => Boolean(s.number?.value)), assets: (spec.assets || []).map(a => a && a.shot ? Object.assign(pick(a, "asset"), pick(a, "assetShot")) : pick(a, "asset")),
-        brand: brand === undefined ? brandHash || null : brandKey(brand), media: media || {}
+        brand: brandKey(brand, brandHash), media: media || {}
       });
+      return designHash(spec, payload);
     }
     return C.hash(payload);
   }
@@ -267,7 +287,9 @@ const approvalInputs = {"angle":["brief.topic","angle","intent","awareness","con
     if (!asset?.ref) return null;
     if (asset.ref.startsWith("asset:")) return digests.get(asset.ref) || null;
     const match = /^data:image\/[^,]+;base64,(.+)$/i.exec(asset.ref);
-    return match ? C.hashBytes(unbase64(match[1])) : null;
+    const hash = match ? C.hashBytes(unbase64(match[1])) : null;
+    const pair = CS.core.publicPage?.config.assetSource?.images[asset.id];
+    return pair && hash === pair[0] ? pair[1] : hash;
   }
   /* A «no text inside» check stands for the bytes it was given for. A check without a hash is an older one and stands. When the bytes
    * cannot be read here, the digest registered at upload (the design approval's mediaDigests) stands in; with neither, "unbound". */

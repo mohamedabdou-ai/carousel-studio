@@ -22,12 +22,16 @@ import html
 import json
 import os
 import re
+import subprocess
 import sys
 import tempfile
+import zlib
 from datetime import datetime, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from studio_page import asset_ids, embed_brand, project_spec, repeat_history
 
 try:  # _cs belongs to the validation package; the builder must still start without it
     from _cs import paths as _cs_paths  # type: ignore
@@ -64,7 +68,7 @@ DIALECTS = ["eg", "gulf", "levant", "msa-white", "en"]
 SCHEMA_KINDS = ["brand", "spec", "preset", "occasion", "hook", "plan", "qa-report"]
 UI_FONT_IDS = ["readex-pro", "alexandria"]
 MIB = 1024 * 1024
-LIMIT_WARN = 12 * MIB
+LIMIT_WARN = 8 * MIB
 LIMIT_FAIL = 15 * MIB
 CHUNK_LIMIT = 240 * 1024
 FONT_MIME = {".ttf": ("font/ttf", "truetype"), ".otf": ("font/otf", "opentype"), ".woff": ("font/woff", "woff"), ".woff2": ("font/woff2", "woff2")}
@@ -283,7 +287,7 @@ def wanted_fonts(mode: str, spec, brand, presets, order) -> list[str]:
         if font_id and font_id not in ids:
             ids.append(font_id)
 
-    if mode == "current" and spec:
+    if spec and (mode == "current" or "identity" in (spec.get("style") or {})):
         current = str(spec.get("style", {}).get("presetId", "")).split("@")[0]
         for preset, entry in zip(presets, order):
             if preset["id"] == current:
@@ -322,7 +326,30 @@ def font_face_css(family: dict, fonts_dir: Path, check_hash: bool) -> str:
     return "\n".join(rules)
 
 
-def build_fonts(root: Path, ids: list[str], check_hash: bool):
+def light_faces(spec, brand, presets):
+    """Keep the light static weights if a look, override or free layout can request one.
+    The built-in pairing control changes families, never weights. Variable faces always travel whole.
+    """
+    if not spec:
+        return True
+    for preset in presets:
+        for face in preset.get("type", {}).values():
+            if isinstance(face, dict) and face.get("wght", 400) < 400:
+                return True
+    saved = ((brand or {}).get("ext") or {}).get("savedLook")
+    for layer in [saved, spec.get("style"), *spec.get("slides", [])]:
+        if not isinstance(layer, dict):
+            continue
+        for k, value in (layer.get("overrides") or {}).items():
+            if k.endswith(".wght") and re.match(r"^[123][0-9]{2}", str(value).strip()):
+                return True
+        free = layer.get("free") or {}
+        if re.search(r"font(?:-weight)?\s*:\s*(?:[123]\d\d|lighter|var|calc)\b", str(free), re.I):
+            return True
+    return False
+
+
+def build_fonts(root: Path, ids: list[str], check_hash: bool, include_light=True):
     fonts_dir = root / "fonts"
     registry = read_json(fonts_dir / "registry.json")
     coverage_path = fonts_dir / "coverage.json"
@@ -334,6 +361,13 @@ def build_fonts(root: Path, ids: list[str], check_hash: bool):
         fam = by_id.get(font_id)
         if not fam:
             raise BuildError("E_FONT_MISSING", f"font id '{font_id}' is not in fonts/registry.json", EX_INVALID)
+        if not include_light and len(fam["files"]) > 1:
+            def needed(file):
+                weight = file.get("wght", 400)
+                return file.get("variable") or (weight[-1] if isinstance(weight, list) else weight) >= 400
+            faces = [f for f in fam["files"] if needed(f)]
+            if faces:
+                fam = by_id[font_id] = {**fam, "files": faces, "weights": [w for w in fam.get("weights", []) if w >= 400]}
         css.append(font_face_css(fam, fonts_dir, check_hash))
         used.append(font_id)
     meta = {
@@ -432,6 +466,34 @@ def append_primitives(archetypes: str, css: str | None) -> str:
     return archetypes[:end] + ("" if body.endswith("\n") else "\n") + css + archetypes[end:]
 
 
+def packed(text):
+    """A lossless transport only. Even fonts are restored to their exact upstream bytes before boot."""
+    return base64.b64encode(zlib.compress(text, 8)).decode("ascii")
+
+
+def pack_css(match):
+    return f'<style {match[1]} data-cs-packed="css">/*{packed(match[2].encode("utf-8"))}*/</style>'
+
+
+def pack_resources(blocks, chunks, fonts_css):
+    """Compress static resources separately. User JSON is always plain and never runs through the code loader."""
+    def resource(name, kind, data):
+        return f'<script type="application/octet-stream" id="{name}" data-cs-packed="{kind}">{data}</script>'
+
+    # Compress the original binary, before base64. The CSS around the payloads stays verbatim.
+    fonts = re.sub(r"(?<=;base64,)[A-Za-z0-9+/=]+", lambda m: packed(base64.b64decode(m[0])), fonts_css)
+    result = [resource("cs-font-files", "fonts", fonts)]
+    for block in blocks:
+        m = re.fullmatch(r'<script type="application/json" id="(cs-[a-z-]+)">(.*)</script>', block, re.S)
+        if m and m[1] not in ("cs-config", "cs-spec", "cs-brand", "cs-free-design") and len(block) > 4096:
+            block = resource(m[1], "json", packed(m[2].encode("utf-8")))
+        elif block.startswith("<style "):
+            block = re.sub(r'<style ([^>]+)>(.*?)</style>', pack_css, block, count=1, flags=re.S)
+        result.append(block)
+    scripts = [resource("cs-chunk-" + name, "js", packed(code.encode("utf-8"))) for name, code in chunks]
+    return result, scripts, len(fonts), sum(len(s) for s in scripts)
+
+
 def build_page(args) -> tuple[str, dict]:
     root = Path(args.skill_root).resolve() if args.skill_root else Path(__file__).resolve().parent.parent
     home = bool(args.brand_home)
@@ -461,6 +523,14 @@ def build_page(args) -> tuple[str, dict]:
         validate_docs(pairs)
 
     warnings: list[str] = []
+    rules = load_rules(root)
+    public = {}
+    if not home:
+        from _cs import approval, canon
+        original = list(spec.get("assets", []))
+        public = {"brandEmbed": "public", "brandHash": canon.hash16(canon.brand_snapshot(brand)) if brand else None,
+                  "designBrandHash": approval.brand_key(brand),
+                  "history": repeat_history(brand, spec, rules["platform"].get("plugin", {}).get("history", {}))}
     if not home and ((brand or {}).get("visual") or {}).get("presenter"):
         from presenter_assets import materialize
         try:
@@ -468,7 +538,13 @@ def build_page(args) -> tuple[str, dict]:
         except (OSError, ValueError) as exc:
             raise BuildError("E_SCHEMA", str(exc), EX_INVALID) from exc
 
-    rules = load_rules(root)
+    if not home:
+        try:
+            brand = embed_brand(brand, spec)
+        except (OSError, ValueError, subprocess.SubprocessError) as exc:
+            raise BuildError("E_SCHEMA", "Could not select this post's presenter photos. Check Node and the Presence look.", EX_INVALID) from exc
+        public["pageBrandHash"] = approval.brand_key(brand)
+        project_spec(spec, brand, original, Path(args.spec).parent, public, warnings)
     strings_doc = load_ui_strings(root, args.credit_free)
     dialect = pick_ui_dialect(args, spec, brand, rules["locale"])
     index, presets, decors, order = load_presets(root)
@@ -478,7 +554,8 @@ def build_page(args) -> tuple[str, dict]:
     if wanted and wanted not in [p["id"] for p in presets]:
         raise BuildError("E_SCHEMA", f"style.presetId '{wanted}' is not one of the looks this build has; use one of: {', '.join(p['id'] for p in presets)}", EX_INVALID)
     font_ids = wanted_fonts(args.fonts, spec, brand, presets, order)
-    fonts_css, fonts_meta, used_fonts = build_fonts(root, font_ids, check_hash=not args.no_validate)
+    fonts_css, fonts_meta, used_fonts = build_fonts(root, font_ids, check_hash=not args.no_validate,
+                                                       include_light=home or light_faces(spec, brand, presets))
     chunks = read_chunks(root, warnings)
     data_blocks = read_data_blocks(root, warnings)
     primitives = load_primitives(root)
@@ -502,6 +579,7 @@ def build_page(args) -> tuple[str, dict]:
     if not home:
         capabilities["sample"] = {}
     config = {
+        **public,
         "engine": ENGINE, "view": "brand-home" if home else args.view, "mode": args.mode, "lane": "studio", "uiDialect": dialect,
         "buildId": build_hash.hexdigest()[:12], "builtAt": built.strftime("%Y-%m-%dT%H:%M:%SZ"), "creditFree": bool(args.credit_free),
         "fonts": used_fonts, "presets": [p["id"] for p in presets], "capabilities": sorted(capabilities),
@@ -531,6 +609,15 @@ def build_page(args) -> tuple[str, dict]:
     ]
     scripts = [f'<script id="cs-chunk-{name}">\n{text}</script>' for name, text in chunks]
 
+    font_bytes = len(fonts_css.encode("utf-8"))
+    code_bytes = sum(len(code.encode("utf-8")) for _, code in chunks)
+    if not home and code_bytes > MIB and "data-cs-packed" in template:
+        blocks, scripts, font_bytes, code_bytes = pack_resources(blocks, chunks, fonts_css)
+        fonts_css = ""
+        template = template.replace('<style id="cs-studio-css"><!--CS:STUDIO_CSS--></style>',
+            '<style id="cs-studio-css" data-cs-packed="css">/*<!--CS:STUDIO_CSS-->*/</style>')
+        studio_css = packed(studio_css.encode("utf-8"))
+
     page = fill_template(template, strings_doc["strings"], dialect, (brand or {}).get("name", ""))
     for marker, value in (
         ("<!--CS:NOTICE-->", html_comment(NOTICE)), ("<!--CS:STUDIO_CSS-->", studio_css), ("<!--CS:ICONS-->", icon_symbols(root)),
@@ -548,7 +635,20 @@ def build_page(args) -> tuple[str, dict]:
         page = (f'<!doctype html>\n<html lang="{lang}" dir="{"ltr" if lang == "en" else "rtl"}">\n<head><meta charset="utf-8">'
                 f"{viewport}<style>body{{margin:0}}</style></head>\n<body>\n" + page + "</body>\n</html>\n")
 
+    pictures = [(a["id"], len(a["ref"].encode("utf-8"))) for a in (spec or {}).get("assets", [])
+                if a.get("ref", "").startswith("data:image/")]
+    logo = (((brand or {}).get("visual") or {}).get("logo") or {}).get("dataUri")
+    if logo:
+        pictures.append(("logo", len(logo.encode("utf-8"))))
+    size = len(page.encode("utf-8"))
+    parts = {"pictures": sum(n for _, n in pictures), "fonts": font_bytes, "code": code_bytes}
+    parts["data"] = size - sum(parts.values())
+    if size > LIMIT_WARN:
+        heavy = sorted(pictures, key=lambda pair: -pair[1])[:3]
+        names = ", ".join(f"{name} ({n/1024:.0f} KiB)" for name, n in heavy)
+        warnings.append(f"The page is {size / MIB:.1f} MiB (target 8 MiB)." + (f" Largest pictures: {names}." if names else ""))
     info = {
+        "bytesByPart": parts,
         "view": config["view"], "rev": (spec or {}).get("rev"), "fonts": used_fonts, "presets": config["presets"], "buildId": config["buildId"],
         "capabilities": capabilities, "chunks": [name for name, _ in chunks], "dataBlocks": [block_id for block_id, _ in data_blocks],
         "primitivesBytes": len(primitives.encode("utf-8")) if primitives else 0, "warnings": warnings,
@@ -612,8 +712,6 @@ def main(argv=None) -> int:
     except Exception as exc:  # pragma: no cover - defensive
         print(f"cs-error: E_USAGE: unexpected failure: {exc!r}", file=sys.stderr)
         return EX_INTERNAL
-    if size > LIMIT_WARN:
-        print(f"cs-warning: the page is {size / MIB:.1f} MiB (target 12 MiB); consider --fonts current", file=sys.stderr)
     for message in info["warnings"]:
         print(f"cs-warning: {message}", file=sys.stderr)
     result = {"out": str(out), "bytes": size, **info}

@@ -132,6 +132,9 @@ class Ctx:
         h = history
         if not h and self.brand and is_obj(self.brand.get("hooks")):
             h = self.brand["hooks"].get("history")
+            if isinstance(h, list) and all(is_obj(row) and "postId" in row for row in h):
+                from . import hook_history
+                h = list(hook_history.history(self.brand))
         if h and not isinstance(h, list):
             h = h.get("posts") or h.get("history") or []
         if not isinstance(h, list):

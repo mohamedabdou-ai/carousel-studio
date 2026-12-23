@@ -182,7 +182,7 @@ class PresenterLibraryTests(unittest.TestCase):
                                             html, re.S).group(1))
             return block("spec"), block("brand")
         portable, snapshot = build()
-        self.assertIn(old, portable["assets"])
+        self.assertNotIn(old, portable["assets"], "the colliding, unreferenced post picture stays on disk")
         bound = snapshot["visual"]["presenter"]["poses"]["thinking"]["portraitAssetId"]
         self.assertNotEqual(bound, asset_id)
         asset = next(a for a in portable["assets"] if a["id"] == bound)
