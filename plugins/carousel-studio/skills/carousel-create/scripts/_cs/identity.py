@@ -360,7 +360,7 @@ def choose(slide: dict, templates: list, ctx: dict, previous: str | None = None,
 
 def look_hash(identity: dict) -> str:
     """What the identity looks like, without the post history, the product logos and the approval."""
-    return canon.hash16({k: identity.get(k) for k in ("tokens", "chrome", "cover", "closing", "templates")})
+    return canon.identity_hash(identity)
 
 
 def snapshot(identity: dict, product: dict | None = None) -> dict:
@@ -385,12 +385,13 @@ def by_hand(slide: dict) -> bool:
     return made_by != _stamp(made_by.split(":")[0], {"html": page["html"], "css": page.get("css") or ""})
 
 
-def compile_post(spec: dict, identity: dict, *, product: dict | None = None, assets=(), avoid: dict | None = None) -> tuple:
+def compile_post(spec: dict, identity: dict, *, product: dict | None = None, assets=(), avoid: dict | None = None, recent=()) -> tuple:
     """``(spec, report)``: a copy of the post in the creator's identity. No word of the copy changes.
 
     It writes ``style.identity`` and, for every page but the cover, ``free`` from the template that fits. It leaves alone the page marked
     ``visual.signature`` and every page a hand touched. ``product`` is one entry of the identity's ``products`` or None; ``assets`` are the identity's own
     pictures as asset rows; ``avoid`` names templates a page may not take (``{"s03": ["step-b"]}``), for a page whose words did not fit once drawn.
+    ``recent`` is the list of template ids per earlier post, oldest first. History never travels in the identity.
     """
     out = copy.deepcopy(spec)
     style, locale = out.setdefault("style", {}), out.get("locale") or {}
@@ -406,18 +407,25 @@ def compile_post(spec: dict, identity: dict, *, product: dict | None = None, ass
            "assets": {a.get("id"): a for a in out["assets"]}}
     ctx["dir"] = "ltr" if ctx["dialect"] == "en" else "rtl"
     used = {}
-    for row in (identity.get("recent") or [])[-2:]:
-        if row.get("postId") != out.get("id"):
-            for i in row.get("templates") or []:
-                used[i] = used.get(i, 0) + 1
+    for row in recent[-2:]:
+        for i in row:
+            used[i] = used.get(i, 0) + 1
     report = {"slides": [], "left": [], "kept": [], "guessed": [], "signature": None, "templates": []}
     previous = None
+    pool = identity.get("templates") or []
+    # A private copy is authoritative. A deliberately dropped page cannot reappear through choose's built-in fallback.
+    dropped = {t["id"] for t in shipped()["templates"]} - {t["id"] for t in pool} if "templates" in identity else set()
     for slide in out["slides"]:
         visual = slide.get("visual") or {}
-        named = (visual.get("anchor") or {}).get("icon") or (visual.get("anchor") or {}).get("object")
+        anchor = visual.get("anchor") or {}
+        named = anchor.get("object") or (anchor.get("icon") and icons.has(anchor["icon"]))
         art = {} if named else topic_art(slide, ctx["dialect"])
         if slide.get("type") == "cover":
-            if art and not named:
+            has_picture = cover.get("photo") or (slide.get("media") or {}).get("assetId") or (out.get("cover") or {}).get("presenter")
+            if not named and not has_picture:
+                art = art or topic_art({"title": (out.get("brief") or {}).get("topic")}, ctx["dialect"])
+                # A legible, replaceable mark even for an unfamiliar proper name.
+                art = art or {"data-icon": "lightbulb"}
                 slide["visual"] = dict(visual, anchor=dict({"kind": "icon"}, **{k[5:]: v for k, v in art.items()}))
                 report["guessed"].append({"id": slide["id"], "icon": next(iter(art.values()))})
             previous = "full"
@@ -429,8 +437,12 @@ def compile_post(spec: dict, identity: dict, *, product: dict | None = None, ass
             report["kept"].append(slide["id"])
             previous = None
             continue
-        own = [t for t in identity.get("templates") or [] if t["id"] == identity.get("closing")] if slide.get("type") == "cta" else []
-        t, why = choose(slide, own or identity.get("templates") or [], ctx, previous, used, (avoid or {}).get(slide["id"], ()))
+        skip = dropped.union((avoid or {}).get(slide["id"], ()))
+        closing = next((t for t in pool if t["id"] == identity.get("closing")), None) if slide.get("type") == "cta" else None
+        if closing and closing["id"] not in skip and not misfit(closing, slide, ctx):
+            t, why = closing, {}
+        else:
+            t, why = choose(slide, pool, ctx, previous, used, skip)
         if not t:
             slide.pop("free", None)
             report["left"].append({"id": slide["id"], "kind": kind_of(slide), "why": why})
@@ -439,7 +451,7 @@ def compile_post(spec: dict, identity: dict, *, product: dict | None = None, ass
         made = expand(t, slide, ctx)
         wrong = free.check_slide(dict(slide, free={"html": made["html"], "css": made["css"]}))[0]
         if wrong:
-            raise CSError("E_TEMPLATE", "template %s on %s: %s" % (t["id"], slide["id"], wrong[0]))
+            raise CSError("E_TEMPLATE", "template %s on %s: %s" % (t["id"], slide["id"], wrong[0]["message"]))
         slide["free"] = {"html": made["html"], "css": made["css"], "from": _stamp(t["id"], made)}
         visual = {k: v for k, v in visual.items() if k != "tone"}
         if t.get("tone"):

@@ -117,6 +117,29 @@ class PublicPage(unittest.TestCase):
             hit = pattern.search(buf)
             self.assertIsNone(hit, hit and hit.group(0))
 
+    def test_identity_folder_never_travels_with_a_post(self):
+        self.brand["visual"]["fonts"]["latin"] = "ibm-plex-sans"
+        self.brand["visual"]["logo"] = {"mirror":"never","dataUri":"data:image/png;base64," + base64.b64encode(b"privateFallbackLogo").decode()}
+        folder = self.root / "identity"
+        folder.mkdir()
+        private = ["hiddenBrandKey", "hiddenOtherProduct", "hiddenAlias", "hiddenTemplate", "hiddenImage", "hiddenApproval", "privateFallbackLogo"]
+        self.brand["ext"]["identity"] = {"id": private[0], "rev": 3, "hash": "fedcba9876543210"}
+        (folder / "identity.json").write_text(json.dumps({
+            "products": [{"name":private[1], "aliases":[private[2]]}], "templates":[{"css":private[3]}],
+            "assets":[{"file":"other.png"}], "approved":{"at":private[5]}}), encoding="utf-8")
+        (folder / "other.png").write_bytes(private[4].encode())
+        self.spec["style"] = {"presetId": "identity@1.0", "identity": {
+            "id":"public-post", "rev":1, "hash":"1234567890abcdef", "chrome":{"own":"name","arrangement":"bar"},
+            "cover":{"variant":"id-band"}, "tokens":{"type":{"display":{"family":"el-messiri"},"body":{"family":"readex-pro"}},
+            "roles":{"ink":"#151515","bg":"#FFFFFF","accent":"#66FF00"}}}}
+        self.spec["ext"]["lookDraft"] = True
+        html, info = self.page("--view", "design")
+        self.assertClean(html, private)
+        self.assertIn("el-messiri", info["fonts"])
+        self.assertIn("inter", info["fonts"])
+        self.assertEqual(block(html, "spec")["style"]["identity"], self.spec["style"]["identity"])
+        self.assertNotIn("identity", block(html, "brand").get("ext", {}))
+
     def test_whole_tree_default_deny(self):
         self.brand, markers = private_markers(self.brand)
         # Keep all shipped look fonts for the actual editor. Only the synthetic brand font IDs lack files.

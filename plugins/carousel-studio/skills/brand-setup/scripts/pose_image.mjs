@@ -51,9 +51,9 @@ export async function preparePose(page, source, { edge, maxSide, cap }) {
 
 // The brand CLI receives the prepared bytes on stdout and owns the atomic, versioned write.
 async function main(args) {
-  if (args.includes("--help")) { console.log("usage: node pose_image.mjs pose|framed|avatar LOCAL_IMAGE"); return; }
+  if (args.includes("--help")) { console.log("usage: node pose_image.mjs pose|framed|avatar|sample LOCAL_IMAGE"); return; }
   const [mode, file] = args;
-  if (args.length !== 2 || !["pose", "framed", "avatar"].includes(mode))
+  if (args.length !== 2 || !["pose", "framed", "avatar", "sample"].includes(mode))
     throw new LaneError("E_USAGE", "Expected pose, framed or avatar and one local image.", EXIT.USAGE);
   const mime = { ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp" }[path.extname(file).toLowerCase()];
   if (!mime) throw new LaneError("E_IMAGE", "Supply a local PNG, JPEG or WebP.", EXIT.DATA);
@@ -61,6 +61,28 @@ async function main(args) {
   const browser = await launchChromium({ chromium: process.env.CS_CHROME });
   try {
     const page = await browser.newPage({ offline: true, serviceWorkers: "block" });
+    if (mode === "sample") {
+      const info = await page.evaluate(async src => {
+        const im = new Image();
+        im.src = src;
+        await im.decode();
+        if (im.naturalWidth * im.naturalHeight > 64 * 1024 * 1024) throw new Error("Image too large");
+        const canvas = document.createElement("canvas"), n = 64;
+        canvas.width = canvas.height = n;
+        const ctx = canvas.getContext("2d");
+        ctx.drawImage(im, 0, 0, n, n);
+        const data = ctx.getImageData(0, 0, n, n).data, pixels = [];
+        let edge = 0, clear = 0;
+        for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+          const i = 4 * (n*y + x), alpha = data[i+3];
+          if (alpha >= 128) pixels.push([data[i], data[i+1], data[i+2]]);
+          if (Math.min(x,y,n-1-x,n-1-y) < 3) { edge++; if (alpha < 64) clear++; }
+        }
+        return { pixels, cutout: clear >= .12 * edge };
+      }, source);
+      process.stdout.write(JSON.stringify(info));
+      return;
+    }
     const size = { maxSide: mode === "avatar" ? 192 : 960, cap: 2_000_000 };
     const first = await preparePose(page, source, { ...size, edge: mode === "pose" ? "auto" : null });
     const result = first.cutout ? { left: first.ref, right: (await preparePose(page, source, { ...size, edge: "right" })).ref }

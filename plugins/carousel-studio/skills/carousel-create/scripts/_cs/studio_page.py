@@ -129,7 +129,9 @@ def embed_brand(brand, spec):
         v["palette"] = fields(palette, ("bg", "surface", "ink", "inkMuted", "accent", "accent2"))
     if fonts := visual.get("fonts"):
         v["fonts"] = {**fields(fonts, ("display", "body", "latin")), **strings(fonts, ("userFonts",))}
-    if logo := visual.get("logo"):
+    chrome = ((spec.get("style") or {}).get("identity") or {}).get("chrome") or {}
+    # An identity can supply its own mark, or intentionally show just the name.
+    if (logo := visual.get("logo")) and not (chrome.get("logo") or chrome.get("own") == "name"):
         v["logo"] = fields(logo, ("assetId", "dataUri", "mirror"))
     if art := visual.get("art"):
         a = {**fields(art, ("motifIcon", "numerals")), **strings(art, ("prefer", "avoid", "support"))}

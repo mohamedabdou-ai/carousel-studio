@@ -298,6 +298,12 @@ def wanted_fonts(mode: str, spec, brand, presets, order) -> list[str]:
         for preset, entry in zip(presets, order):
             for font_id in preset_font_ids(preset, entry):
                 add(font_id)
+    identity = ((spec or {}).get("style") or {}).get("identity") or {}
+    if identity:
+        add("inter")  # The Studio also paints the first look-picker thumbnail.
+    typography = (identity.get("tokens") or {}).get("type") or {}
+    for role in ("display", "heading", "body", "latin"):
+        add((typography.get(role) or {}).get("family"))
     fonts = ((brand or {}).get("visual") or {}).get("fonts") or {}
     for key in ("display", "body", "latin"):
         add(fonts.get(key))

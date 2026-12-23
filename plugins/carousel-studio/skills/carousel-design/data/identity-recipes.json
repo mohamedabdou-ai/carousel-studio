@@ -1,0 +1,519 @@
+{
+  "crisp": {
+    "label": "واضح",
+    "match": [
+      "swiss",
+      "developer",
+      "tech",
+      "code",
+      "programming",
+      "software",
+      "مطور",
+      "كود",
+      "برمجة",
+      "تقني",
+      "واضح",
+      "عملي"
+    ],
+    "palettes": [
+      [
+        "#1154CE",
+        "#FFC857"
+      ],
+      [
+        "#126452",
+        "#D7FF67"
+      ],
+      [
+        "#513FD9",
+        "#EF9AB0"
+      ]
+    ],
+    "art": {
+      "radius": 0,
+      "outline": 4,
+      "shadow": "none",
+      "fill": "solid"
+    },
+    "chrome": {
+      "arrangement": "bar",
+      "ground": "bg",
+      "counter": "fraction",
+      "handle": "footer"
+    },
+    "variant": "id-stage",
+    "type": {
+      "display": {
+        "family": "ibm-plex-sans-arabic",
+        "wght": 700,
+        "lh": 1.22
+      },
+      "heading": {
+        "family": "ibm-plex-sans-arabic",
+        "wght": 700,
+        "lh": 1.26
+      },
+      "body": {
+        "family": "readex-pro",
+        "wght": 500,
+        "lh": 1.5
+      },
+      "latin": {
+        "family": "ibm-plex-sans",
+        "wght": 600
+      },
+      "scale": {
+        "hero": [
+          118,
+          160
+        ],
+        "title": [
+          76,
+          102
+        ],
+        "body": [
+          44,
+          56
+        ]
+      }
+    },
+    "prefer": [
+      "step-a",
+      "list-a",
+      "number-b",
+      "versus-a",
+      "statement-b",
+      "closing-a"
+    ]
+  },
+  "soft": {
+    "label": "ناعم",
+    "match": [
+      "clinic",
+      "care",
+      "beauty",
+      "gentle",
+      "طبيب",
+      "عيادة",
+      "طب",
+      "هادي",
+      "هادئ",
+      "جلدية",
+      "لطيف"
+    ],
+    "palettes": [
+      [
+        "#17756D",
+        "#E8BB9B"
+      ],
+      [
+        "#6B499F",
+        "#FFCED6"
+      ],
+      [
+        "#286197",
+        "#B8E7DB"
+      ]
+    ],
+    "art": {
+      "radius": 54,
+      "outline": 0,
+      "shadow": "soft",
+      "fill": "tint"
+    },
+    "chrome": {
+      "arrangement": "pill",
+      "ground": "surface",
+      "counter": "dots",
+      "handle": "footer"
+    },
+    "variant": "id-frame",
+    "type": {
+      "display": {
+        "family": "readex-pro",
+        "wght": 700,
+        "lh": 1.28
+      },
+      "heading": {
+        "family": "readex-pro",
+        "wght": 700,
+        "lh": 1.3
+      },
+      "body": {
+        "family": "readex-pro",
+        "wght": 500,
+        "lh": 1.52
+      },
+      "latin": {
+        "family": "inter",
+        "wght": 600
+      },
+      "scale": {
+        "hero": [
+          114,
+          150
+        ],
+        "title": [
+          70,
+          94
+        ],
+        "body": [
+          44,
+          56
+        ]
+      }
+    },
+    "prefer": [
+      "step-c",
+      "list-b",
+      "number-a",
+      "versus-a",
+      "statement-b",
+      "closing-b"
+    ]
+  },
+  "bold": {
+    "label": "جريء",
+    "match": [
+      "creator",
+      "presence",
+      "bold",
+      "shop",
+      "energy",
+      "fashion",
+      "متجر",
+      "ملابس",
+      "جريء",
+      "حماسي",
+      "رياضة"
+    ],
+    "palettes": [
+      [
+        "#4329C7",
+        "#D1F54D"
+      ],
+      [
+        "#CB1848",
+        "#FFD779"
+      ],
+      [
+        "#114C55",
+        "#F59451"
+      ]
+    ],
+    "art": {
+      "radius": 28,
+      "outline": 5,
+      "shadow": "hard",
+      "fill": "solid"
+    },
+    "chrome": {
+      "arrangement": "pill",
+      "ground": "surface",
+      "counter": "dots",
+      "handle": "footer"
+    },
+    "variant": "id-band",
+    "type": {
+      "display": {
+        "family": "alexandria",
+        "wght": 900,
+        "lh": 1.2
+      },
+      "heading": {
+        "family": "alexandria",
+        "wght": 800,
+        "lh": 1.24
+      },
+      "body": {
+        "family": "alexandria",
+        "wght": 500,
+        "lh": 1.55
+      },
+      "latin": {
+        "family": "inter",
+        "wght": 600
+      },
+      "scale": {
+        "hero": [
+          116,
+          158
+        ],
+        "title": [
+          74,
+          96
+        ],
+        "body": [
+          44,
+          54
+        ]
+      }
+    },
+    "prefer": [
+      "step-b",
+      "list-b",
+      "number-b",
+      "versus-b",
+      "statement-a",
+      "closing-b"
+    ]
+  },
+  "calm": {
+    "label": "هادئ",
+    "match": [
+      "heritage",
+      "calm",
+      "travel",
+      "quiet",
+      "studio",
+      "art",
+      "سفر",
+      "هدوء",
+      "فن",
+      "تأمل",
+      "تراث"
+    ],
+    "palettes": [
+      [
+        "#176157",
+        "#EABF87"
+      ],
+      [
+        "#344A80",
+        "#DDA792"
+      ],
+      [
+        "#AD533A",
+        "#C6D7A5"
+      ]
+    ],
+    "art": {
+      "radius": 18,
+      "outline": 2,
+      "shadow": "none",
+      "fill": "tint"
+    },
+    "chrome": {
+      "arrangement": "split",
+      "ground": "surface",
+      "counter": "fraction",
+      "handle": "footer"
+    },
+    "variant": "id-frame",
+    "type": {
+      "display": {
+        "family": "reem-kufi",
+        "wght": 600,
+        "lh": 1.27
+      },
+      "heading": {
+        "family": "reem-kufi",
+        "wght": 600,
+        "lh": 1.3
+      },
+      "body": {
+        "family": "el-messiri",
+        "wght": 600,
+        "lh": 1.55
+      },
+      "latin": {
+        "family": "ibm-plex-sans",
+        "wght": 600
+      },
+      "scale": {
+        "hero": [
+          122,
+          168
+        ],
+        "title": [
+          78,
+          106
+        ],
+        "body": [
+          46,
+          60
+        ]
+      }
+    },
+    "prefer": [
+      "step-c",
+      "list-a",
+      "number-a",
+      "versus-a",
+      "statement-b",
+      "closing-b"
+    ]
+  },
+  "editorial": {
+    "label": "تحريري",
+    "match": [
+      "poster",
+      "editorial",
+      "restaurant",
+      "coffee",
+      "food",
+      "مطعم",
+      "مطبخ",
+      "طعام",
+      "قهوة",
+      "محمصة",
+      "رسمي"
+    ],
+    "palettes": [
+      [
+        "#B6223C",
+        "#F5C4A4"
+      ],
+      [
+        "#125448",
+        "#FFBA59"
+      ],
+      [
+        "#4A3686",
+        "#F6BD81"
+      ]
+    ],
+    "art": {
+      "radius": 4,
+      "outline": 4,
+      "shadow": "none",
+      "fill": "solid"
+    },
+    "chrome": {
+      "arrangement": "bar",
+      "ground": "bg",
+      "counter": "fraction",
+      "handle": "footer"
+    },
+    "variant": "id-stage",
+    "type": {
+      "display": {
+        "family": "el-messiri",
+        "wght": 700,
+        "lh": 1.18
+      },
+      "heading": {
+        "family": "el-messiri",
+        "wght": 700,
+        "lh": 1.22
+      },
+      "body": {
+        "family": "ibm-plex-sans-arabic",
+        "wght": 500,
+        "lh": 1.5
+      },
+      "latin": {
+        "family": "ibm-plex-sans",
+        "wght": 600
+      },
+      "scale": {
+        "hero": [
+          126,
+          174
+        ],
+        "title": [
+          80,
+          106
+        ],
+        "body": [
+          46,
+          58
+        ]
+      }
+    },
+    "prefer": [
+      "step-d",
+      "list-a",
+      "number-b",
+      "versus-b",
+      "statement-a",
+      "closing-b"
+    ]
+  },
+  "playful": {
+    "label": "مرح",
+    "match": [
+      "notebook",
+      "playful",
+      "teacher",
+      "school",
+      "kids",
+      "مرح",
+      "مدرس",
+      "مدرسة",
+      "تعليم",
+      "أطفال",
+      "بسيط"
+    ],
+    "palettes": [
+      [
+        "#374BD0",
+        "#FFD146"
+      ],
+      [
+        "#AE2C61",
+        "#F6BD4D"
+      ],
+      [
+        "#057565",
+        "#FBAE9F"
+      ]
+    ],
+    "art": {
+      "radius": 66,
+      "outline": 4,
+      "shadow": "hard",
+      "fill": "solid"
+    },
+    "chrome": {
+      "arrangement": "split",
+      "ground": "surface",
+      "counter": "dots",
+      "handle": "footer"
+    },
+    "variant": "id-band",
+    "type": {
+      "display": {
+        "family": "playpen-sans-arabic",
+        "wght": 700,
+        "lh": 1.3
+      },
+      "heading": {
+        "family": "playpen-sans-arabic",
+        "wght": 700,
+        "lh": 1.3
+      },
+      "body": {
+        "family": "readex-pro",
+        "wght": 500,
+        "lh": 1.54
+      },
+      "latin": {
+        "family": "ibm-plex-sans",
+        "wght": 600
+      },
+      "scale": {
+        "hero": [
+          106,
+          144
+        ],
+        "title": [
+          68,
+          90
+        ],
+        "body": [
+          44,
+          54
+        ]
+      }
+    },
+    "prefer": [
+      "step-b",
+      "list-b",
+      "number-a",
+      "versus-a",
+      "statement-b",
+      "closing-a"
+    ]
+  }
+}
