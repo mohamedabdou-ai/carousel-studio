@@ -455,7 +455,7 @@ class FreeSchema(unittest.TestCase):
         doc = free.contract()
         self.assertEqual(props["properties"]["html"]["maxLength"], doc["html"]["maxBytes"])
         self.assertEqual(props["properties"]["css"]["maxLength"], doc["css"]["maxBytes"])
-        self.assertEqual(sorted(props["properties"]), ["css", "html", "locked"])
+        self.assertEqual(sorted(props["properties"]), ["css", "from", "html", "locked"])
         self.assertEqual(props["required"], ["html"])
         self.assertIs(props["additionalProperties"], False)
 

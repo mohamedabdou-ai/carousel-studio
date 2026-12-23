@@ -111,11 +111,10 @@ class Identity(unittest.TestCase):
             self.assertEqual(schema_id["properties"][key], spec["$defs"]["identity"]["properties"][key])
         for key in ("identityFont", "shortId", "hash16"):
             self.assertEqual(schema_id["$defs"][key], spec["$defs"][key])
-        for skill in ("carousel-create", "brand-setup"):
-            self.assertEqual(
-                (SK / "schemas/identity.schema.json").read_bytes(),
-                (SK.parent / skill / "data/schemas/identity.schema.json").read_bytes(),
-            )
+        self.assertEqual(
+            (SK / "schemas/identity.schema.json").read_bytes(),
+            (SK.parent / "brand-setup/data/schemas/identity.schema.json").read_bytes(),
+        )
         self.assertEqual(len(I.shipped()["templates"]), 35)
 
     def test_characters_and_images(self):

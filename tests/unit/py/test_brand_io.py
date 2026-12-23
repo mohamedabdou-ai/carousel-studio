@@ -642,21 +642,17 @@ class OpeningQuestionTests(unittest.TestCase):
         self.assertEqual(self.brand()["locale"]["digits"], "arabic-indic")
 
     def test_the_looks_a_brand_can_fix_are_the_presets_the_editor_accepts(self):
-        sys.path.insert(0, str(SCRIPT.parent))
-        try:
-            import brand_io
-        finally:
-            sys.path.remove(str(SCRIPT.parent))
+        support.prepare("brand-setup")
+        self.addCleanup(support.cleanup)
+        brand_io = support.load_module(SCRIPT, "brand_io_looks")
         editor = SKILLS / "carousel-create" / "scripts" / "spec_edit.py"
         presets = re.search(r"PRESETS = \(([^)]*)\)", editor.read_text(encoding="utf-8")).group(1)
         self.assertEqual(set(brand_io.OPENING_QUESTIONS["look"]["values"]) - {"ask"}, set(re.findall(r'"([a-z]+)"', presets)))
 
     def test_the_look_question_offers_every_look_the_build_accepts_in_every_dialect_it_has(self):
-        sys.path.insert(0, str(SCRIPT.parent))
-        try:
-            import brand_io
-        finally:
-            sys.path.remove(str(SCRIPT.parent))
+        support.prepare("brand-setup")
+        self.addCleanup(support.cleanup)
+        brand_io = support.load_module(SCRIPT, "brand_io_looks")
         index = json.loads((SKILLS / "carousel-design" / "styles" / "index.json").read_text(encoding="utf-8"))
         names = {p["id"]: p["name"] for p in index["presets"]}
         question = brand_io.OPENING_QUESTIONS["look"]
