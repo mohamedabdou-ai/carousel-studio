@@ -59,13 +59,43 @@ async function convert(src) {
   return smaller && smaller.length < exact.length ? smaller : exact;
 }
 
+// Small product marks travel with Brand Home. Keep transparent edges, and reduce dimensions before sacrificing detail.
+async function logo(src) {
+  if (src.startsWith("data:image/svg+xml;base64,")) {
+    // Local SVGs may omit the namespace in HTML. A standalone image decoder needs it.
+    const svg = atob(src.split(",")[1]);
+    if (!/<svg\b[^>]*\sxmlns\s*=/.test(svg)) {
+      src = "data:image/svg+xml;base64," + btoa(svg.replace(/<svg\b/, '<svg xmlns="http://www.w3.org/2000/svg"'));
+    }
+  }
+  const image = new Image();
+  image.src = src;
+  await image.decode();
+  const w = image.naturalWidth, h = image.naturalHeight;
+  if (!w || !h || w*h>32000000) throw Error("size");
+  const canvas = document.createElement("canvas");
+  for (let side = Math.min(768,Math.max(w,h)); side>=1; side=Math.floor(side*.75)) {
+    const ratio = side/Math.max(w,h);
+    canvas.width = Math.max(1,Math.round(w*ratio));
+    canvas.height = Math.max(1,Math.round(h*ratio));
+    const g=canvas.getContext("2d");
+    g.imageSmoothingQuality="high";
+    g.drawImage(image,0,0,canvas.width,canvas.height);
+    for (const quality of [1,.92,.82]) {
+      const url=canvas.toDataURL("image/webp",quality);
+      if (url.startsWith("data:image/webp;") && atob(url.split(",")[1]).length<=40000) return url.split(",")[1];
+    }
+  }
+  return null;
+}
+
 async function webp(images) {
   const browser = await launchChromium({ chromium: process.env.CS_CHROME });
   try {
     const page = await browser.newPage({ offline: true, serviceWorkers: "block" });
     const out = {};
     for (const [key, src] of Object.entries(images)) {
-      out[key] = await page.evaluate(convert, src).catch(() => null);
+      out[key] = await page.evaluate(process.argv[2] === "logos" ? logo : convert, src).catch(() => null);
     }
     return out;
   } finally {
@@ -74,7 +104,7 @@ async function webp(images) {
 }
 
 if (process.argv.includes("--help") || process.argv.includes("-h")) {
-  console.log("usage: node studio_images.mjs poses|webp < request.json (internal Studio page helper)");
+  console.log("usage: node studio_images.mjs poses|webp|logos < request.json (internal Studio page helper)");
 } else {
   const input = JSON.parse(fs.readFileSync(0, "utf8"));
   process.stdout.write(JSON.stringify(process.argv[2] === "poses" ? poses(input) : await webp(input)));

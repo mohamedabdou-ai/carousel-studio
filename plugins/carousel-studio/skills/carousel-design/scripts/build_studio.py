@@ -551,12 +551,28 @@ def build_page(args) -> tuple[str, dict]:
     strings_doc = load_ui_strings(root, args.credit_free)
     dialect = pick_ui_dialect(args, spec, brand, rules["locale"])
     wanted = str(((spec or {}).get("style") or {}).get("presetId", "")).split("@")[0]
+    saved_look = None
+    if home and (brand.get("ext") or {}).get("identity"):
+        import identity as look
+        try:
+            saved_look = look.home_block(Path(args.brand), brand)
+            wanted = saved_look["identity"]["base"].split("@")[0]
+            if len(script_json(saved_look).encode()) > look.HOME_CAP:
+                raise look.Refusal("homeSize")
+        except (look.Refusal, look.CSError, OSError, ValueError, KeyError, TypeError) as exc:
+            key = exc.key if isinstance(exc, look.Refusal) and exc.key in ("size", "homeSize") else "homeMismatch"
+            raise BuildError("E_SCHEMA", look.say(dialect, key), EX_INVALID) from exc
     index, presets, decors, order = load_presets(root, wanted=wanted)
     if not presets:
         raise BuildError("E_USAGE", "styles/index.json lists no v1 presets", EX_INVALID)
     if wanted and wanted not in [p["id"] for p in presets]:
         raise BuildError("E_SCHEMA", f"style.presetId '{wanted}' is not one of the looks this build has; use one of: {', '.join(p['id'] for p in presets)}", EX_INVALID)
     font_ids = wanted_fonts(args.fonts, spec, brand, presets, order)
+    if saved_look:
+        preview = saved_look["preview"]
+        extra = wanted_fonts("current", preview, brand, presets, order)
+        extra.extend(v for k, v in preview["style"].get("overrides", {}).items() if k.endswith(".family"))
+        font_ids.extend(f for f in extra if f not in font_ids)
     fonts_css, fonts_meta, used_fonts = build_fonts(root, font_ids, check_hash=not args.no_validate,
                                                        include_light=home or light_faces(spec, brand, presets))
     chunks = read_chunks(root, warnings)
@@ -592,6 +608,8 @@ def build_page(args) -> tuple[str, dict]:
     if spec is not None:
         blocks.append(json_block("cs-spec", spec))
     blocks.append(json_block("cs-brand", brand))
+    if saved_look:
+        blocks.append(json_block("cs-identity", saved_look))
     if home:
         blocks += [json_block("cs-plan", plan), json_block("cs-ideas", ideas), json_block("cs-posts", posts)]
     blocks.append(json_block("cs-presets", presets))
@@ -635,6 +653,8 @@ def build_page(args) -> tuple[str, dict]:
     pictures = [(a["id"], len(a["ref"].encode("utf-8"))) for a in (spec or {}).get("assets", [])
                 if a.get("ref", "").startswith("data:image/")]
     logo = (((brand or {}).get("visual") or {}).get("logo") or {}).get("dataUri")
+    if saved_look:
+        pictures.extend((k, len(v)) for k, v in saved_look["pictures"].items())
     if logo:
         pictures.append(("logo", len(logo.encode("utf-8"))))
     size = len(page.encode("utf-8"))

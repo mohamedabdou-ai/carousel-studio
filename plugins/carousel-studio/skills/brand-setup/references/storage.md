@@ -7,15 +7,15 @@ and migration.
 ## 1. Lookup order (every skill, at the start of a task)
 1. A `brand.json` the user attached to the conversation.
 2. The brand capsule in the Project's files (a short text block, section 3). It names the brand, the dialect and the Brand Home address.
-3. **Brand Home**: read the published page (`Artifact read`), then ask carousel-design to extract the `cs-brand` block (its `extract_spec.py --kind brand`) to get the profile.
+3. Read the whole private **Brand Home** page (`Artifact read`). In carousel-design run `extract_spec.py PAGE --kind brand --out brands/<slug>/brand.json`. This restores the profile and, when present, its matching `identity/` files from `cs-identity`.
 4. The workspace folder (`brands/<slug>/brand.json`), in Claude Code and in Cowork with a mounted folder.
 5. Nothing found: offer the onboarding (`/brand new`). Never write posts for an unknown brand without saying so; the fast mode may use neutral defaults and flag them.
 
 ## 2. Canonical copy per surface
 | Surface | Canonical `brand.json` | Also keep |
 |---|---|---|
-| **Claude app** (web, desktop, phone) | embedded in the **Brand Home** page (`cs-brand` block) | one Project per brand holding the capsule; for an agency, one Project per client |
-| **Cowork** | workspace folder `brands/<slug>/` | Brand Home page, same address |
+| **Claude app** (web, desktop, phone) | private **Brand Home** page (`cs-brand` and `cs-identity`) | one Project per brand holding the capsule; for an agency, one Project per client |
+| **Cowork** | private Brand Home page, same address | workspace copy in `brands/<slug>/` |
 | **Claude Code** | `${user_config.workspace_dir}/brands/<slug>/brand.json` (default `~/CarouselStudio`; `CS_WORKSPACE` overrides; pass `--dir` to the scripts) | Brand Home page when published |
 
 In the Claude app the working copy lives in a scratch folder for the session
@@ -28,6 +28,7 @@ large profiles may not fit.
 Workspace layout:
 ```
 brands/<slug>/brand.json          the profile
+brands/<slug>/identity/           approved look and its pictures
 brands/<slug>/assets/             logo, photos, uploaded fonts (user-supplied fonts stay here)
 brands/<slug>/assets/presenter/v1/p-<digest>.webp   prepared creator images
 brands/<slug>/hooks/<pack>.ar.json   brand-private hook pack(s), plus <pack>.en.json
@@ -54,7 +55,7 @@ The optional `voice.dialectStrength` is stored in this same profile, not in `ext
 - **No secrets.** Never store keys, tokens, passwords or card details. If pasted, do not use or echo them: keep keys in the connector's own settings, never in chat.
 - **Fonts and assets.** Registry fonts are OFL. A font the user uploads is recorded by asset id with `license: user-supplied`, stays in their workspace or Brand Home, and is never embedded in an exported source file; the logo's data URI is at most 60 KB.
 - **Local scripts.** No script here publishes or touches the network. Analytics connectors are read only after an explicit yes (`TL-03`), and what they return is stored in the user's own profile only.
-- **Standing answers.** `ext.identityChoice` records `kit`, `posts` or `later`. `ext.identity` holds the approved look. Only use the identity commands in `identity.md` to change it. Keep `ext.styleChoice` and `ext.savedLook` from older brands. Reuse the existing logo, photos and palette. `locale` keeps dialect and digits. `ext.coverKind`, `ext.logoChoice`, `ext.ctaKind` and `ext.firstComment` keep the remaining choices.
+- **Standing answers.** `ext.identityChoice` records `kit`, `posts` or `later`. `ext.identity` points to the approved look. Only use the identity commands in `identity.md` to change it. Keep `ext.styleChoice` and `ext.savedLook` from older brands. Reuse the existing logo, photos and palette. `locale` keeps dialect and digits. `ext.coverKind`, `ext.logoChoice`, `ext.ctaKind` and `ext.firstComment` keep the remaining choices.
 - **Publishing.** `ext.publish` mirrors `ext.publishRoute.kind` exactly, including `browser`. The plain string wins on disagreement. Use `publish_kit.py route` only. Store the displayed browser profile without @ or the service’s listed profile. Keep credentials, cookies and session data out. A stored route grants no permission. Only «انشر» on the exact card allows the assistant to act in Claude Code on a computer.
 - **Upgrade.** `brand_io.py whats-new --slug S` records `ext.seen["2.1"]` once. Apply missing defaults silently. In the app or Cowork pass `--host app` or `--host cowork` to both questions and upgrade. Keep any saved route unchanged and use manual steps locally. Rebuild the private Brand Home after every change so the look, answers and seen stamp persist there.
 

@@ -26,7 +26,16 @@
       ]
     },
     "base": {
-      "const": "identity@1.0"
+      "enum": [
+        "identity@1.0",
+        "creator@1.0",
+        "poster@1.0",
+        "notebook@1.0",
+        "presence@1.0",
+        "heritage@1.0",
+        "swiss@1.0",
+        "interface@1.0"
+      ]
     },
     "tokens": {
       "type": "object",
@@ -292,7 +301,6 @@
       "items": {
         "$ref": "#/$defs/template"
       },
-      "minItems": 6,
       "maxItems": 150
     },
     "products": {
@@ -337,6 +345,295 @@
         "via"
       ],
       "additionalProperties": false
+    },
+    "look": {
+      "type": "object",
+      "properties": {
+        "overrides": {
+          "$ref": "#/$defs/settings"
+        },
+        "style": {
+          "type": "object",
+          "properties": {
+            "visualMode": {
+              "type": "string",
+              "enum": [
+                "auto",
+                "manual",
+                "off"
+              ]
+            },
+            "rail": {
+              "type": "string",
+              "enum": [
+                "auto",
+                "quiet",
+                "on",
+                "off"
+              ]
+            },
+            "thread": {
+              "type": "string",
+              "enum": [
+                "off",
+                "on"
+              ]
+            },
+            "panorama": {
+              "type": "object",
+              "properties": {
+                "enabled": {
+                  "type": "boolean"
+                },
+                "dir": {
+                  "type": "string",
+                  "enum": [
+                    "left",
+                    "right"
+                  ]
+                }
+              },
+              "required": [
+                "enabled"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [],
+          "additionalProperties": false
+        },
+        "cover": {
+          "type": "object",
+          "properties": {
+            "variant": {
+              "enum": [
+                "top",
+                "center",
+                "split",
+                "photo",
+                "number",
+                "presenter"
+              ]
+            },
+            "overrides": {
+              "$ref": "#/$defs/settings"
+            },
+            "visual": {
+              "type": "object",
+              "properties": {
+                "recipe": {
+                  "type": "string",
+                  "enum": [
+                    "under",
+                    "over",
+                    "start",
+                    "end",
+                    "full",
+                    "band",
+                    "corner",
+                    "center",
+                    "half"
+                  ]
+                },
+                "field": {
+                  "type": "boolean"
+                },
+                "bleed": {
+                  "type": "string",
+                  "enum": [
+                    "none",
+                    "start",
+                    "end",
+                    "top",
+                    "bottom",
+                    "both"
+                  ]
+                },
+                "tone": {
+                  "type": "string",
+                  "enum": [
+                    "base",
+                    "invert",
+                    "field"
+                  ]
+                },
+                "marks": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "arrow",
+                      "underline",
+                      "circle",
+                      "strike",
+                      "sparkle",
+                      "stars",
+                      "burst",
+                      "squiggle",
+                      "tape",
+                      "sticker",
+                      "kashida"
+                    ]
+                  },
+                  "maxItems": 3,
+                  "uniqueItems": true
+                },
+                "person": {
+                  "type": "object",
+                  "description": "The creator's own choice for the person on this slide (Presence only; a slide without it follows the engine's rules). pose: a pose of the brand's library by meaning. side: the physical edge the person stands on. show: false removes the person from this slide, true adds one where the layout has room. show:false cannot be combined with pose or side.",
+                  "properties": {
+                    "pose": {
+                      "type": "string",
+                      "enum": [
+                        "arms-crossed",
+                        "presenting",
+                        "pointing",
+                        "thinking",
+                        "talking"
+                      ]
+                    },
+                    "side": {
+                      "type": "string",
+                      "enum": [
+                        "left",
+                        "right"
+                      ]
+                    },
+                    "show": {
+                      "type": "boolean"
+                    }
+                  },
+                  "minProperties": 1,
+                  "additionalProperties": false
+                },
+                "anchor": {
+                  "type": "object",
+                  "properties": {
+                    "roles": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "dominant",
+                          "support",
+                          "accent"
+                        ]
+                      },
+                      "maxItems": 7
+                    },
+                    "template": {
+                      "type": "string",
+                      "enum": [
+                        "solo",
+                        "trio",
+                        "duo-stack",
+                        "orbit",
+                        "ground",
+                        "staircase",
+                        "scatter",
+                        "hub",
+                        "versus",
+                        "layers",
+                        "matrix2",
+                        "venn",
+                        "formula",
+                        "cycle",
+                        "flow",
+                        "iceberg",
+                        "pyramid",
+                        "sheet",
+                        "pile",
+                        "cluster",
+                        "specimen",
+                        "widgets",
+                        "niche"
+                      ]
+                    },
+                    "treatment": {
+                      "type": "string",
+                      "enum": [
+                        "bare",
+                        "chip",
+                        "tile",
+                        "ring",
+                        "duo",
+                        "sticker",
+                        "badge",
+                        "giant"
+                      ]
+                    },
+                    "size": {
+                      "type": "string",
+                      "enum": [
+                        "sm",
+                        "md",
+                        "lg",
+                        "xl",
+                        "hero"
+                      ]
+                    },
+                    "badge": {
+                      "type": "string",
+                      "enum": [
+                        "none",
+                        "slash",
+                        "cross",
+                        "plus",
+                        "check",
+                        "question",
+                        "sparkle"
+                      ]
+                    },
+                    "companion": {
+                      "type": "string",
+                      "enum": [
+                        "none",
+                        "waffle",
+                        "pictogram",
+                        "ring",
+                        "bar",
+                        "icon",
+                        "delta"
+                      ]
+                    },
+                    "pattern": {
+                      "type": "string",
+                      "enum": [
+                        "icon-wall",
+                        "stripes",
+                        "bold-dots",
+                        "lattice",
+                        "grid-paper"
+                      ]
+                    },
+                    "wordStyle": {
+                      "type": "string",
+                      "enum": [
+                        "solid",
+                        "hollow",
+                        "sticker",
+                        "struck",
+                        "lettermark"
+                      ]
+                    }
+                  },
+                  "required": [],
+                  "additionalProperties": false
+                }
+              },
+              "required": [],
+              "additionalProperties": false
+            }
+          },
+          "required": [],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "overrides",
+        "cover"
+      ],
+      "additionalProperties": false
     }
   },
   "required": [
@@ -346,10 +643,6 @@
     "rev",
     "source",
     "base",
-    "tokens",
-    "chrome",
-    "cover",
-    "closing",
     "templates",
     "products",
     "assets"
@@ -488,7 +781,12 @@
           "type": "object",
           "properties": {
             "field": {
-              "const": "rows"
+              "enum": [
+                "rows",
+                "lines",
+                "sides",
+                "bullets"
+              ]
             },
             "min": {
               "type": "integer",
@@ -661,6 +959,61 @@
       },
       "required": [],
       "additionalProperties": false
+    },
+    "settings": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string",
+        "maxLength": 300
+      }
     }
-  }
+  },
+  "oneOf": [
+    {
+      "properties": {
+        "base": {
+          "const": "identity@1.0"
+        },
+        "look": {
+          "const": null
+        },
+        "templates": {
+          "minItems": 6
+        }
+      },
+      "required": [
+        "tokens",
+        "chrome",
+        "cover",
+        "closing"
+      ]
+    },
+    {
+      "properties": {
+        "base": {
+          "enum": [
+            "creator@1.0",
+            "poster@1.0",
+            "notebook@1.0",
+            "presence@1.0",
+            "heritage@1.0",
+            "swiss@1.0",
+            "interface@1.0"
+          ]
+        },
+        "tokens": {
+          "const": null
+        },
+        "chrome": {
+          "const": null
+        },
+        "cover": {
+          "const": null
+        }
+      },
+      "required": [
+        "look"
+      ]
+    }
+  ]
 }

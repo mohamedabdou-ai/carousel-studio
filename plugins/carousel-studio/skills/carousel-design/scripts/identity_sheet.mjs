@@ -22,6 +22,14 @@ const texts = {
 export function sanitize(snap) {
   const {CS} = loadPlanner(), reg = CS.core.registry;
   reg.registerFonts({registry:read(path.join(root,"fonts/registry.json")),coverage:read(path.join(root,"fonts/coverage.json"))});
+  if (snap.look) {
+    const id = snap.base.split("@")[0];
+    if (!["creator","notebook","poster","swiss","interface","heritage","presence"].includes(id)) throw Error("preset");
+    reg.registerPreset(read(path.join(root,"styles",id,"preset.json")),"");
+    const t = CS.core.resolve.post({style:{presetId:snap.base, overrides:snap.look.overrides}});
+    CS.core.resolve.slide(t, snap.look.cover);
+    return {engine:CS.version,issues:t.adjustments.filter(a=>a.reason==="invalid").map(a=>a.path)};
+  }
   reg.registerPreset(read(path.join(root,"styles/identity/preset.json")),"");
   const t = CS.core.resolve.post({style:{presetId:"identity@1.0",identity:snap}});
   const issues = t.adjustments.filter(a => ["invalid","contrast","floor","clamp"].includes(a.reason)).map(a => a.path);
@@ -50,7 +58,7 @@ function demo(file, brand, spec, dir) {
   throw new Error("Python");
 }
 
-async function draw(page,spec,brand,ids,preview) {
+export async function draw(page,spec,brand,ids,preview) {
   return page.evaluate(async ({spec,brand,ids,preview}) => {
     const {CS} = window;
     const tokens = CS.core.resolve.post(spec,brand);
@@ -59,7 +67,7 @@ async function draw(page,spec,brand,ids,preview) {
       await document.fonts.ready;
       const findings = (await CS.qa.runRendered({spec,tokens,deck})).filter(f => ["BLOCK","FIX"].includes(f.sev));
       const pages = ids.map(p => {
-        const rows = sev => findings.filter(f => f.sev===sev && (!f.slide || f.slide===p.id || !ids.some(q=>q.id===f.slide)))
+        const rows = sev => findings.filter(f => f.sev===sev && (!f.slide || f.slide===p.id || (preview && !ids.some(q=>q.id===f.slide))))
           .map(f => ({rule:f.rule,slide:f.slide,el:f.el,msg:f.msg}));
         return {...p,BLOCK:rows("BLOCK"),FIX:rows("FIX")};
       });
@@ -130,7 +138,36 @@ async function sheet(opts,brand) {
   }
 }
 
+async function checkProofs({brand, posts}) {
+  const dir = path.dirname(posts[0].file);
+  const brandFile = path.join(dir,"brand.json");
+  if (brand.slug && brand.schemaVersion) fs.writeFileSync(brandFile,JSON.stringify(brand));
+  const studioFile = buildStudioPage({specFile:posts[0].file,brandFile:fs.existsSync(brandFile)?brandFile:undefined,
+    outFile:path.join(dir,"proof.html")});
+  const browser = await launchChromium({chromium:process.env.CS_CHROME});
+  try {
+    const studio = await openStudio({browser,studioFile,timeout:40000});
+    const pages = [];
+    try {
+      for (const post of posts.slice(1)) {
+        try {
+          const result = await draw(studio.page,read(post.file),brand,post.pages,false);
+          pages.push(...result.pages);
+        } catch (error) {
+          if (studio.page.isClosed()) throw error;
+          pages.push(...post.pages.map(p=>({...p,BLOCK:[{rule:"render"}],FIX:[]})));
+        }
+      }
+      return pages;
+    } finally { await studio.close(); }
+  } finally { await browser.close(); }
+}
+
 async function main() {
+  if (process.argv[2]==="--proofs") {
+    console.log(JSON.stringify(await checkProofs(read(0))));
+    return;
+  }
   if (process.argv[2]==="--sanitize") {
     console.log(JSON.stringify(sanitize(read(0))));
     return;

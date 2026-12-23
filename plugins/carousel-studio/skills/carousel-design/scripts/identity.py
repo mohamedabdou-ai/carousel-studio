@@ -8,9 +8,11 @@ import base64
 import copy
 import hashlib
 import json
+import os
 import re
 import subprocess
 import sys
+import tempfile
 import unicodedata
 from pathlib import Path
 
@@ -18,10 +20,12 @@ sys.dont_write_bytecode = True
 # ruff: noqa: E402  # Disable bytecode before loading the bundled helpers.
 from _cs import CSError, approval, canon, identity as I, paths, publish, schema, studio_page, text
 from _cs.identity_art import Refusal, embedded, picture, proposals, roles, unpack_picture, write_picture
-from _cs.identity_templates import REQUIRED, own_templates, proofs, recover
+from _cs.identity_templates import REQUIRED, check_settings, own_templates, proofs, recover
 from _cs.identity_words import DIALECTS, label, sample, say
 
 SIZE = 150_000
+HOME_CAP = 3_000_000
+LOGO_CAP = 40_000
 SLUG = re.compile(r"[a-z0-9][a-z0-9-]{1,39}")
 LEDGER = ".identity-context.json"
 
@@ -82,6 +86,8 @@ def packed(doc):
 
 
 def check_shape(doc):
+    if "look" in doc and isinstance(doc["look"], dict) and isinstance(doc["look"].get("cover"), dict):
+        check_settings(doc)
     errors = schema.validate_named("identity", doc)
     if errors:
         raise Refusal("schema", errors[0]["path"], errors=errors[:4])
@@ -91,6 +97,12 @@ def check_shape(doc):
             raise Refusal("schema", key)
     if len({p["name"].casefold() for p in doc["products"]}) != len(doc["products"]):
         raise Refusal("products")
+    if "look" in doc:
+        if not referenced(doc).issubset({a["id"] for a in doc["assets"]}):
+            raise Refusal("picture")
+        if "closing" in doc and not any(t["kind"] == "closing" and t["id"] == doc["closing"] for t in doc["templates"]):
+            raise Refusal("template", doc["closing"])
+        return
     if not REQUIRED.issubset(t["kind"] for t in doc["templates"]) or not any(
         t["kind"] == "closing" and t["id"] == doc["closing"] for t in doc["templates"]
     ):
@@ -104,7 +116,7 @@ def check_shape(doc):
 
 
 def referenced(doc, products=True):
-    keys = {doc["chrome"].get("logo"), doc["cover"].get("photo")} - {None}
+    keys = {doc.get("chrome", {}).get("logo"), I.cover_of(doc).get("photo")} - {None}
     return keys | ({p["assetId"] for p in doc["products"]} if products else set())
 
 
@@ -115,6 +127,8 @@ def pictures(doc, folder):
         info, data, _, _ = picture(file, key=row["id"])
         if any(info[k] != row[k] for k in ("width", "height", "mime")) or (
             re.fullmatch(r"im-[0-9a-f]{20}", row["id"]) and not info["file"].startswith(row["id"] + ".")
+        ) or (
+            re.fullmatch(r"im-[0-9a-f]{20}", file.stem) and file.name != info["file"]
         ):
             raise Refusal("picture", row["id"])
         result[row["id"]] = (row, file, data)
@@ -124,7 +138,7 @@ def pictures(doc, folder):
 def inspect(doc, folder, brand):
     check_shape(doc)
     handle = (brand.get("handle") or "").lstrip("@").casefold()
-    names = [doc["name"]] + ([doc["chrome"]["name"]] if "name" in doc["chrome"] else [])
+    names = [doc["name"]] + ([doc["chrome"]["name"]] if "name" in doc.get("chrome", {}) else [])
     for prod in doc["products"]:
         names.extend([prod["name"], *prod["aliases"]])
     for v in names:
@@ -142,7 +156,7 @@ def inspect(doc, folder, brand):
     try:
         run = subprocess.run(
             ["node", str(Path(__file__).with_name("identity_sheet.mjs")), "--sanitize"],
-            input=json.dumps(I.snapshot(doc)),
+            input=json.dumps({"base": doc["base"], "look": doc["look"]} if "look" in doc else I.snapshot(doc)),
             encoding="utf8",
             capture_output=True,
             timeout=20,
@@ -215,13 +229,16 @@ def match_product(spec, products, product=None):
 
 def visible_assets(doc):
     keys = referenced(doc, False)
-    if doc["chrome"]["own"] == "name" and doc["chrome"].get("logo") != doc["cover"].get("photo"):
+    if "look" not in doc and doc["chrome"]["own"] == "name" and doc["chrome"].get("logo") != doc["cover"].get("photo"):
         keys.discard(doc["chrome"].get("logo"))
     return keys
 
 
 def compile_design(spec, doc, images, *, product=None, avoid=None, history=()):
     selected = match_product(spec, doc["products"], product)
+    no_logo = "look" in doc
+    if no_logo:
+        selected = None
     active = visible_assets(doc)
     if selected and selected.get("assetId") and selected.get("show") != "name":
         active.add(selected["assetId"])
@@ -241,7 +258,8 @@ def compile_design(spec, doc, images, *, product=None, avoid=None, history=()):
     # Regenerating the closing can drop its old portrait. Keep it only when a surviving hand page still refers to it.
     used = studio_page.asset_ids(out)
     out["assets"] = [a for a in out["assets"] if a["id"] not in old_ids or a["id"] in used]
-    report["product"] = out["style"]["identity"].get("product")
+    report["product"] = out["style"].get("identity", {}).get("product")
+    report["productNotice"] = say(dialect(spec), "noLogo") if no_logo else None
     report["missingLogo"] = bool(selected and not selected.get("assetId"))
     return out, report
 
@@ -292,7 +310,7 @@ def apply_post(args, doc, images, brand):
             sid = sl["id"]
             row = {"id": sid, "status": "template"}
             if sl["type"] == "cover":
-                row.update(status="cover", variant=doc["cover"]["variant"])
+                row.update(status="cover", variant=I.cover_of(doc).get("variant", "auto"))
             elif sid == report["signature"]:
                 row.update(status="signature")
             elif sid in report["kept"]:
@@ -305,7 +323,7 @@ def apply_post(args, doc, images, brand):
                 row["guessed"] = guesses[sid]
             report["pages"].append(row)
         report["rev"] = out["rev"]
-        report["cover"] = doc["cover"]["variant"]
+        report["cover"] = I.cover_of(doc).get("variant", "auto")
         report["draft"] = bool(args.file)
         return report
 
@@ -337,13 +355,23 @@ def verify_post(post, brand, doc, images):
         spec = read(file)
         style = spec.get("style") or {}
         snap = style.get("identity") or {}
-        expected = I.snapshot(doc)
-        if (
-            style.get("presetId") != doc["base"]
-            or spec.get("brand", {}).get("slug") != brand["slug"]
-            or any(snap.get(k) != expected[k] for k in ("hash", "tokens", "chrome", "cover"))
-        ):
+        if style.get("presetId") != doc["base"] or spec.get("brand", {}).get("slug") != brand["slug"]:
             raise Refusal("kit")
+        if "look" in doc:
+            # A finished 2.0 post has no pointer. Reconstruct the reviewed templates from its bindings.
+            recovered, _ = recover(spec)
+            originals = {t["id"]: t for t in recovered["templates"]}
+            same = I.preset_settings(spec) == doc["look"] and all(originals.get(t["id"]) == t for t in doc["templates"])
+            if not same:
+                if (spec.get("ext", {}).get("look") or {}).get("hash") != I.look_hash(doc):
+                    raise Refusal("kit")
+                replay, _ = I.compile_post(spec, doc)
+                if replay != spec:
+                    raise Refusal("kit")
+        else:
+            expected = I.snapshot(doc)
+            if any(snap.get(k) != expected[k] for k in ("hash", "tokens", "chrome", "cover")):
+                raise Refusal("kit")
         assets = {a["id"]: a for a in spec.get("assets", [])}
         for k in visible_assets(doc):
             if assets.get(k, {}).get("ref") != embedded(*images[k])["ref"]:
@@ -410,7 +438,7 @@ def save(args, profile, brand):
     if args.record:
         if not args.record.is_file() or not record_ok(args.record, info):
             raise Refusal("record")
-    elif info["own"]:
+    elif info["own"] and "look" not in doc:
         raise Refusal("record", info["own"][0])
     elif args.via == "post":
         verify_post(args.post, brand, doc, images)
@@ -450,8 +478,11 @@ def product(args, profile, brand):
             if len(remaining) >= 12:
                 raise Refusal("products")
             row, data, _, _ = picture(args.logo)
+            file = args.logo
+            if len(data) > LOGO_CAP:
+                row, file, data = small_logos({row["id"]: (row, file, data)}, folder)[row["id"]]
             remaining.append(dict(name=args.name, aliases=args.alias, assetId=row["id"], ground=args.ground, show=args.show))
-            images[row["id"]] = (row, args.logo, data)
+            images[row["id"]] = (row, file, data)
         elif len(remaining) == len(doc["products"]):
             raise Refusal("products")
         doc["products"] = remaining
@@ -462,6 +493,122 @@ def product(args, profile, brand):
                 raise Refusal("literal")
         store(profile, brand, doc, images, product=True)
     return {"products": doc["products"], "look": I.look_hash(doc)}
+
+
+def uri(row, data):
+    return "data:" + row["mime"] + ";base64," + base64.b64encode(data).decode("ascii")
+
+
+def small_logos(images, folder):
+    """One offline page helper for large marks. Already portable files stay byte-identical."""
+    try:
+        scaled = studio_page.helper("logos", {k: uri(row, data) for k, (row, _, data) in images.items()})
+        result = {}
+        for key in images:
+            data = base64.b64decode(scaled[key], validate=True)
+            if len(data) > LOGO_CAP:
+                raise Refusal("homeSize")
+            file = "im-" + hashlib.sha256(data).hexdigest()[:20] + ".webp"
+            write_picture(folder, {"file": file}, data)
+            row = picture(folder / file)[0]
+            result[key] = row, folder / file, data
+        return result
+    except (OSError, KeyError, TypeError, ValueError, subprocess.SubprocessError) as e:
+        raise Refusal("homeSize") from e
+
+
+def home_preview(doc, brand, images):
+    spec = read(paths.data_path("look-sample.spec.json"))
+    spec.pop("frozen", None)
+    spec.pop("sources", None)
+    spec["locale"].update({k: v for k, v in brand.get("locale", {}).items() if k in spec["locale"] or k == "uiDialect"})
+    spec["slides"] = sample(spec["locale"]["dialect"])[:3]
+    if "look" in doc:
+        # Match the sample's optional fields to the creator's pages without copying text from a real post.
+        step, listing = spec["slides"][1:]
+        plain = {k: v for k, v in step.items() if k != "ord"}
+        short = dict(plain, body="Start with one task." if spec["locale"]["dialect"] == "en" else "ابدأ بمهمة واحدة.")
+        check = dict(type="checklist", title=listing["title"], bullets=[x["title"] for x in listing["items"]])
+        ctx = dict(preset=True, base="", dialect=spec["locale"]["dialect"], digits=spec["locale"]["digits"])
+        for i, choices in enumerate(((step, plain, short, dict(type="step", title=step["title"])), (listing, check)), 1):
+            for candidate in choices:
+                if I.choose(candidate, doc["templates"], ctx)[0]:
+                    spec["slides"][i] = candidate
+                    break
+    for i, slide in enumerate(spec["slides"], 1):
+        slide.update(n=i, id="s%02d" % i)
+    spec["brief"]["topic"] = spec["slides"][0]["headline"]
+    spec["brand"] = {"slug": brand["slug"]}
+    # Store the picture only once. The panel joins each preview asset to the matching URI by id.
+    assets = [{**{key: v for key, v in a.items() if key != "file"},
+               "kind": "svg" if a["mime"] == "image/svg+xml" else "image", "aiGenerated": False}
+              for a in doc["assets"] if a["id"] in visible_assets(doc)]
+    preview, _ = I.compile_post(spec, doc, assets=assets)
+    return preview
+
+
+def home_block(profile, brand):
+    """The active, approved look alone. Previous revisions and the render ledger stay local."""
+    file = identity_path(profile)
+    doc = saved(profile, brand)
+    check_shape(doc)
+    images = pictures(doc, file.parent)
+    large = {p["assetId"]: images[p["assetId"]] for p in doc["products"] if len(images[p["assetId"]][2]) > LOGO_CAP}
+    if large:
+        # Older catalogues predate small logos. Do not mutate the local catalogue or the cover it shares a file with.
+        with tempfile.TemporaryDirectory() as work:
+            converted = small_logos(large, Path(work))
+        for p in doc["products"]:
+            if p["assetId"] in converted:
+                row, path, data = converted[p["assetId"]]
+                p["assetId"] = row["id"]
+                images[row["id"]] = row, path, data
+        doc["assets"] = [images[k][0] for k in sorted(referenced(doc))]
+    block = {"identity": doc, "pictures": {a["id"]: uri(a, images[a["id"]][2]) for a in doc["assets"]},
+             "preview": home_preview(doc, brand, images)}
+    original = file.read_bytes().decode("utf8")
+    if not large and packed(doc) != original:
+        block["original"] = original
+    if len(json.dumps(block, ensure_ascii=False, separators=(",", ":")).encode()) > HOME_CAP:
+        raise Refusal("homeSize")
+    return block
+
+
+def restore_home(block, profile, brand):
+    """Validate the whole package in isolation before installing a single file."""
+    if len(json.dumps(block, ensure_ascii=False, separators=(",", ":")).encode()) > HOME_CAP:
+        raise Refusal("homeSize")
+    doc = block["identity"]
+    check_shape(doc)
+    ref = pointer(doc)
+    if ref != (brand.get("ext") or {}).get("identity") or doc.get("approved", {}).get("look") != ref["hash"]:
+        raise Refusal("homeMismatch")
+    raw = block.get("original", packed(doc))
+    if len(raw.encode()) > SIZE or json.loads(raw.encode(), object_pairs_hook=paths._no_duplicates) != doc:
+        raise Refusal("homeMismatch")
+    target = identity_path(profile)
+    marks = {p["assetId"] for p in doc["products"]}
+    with tempfile.TemporaryDirectory() as work:
+        for row in doc["assets"]:
+            prefix = "data:" + row["mime"] + ";base64,"
+            source = block["pictures"][row["id"]]
+            if not source.startswith(prefix):
+                raise Refusal("picture")
+            data = base64.b64decode(source[len(prefix):], validate=True)
+            if row["id"] in marks and len(data) > LOGO_CAP:
+                raise Refusal("homeSize")
+            write_picture(Path(work), row, data)
+        verified = pictures(doc, Path(work))
+        for row, _, data in verified.values():
+            write_picture(target.parent, row, data)
+    # The private file may come from a Windows editor. Preserve its exact line endings.
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(dir=target.parent, delete=False) as stream:
+        stream.write(raw.encode("utf8"))
+    try:
+        os.replace(stream.name, target)
+    finally:
+        Path(stream.name).unlink(missing_ok=True)
 
 
 def write_draft(folder, doc, brand, name="draft.identity.json"):
@@ -482,10 +629,14 @@ def change(args, profile, brand):
     for assignment in args.set:
         key, sep, value = assignment.partition("=")
         parts = key.split(".")
-        if not sep or parts[0] not in ("tokens", "chrome", "cover", "closing", "name", "templates"):
+        if "overrides" in parts[:-1]:
+            end = parts.index("overrides") + 1
+            parts = parts[:end] + [".".join(parts[end:])]
+        if not sep or parts[0] not in ("look", "tokens", "chrome", "cover", "closing", "name", "templates"):
             raise Refusal("schema", key)
         try:
-            value = json.loads(value)
+            if "overrides" not in parts[:-1] or value == "null":
+                value = json.loads(value)
         except ValueError:
             pass
         target = doc
@@ -497,6 +648,8 @@ def change(args, profile, brand):
             target.pop(parts[-1], None)
         else:
             target[parts[-1]] = value
+    if "look" in doc and (args.photo or args.logo or args.colors):
+        raise Refusal("overrides")
     if args.colors:
         doc["tokens"]["roles"] = roles([v.strip() for v in args.colors.split(",")])
     if args.closing:
@@ -505,6 +658,8 @@ def change(args, profile, brand):
         if not any(t["id"] == tid for t in doc["templates"]):
             raise Refusal("template", tid)
         doc["templates"] = [t for t in doc["templates"] if t["id"] != tid]
+        if "look" in doc and doc.get("closing") == tid:
+            doc.pop("closing")
     images = pictures(doc, src.parent)
     for key, file in (("logo", args.logo), ("photo", args.photo)):
         if not file:
@@ -545,9 +700,40 @@ def from_post(args, brand):
             key = file.stem
         row = picture(file, key=key)[0]
         doc["assets"].append(row)
+    if own_templates(doc):
+        reject_unfit(doc, args.out, brand, skipped)
     result = write_draft(args.out, doc, brand)
-    result["skipped"] = [{"id": k, "reason": say(dialect(brand), "skipped", int(k[1:]))} for k in skipped]
+    digits = (brand.get("locale") or {}).get("digits", "western")
+    result["skipped"] = [{"id": k, "reason": say(dialect(brand), skipped[k], text.convert_digits(str(int(k[1:])), digits))}
+                         for k in sorted(skipped)]
     return result
+
+
+def reject_unfit(doc, folder, brand, skipped):
+    """Proof each hand page in its actual preset. Keep no page with a failed render."""
+    folder.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=folder) as work:
+        images = pictures(doc, folder)
+        args = argparse.Namespace(spec=None, out=Path(work))
+        run = demo(args, doc, images, brand, {})
+        try:
+            result = subprocess.run(
+                ["node", str(Path(__file__).with_name("identity_sheet.mjs")), "--proofs"],
+                input=json.dumps({"brand": brand, "posts": run["posts"]}), capture_output=True, encoding="utf8",
+                timeout=120, check=True,
+            )
+            proofs_run = json.loads(result.stdout)
+        except (OSError, subprocess.SubprocessError, ValueError) as e:
+            raise Refusal("node", str(e)) from e
+    passed = {(p["template"], p["size"]) for p in proofs_run if not p["BLOCK"] and not p["FIX"]}
+    failed = {t["id"] for t in own_templates(doc) if any((t["id"], size) not in passed for size in ("min", "max"))}
+    for tid in failed:
+        skipped[tid.removeprefix("own-")] = "proofFailed"
+    doc["templates"] = [t for t in doc["templates"] if t["id"] not in failed]
+    if doc.get("closing") in failed:
+        doc.pop("closing")
+        if "look" not in doc:
+            doc["closing"] = "closing-a"
 
 
 def proof_picture(size):
@@ -598,6 +784,9 @@ def demo(args, doc, images, brand, info):
 
     def add(name, post, pages, preview=False):
         errors = schema.validate_named("spec", post)
+        # A one-side boundary exercises the template even though a published comparison always has two sides.
+        if not preview:
+            errors = [e for e in errors if not (e["path"] == "/slides/1/sides" and e["keyword"] == "minItems")]
         if errors:
             raise Refusal("schema", errors[0]["path"], errors=errors[:4])
         file = (args.out / (name + ".json")).resolve()
@@ -749,9 +938,12 @@ def run(args, profile, brand):
         return r, " ".join([say(lang, "draft")] + [x["reason"] for x in r["skipped"]])
     if cmd == "show":
         doc = saved(profile, brand)
+        if "look" in doc:
+            return dict(pointer(doc), name=doc["name"], base=doc["base"], look=I.look_hash(doc),
+                        cover=I.cover_of(doc).get("variant", "auto")), doc["name"]
         return dict(
             pointer(doc), name=doc["name"], look=I.look_hash(doc), cover=doc["cover"]["variant"], chrome=doc["chrome"]["arrangement"]
-        ), " · ".join([doc["name"], label(lang, doc["chrome"]["arrangement"]), label(lang, doc["cover"]["variant"])])
+        ), " · ".join([doc["name"], label(lang, doc["chrome"]["arrangement"]), label(lang, I.cover_of(doc).get("variant", "auto"))])
     file = args.file or identity_path(profile)
     doc = load(file) if args.file else saved(profile, brand)
     images, info = inspect(doc, file.parent, brand)
@@ -761,7 +953,10 @@ def run(args, profile, brand):
         return demo(args, doc, images, brand, info), say(lang, "draft")
     report = apply_post(args, doc, images, brand)
     report["look"] = info["look"]
-    lines = [say(lang, "compile"), label(lang, report["cover"])]
+    lines = [say(lang, "compile"), doc["name"] if "look" in doc else label(lang, report["cover"])]
+    if report["productNotice"]:
+        report["productNotice"] = say(lang, "noLogo")
+        lines.append(report["productNotice"])
 
     def num(sid):
         return text.convert_digits(str(int(sid[1:])), brand.get("locale", {}).get("digits", "western"))
@@ -771,7 +966,7 @@ def run(args, profile, brand):
     for sid in report["kept"] + ([report["signature"]] if report["signature"] else []):
         lines.append(say(lang, "kept", num(sid)))
     for key in ("left", "guessed"):
-        lines.extend(say(lang, key, num(row["id"])) for row in report[key])
+        lines.extend(say(lang, "native" if key == "left" and "look" in doc else key, num(row["id"])) for row in report[key])
     if report["product"]:
         name = report["product"]["name"]
         lines.append(say(lang, "missing", name) if report["missingLogo"] else name)

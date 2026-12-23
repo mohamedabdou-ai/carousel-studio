@@ -2,6 +2,27 @@
  "schemaVersion": 1,
  "dataVersion": "1.0.0",
  "strings": {
+  "bb.fixed": {
+   "eg": "شكلك الثابت",
+   "gulf": "شكلك الثابت",
+   "levant": "شكلك الثابت",
+   "msa-white": "شكلك الثابت",
+   "en": "Your saved look"
+  },
+  "bb.fixed.make": {
+   "eg": "عشان تختار شكلك الثابت، قول «اعمل هويتي».",
+   "gulf": "عشان تختار شكلك الثابت، قل «سوّ لي هويتي».",
+   "levant": "لتختار شكلك الثابت، قول «اعملي هويتي».",
+   "msa-white": "لاختيار شكلك الثابت، قل «أنشئ هويتي».",
+   "en": "Say “Create my look” to choose a look for your posts."
+  },
+  "bb.fixed.change": {
+   "eg": "عشان تغيّر شكلك الثابت، قول «غيّر هويتي».",
+   "gulf": "عشان تغيّر شكلك الثابت، قل «غيّر هويتي».",
+   "levant": "لتغيّر شكلك الثابت، قول «غيّر هويتي».",
+   "msa-white": "لتغيير شكلك الثابت، قل «غيّر هويتي».",
+   "en": "To update your saved look, say “Change my look”."
+  },
   "check.all": {
    "eg": "الكل",
    "gulf": "الكل",
