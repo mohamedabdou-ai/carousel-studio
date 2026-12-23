@@ -401,7 +401,7 @@ function problemLink(cls, label, code) {
   if (!hasStr("about.url.problem")) return null;
   var at = label ? ("studio_" + label).toLowerCase().replace(/[^a-z0-9]+/g, "_").slice(0, 40) : "studio";
   return h("a", { class: cls, target: "_blank", rel: "noopener noreferrer", dataset: { csProblem: at }, href: t("about.url.problem") +
-    "?v=" + String(CS.version || "").replace(/^cs-/, "") + (/^E_[A-Z0-9_]{2,30}$/.test(code || "") ? "&c=" + code : "") + "&at=" + at }, t("about.report"));
+    "?v=" + String(CS.version || "").replace(/^cs-/, "") + (/^E_[A-Z0-9_]{2,30}$/.test(code || "") ? "&c=" + code : "") + "&at=" + at + (uiLang() === "en" ? "&l=en" : "") }, t("about.report"));
 }
 
 function toast(message, kind, opts) {

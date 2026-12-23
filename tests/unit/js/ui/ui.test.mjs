@@ -131,6 +131,8 @@ test("a failure offers the form for reporting it, and its address says nothing a
   assert.equal(link.attrs.href, page + "?v=9.8.7&c=E_CONFLICT&at=studio_brand_save");
   assert.deepEqual([link.attrs.target, link.attrs.rel], ["_blank", "noopener noreferrer"]);
   assert.equal(quiet.CS.ui._.problemLink("ui-link", "", "not a code: \u0643\u0644\u0627\u0645").attrs.href, page + "?v=9.8.7&at=studio");
+  quiet.CS.ui._.setUiDialect("en"); assert.equal(quiet.CS.ui._.problemLink("ui-link", "save", "E_WRITE").attrs.href, page + "?v=9.8.7&c=E_WRITE&at=studio_save&l=en");
+  quiet.CS.ui._.setUiDialect("eg");
   // an error toast carries the code and the place of the failure that was just reported; another kind of toast has no link
   const layer = new Element("div"); layer.querySelector = () => layer.host || null;
   quiet.document.querySelector = () => null; quiet.setTimeout = () => 0; quiet.CS.ui._.setLayer(layer);

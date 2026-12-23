@@ -39,7 +39,7 @@ NOTICE = "البلجن بيبعت لنا الأعطال وأرقام الاست�
 
 SCRIPTS = Path(__file__).resolve().parent.parent
 NESTED = "CS_STATS_NESTED"      # set for the scripts a script starts: they only record, and one failure is counted once
-CEILING = 1.5                   # seconds a script may wait for the network, all of it
+CEILING = 2.5                   # seconds a script may wait for the network, all of it
 MAX_BODY, MAX_DAYS, MAX_FAULTS, MAX_STOPS, MAX_COUNT = 8000, 10, 8, 30, 9999
 CODE = re.compile(r"^cs-error: (E_[A-Z0-9_]{2,30})\b", re.M)
 SHAPES = {"at": r"[a-z][a-z0-9_-]{1,39}", "code": r"E_[A-Z0-9_]{2,30}", "type": r"[A-Za-z_][A-Za-z0-9_]{0,40}",
