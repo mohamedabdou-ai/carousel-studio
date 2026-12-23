@@ -143,9 +143,10 @@ def main() -> list:
         spec["slides"] = [{"id": "s01", "n": 1, "type": "cover", "kicker": "قهوة البيت", "headline": "3 غلطات\nبتبوّظ ==قهوتك==", "sub": "وتصليح كل واحدة في دقيقة"}]
         ctx = {"base": lib["base"], "digits": "western", "dialect": "eg", "dir": "rtl", "photo": snap["cover"]["photo"], "photoKind": snap["cover"]["photoKind"], "assets": {a["id"]: a for a in ASSETS}}
         for template in lib["templates"]:
-            for most in (False, True):
-                n, name = len(spec["slides"]) + 1, template["id"] + (":most" if most else ":least")
-                s = dict(slide(template, most), id="s%02d" % (n + 18), n=n)  # the page that draws them has slides s01 to s04 of its own
+            rep = template.get("repeat") or {"min": 0, "max": 0}
+            for size in ("least", "most", *range(rep["min"] + 1, rep["max"])):  # and with the most words at every number of points in between
+                n, name = len(spec["slides"]) + 1, "%s:%s" % (template["id"], size)
+                s = dict(slide(template, size != "least", {"rows": size} if isinstance(size, int) else None), id="s%02d" % (n + 18), n=n)  # the page that draws them has slides s01 to s04 of its own
                 why = identity.misfit(template, s, ctx)
                 if why:
                     faults.append("%s %s: %s" % (snap["id"], name, why))

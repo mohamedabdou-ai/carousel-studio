@@ -12,7 +12,7 @@ A template is the free lane's HTML and CSS (``data/free-design.json``) plus a fe
 * ``data-icon="@topic"`` ``@row`` ``@cta`` ``@next`` (``data-or`` names a fallback), ``data-picture="@media"`` ``@photo`` ``@art`` (either one).
 * ``data-tone="@cycle"`` ``@checker`` ``@first``: a tone by position; ``@bar``: the longest bar stands out. ``@index`` as the only text: the point's
   number, drawn by the sheet and not typed as copy. ``data-each="lines"`` repeats for the lines of a talk and ``data-from="@who"`` names the speaker.
-* ``data-size="@rows"`` ``@cells`` ``@lead``: the size of a drawing, smaller when the page has many points or long ones.
+* ``data-size="@rows"`` ``@steps`` ``@cells`` ``@lead``: the size of a drawing, smaller when the page has many points or long ones.
 
 ``limits`` are the most letters and spaces a field may have (``title body row side line``), measured with the longest words in three looks that are as far
 apart as an identity may be; ``limits.at`` lowers them from a number of points on (``{"5": {"row": 28}}``).
@@ -280,7 +280,7 @@ def expand(template: dict, slide: dict, ctx: dict) -> dict:
             a.update(art)
         if a.get("data-size", "").startswith("@"):  # a page with many points draws them smaller; the lead of a mosaic is the big one
             many, wordy = len(s.rows) > 4, any(r["size"] > 25 for r in s.rows)
-            a["data-size"] = {"@rows": "md" if many else "lg", "@cells": "sm" if many else "md" if wordy else "lg", "@lead": "md" if index else "xl"}[a["data-size"]]
+            a["data-size"] = {"@rows": "md" if many else "lg", "@steps": "md" if len(s.rows) > 2 else "lg", "@cells": "sm" if many else "md" if wordy else "lg", "@lead": "md" if index else "xl"}[a["data-size"]]
         if a.get("data-picture", "").startswith("@"):
             asset = {"@media": s.media, "@photo": ctx.get("photo"), "@art": s.media or ctx.get("photo")}.get(a["data-picture"])
             if not asset:

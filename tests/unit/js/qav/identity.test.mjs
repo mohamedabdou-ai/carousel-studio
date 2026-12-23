@@ -1,4 +1,4 @@
-// The creator's identity on real pixels (CONTRACT 6.4b): every page template that ships, with its fewest and its most words, in three invented looks.
+// The creator's identity on real pixels (CONTRACT 6.4b): every page template that ships, with its fewest and its most words at every number of points, in three invented looks.
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import test from 'node:test';
@@ -30,12 +30,12 @@ async function faults({ name, brand, spec, ids }, gates, only = '') {
 test('the creator\'s identity', async t => {
   assert.equal(made.status, 0, made.stderr);
   const looks = JSON.parse(made.stdout);
-  for (const look of looks) await t.test(look.name + ': every template carries its fewest and its most words', async () => assert.deepEqual(await faults(look, SHAPE), []));
+  for (const look of looks) await t.test(look.name + ': every template carries its fewest and its most words, at any number of points', async () => assert.deepEqual(await faults(look, SHAPE), []));
   await t.test('every template can be read on tinted fills', async () => assert.deepEqual(await faults(looks[2], ['D4'], ':most'), []));
 
   await withFreeStudio(async ({ page }) => {
     await t.test('an approved page keeps its two type steps, whatever would fit here', async () => {
-      const { brand, spec } = looks[1], pick = spec.slides.filter(s => /menu-a:|step-b:/.test(looks[1].ids[Number(s.id.slice(1)) - 20] || ''));
+      const { brand, spec } = looks[1], pick = spec.slides.filter(s => /^(menu-a|step-b):(least|most)$/.test(looks[1].ids[Number(s.id.slice(1)) - 20] || ''));
       const rows = await page.evaluate(async ({ spec, brand, pick }) => {
         const some = { ...spec, slides: [spec.slides[0], ...pick] }, at = [0, ...pick.map((_, i) => i + 1)], sizes = r => r.el.querySelector('.cs-free')?.style.cssText || '';
         const draw = async o => { const out = []; for (const i of at) out.push(await CS.core.render.slide(some, brand, i, { mode: 'export', ...o })); return out; };

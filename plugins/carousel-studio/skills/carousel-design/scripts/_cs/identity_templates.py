@@ -51,6 +51,7 @@ MARKS = {
     "@bar",
     "@who",
     "@rows",
+    "@steps",
     "@cells",
     "@lead",
 }

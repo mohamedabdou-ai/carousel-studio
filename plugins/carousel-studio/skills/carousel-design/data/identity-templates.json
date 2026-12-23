@@ -911,7 +911,7 @@
     "row": 56,
     "at": {
      "4": {
-      "row": 43
+      "row": 36
      }
     }
    },
@@ -920,7 +920,7 @@
     "<div class=\"f-root\">",
     "<h2 class=\"f-title\" data-field=\"@title\"></h2>",
     "<div class=\"f-rows f-grow\">",
-    "<div class=\"f-box f-row\" data-each=\"rows\" data-tone=\"@checker\"><span data-icon=\"@row\" data-size=\"lg\"></span><div class=\"f-text f-grow\"><p class=\"f-h\" data-field=\"@row.title\"></p><p class=\"f-sub\" data-field=\"@row.text\"></p></div></div>",
+    "<div class=\"f-box f-row\" data-each=\"rows\" data-tone=\"@checker\"><span data-icon=\"@row\" data-size=\"@steps\"></span><div class=\"f-text f-grow\"><p class=\"f-h\" data-field=\"@row.title\"></p><p class=\"f-sub\" data-field=\"@row.text\"></p></div></div>",
     "</div>",
     "<div class=\"f-next\" data-if=\"bridge\"><span data-field=\"bridge\"></span><span data-icon=\"@next\" data-size=\"sm\"></span></div>",
     "</div>"
@@ -928,9 +928,9 @@
    "css": [
     ".f-rows{display:flex;flex-direction:column;gap:calc(var(--cs-id-gap) * .66)}",
     ".f-row{flex:1 1 0;min-block-size:140px;display:flex;align-items:center;gap:32px;padding:var(--cs-id-pad) 40px}",
-    ".f-row:nth-child(2){margin-inline-start:64px}",
-    ".f-row:nth-child(3){margin-inline-start:128px}",
-    ".f-row:nth-child(4){margin-inline-start:192px}",
+    ".f-row:nth-child(2){margin-inline-start:32px}",
+    ".f-row:nth-child(3){margin-inline-start:64px}",
+    ".f-row:nth-child(4){margin-inline-start:96px}",
     ".f-text{display:flex;flex-direction:column;gap:var(--cs-id-tight)}",
     ".f-sub{margin:0;font-size:var(--cs-id-body);line-height:1.35}"
    ]
@@ -1020,10 +1020,9 @@
     "row": 30,
     "at": {
      "2": {
-      "title": 20
-     },
-     "3": {
-      "body": 30
+      "title": 20,
+      "body": 30,
+      "row": 25
      }
     }
    },
@@ -1047,6 +1046,7 @@
     ".f-t{margin:0;padding-block-end:.1em;font-family:var(--cs-font-display);font-weight:var(--cs-wght-display);font-size:max(118px,var(--cs-id-hero));line-height:1.22;text-wrap:balance}",
     ".f-rows{display:flex;flex-direction:column;gap:12px;padding:20px 48px}",
     ".f-row{display:flex;align-items:center;gap:32px}",
+    ".f-row .f-h{font-size:min(var(--cs-id-h),46px)}",
     ".f-ask{flex:none;padding:24px 48px;border-radius:var(--cs-art-r-chip);text-align:center}"
    ]
   },
