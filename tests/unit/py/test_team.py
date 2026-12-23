@@ -777,6 +777,27 @@ class TestSourcesAgree(unittest.TestCase):
                  for key in ("existing post", "finished script", "own Reel", "full team", "Source material", "bare topic")]
         self.assertEqual(order, sorted(order), "the lanes keep their first-match order; rows of other lanes may sit between them")
 
+    def test_router_and_example_requests_use_the_right_lane(self):
+        create = support.SKILLS / "carousel-create"
+        skill = (create / "SKILL.md").read_text(encoding="utf-8")
+        rows = re.search(r"(?m)^\| What the creator brought[^\n]*(?:\n\|[^\n]*)+", skill).group(0).splitlines()[2:]
+        cases = json.loads((create / "evals/evals.json").read_text(encoding="utf-8"))["evals"]
+        for lane, terms in {"one": ("Source material", "bare topic", "goal", "article", "link", "PDF", "picture", "transcript",
+                                     "notes", "headline", "product-ad", "بسرعة", "وريني أغلفة", "show me covers"),
+                            "ready": ("finished script", "arabize-post", "own Reel"),
+                            "guided": ("بالفريق كله", "options", "pitch directions"),
+                            "redesign": ("existing post",)}.items():
+            for term in terms:
+                row = next(r for r in rows if term.casefold() in r.casefold())
+                self.assertIn("`" + lane + "`", row.split("|")[-2], term)
+                self.assertTrue(any(("اعملي كاروسيل عن" if term in ("bare topic", "Source material") else term) in case["prompt"] and
+                                    ("Lane " + lane) in case["expected_output"] for case in cases), term)
+        self.assertNotIn("`fast`", " ".join(rows))
+        self.assertIn("cover stop", next(r for r in rows if "وريني أغلفة" in r))
+        for row in (r for r in rows if "`ready`" in r):
+            self.assertIn("identity.py compile", row)
+        self.assertTrue(any("اعملي كاروسيل عن" in case["prompt"] and "one" in case["expected_output"] for case in cases))
+
     def test_the_reviewer_inherits_and_the_artist_can_record_checks(self):
         self.assertIn("\nmodel: inherit\n", self.roles["cs-creative-director"])
         artist = self.roles["cs-visual-artist"]
@@ -853,7 +874,7 @@ class TestLaneBudget(unittest.TestCase):
 
     def test_every_lane_has_a_ceiling_in_the_data_file(self):
         budget = TB.load_budget()
-        self.assertEqual(set(budget["lanes"]), {"ready", "fast", "guided", "redesign"})
+        self.assertEqual(set(budget["lanes"]), {"one", "ready", "fast", "guided", "redesign"})
         for lane, cap in budget["lanes"].items():
             self.assertIsInstance(cap["dispatches"], int, lane)
             self.assertIsInstance(cap["rounds"], int, lane)
@@ -861,7 +882,7 @@ class TestLaneBudget(unittest.TestCase):
         caps = [budget["lanes"][k]["dispatches"] for k in ("redesign", "ready", "fast", "guided")]
         self.assertEqual(caps, sorted(caps), "the lighter the lane, the lower the ceiling")
         self.assertEqual({k: (v["dispatches"], v["rounds"]) for k, v in budget["lanes"].items()},
-                         {"ready": (5, 2), "fast": (8, 3), "guided": (16, 5), "redesign": (5, 2)})
+                         {"one": (3, 2), "ready": (5, 2), "fast": (8, 3), "guided": (16, 5), "redesign": (5, 2)})
 
     def test_a_dispatch_is_recorded_until_the_ceiling_then_refused(self):
         cap = TB.load_budget()["lanes"]["redesign"]["dispatches"]
@@ -1049,6 +1070,7 @@ class TestShipNeedsEverySlideOpened(unittest.TestCase):
 class TestEveryLaneCanFinishItsLongestPath(unittest.TestCase):
     """Each lane's ordinary path, role by role, fits its ceilings; a lane that could not finish would be a rule nobody can follow."""
     WALKS = {
+        "one": [("post", ["cs-art-director", "cs-arabic-editor", "cs-strategist"]), ("fix", [])],
         "ready": [("design", ["cs-art-director", "cs-qa-producer", "cs-creative-director"]), ("fix", ["cs-art-director", "cs-qa-producer"])],
         "fast": [("hooks", ["cs-strategist", "cs-arabic-editor"]), ("design", ["cs-art-director", "cs-qa-producer", "cs-creative-director"]),
                  ("fix", ["cs-art-director", "cs-qa-producer", "cs-creative-director"])],
@@ -1135,7 +1157,7 @@ class TestCeilingsAreOneSource(unittest.TestCase):
     def test_the_run_sheet_table_matches_the_data_file(self):
         rounds = (REPO / "plugins/carousel-studio/skills/carousel-create/references/rounds.md").read_text(encoding="utf-8")
         table = rounds[rounds.index("## 0a."):rounds.index("## 0b.")]
-        for lane, label in (("ready", "Ready script"), ("fast", "Team fast"), ("guided", "Guided"), ("redesign", "Redesign only")):
+        for lane, label in (("one", "One message"), ("ready", "Ready script"), ("fast", "Team fast"), ("guided", "Guided"), ("redesign", "Redesign only")):
             cap = TB.load_budget()["lanes"][lane]
             row = next(line for line in table.splitlines() if line.startswith("| " + label))
             cells = [c.strip() for c in row.strip("|").split("|")]

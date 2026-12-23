@@ -6,8 +6,8 @@ import copy
 import re
 import unicodedata
 
-from _cs import CSError, free, identity as I, text
-from identity_art import Refusal
+from . import CSError, free, identity as I, text
+from .identity_art import Refusal
 
 REQUIRED = {"step", "list", "number", "versus", "statement", "closing"}
 TYPES = dict(

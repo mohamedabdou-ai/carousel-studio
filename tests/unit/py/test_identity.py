@@ -24,11 +24,8 @@ SCRIPT = SK / "scripts/identity.py"
 def setUpModule():
     global I, canon, schema, art, tool  # noqa: E741
     support.prepare("carousel-design")
-    from _cs import identity as I, canon, schema
+    from _cs import identity as I, identity_art as art, canon, schema
 
-    art = support.load_module(SK / "scripts/identity_art.py", "identity_art")
-    support.load_module(SK / "scripts/identity_words.py", "identity_words")
-    support.load_module(SK / "scripts/identity_templates.py", "identity_templates")
     tool = support.load_module(SCRIPT, "identity_tool")
 
 
@@ -319,7 +316,7 @@ class Identity(unittest.TestCase):
 
     def test_drawings_match_the_topic_and_dont_leave_empty_covers(self):
         from _cs import icons
-        from identity_words import DIALECTS, sample
+        from _cs.identity_words import DIALECTS, sample
 
         for lang in DIALECTS:
             self.assertTrue(icons.has(sample(lang)[0]["visual"]["anchor"]["icon"]))

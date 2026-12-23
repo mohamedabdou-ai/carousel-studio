@@ -1,6 +1,6 @@
 # The director's run sheet
 
-The router in `SKILL.md` selects the lane. This page owns order, dispatch and export ownership. Formats: `team/<agent>.md`; guided board and loops: `team/charter.md` sections 5–6. A team-written carousel (guided or fast) has 4 to 10 slides including the cover; 4 to 6 is complete. Ready scripts from the creator may have 2 to 10 slides, the QA hard minimum; never pad or exceed 10.
+The router in `SKILL.md` selects the lane. For a new topic, goal, picture, link or brief go straight to `one-message.md` unless guided or ready won. The steps here apply only to other lanes. Formats: `team/<agent>.md`; guided board and loops: `team/charter.md` sections 5–6. A team-written carousel (guided or fast) has 4 to 10 slides including the cover; 4 to 6 is complete. Ready scripts from the creator may have 2 to 10 slides, the QA hard minimum; never pad or exceed 10.
 
 ## 0. Before work starts
 1. Find the brand and use the onboarding answers (`brand-lookup.md`). Run `brand_io.py whats-new --slug S` once for older brands, then `brand_io.py questions --slug S --defaults` silently for gaps. Pass `--host app` or `--host cowork` there. Continue in the same turn. Copy the standing choices into `spec.ext.standing` for every role. A `coverKind` of `still` sets a calm cover, `logoChoice` of `hide` omits the mark, `firstComment` of `skip` leaves the comment empty, and `ctaKind` of `topic` lets the writer choose by topic. A fixed CTA kind is recorded by `spec_edit.py cta`, the creator’s own words by `cta --creator-words`. Then read `creativeMemory` (`brand_io.py memory --slug S`), recent families/moves/recipes/covers/CTA kinds and loved/rejected choices. Read `brand.ext.styleChoice` and `brand.ext.publish` (`brand-lookup.md`).
@@ -12,6 +12,7 @@ The numbers live in `data/lane-budget.json` and `scripts/team_budget.py` enforce
 
 | Lane | Dispatches | Rounds | Why this many |
 |---|---|---|---|
+| One message | 3 | 2 | editor, optional fact reader and optional art. Director handles the fix loop. No reserve. |
 | Ready script | 5 | 2 | art, QA and reviewer (3), then one fix loop of art and QA (2). No motion agent and no visual artist unless the creator asked for a moving cover or generated pictures; the creator's words need no writers' room |
 | Team fast | 8 | 3 | strategist (only when claims need checking) and editor (2), art, QA and reviewer (3), then one fix loop of art, QA and reviewer (3) |
 | Guided | 16 | 5 | pitch with the hook duel in one round: strategist, copywriter, panel, reviewer (4); room: copywriter, editor, panel, reviewer (4); design: art, motion (2); review: QA, reviewer (2); one fix loop of art, QA, reviewer (3); one resume for the hybrid vote |
@@ -19,7 +20,7 @@ The numbers live in `data/lane-budget.json` and `scripts/team_budget.py` enforce
 
 Where a lane's longest path did not fit, the path was shortened, not the number raised: one panel pass per round, the pitch and the hook duel in one round, one reviewer pass per checkpoint, the editor and QA once each. A fix loop that cannot afford the reviewer's re-check ends at QA: the post ships with the reviewer's open note named to the creator (`board_check.py` accepts a REVISE at the ceiling, never a BLOCK).
 
-- Before every Agent call run `python <create>/scripts/team_budget.py --post <post> --lane <lane> dispatch <role>`; before every pass `... round <name>`. The last two dispatches are kept for QA and the reviewer, so a lane never spends everything before the delivery checks can run.
+- Before every Agent call run `python <create>/scripts/team_budget.py --post <post> --lane <lane> dispatch <role>`; before every pass `... round <name>`. Except in `one`, the last two dispatches are kept for QA and the reviewer, so a lane never spends everything before the delivery checks can run.
 - When the creator changes lanes, run `python <create>/scripts/team_budget.py --post <post> --lane <new-lane> change-lane --creator-words "<their exact words>"`. Earlier dispatches and rounds still count, and the work already recorded must fit both lanes’ ceilings.
 - Exit 3 is a decision, not an error: stop adding rounds, ship what passes, and tell the creator in one line what was left out and why (`... report --left "…" --why "…"` prints it in their dialect). Open FIX and BLOCK still follow the rules of the veto: a BLOCK is never shipped.
 - The audience panel runs once per round and the Creative Director reviews once per checkpoint (one re-check after REVISE, `dispatch cs-creative-director --resume`). The hybrid cover's one vote and the swipe test's one re-read are resumes of that same panel call (`dispatch cs-audience-panel --resume`, once per round, counted as a dispatch). Do not re-read personas who already passed.
@@ -79,6 +80,7 @@ A copy, source or readback BLOCK goes to the copywriter fix pass (then editor re
 Read each brief once and only its permitted inputs; produce its named output/card, then move on. The main conversation is the director and, in fast, the copywriter role pass. A dispatched reviewer always gets a fresh context. Keep switches/cards out of chat.
 
 ## 3. Guided team lane: five rounds
+Only when the creator requests options, pitch directions or the full team.
 
 ### Round 1: Brief — director
 Twelve-line brief plus `حقائق المنصة:`: idea, enemy, intent/awareness, two directions from different families/moves, bold risk, constraints/facts. `الاتجاه البصري` is a direction, never a chosen preset. Strategist verifies open load-bearing facts when search exists; otherwise disclose and cap Proof at 3. Read memory; `--stage brief`.
@@ -110,7 +112,7 @@ Guided also accepts supplied material when the creator requests options or the f
 4. **Checkpoint 3:** reviewed Studio Design, what to inspect, log. After approval: memory → `hooks.history` → kit → in Claude Code, the saved route’s card (section 5).
 
 ## 4. Team fast lane
-For source material (news, article, link, PDF, notes, transcript), or «بسرعة» / "fast" after the router's earlier rows. Exactly one owner per step; no invented pitch/duel/panel.
+Only resume a post already recorded as `fast`. Route new material and speed requests to `one`. Exactly one owner per step; no invented pitch/duel/panel.
 1. **Director:** brand/memory; `<post>/brief.md`, five lines: idea, enemy, intent, constraints (4 to 10 including cover), facts the post rests on.
 2. **Strategist, one call only if claims/numbers and search exists:** verify, return source entries (label, URL, figure supported) and caveats. Background while step 3 runs. Director registers verified sources after the complete script at step 5, once slide ids are final: `spec_edit.py --spec spec.json --brand brand.json source add --url <url> --label <label> --excerpt <figure> --verified --slide s02`. Without search, state uncertainty; never attest silently.
 3. **Copywriter role pass:** draft a provisional two-slide `script.md` (cover candidate + slide 2) and build `spec.json` with `python <create>/scripts/script_to_spec.py --script <post>/script.md --brand brand.json --out <post> --team-mode fast`; the cover lab, style sheet and pre-flight read it. Then `hooks.json`, 8 to 12 hooks from ≥3 families; `hook_features.py --batch hooks.json --lane fast --brand brand.json --dialect D`; `render.mjs --covers covers.json --spec spec.json --brand brand.json --out cover-lab --presets all` on gate-passing hooks. Director's read-only art-shortlist role pass recommends by fit/pre-flight; `render.mjs --style-sheet --spec spec.json --brand brand.json --out style-lab`.
@@ -137,6 +139,7 @@ At final hook review, give the one line from `check-hook`; an unticked item retu
 Memory: `move` = `big-number`, `enemy`, `reveal`, `mirror`, `before-after`, `cheat-sheet`, `insider-leak`, `confession`, `free-vs-paid`, `countdown`; `verdict` = `ship`, `revised`, `killed`. Write after approval; killed ideas record a reason, abandoned unfinished posts record nothing.
 
 ## 6. Wiring map (one page)
+For `one`, use the separate one-message recipe. In ready with a saved identity, compile right after parsing and limit art to the signature and `left` slides.
 | Lane | Ordered owner → files | QA veto and Creative Director |
 |---|---|---|
 | Ready script | director → verbatim `script.md`, parsed spec; copywriter role pass → missing `fill.json`; director → commands/`spec.edits.json`, hook/style lock; art → plan/free/review render; optional artist → prompts/manifest, director → plates; QA → kit/reports; reviewer → `review-final.md`; director → log/Studio | QA exports/vetoes before reviewer; reviewer scores team work only, never creator words; `--stage ready`; approval before memory → hooks.history → kit → in Claude Code, the saved route’s card |

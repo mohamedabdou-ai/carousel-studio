@@ -1,0 +1,318 @@
+"""One-message handoff against actual lint programs, local kit fingerprints and sealed slide files."""
+import contextlib
+import io
+import json
+import re
+from pathlib import Path
+import tempfile
+import unittest
+
+import b7_support as support
+from test_publish_kit import png, jpeg, ok_gate
+
+
+def setUpModule():
+    global board, publish, qa
+    board = support.load_script("carousel-create", "board_check.py")
+    from _cs import publish, qa
+
+
+def tearDownModule():
+    support.cleanup()
+
+
+def save(path, data):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+
+
+def invoke(func, args):
+    output = io.StringIO()
+    with contextlib.redirect_stdout(output), contextlib.redirect_stderr(output):
+        rc = func([str(a) for a in args])
+    return rc, output.getvalue()
+
+
+class Post(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.post = Path(tmp.name)
+        self.file = self.post / "spec.json"
+        self.brand = {"slug": "paper-tray", "locale": {"uiDialect": "eg"}}
+        self.brand_file = self.post / "brand.json"
+        save(self.brand_file, self.brand)
+        self.spec = {
+            "id": "post-20261223-0001", "mode": "fast", "format": "carousel", "rev": 1, "brand": {"slug": "paper-tray"},
+            "locale": {"dialect": "eg", "digits": "western"}, "slides": [
+                {"id": "s01", "type": "cover", "headline": "فين ورقك؟"},
+                {"id": "s02", "type": "rehook", "headline": "ابدأ بالدرج"},
+                {"id": "s03", "type": "item", "title": "خصص ملف", "body": "حط فيه ورق البنك"},
+                {"id": "s04", "type": "item", "title": "رتب الفواتير"},
+                {"id": "s05", "type": "closing", "title": "احفظ الخطوات"}],
+            "hook": {"alternates": [{"cover": "مين أخد ورقك؟"}, {"cover": "السر في الدرج"}]},
+            "captionPack": {"firstLine": "جرب الفكرة دي", "body": "افصل ورقك حسب استخدامه", "hashtags": ["#ترتيب"],
+                            "perSlide": ["ورق"] * 5},
+            "ext": {"teamLog": [{"k": "director", "t": "بدأنا بسؤال عشان القارئ يفتكر آخر فاتورة"},
+                                {"k": "editor", "t": "PASS"}, {"k": "design", "t": "كبرنا الصورة عشان التفاصيل تبان"}]},
+        }
+        self.ext = self.spec["ext"]
+        self.names = ["01-cover.png", "02.png", "03.png", "04.png", "05.png"]
+        self.review = self.post / "review-one.md"
+        self.kit = self.post / "kit"
+        self.budget = self.post / "team-budget.json"
+        save(self.budget, {"lane": "one", "rounds": [{"name": "post"}], "dispatches": []})
+        self.report = {"specId": self.spec["id"], "checkpoint": "exported", "status": "pass", "results": [],
+                       "counts": {"fix": 0, "block": 0}, "stats": {"gates": dict.fromkeys(
+                           "C1 C2 C3 C4 C5 C6 C7 C8 C9 C10 O1 N1 B1 B2 SRC1 SEN1 SS1 D1 D2 D3 D4 D5 D6 D7 D8 T1 A1 V1 X1".split(), 1)}}
+
+    def export(self, video=False):
+        stage = self.post / ".kit-staging"
+        save(stage / "qa-report.json", self.report)
+        pic = png()
+        for row in publish.expected_names(self.spec, ["3x4", "4x5"], video):
+            path = stage / row["path"]
+            path.parent.mkdir(exist_ok=True)
+            path.write_bytes({"png": pic, "jpeg": jpeg(), "mp4": b"\x00\x00\x00\x18ftypisom" + bytes(85)}[row["kind"]])
+        (stage / "contact-sheet.png").write_bytes(pic)
+        (stage / "caption.txt").write_text(qa.assemble_caption(self.spec), encoding="utf-8")
+        (stage / "slide-captions.txt").write_text("".join("%02d: ورق\n" % i for i in range(1, 6)), encoding="utf-8")
+        written = [p.relative_to(stage).as_posix() for p in stage.rglob("*") if p.is_file()]
+        manifest = publish.seal(self.post, self.spec, self.brand, stage, written, formats=("png", "jpeg", "qa"),
+                                video=video, video_gate=ok_gate)
+        self.assertFalse([c for c in manifest["checks"] if c["state"] == "red" and c["id"] != "qa-block"], manifest["checks"])
+        self.opened(self.names)
+
+    def opened(self, names, sealed=True):
+        self.review.write_text("فتحت: " + "، ".join(names), encoding="utf-8")
+        if sealed:
+            board.seal_verdict(self.review)
+
+
+class BoardTests(Post):
+    def setUp(self):
+        super().setUp()
+        self.brand["ext"] = {"coverKind": "still"}
+        save(self.brand_file, self.brand)
+
+    def test_moving_cover_is_the_default_and_a_still_is_a_real_opt_out(self):
+        self.brand.pop("ext")
+        save(self.brand_file, self.brand)
+        self.export()
+        self.check("moving cover")
+        self.export(video=True)
+        self.check()
+        self.brand["ext"] = {"coverKind": "still"}
+        save(self.brand_file, self.brand)
+        self.check("still cover")
+
+    def check(self, expected=None):
+        save(self.file, self.spec)
+        self.assertIn("one", board.STAGES)
+        rc, msg = invoke(board.main, ["--spec", self.file, "--stage", "one"])
+        if expected:
+            self.assertNotEqual(rc, 0, msg)
+            self.assertIn(expected, msg)
+        else:
+            self.assertEqual(rc, 0, msg)
+
+    def test_accepts_without_qa_panel_or_reviewer_and_ignores_revision_only_changes(self):
+        self.export()
+        self.spec.update(rev=4, approvals={"script": {"via": "chat"}, "design": {"via": "chat"}})
+        self.check()
+
+    def test_current_script_brand_and_files_required(self):
+        self.check("export")
+        self.export()
+        self.spec["slides"][1]["headline"] += " الأول"
+        self.check("export")
+        self.spec["slides"][1]["headline"] = "ابدأ بالدرج"
+        save(self.brand_file, dict(self.brand, name="Another brand"))
+        self.check("export")
+        save(self.brand_file, self.brand)
+        (self.kit / "3x4/03.png").write_bytes(b"changed")
+        self.opened(self.names)
+        self.check("export")
+
+    def test_full_export_only_and_no_block_even_with_a_note(self):
+        self.report["stats"]["gates"].pop("D2")
+        self.export()
+        self.check("export")
+        self.report["stats"]["gates"]["D2"] = 1
+        self.report["results"] = [{"sev": "BLOCK", "rule": "D2.crop", "slide": "s03"}]
+        self.ext["openNotes"] = ["عنوان سلايد 3 طويل شوية"]
+        self.export()
+        self.check("BLOCK")
+
+    def test_only_actual_fixes_in_report_order_up_to_three_in_plain_language(self):
+        self.report.update(status="fix", results=[{"sev": "FIX", "rule": "D3.title", "slide": "s03"}])
+        self.report["counts"]["fix"] = 1
+        self.export()
+        self.check("openNotes")
+        for invalid in (["D3.title@s03"], [" "], ["عنوان سلايد 2 طويل شوية"], ["عنوان طويل"] * 4):
+            self.ext["openNotes"] = invalid
+            self.check("openNotes")
+        self.ext["openNotes"] = ["عنوان سلايد 3 طويل شوية"]
+        self.check()
+        self.report["results"].append({"sev": "FIX", "rule": "D4.width", "slide": "s03"})
+        self.report["counts"]["fix"] = 2
+        self.export()
+        self.check("openNotes")
+
+    def test_director_must_open_and_seal_all_current_slides(self):
+        self.export()
+        self.review.unlink()
+        self.check("فتحت")
+        self.opened(self.names[:-1])
+        self.check("T10")
+        self.opened(self.names, False)
+        self.check("T11")
+        self.opened(self.names)
+        self.review.write_text(self.review.read_text(encoding="utf-8").replace("03.png:", "03.png:abcd"), encoding="utf-8")
+        self.check("T10")
+
+    def test_unrelated_number_cannot_clear_a_figure(self):
+        self.spec["slides"][2]["body"] = "الربح زاد 45%"
+        self.spec["claims"] = [{"where": "s03.body", "text": "الربح زاد 45%", "kind": "number", "status": "official",
+                                "source": {"title": "مبيعات", "url": "https://paper.example", "quote": "الربح زاد 15%"}}]
+        self.export()
+        self.check("45")
+
+    def test_only_three_decisions_and_editor_pass(self):
+        self.export()
+        self.ext["teamLog"][1]["t"] = "VETO"
+        self.check("PASS")
+        self.ext["teamLog"][1]["t"] = "PASS"
+        self.ext["teamLog"].append({"k": "pitch", "t": "unused"})
+        self.check("T99")
+        self.ext["teamLog"] = self.ext["teamLog"][1:3]
+        self.check("T97")
+
+    def test_two_real_proofreaders(self):
+        for body, tool in [("جملة  فيها مسافتين", "ortho_lint"), ("النص ٧", "bidi_lint")]:
+            self.spec["slides"][2]["body"] = body
+            self.export()
+            self.check(tool)
+
+    def test_numeric_claim_needs_matching_evidence_or_actual_creator_words(self):
+        body = "التكلفة نزلت 37%"
+        self.spec["slides"][2]["body"] = body
+        self.export()
+        self.check("37")
+        self.spec["claims"] = [{"where": "s03.body", "text": body, "kind": "number", "status": "creator-word",
+                                "review": "confirmed", "decidedBy": "creator", "creatorWords": ""}]
+        self.check("37")
+        self.spec["claims"][0]["creatorWords"] = body
+        self.check()
+        self.spec.pop("claims")
+        self.spec["sources"] = [{"id": "src-a", "kind": "url", "ref": "https://paper.example", "verified": True,
+                                 "location": "تقرير الورق", "excerpt": "7%"}]
+        self.spec["slides"][2]["sourceIds"] = ["src-a"]
+        self.check("37")
+        self.spec["sources"][0]["excerpt"] = body
+        self.check()
+
+    def test_wrong_or_missing_lane_record(self):
+        self.export()
+        self.budget.unlink()
+        self.check("team-budget")
+        save(self.budget, {"lane": "fast", "rounds": [], "dispatches": []})
+        self.check("team-budget")
+
+
+class DeliveryTests(Post):
+    def setUp(self):
+        super().setUp()
+        script = support.SKILLS / "carousel-create/scripts/delivery.py"
+        self.assertTrue(script.exists())
+        self.delivery = support.load_module(script, "one_delivery")
+        self.args = ["--post", self.post, "--brand", self.brand_file, "--studio", "https://studio.example/tray"]
+        self.card = self.post / "publish/card.json"
+
+    def test_ui_dialect_with_card_and_studio_only_caption(self):
+        self.ext.update(lookDraft=True, openNotes=["عنوان سلايد 3 طويل شوية"], leftOut=["حذفنا 70% عشان ملقيناش مصدر"])
+        self.spec["slides"][2]["body"] = "التكلفة نزلت 37%"
+        self.spec["claims"] = [{"kind": "number", "where": "s03.body", "text": "التكلفة نزلت 37%", "status": "official",
+                                "source": {"type": "official", "url": "https://paper.example/data", "title": "تقرير الورق"}}]
+        self.export(video=True)
+        save(self.file, self.spec)
+        save(self.card, {"text": "نص البطاقة\nكما هو", "code": "ABCDEF", "at": "today"})
+        for dialect, voice, save_word in [("eg", "عاجبك", "احفظ"), ("gulf", "عجبك", "احفظ"), ("levant", "عجبك", "نزّل"),
+                                          ("msa-white", "أعجبك", "احفظ"), ("en", "like", "Save")]:
+            with self.subTest(dialect=dialect):
+                self.brand["locale"]["uiDialect"] = dialect
+                save(self.brand_file, self.brand)
+                rc, msg = invoke(self.delivery.main, self.args)
+                self.assertEqual(rc, 0, msg)
+                for token in (voice, "37%", "تقرير الورق", "70%", "طويل شوية", "مين أخد ورقك؟", "السر في الدرج",
+                              "\nhttps://studio.example/tray\n", "نص البطاقة\nكما هو", "Publish" if dialect == "en" else "انشر"):
+                    self.assertIn(token, msg)
+                self.assertNotIn("جرب الفكرة دي", msg)
+                self.assertLessEqual(len(msg.split("نص البطاقة")[0].splitlines()), 12)
+                self.assertNotRegex(msg, r"ABCDEF|s03|\.png|\.mp4|teamLog|cs-|FIX|BLOCK|paper\.example")
+                rc, raw = invoke(self.delivery.main, self.args + ["--format", "json"])
+                data = json.loads(raw)
+                self.assertEqual(data["message"], msg.strip())
+                self.assertEqual([Path(f).name for f in data["attachments"]], ["contact-sheet.png", "01-cover.mp4"])
+                rc, raw = invoke(self.delivery.main, self.args + ["--format", "json", "--no-card"])
+                data = json.loads(raw)
+                self.assertEqual(data["attachments"], [])
+                self.assertNotIn("نص البطاقة", data["message"])
+                self.assertIn(qa.assemble_caption(self.spec), data["message"])
+                self.assertIn(save_word, data["message"].splitlines()[-1])
+
+    def test_creator_sheet_when_fresh_and_no_old_cover_for_still(self):
+        self.export(video=True)
+        save(self.file, self.spec)
+        sheet = self.post / "slides.png"
+        sheet.write_bytes((self.kit / "contact-sheet.png").read_bytes())
+        rc, raw = invoke(self.delivery.main, self.args + ["--format", "json"])
+        self.assertEqual(rc, 0, raw)
+        self.assertEqual(Path(json.loads(raw)["attachments"][0]), sheet)
+        save(self.brand_file, dict(self.brand, ext={"coverKind": "still"}))
+        rc, raw = invoke(self.delivery.main, self.args + ["--format", "json"])
+        self.assertEqual(rc, 0, raw)
+        self.assertEqual(len(json.loads(raw)["attachments"]), 1)
+        self.assertNotIn("متحرك", raw)
+
+    def test_no_technical_notes_or_leaked_paths_in_chat(self):
+        for value in ["FIX D3.width", "cs-art-director", "kit/3x4/02.png", "/tmp/a.jpeg", "s02", "qa-report.json"]:
+            self.ext["openNotes"] = [value]
+            save(self.file, self.spec)
+            rc, raw = invoke(self.delivery.main, self.args)
+            self.assertNotEqual(rc, 0, value)
+            self.assertNotIn(value, raw)
+
+    def test_figures_are_bound_to_current_sentences_and_evidence(self):
+        slide = self.spec["slides"][2]
+        slide["body"] = "انخفض السعر 37% وارتفع الطلب 40%"
+        self.spec["claims"] = [{"where": "s03.body", "text": "37%", "kind": "number", "review": "confirmed",
+                                "status": "creator-word", "decidedBy": "creator", "creatorWords": "37%"}]
+        self.assertEqual([v[-1] for v in self.delivery.figures(self.spec)], ["", None])
+        slide["body"] = "انخفض السعر 137%"
+        self.assertEqual([v[-1] for v in self.delivery.figures(self.spec)], [None])
+        slide["body"] = "انخفض السعر 37%"
+        self.spec["claims"][0].update(text="انخفض السعر 37%", creatorWords="عندي خصم 7%")
+        self.assertIsNone(list(self.delivery.figures(self.spec))[0][-1])
+
+    def test_no_card_file_no_draft_no_motion_and_mixed_names(self):
+        self.spec["locale"]["digits"] = "arabic-indic"
+        self.spec["hook"]["alternates"][0]["cover"] = "Canva ولا Notion"
+        self.spec["meta"] = {"studioUrl": "https://studio.example/book"}
+        self.export()
+        save(self.file, self.spec)
+        rc, raw = invoke(self.delivery.main, self.args[:4] + ["--format", "json"])
+        self.assertEqual(rc, 0, raw)
+        data = json.loads(raw)
+        self.assertEqual(len(data["attachments"]), 1)
+        msg = data["message"]
+        self.assertIn("٥", msg)
+        self.assertIn("جرب الفكرة دي", msg)
+        self.assertIn("\nhttps://studio.example/book\n", msg)
+        self.assertNotRegex(msg, "متحرك|ثبّت|انشر|[\u200e\u200f]")
+        for line in msg.splitlines():
+            if line and "https:" not in line:
+                self.assertNotRegex(line, "^[a-zA-Z]|[a-zA-Z]$")
+                self.assertLessEqual(len(re.findall("[A-Za-z]+", line)), 1)
+        self.assertIn("Canva", msg)
+        self.assertIn("Notion", msg)

@@ -14,6 +14,7 @@ stage you name, the things that can be checked without judgement:
     huddle   + the design huddle: both roles name the same focal element, a shipped recipe, six storyboard lines
     final    + the final review (130 px, QA, art director) and all six team-log lines (the log grows with the stages, one line
              per key, at most six)
+    one      current full kit, both proofreaders, evidence for figures and the director’s sealed slide list
     fast     spec-only: director, editor and design log; QA and director verdict named, no invented panel stages
     ready    spec-only: director and design log, plus editor when one ran; the same QA and review requirement
 
@@ -28,7 +29,7 @@ Western or Arabic-Indic. With --spec the spec's ext.teamLog (what the Studio sho
 one per key, at most 160 characters each, and at stage final all six present.
 
 Usage
-    board_check.py [BOARD.md] [--stage brief|pitch|room|huddle|final|fast|ready] [--spec SPEC.json] [--today YYYY-MM-DD] [--format text|json]
+    board_check.py [BOARD.md] [--stage brief|pitch|room|huddle|final|fast|ready|one] [--spec SPEC.json] [--today YYYY-MM-DD] [--format text|json]
 
 JSON: {"ok", "stage", "counts": {"error", "fix"}, "findings": [{"code", "severity", "where", "message"}]}
 Exit codes: 0 clear, 1 FIX findings only, 2 at least one error, 64 usage, 65 unreadable file or JSON, 66 file missing,
@@ -37,6 +38,7 @@ Exit codes: 0 clear, 1 FIX findings only, 2 at least one error, 64 usage, 65 unr
 import argparse
 import json
 import re
+import subprocess
 import sys
 from datetime import date
 from fractions import Fraction
@@ -52,7 +54,7 @@ except ImportError as exc:      # the shared package is synced next to the scrip
 paths.ensure_utf8_stdio()
 
 GUIDED_STAGES = ("brief", "pitch", "room", "huddle", "final")
-STAGES = GUIDED_STAGES + ("fast", "ready")
+STAGES = GUIDED_STAGES + ("fast", "ready", "one")
 MARKER = "<!-- cs-board v1 -->"
 SECTIONS = ("brief", "pitch", "personas", "duel", "editor", "swipe", "review", "huddle", "decisions", "cards", "open", "log", "creator")
 REQUIRED = {
@@ -65,7 +67,7 @@ REQUIRED = {
 LOOP_LIMITS = {"pitch": 1, "duel": 1, "editor": 2, "swipe": 1, "script": 2, "huddle": 1, "review": 2}
 LOG_KEYS = ("director", "pitch", "duel", "swipe", "editor", "design")
 LOG_KEYS_AT = {"pitch": ("director", "pitch"), "room": ("director", "pitch", "duel", "swipe", "editor"), "huddle": ("director", "pitch", "duel", "swipe", "editor"), "final": LOG_KEYS}
-LOG_KEYS_AT.update(fast=("director", "editor", "design"), ready=("director", "design"))
+LOG_KEYS_AT.update(one=("director", "editor", "design"), fast=("director", "editor", "design"), ready=("director", "design"))
 LOG_MAX_CHARS = 160
 MOVES = ("big-number", "enemy", "reveal", "mirror", "before-after", "cheat-sheet", "insider-leak", "confession", "free-vs-paid", "countdown")
 FAMILIES = {"P%d" % i for i in range(1, 17)} | {"F%d" % i for i in range(17, 24)} | {"S1", "S2", "S3"}
@@ -796,13 +798,13 @@ def check_log_entries(entries, stage, rep, where):
     for need in LOG_KEYS_AT.get(stage, ()):
         if need not in keys:
             rep.error("T97", where, "the %s line is missing (required from this stage)" % need)
-    if stage in ("fast", "ready"):
+    if stage in ("fast", "ready", "one"):
         if set(keys) & {"pitch", "duel", "swipe"}:
             rep.error("T99", where, "this lane ran no pitch, duel or swipe panel; do not invent their log lines")
         for key, value in entries:
             if key == "editor" and verdict_word(value) != "PASS":
                 rep.error("T51", where, "the editor must report PASS; an unresolved VETO stops the post")
-            if key == "design":
+            if key == "design" and stage != "one":
                 qa = re.search(r"(?:\bQA|الجودة)\s*[:：]\s*(ok|PASS|FIX|BLOCK|سليم|تعديل|موقوف)\b", value)
                 director = re.search(r"(?:المدير(?: الإبداعي)?|director)\s*[:：]\s*(SHIP|REVISE|KILL|جاهز|تعديل|مرفوض)\b", value)
                 if not qa or not director:
@@ -959,16 +961,20 @@ def required_verdicts(spec_path, stage, rep):
     return files
 
 
-def check_budget(spec_path, rep):
+def check_budget(spec_path, rep, stage=None):
     """T08: the post's recorded use (team-budget.json, written by team_budget.py) is within its lane's ceilings."""
     record_file = Path(spec_path).with_name("team-budget.json")
     if not record_file.exists():
+        if stage == "one":
+            rep.error("T08", "team-budget.json", "start the one-message record with team_budget.py --post DIR --lane one clock start")
         return
     try:
         import team_budget
         budget = team_budget.load_budget()
         record = team_budget.read_record(record_file.parent, "")
         lane = record.get("lane")
+        if stage == "one" and (lane != "one" or not record["rounds"]):
+            rep.error("T08", "team-budget.json", "use the post's recorded lane and record the pass with --lane one round post")
         problems = team_budget.over_ceiling(budget, lane, record)
     except (CSError, KeyError, ValueError, OSError) as exc:
         rep.error("T08", "team-budget.json", "the budget record cannot be read (%s)" % exc)
@@ -996,6 +1002,9 @@ def check_spec(path, stage, rep):
     ext = spec.get("ext") if isinstance(spec, dict) else None
     log = ext.get("teamLog") if isinstance(ext, dict) else None
     slides = spec.get("slides") if isinstance(spec, dict) else None
+    if stage == "one":
+        if not isinstance(spec, dict) or spec.get("mode") != "fast" or not isinstance(slides, list) or not 5 <= len(slides) <= 9:
+            rep.error("T03", "spec", "build a 5 to 9 slide carousel with --team-mode fast --lane one")
     if stage in ("fast", "ready") or (stage in ("room", "huddle", "final") and isinstance(slides, list)):
         single = isinstance(spec, dict) and spec.get("format") == "single"
         minimum = 2 if stage == "ready" else 4
@@ -1013,15 +1022,116 @@ def check_spec(path, stage, rep):
     return spec
 
 
+# The full exporter records executions even for clean gates. A preflight or text-only report cannot stand in for it.
+FULL_GATES = set("C1 C2 C3 C4 C5 C6 C7 C8 C9 C10 O1 N1 B1 B2 SRC1 SEN1 SS1 D1 D2 D3 D4 D5 D6 D7 D8 T1 A1 V1 X1".split())
+
+
+def check_one_export(folder, spec, brand, rep):
+    from _cs import publish
+    from delivery import plain, still_cover
+    kit = folder / "kit"
+    manifest = publish.load_manifest(folder) or {}
+    again = "run publish_kit.py export --contact-sheet on this post and brand"
+    fps = publish.fingerprints(spec, brand, folder)
+    if (manifest.get("status") != "current" or manifest.get("specId") != spec["id"] or
+            any(fps[k] != (manifest.get("fingerprints") or {}).get(k) for k in ("script", "design"))):
+        rep.error("T15", "kit", "missing or stale export: " + again)
+        return
+    video = manifest.get("video")
+    still = still_cover(spec, brand)
+    if not still and not video:
+        rep.error("T15", "kit", "the moving cover is missing: " + again)
+    if still and video:
+        rep.error("T15", "kit", "this brand asked for a still cover: " + again + " --video none")
+    files = manifest.get("files") or {}
+    expected = {r["path"] for r in publish.expected_names(spec, ("3x4", "4x5"), video)}
+    expected.update(("qa-report.json", "contact-sheet.png", "caption.txt"))
+    if not expected.issubset(files):
+        rep.error("T15", "kit", "incomplete export: " + again)
+        return
+    for name, info in files.items():
+        file = kit / name
+        if not paths.inside(kit, file) or not file.is_file() or publish.sha256_file(file) != info.get("sha256"):
+            rep.error("T15", name, "exported file missing or changed: " + again)
+            return
+    report = paths.read_json(kit / "qa-report.json")
+    counts = report.get("counts") or {}
+    gates = (report.get("stats") or {}).get("gates") or {}
+    rows = report.get("results")
+    if (report.get("checkpoint") != "exported" or report.get("specId") != spec["id"] or
+            not isinstance(rows, list) or not all(gates.get(g) for g in FULL_GATES) or report.get("status") not in ("pass", "fix", "block")):
+        rep.error("T15", "qa-report.json", "run every text, rendered and export gate: " + again)
+        return
+    if (report["status"] == "block" or counts.get("block") or any(r.get("sev") == "BLOCK" for r in rows)
+            or manifest.get("verdict") == "red" or any(ch.get("state") == "red" for ch in manifest.get("checks", []))):
+        rep.error("T15", "kit", "resolve every BLOCK: use a simpler layout or merge the slide, then " + again)
+    fixes = [r for r in rows if r.get("sev") == "FIX" and not r.get("overridden")]
+    notes = (spec.get("ext") or {}).get("openNotes", [])
+    valid = (isinstance(notes, list) and len(notes) == len(fixes) == counts.get("fix") and len(notes) <= 3
+             and (report["status"] != "fix" or fixes) and all(plain(n) and len(n) <= 160 for n in notes)
+             and len(set(notes)) == len(notes))
+    if valid:
+        for row, note in zip(fixes, notes):
+            slide = re.fullmatch(r"s(\d+)", row.get("slide") or "")
+            if slide and int(slide[1]) not in [int(n) for n in re.findall(r"\d+", note)]:
+                valid = False
+    if not valid:
+        rep.error("T16", "spec.ext.openNotes", "fix the remaining issues or list one short plain sentence per active FIX in report order, "
+                  "including its slide number (max 3). Remove stale notes and keep rule IDs out.")
+
+
+def check_one(path, spec, rep, brand_path):
+    from delivery import figures
+    folder = path.parent
+    if not brand_path:
+        slug = (spec.get("brand") or {}).get("slug") or ""
+        brand_path = folder / "brand.json"
+        if not brand_path.exists() and re.fullmatch(r"[\w-]+", slug):
+            brand_path = paths.post_workspace(path) / "brands" / slug / "brand.json"
+    if not Path(brand_path).is_file():
+        rep.error("T15", "brand", "pass --brand FILE to match the export to the current brand")
+        return
+    brand = paths.read_json(brand_path)
+    if brand.get("slug") != (spec.get("brand") or {}).get("slug"):
+        rep.error("T15", "brand", "pass the same --brand FILE used by the post")
+        return
+    proof = Path(__file__).resolve().parents[2] / "arabic-proofread" / "scripts"
+    for name in ("ortho_lint.py", "bidi_lint.py"):
+        args = [sys.executable, str(proof / name), "--spec", str(path)]
+        if name == "ortho_lint.py":
+            args.extend(("--brand", str(brand_path)))
+        result = subprocess.run(args, capture_output=True, encoding="utf-8")
+        if result.returncode:
+            rep.error("T13", name, "correct the copy and rerun %s --spec FILE: %s" % (name, (result.stdout or result.stderr).strip()[:450]))
+    for where, figure, source in figures(spec):
+        if source is None:
+            rep.error("T14", where, "source %s with claim source, record the creator's exact words, or remove the figure and say why" % figure)
+    check_one_export(folder, spec, brand, rep)
+    review = folder / "review-one.md"
+    if not review.is_file():
+        rep.error("T10", review.name, "open every slide and the sheet, write «فتحت:» with the slide filenames here, then run --seal on this file")
+    else:
+        check_opened(paths.read_text(review), len(spec["slides"]), review.name, rep, only_ship=False, folder=folder, must_exist=True)
+
+
 # ----------------------------------------------------------------------------- driver
-def check_board(text, stage, spec_path=None, today=None, verdicts=()):
+def check_board(text, stage, spec_path=None, today=None, verdicts=(), brand_path=None):
     rep = Report()
     AT_CEILING[0] = False
     CTX["folder"] = Path(spec_path).parent if spec_path else None
     CTX["record"] = bool(spec_path) and (Path(spec_path).parent / "team-budget.json").exists()
     if spec_path:
-        check_budget(spec_path, rep)
+        check_budget(spec_path, rep, stage)
     spec = check_spec(spec_path, stage, rep) if spec_path else None
+    if stage == "one":
+        if not spec_path:
+            rep.error("T98", "spec", "give --spec FILE for the one-message check")
+        elif isinstance(spec, dict) and isinstance(spec.get("slides"), list):
+            try:
+                check_one(Path(spec_path), spec, rep, brand_path)
+            except (OSError, ValueError, KeyError, TypeError, AttributeError, CSError) as exc:
+                rep.error("T15", "one", "check the post files and repeat the full export if damaged (%s)" % exc)
+        return rep
     if spec_path:
         check_handin(spec_path, spec, stage, rep)
     deck = len(spec.get("slides") or []) if isinstance(spec, dict) and isinstance(spec.get("slides"), list) else 0
@@ -1085,6 +1195,7 @@ def main(argv=None):
     ap.add_argument("board", nargs="?", help="the board.md of the post (guided stages only)")
     ap.add_argument("--stage", choices=STAGES, default="final", help="the stage the board must have reached (default: final)")
     ap.add_argument("--spec", help="spec.json: also check spec.ext.teamLog (the Studio's team log)")
+    ap.add_argument("--brand", help="one: brand.json if outside the post workspace")
     ap.add_argument("--verdict", action="append", default=[], help="another reviewer's verdict file to check (qa-card.md and review-final.md are read on their own once the budget record shows them dispatched): a SHIP needs a «فتحت:» line covering every slide; repeat per file")
     ap.add_argument("--seal", metavar="FILE", help="add each listed render's hash to the «فتحت:» line of a verdict file, then exit")
     ap.add_argument("--today", help="the day the platform facts are judged on, YYYY-MM-DD (default: today)")
@@ -1095,8 +1206,8 @@ def main(argv=None):
         return 0
     if not args.board and args.stage in GUIDED_STAGES:
         ap.error("BOARD.md is required for a guided stage")
-    if args.stage in ("fast", "ready") and not args.spec:
-        ap.error("--spec is required for the fast and ready stages")
+    if args.stage in ("fast", "ready", "one") and not args.spec:
+        ap.error("--spec is required for the fast, ready and one stages")
     try:
         raw = Path(args.board).read_text(encoding="utf-8") if args.board else ""
     except FileNotFoundError:
@@ -1110,7 +1221,7 @@ def main(argv=None):
     except ValueError:
         sys.stderr.write("cs-error: E_USAGE: --today is YYYY-MM-DD\n")
         return 64
-    rep = check_board(raw, args.stage, args.spec, today, args.verdict)
+    rep = check_board(raw, args.stage, args.spec, today, args.verdict, args.brand)
     errors, fixes = rep.count("error"), rep.count("fix")
     if args.format == "json":
         print(json.dumps({"ok": errors == 0 and fixes == 0, "stage": args.stage, "counts": {"error": errors, "fix": fixes}, "findings": rep.items},

@@ -34,6 +34,29 @@ def tearDownModule():
     support.cleanup()
 
 
+class OneBuilderTests(unittest.TestCase):
+    def test_one_keeps_fast_mode_two_line_headline_and_its_budget(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            post = Path(tmp)
+            cover = "مكتبك صغير؟\n==جرب الفكرة دي=="
+            script = post / "script.md"
+            script.write_text(cover + "\n---\nجرب كده\n---\nلم الورق\n---\nرتب الكتب\n---\nاحفظ الخطوات", encoding="utf-8")
+            cmd = [sys.executable, str(SCRIPT), "--script", str(script), "--out", tmp, "--brand", str(BRAND),
+                   "--team-mode", "fast", "--lane", "one"]
+            result = subprocess.run(cmd, capture_output=True, encoding="utf-8", env=ENV)
+            self.assertIn(result.returncode, (0, 1, 2), result.stderr)
+            spec = json.loads((post / "spec.json").read_text(encoding="utf-8"))
+            self.assertEqual(spec["mode"], "fast")
+            self.assertEqual(spec["approvals"], {})
+            self.assertEqual(spec["slides"][0]["headline"], cover)
+            record = post / "team-budget.json"
+            self.assertEqual(json.loads(record.read_text(encoding="utf-8"))["lane"], "one")
+            validator = support.load_script("carousel-create", "validate.py")
+            self.assertEqual(validator.team_checks(str(post / "spec.json"), spec, "design"), [])
+            result = subprocess.run(cmd[:-3] + ["guided", "--lane", "one"], capture_output=True, encoding="utf-8", env=ENV)
+            self.assertEqual(result.returncode, 64)
+
+
 class PastedFormatsTests(unittest.TestCase):
     def parse(self, text, digits="western", **options):
         args = argparse.Namespace(no_split2=False, no_split=False, style=None, architecture="news",

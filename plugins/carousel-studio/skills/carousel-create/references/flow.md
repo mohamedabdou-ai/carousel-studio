@@ -1,6 +1,8 @@
-# Flow: guided, team fast and ready-script
+# Guided flow and existing posts
 
-The post moves through five checkpoints (`angle → script → design → ready → exported`). This skill owns the first two. Three moments are **review points for the user**:
+Use `one-message.md` for a new topic, goal, source, picture or speed request. Only the requested cover stop applies there.
+
+The guided post moves through five checkpoints (`angle → script → design → ready → exported`). This skill owns the first two. Three moments are **review points for the user**:
 
 | Review point | Where the user looks | Spec state when it opens | Gates that must be clear |
 |---|---|---|---|
@@ -10,7 +12,7 @@ The post moves through five checkpoints (`angle → script → design → ready 
 
 Why the caption pack is written **before** review point 2: the page moves from Script to Design the instant the user approves, and `design` requires a complete caption pack and `cover.motion`. If the user then edits slides, you refresh what depends on them (section 7).
 
-The first-match router in `SKILL.md` selects the lane. **Guided** stops at the three points; point 2 also locks hook/style on fitted covers and the style sheet. A request for options or the full team selects guided even with source material. **Team fast** follows `rounds.md` section 4: A locks hook/style, B shows QA-cleared, Creative-Director-reviewed Design. Other source material goes there even without a speed request. Ready-script preserves creator words but still has QA export/veto and fresh Creative Director review. All applicable gates remain.
+The first-match router in `SKILL.md` selects the lane. **Guided** stops at the three points; point 2 also locks hook/style on fitted covers and the style sheet. A request for options or the full team selects guided even with source material. **Existing team fast** follows `rounds.md` section 4: A locks hook/style, B shows QA-cleared, Creative-Director-reviewed Design. Ready-script preserves creator words but still has QA export/veto and fresh Creative Director review. All applicable gates remain.
 
 ## 0. Start
 1. Work out what the user wants: a **new post**, **continuing** a post (a spec file, a Studio link, or the conversation), or **editing the copy** of a finished one (section 9).
@@ -88,7 +90,7 @@ The page sets `approvals.script` and moves to `design`. In the guided lane the n
 After the creator approves the design, record creative memory and the final cover together with `brand_io.py remember --slug S --file memory.json --spec spec.json` (add `--approved` for explicit chat approval). In the Claude app and Cowork, the creator exports the Studio kit and posts it by hand. In Claude Code, export with `carousel-design/scripts/publish_kit.py export` and write final alt text from the exported slides (`publish_kit.py alt-brief`, `alt`). For a green kit use the saved browser, service or manual route from onboarding, with manual as the default. Follow `carousel-design/references/publish-flow.md` for the handoff, exact card and live check. A one-message card can precede approval using `--for-approval`. Record approvals after «انشر» and recheck with `--same CODE` before acting. Memory records actual idea/cover/family/move/preset/motion/intent/CTA/verdict and creator feedback; omit pitch/panel fields for rounds that did not run. No memory for abandoned unfinished work. Never mistake a remembered route for permission: the creator's «انشر» to the pre-publish card is the only yes, every time.
 
 ## 8. Special flows
-- **Source material** (article, PDF, notes, transcript): team fast unless options or the full team were requested, then guided; fresh transformed copy and source pack as needed. **Creator's own Reel/post:** ready-script from step 2, keep their hook/order and request approval for added words; no new angle. Spoken openers may be compressed only with creator approval. Never call the carousel a video.
+- **Source material** (article, PDF, notes, transcript): `one` unless options, pitch directions or the full team were requested, then guided; fresh transformed copy and source pack as needed. **Creator's own Reel/post:** ready-script from step 2, keep their hook/order and request approval for added words; no new angle. Spoken openers may be compressed only with creator approval. Never call the carousel a video.
 - **Soft-sell** (offer, results, lead magnet): same flow, `contentType: "soft-sell"`, intent `sell`. Prices, dates, quantities, guarantees and testimonials come only from the user, verbatim; no invented scarcity («آخر القطع»، عرض لفترة محدودة) without a date or quantity the user gave. A keyword-to-DM CTA only with a real asset that is delivered instantly (`cta.md`).
 - **Single post** (`format: "single"`): one `poster` slide (`headline`, optional `kicker`, `sub`, `bullets` ≤ 4, `cta`); no counter, no swipe cue, no bridge; each caption-pack array has one entry; the cover limits apply to the poster.
 - **Different dialect for this post**: set `locale.dialect` for this spec only. Digits and swipe cue stay the brand's. Hooks, deny markers and CTA wording follow the post's dialect.

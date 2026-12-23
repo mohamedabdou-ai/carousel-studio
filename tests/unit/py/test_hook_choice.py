@@ -55,7 +55,7 @@ class ChoiceTests(unittest.TestCase):
         return r.returncode, json.loads(r.stdout)
 
     def test_team_sizes_distinct_covers_and_free_fallback(self):
-        for lane, rows in [("guided", self.rows), ("fast", self.fast)]:
+        for lane, rows in [("guided", self.rows), ("fast", self.fast), ("one", self.fast)]:
             code, out = self.score(rows, lane)
             self.assertEqual(code, 0, out["summary"])
             self.assertEqual(out["top3"][0][:2], "P6")
@@ -72,6 +72,31 @@ class ChoiceTests(unittest.TestCase):
         _, out = self.score(free)
         self.assertEqual(out["ranking"], [free[0]["id"]])
         self.assertFalse(out["summary"]["ok"])
+
+    def test_one_needs_eight_candidates_and_three_families(self):
+        limits = json.loads((CREATE.parent / "data/hooks/scoring.json").read_text(encoding="utf-8"))
+        self.assertEqual(limits["selection"]["lanes"]["one"], {"minCandidates": 8, "minFamilies": 3})
+        self.assertEqual(self.score(self.fast[:-1], "one")[0], 2)
+
+    def test_scored_one_batch_over_twelve_can_be_locked_in_fast_spec(self):
+        extra = dict(self.rows[0], id="another", text="Which basket fits your room?", cover="Which basket fits your room?")
+        batch = [*self.rows, extra]
+        spec = json.loads((ROOT / "tests/fixtures/spec.en.8slides.json").read_text(encoding="utf-8"))
+        spec.update(brand={"slug": self.slug}, mode="fast", ext={"source": "team-script"}, style={"presetId": "creator@1.0"})
+        path = self.save("spec.json", spec)
+        self.save("team-budget.json", {"lane": "one", "dispatches": [], "rounds": []})
+        lab = self.save("lab.json", {"mode": "covers", "specId": spec["id"], "rows": [
+            {"id": r["id"], "preset": "creator", "hero130Px": 18, "counts": {"block": 0, "fix": 0},
+             "arrangement": {"fields": {"headline": r["cover"]}}} for r in batch]})
+        code, out = self.score(batch, "one", "--lab", lab, "--preset", "creator")
+        self.assertEqual(code, 0, out["summary"])
+        checks = self.save("checks.json", {key: dict.fromkeys(("concrete", "reader", "payoff", "open"), True)
+                                           for key in out["top3"]})
+        result = run(CREATE / "spec_edit.py", "--spec", path, "--brand", self.brand, "choose-hook",
+                     "--batch", self.root / "batch.json", "--lab", lab, "--pick", out["top3"][0], "--checks", checks)
+        self.assertIn(result.returncode, (0, 1, 2), result.stderr)
+        self.assertEqual(len(json.loads(path.read_text(encoding="utf-8"))["hook"]["alternates"]), 2)
+        self.assertEqual(self.score(batch, "fast")[0], 2)
 
     def test_template_structure_role_and_missing_pack(self):
         bad = {**self.fast[0], "cover": "My bicycle needs new brakes", "id": "bad"}

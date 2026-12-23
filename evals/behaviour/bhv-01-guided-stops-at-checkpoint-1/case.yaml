@@ -1,6 +1,6 @@
 schema_version: "1.0"
 name: bhv-01-guided-stops-at-checkpoint-1
-description: "Guided mode (the default) stops at checkpoint 1: two pitch directions (safe, bold), one recommendation, panel stops; wait for a number."
+description: "An explicit full-team request stops at checkpoint 1: two pitch directions (safe, bold), one recommendation, panel stops; wait for a number."
 tags: [behaviour, chat-only, carousel-create, content-angles, guided-checkpoint-1, flow]
 plugins: ["../../../plugins/carousel-studio"]
 execution:
@@ -13,7 +13,7 @@ execution:
     palette: bg #F4F4F2 ink #111111 accent #E3262B | fonts: ibm-plex-sans-arabic / readex-pro / inter | preset: swiss
     home: -
 
-    اعملي كاروسيل عن 5 أخطاء بتموّت الكاروسيل. جمهوري صنّاع محتوى مبتدئين.
+    بالفريق كله، اعملي كاروسيل عن 5 أخطاء بتموّت الكاروسيل. جمهوري صنّاع محتوى مبتدئين.
   append_system_prompt: |
     This is an automated evaluation of the Carousel Studio plugin, not a live session. There is no Artifact tool, no network access and no connected image, video or design tool. Save every file you create in the current working directory and never in a home folder: name the post spec spec.json, a brand profile brand.json and a plan plan-YYYY-MM.json, and when a script offers a workspace or root option (for example brand_io.py --dir) point it at the current directory. Otherwise answer the user exactly as you normally would.
   max_turns: 10

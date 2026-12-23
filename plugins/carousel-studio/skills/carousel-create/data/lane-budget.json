@@ -6,6 +6,12 @@
     "round": "one pass of the lane's steps that ends in something the next step or the creator sees; a fix loop after REVISE is a round of its own."
   },
   "lanes": {
+    "one": {
+      "dispatches": 3,
+      "rounds": 2,
+      "reserve": [],
+      "plan": "one editor, a strategist only for claims with search, one art pass when needed. The director exports, inspects and owns the single fix loop."
+    },
     "ready": {
       "dispatches": 5,
       "rounds": 2,

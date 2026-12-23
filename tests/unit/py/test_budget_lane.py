@@ -5,6 +5,7 @@ import io
 import json
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 import b7_support as support
@@ -27,6 +28,35 @@ class BudgetLaneTests(unittest.TestCase):
         with contextlib.redirect_stdout(output), contextlib.redirect_stderr(output):
             rc = self.budget.main(["--post", str(self.post), "--lane", lane, *args])
         return rc, output.getvalue()
+
+    def test_one_never_reserves_and_refuses_a_fourth_call(self):
+        self.assertEqual(self.budget.load_budget()["lanes"]["one"]["reserve"], [])
+        for role in ("cs-arabic-editor", "cs-strategist", "cs-art-director"):
+            self.assertEqual(self.cli("one", "dispatch", role)[0], 0)
+        self.assertEqual(self.cli("one", "dispatch", "cs-qa-producer")[0], 3)
+        self.assertEqual(self.cli("one", "round", "post")[0], 0)
+        self.assertEqual(self.cli("one", "round", "fix")[0], 0)
+        self.assertEqual(self.cli("one", "round", "more")[0], 3)
+
+    def test_local_clock_excludes_two_waits_and_cannot_reset_or_run_after_delivery(self):
+        from datetime import datetime, timedelta, timezone
+        start = datetime(2026, 12, 23, 16, tzinfo=timezone(timedelta(hours=4)))
+        with patch.object(self.budget, "local_now", return_value=start) as now:
+            self.assertNotEqual(self.cli("one", "clock", "resume")[0], 0)
+            for minute, action in [(0, "start"), (2, "wait"), (8, "resume"), (9, "wait"), (12, "resume"), (20, "deliver")]:
+                now.return_value = start + timedelta(minutes=minute)
+                self.assertEqual(self.cli("one", "clock", action)[0], 0, action)
+                before = self.record.read_bytes()
+                self.assertNotEqual(self.cli("one", "clock", action)[0], 0, action)
+                self.assertEqual(before, self.record.read_bytes())
+            now.return_value += timedelta(hours=5)
+            self.assertNotEqual(self.cli("one", "clock", "start")[0], 0)
+            self.assertNotEqual(self.cli("one", "clock", "wait")[0], 0)
+            self.assertIn("11.0 working minutes", self.cli("one", "report")[1])
+            clock = json.loads(self.cli("one", "--format", "json", "report")[1])["clock"]
+            self.assertEqual(clock, json.loads(self.record.read_text(encoding="utf-8"))["clock"])
+            self.assertTrue(clock["startedAt"].endswith("+04:00"))
+            self.assertEqual([clock[k+"Seconds"] for k in ("total", "waiting", "working")], [1200, 540, 660])
 
     def test_director_second_look_names_the_flag_only_while_available(self):
         dispatch = ("dispatch", "cs-creative-director")

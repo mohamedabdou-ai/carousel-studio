@@ -5,6 +5,7 @@ Run: python -m unittest discover -s tests/unit/py -p "test_scripts_help.py"
 
 from __future__ import annotations
 
+import functools
 import os
 import re
 import shutil
@@ -29,6 +30,69 @@ def node_scripts() -> list[Path]:
     found = sorted(SKILLS.glob("*/scripts/*.mjs"))
     found += [REPO / "tools" / n for n in ("build.mjs", "make_examples.mjs")]
     return found
+
+
+@functools.lru_cache(None)
+def recipe_help(path, subcommands):
+    exe = NODE if path.suffix == ".mjs" else sys.executable
+    result = subprocess.run([exe, str(path), *subcommands, "--help"], capture_output=True, encoding="utf-8", env=ENV, timeout=60)
+    if result.returncode:
+        raise AssertionError((path, subcommands, result.stderr))
+    return result.stdout + result.stderr
+
+
+class OneRecipeTests(unittest.TestCase):
+    def test_one_page_and_its_commands(self):
+        from pending_commands import PENDING_COMMANDS
+        root = SKILLS / "carousel-create"
+        page = root / "references/one-message.md"
+        self.assertTrue(page.is_file())
+        self.assertLessEqual(len(page.read_bytes()), 8000)
+        self.assertLess(len((root / "SKILL.md").read_bytes()), 15298)
+        body = page.read_text(encoding="utf-8")
+        folders = {"C": root, "D": SKILLS / "carousel-design", "B": SKILLS / "brand-setup", "P": SKILLS / "arabic-proofread"}
+        commands = re.findall(r"\b(?:python|node) ([A-Z])/([\w-]+\.(?:py|mjs))([^`\n]*)", body)
+        self.assertEqual(len(commands), len(re.findall(r"\b[\w-]+\.(?:py|mjs)\b", body)), "write each command with its interpreter and scripts folder")
+        self.assertGreaterEqual(len(commands), 20)
+        documented_flags = set(re.findall(r"--[a-z][\w-]*", body))
+        checked_flags = set()
+        for folder, name, args in commands:
+            with self.subTest(name=name, arguments=args):
+                path = folders[folder] / "scripts" / name
+                if name == "identity.py" and args.startswith(" compile "):
+                    args += " " + " ".join(re.findall(r"--not [^`]+", body))
+                checked_flags.update(re.findall(r"--[a-z][\w-]*", args))
+                command = name + args
+                if any(command == k or command.startswith(k + " ") for k in PENDING_COMMANDS):
+                    continue
+                self.assertTrue(path.is_file(), path)
+                words = args.split()
+                help_text = recipe_help(path, ())
+                if name in ("brand_io.py", "spec_edit.py", "identity.py"):
+                    depth = 2 if words[0] == "source" else 1
+                    help_text = recipe_help(path, tuple(words[:depth]))
+                    if words[0] in ("claim", "approve"):
+                        self.assertIn(words[1], help_text)
+                elif name == "team_budget.py":
+                    action = words[words.index("--lane") + 2]
+                    sub = recipe_help(path, (action,))
+                    if action == "clock":
+                        self.assertIn(words[words.index(action) + 1], sub)
+                    help_text += sub
+                elif name == "plates.mjs" and words[0] == "shot":
+                    help_text = recipe_help(path, ("shot",))
+                    self.assertIn(words[1], help_text)
+                elif name == "publish_kit.py":
+                    self.assertIn(words[0], help_text)
+                elif name == "validate.py":
+                    self.assertIn(words[0], help_text)
+                for flag in re.findall(r"--[\w-]+", args):
+                    self.assertRegex(help_text, re.escape(flag) + r"(?![\w-])", command)
+        self.assertEqual(documented_flags, checked_flags, "put every flag on its command")
+        timer = root / "scripts/team_budget.py"
+        for action in re.findall(r"`clock (\w+)`", body):
+            self.assertIn(action, recipe_help(timer, ("clock",)))
+        self.assertIn("report", recipe_help(timer, ()))
 
 
 class HelpTests(unittest.TestCase):

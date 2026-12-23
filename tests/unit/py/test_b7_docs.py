@@ -367,10 +367,13 @@ class WaveTwoLaneContracts(unittest.TestCase):
         self.assertIn("زي ما تشوف", next(c for c in cases if c["id"] == 2)["prompt"])
         behaviour = self.repo / "evals/behaviour"
         one = (behaviour / "bhv-01-guided-stops-at-checkpoint-1/case.yaml").read_text(encoding="utf-8")
+        self.assertIn("بالفريق كله", one)
         self.assertIn("two pitch directions", one)
         self.assertNotIn("at least 5 numbered angles", one)
         for name in ("bhv-02-fast-mode-valid-spec", "bhv-22-slide-count-warning"):
-            self.assertIn("زي ما تشوف", (behaviour / name / "case.yaml").read_text(encoding="utf-8"))
+            prompt = (behaviour / name / "case.yaml").read_text(encoding="utf-8")
+            self.assertIn("زي ما تشوف", prompt)
+            self.assertIn("team-budget.json", prompt)
 
     def test_contract_chunk_ceiling_and_c6_fallback_agree_with_the_gates(self):
         contract = (self.repo / "docs/CONTRACT.md").read_text(encoding="utf-8")

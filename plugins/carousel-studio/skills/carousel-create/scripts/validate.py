@@ -383,7 +383,7 @@ def team_checks(path, spec, checkpoint):
         data = json.loads(record.read_text(encoding="utf-8-sig"))
     except (OSError, ValueError):
         return [{"path": where, "message": "this post was made by the 2.0 team and has no budget record (team-budget.json beside the spec): run team_budget.py before each Agent call and each round | البوست ده من فريق 2.0 ومفيش سجل ميزانية جنبه"}]
-    if not isinstance(data, dict) or data.get("lane") not in ("ready", "fast", "guided", "redesign"):
+    if not isinstance(data, dict) or data.get("lane") not in ("one", "ready", "fast", "guided", "redesign"):
         return [{"path": where, "message": "the budget record names no lane (team_budget.py --lane L init) | سجل الميزانية من غير مسار"}]
     if CHECKPOINTS.index(checkpoint) >= CHECKPOINTS.index("ready") and not data.get("rounds"):
         return [{"path": where, "message": "the budget record counts no round: the team's rounds were not recorded (team_budget.py round NAME) | الجولات ماتسجلتش"}]

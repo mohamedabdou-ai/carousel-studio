@@ -136,7 +136,7 @@ async function main() {
     return;
   }
   if (process.argv.includes("--help")) {
-    console.log("node identity_sheet.mjs --file DRAFT [--file DRAFT2] --brand FILE --out DIR [--spec POST] [--format json|text]");
+    console.log("usage: node identity_sheet.mjs --file DRAFT [--file DRAFT2] --brand FILE --out DIR [--spec POST] [--format json|text]");
     return;
   }
   let lang="eg", json=process.argv.includes("json");

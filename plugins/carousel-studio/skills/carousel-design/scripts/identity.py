@@ -17,9 +17,9 @@ from pathlib import Path
 sys.dont_write_bytecode = True
 # ruff: noqa: E402  # Disable bytecode before loading the bundled helpers.
 from _cs import CSError, approval, canon, identity as I, paths, publish, schema, studio_page, text
-from identity_art import Refusal, embedded, picture, proposals, roles, unpack_picture, write_picture
-from identity_templates import REQUIRED, own_templates, proofs, recover
-from identity_words import DIALECTS, label, sample, say
+from _cs.identity_art import Refusal, embedded, picture, proposals, roles, unpack_picture, write_picture
+from _cs.identity_templates import REQUIRED, own_templates, proofs, recover
+from _cs.identity_words import DIALECTS, label, sample, say
 
 SIZE = 150_000
 SLUG = re.compile(r"[a-z0-9][a-z0-9-]{1,39}")

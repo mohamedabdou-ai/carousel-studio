@@ -16,7 +16,7 @@ from collections import Counter
 from pathlib import Path
 from xml.etree import ElementTree
 
-from _cs import canon, color, identity as I, paths, publish
+from . import canon, color, identity as I, paths, publish
 
 CAP = 2_000_000
 MIME = {"png": "image/png", "svg": "image/svg+xml", "jpg": "image/jpeg", "jpeg": "image/jpeg", "webp": "image/webp"}
@@ -158,7 +158,7 @@ def svg_info(data):
 def inspect_browser(file, mode):
     try:
         result = subprocess.run(
-            ["node", str(Path(__file__).with_name("pose_image.mjs")), mode, str(file)],
+            ["node", str(Path(__file__).resolve().parents[1] / "pose_image.mjs"), mode, str(file)],
             capture_output=True,
             encoding="utf-8",
             timeout=35,
