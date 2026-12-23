@@ -192,7 +192,7 @@ async function contrastMeasure(slideEl, tokens) {
 CS.qa = {
   splitCover: splitCover,
   version: QA.ENGINE,
-  _: { gates: QA.gates, slideFields },
+  _: { gates: QA.gates, slideFields, dom: { collectTexts, domBackground, domKey, intersects, lumOf, lumRatio, paintVisible, paintedBox, param, parseCssColor } },
 
   /** qa-rules.json with every $platform reference resolved. */
   rules() {

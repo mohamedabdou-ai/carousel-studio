@@ -177,3 +177,40 @@ test('rendered copy, art floors, contrast and native anchors are deterministic',
     });
   });
 });
+
+test('words of a free design that something is drawn over are a BLOCK, and deliberate overlaps are not', async t => {
+  await withQav(async h => {
+    const at = (x, y, w, h, style, inner = '') => `<div style="position:absolute;left:${x}px;top:${y}px;width:${w}px;height:${h}px;${style}">${inner}</div>`;
+    const words = (style = '', key = 'body', text = 'كلام واضح هنا') => `<p data-field="${key}" data-slot-key="s02.${key}" style="margin:0;position:absolute;left:200px;top:300px;width:500px;font-size:60px;line-height:90px;${style}">${text}</p>`;
+    const page = (inner, chrome = '') => `<div class="cs-content cs-free">${inner}</div>${chrome}`;
+    const run = async html => Array.from(await h.runGates(html, ['D2.text-covered'])).map(f => [f.el, f.sev]);
+    const body = [['s02.body', 'BLOCK']], dot = '<i style="flex:none;width:12px;height:12px;border-radius:50%;background:#111"></i>';
+    const jar = frame => page(`<div style="display:flex;flex-direction:column">
+      <div style="align-self:flex-start;box-sizing:border-box;width:220px;height:340px;padding:12px 36px;border:5px solid #111;display:flex;flex-wrap:wrap;gap:12px;align-content:center;${frame}">${dot.repeat(99)}</div>
+      <p data-field="body" data-slot-key="s02.body" style="margin:0;font-size:46px;line-height:66px">المية بتسحب منها بسرعة</p></div>`);
+    const footer = top => `<footer class="cs-footer" style="position:absolute;left:480px;top:${top}px;width:160px"><span style="background:#e9e4da;border-radius:99px;font-size:30px">7 من 8</span></footer>`;
+    const giant = w => page(`<b data-field="ord" data-slot-key="s02.ord" style="position:absolute;left:200px;top:100px;font-size:400px;line-height:1">8</b>` + at(200, 100, w, 460, 'background:#fc3'));
+    const cases = {
+      'a card laid on the words': [page(words() + at(480, 280, 300, 130, 'background:#fff')), body],
+      'a turned card': [page(words() + at(480, 280, 300, 130, 'background:#fff;transform:rotate(8deg)')), body],
+      'an icon in front of them': [page(words() + '<span data-icon="star" style="position:absolute;left:480px;top:290px;width:110px;height:110px;color:#c0182f"></span>'), body],
+      'dots of the words\u2019 colour that spill out of their box': [jar(''), body],
+      'two texts in two colours': [page(words() + words('color:#c0182f', 'bridge', 'سطر تاني فوقه')), [['s02.body', 'BLOCK'], ['s02.bridge', 'BLOCK']]],
+      'the page counter': [page(words(), footer(600)), body],
+      'a giant numeral behind a panel': [giant(400), [['s02.ord', 'BLOCK']]],
+      'dots that stay in their box': [jar('overflow:hidden'), []],
+      'the page counter under them': [page(words(), footer(700)), []],
+      'a numeral half behind a panel': [giant(90), []],
+      'a card behind the words': [page(at(150, 260, 600, 200, 'background:#fff;border:4px solid #111') + words()), []],
+      'a highlight behind part of them': [page(at(480, 320, 160, 60, 'background:#ffd23f') + words()), []],
+      'a sticker on the corner of their card': [page(at(150, 200, 600, 260, 'background:#fff;border:4px solid #111') + words() + at(110, 170, 90, 90, 'background:#111;transform:rotate(9deg)')), []],
+      'a number in its own tile on the edge of a card': [page(at(150, 340, 600, 300, 'background:#fff') + at(400, 280, 130, 130, 'background:#111;color:#fff', '<b data-field="ord" data-slot-key="s02.ord" style="font-size:90px;line-height:130px">12</b>')), []],
+      'a faint word behind them': [page(words('font-size:190px;color:#eee', 'ghost') + words()), []],
+      'a line that strikes them out': [page(words() + at(350, 344, 360, 8, 'background:#c0182f')), []],
+      'a fade': [page(words() + at(150, 280, 600, 130, 'background:linear-gradient(rgba(255,255,255,0),#fff)')), []],
+      'a highlighter that multiplies': [page(words() + at(480, 320, 160, 60, 'background:#ffd23f;mix-blend-mode:multiply')), []],
+      'an engine layout': [`<div class="cs-content">${words() + at(480, 280, 300, 130, 'background:#fff')}</div>`, []]
+    };
+    for (const [name, [html, want]] of Object.entries(cases)) await t.test(name, async () => assert.deepEqual(await run(html), want));
+  });
+});

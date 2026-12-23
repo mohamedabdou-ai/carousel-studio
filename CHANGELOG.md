@@ -35,6 +35,7 @@ All notable changes to Carousel Studio (كاروسيل ستوديو) are recorde
 - A screenshot cropped again keeps the edges you named, and a picture that is no longer used can be removed without touching the original.
 - A figure you vouched for stays settled when the sentence around it is reworded, and comes back for review only when the figure, its unit or its subject changes.
 - A free design with a rule the page does not allow is refused before it is saved, with the slide, the line and what to write instead.
+- Words that sit under the page counter, a shape or other words on a hand-designed slide now stop the export. They used to pass every check.
 - The closing slide prints one call to action in all seven looks.
 - A circled word stays readable on its own chip, and the marked words of a cover leave with their tails whole when it moves.
 - Brackets, slashes and version names keep their place inside an Arabic sentence.
