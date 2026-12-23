@@ -155,6 +155,10 @@ class Semantics(unittest.TestCase):
         self.assertEqual(icons.concepts("كيكتب", "eg"), [])
         self.assertEqual(icons.concepts("ميتقراش", "eg")[0]["id"], "reading", "ma + verb + sh is read through")
 
+    def test_coffee_beans_are_not_milk(self) -> None:
+        self.assertEqual(icons.concepts("البن عندك فقد ريحته", "eg")[0]["id"], "coffee")
+        self.assertEqual(icons.concepts("كوباية لبن قبل النوم", "eg")[0]["id"], "milk-dairy")
+
     def test_a_negation_puts_slash_on_the_concepts_own_icon_and_never_picks_the_alert_icon(self) -> None:
         r = icons.find("السر مش في التصميم", "eg", k=12)
         self.assertEqual(r[0]["concept"], "design")
