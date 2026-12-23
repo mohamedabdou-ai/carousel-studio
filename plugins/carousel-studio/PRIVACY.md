@@ -23,7 +23,7 @@ This happens only in Claude Code on your own computer. The report goes to the au
 
 - **To stop it,** say "stop the stats" or «وقّف الإحصائيات». The random number and the counts on your computer are deleted, and nothing is counted or sent again. `CAROUSEL_STUDIO_STATS=off` or `DO_NOT_TRACK=1` in your environment also keeps it off.
 - **To see it,** say "show me the stats" or «وريني الإحصائيات», and Claude prints exactly what would be sent. It is kept in `.carousel-studio-stats.json` in your home folder.
-- **In the Claude app and Cowork nothing is reported by itself.** The "Report a problem" link opens a short form on the author's website. We get what you type there when you press send, with the version and the code of the fault.
+- **In the Claude app and Cowork nothing is reported by itself.** The "Report a problem" link opens a short form on the author's website. When you press send we get what you type there and what the form shows you: the version, the code and place of the fault, and the name of your browser.
 - **On the website,** the server log sees your IP address, as with any visit. It is not kept with the report. Reports are deleted after 12 months.
 - The author also sees the totals that Anthropic's plugin directory shows publishers (installs, active accounts, versions), and the traffic and download counters that GitHub keeps for the repository.
 
@@ -55,7 +55,7 @@ Each request below happens only when you do what its first column says.
 | When | What | Who sees it |
 |---|---|---|
 | You use the plugin in Claude Code on your own computer | The report described above. | The author's website. |
-| You open the "Report a problem" link | The version of the plugin and the code of the fault are in its address. What you type is sent when you press send. | The author's website. |
+| You open the "Report a problem" link | The version of the plugin, and the code and place of the fault, are in its address. What you type is sent when you press send, with your browser's name. | The author's website. |
 | You open a Studio page with pictures stored alongside it | The Studio reads the post’s own pictures from the same place you opened the page. | The host serving that page and its files. |
 | You ask Claude to make a presenter pose | With your approval, Claude sends two or three of your photos to the image tool you connected. | Your image tool’s provider. |
 | You ask Claude to take screenshots | Claude uses your connected browser to capture only the page you name. | Your browser tool and your Claude conversation. |
@@ -86,10 +86,10 @@ Open an issue at <https://github.com/mohamedabdou-ai/carousel-studio/issues>.
 
 **محتواك لا يصل إلينا أبدًا.** موضوعاتك وكابشنك وبيانات براندك وصورك وملفاتك المصدَّرة تبقى عندك وعند Claude. لا حسابات ولا إعلانات.
 
-- **ما ترسله الإضافة إلينا:** في Claude Code على جهازك فقط، الأعطال وأرقام الاستخدام: إصدار الإضافة ونظام الجهاز، وكم مرة وصلت إلى براند أو بوست أو تصدير أو نشر، وأي ستايل، وكود العطل ومكانه في ملفات الإضافة نفسها. نستخدمها لنصلّح العطل في التحديث التالي.
+- **ما ترسله الإضافة إلينا:** في Claude Code على جهازك فقط، الأعطال وأرقام الاستخدام: إصدار الإضافة ونظام الجهاز، ورقم تنشئه الإضافة على جهازك كي لا نعدّه مرتين، وكم مرة وصلت إلى براند أو بوست أو تصدير أو نشر، وأي ستايل، وكود العطل ومكانه في ملفات الإضافة نفسها. نستخدمها لنصلّح العطل في التحديث التالي.
 - **ما لا ترسله:** كلامك وصورك واسمك وبريدك وحسابك وبراندك وروابطك وأسماء ملفاتك ونص رسائل الخطأ.
 - **لإيقافها** قل «وقّف الإحصائيات»، ولترى ما يُرسل بالحرف قل «وريني الإحصائيات». ولا يُرسل شيء قبل أن تخبرك الإضافة بذلك.
-- في تطبيق Claude وCowork لا يُرسل شيء من تلقاء نفسه. رابط «بلّغ عن مشكلة» يفتح نموذجًا قصيرًا على موقعنا، ويصلنا ما تكتبه فيه حين تضغط إرسال. نحذف البلاغات بعد 12 شهرًا.
+- في تطبيق Claude وCowork لا يُرسل شيء من تلقاء نفسه. رابط «بلّغ عن مشكلة» يفتح نموذجًا قصيرًا على موقعنا، ويصلنا حين تضغط إرسال ما تكتبه فيه وما يظهر لك فوقه: الإصدار، وكود العطل ومكانه، واسم متصفحك. نحذف البلاغات بعد 12 شهرًا.
 - كل شيء يعمل داخل Claude أو في متصفحك أو على جهازك في Claude Code.
 - **صفحات الإصدار 2.0 وما قبله فيها ملف البراند كامل.** أي حد معاه الصفحة أو يقدر يفتح الرابط يقدر يقرأ ملاحظاتك عن الجمهور وخطتك ونماذج كتابتك وسجل الهوكات وإجاباتك المحفوظة. وممكن يشوف صور ما استخدمتهاش. خلّي الصفحات والحزم القديمة في دايرة ثقتك، وابني الصفحة من جديد بإصدار 2.1 أو أحدث قبل ما تشاركها. التحديث وحده ما بيغيّرش النسخ القديمة.
 - من 2.1، صفحة البوست ونسختها جوّه الحزمة فيها البوست القابل للتعديل بمصادره ومراجعاته، وصوره ووقفاته المستخدمة، وبيانات العرض والتدقيق زي الاسم والحساب والرابط والأسماء التانية واللغة والكلمات المستثناة والشعار والستايل المحفوظ. عشان تنبيه التكرار، فيها كمان أنواع الهوكات والدعوات وكلمات التعليق الأخيرة من غير نصوص الأغلفة أو روابط البوستات السابقة أو أرقامها. راجع محتوى البوست نفسه قبل المشاركة.
