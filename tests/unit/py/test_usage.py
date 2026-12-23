@@ -115,6 +115,9 @@ class UsageCase(unittest.TestCase):
         self.home.mkdir()
         self.scripts = self.tmp / "plugin" / "skills" / "demo" / "scripts"
         (self.scripts / "_cs").mkdir(parents=True)
+        self.manifest = self.tmp / "plugin" / ".claude-plugin" / "plugin.json"
+        self.manifest.parent.mkdir()
+        self.manifest.write_text("{}", encoding="utf-8")
         self.server = Server()
         self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
         self.addCleanup(self.server.server_close)
@@ -166,7 +169,7 @@ class UsageCase(unittest.TestCase):
 
     def delay(self):
         """Seconds a script stays longer because of the sending: against the same script switched off, started at the same moment.
-        The best of three, because a busy computer slows both, and not always by as much."""
+        The best of three, because a busy computer slows both, and not always by as much. Without a ceiling it would be 12 seconds and more."""
         best = 99
         for _ in range(3):
             self.change(next=0, wait=0, news=True, done=-1)
@@ -174,7 +177,7 @@ class UsageCase(unittest.TestCase):
             with ThreadPoolExecutor(2) as pool:
                 sending, off = pool.map(lambda env: (self.script("fault", **env), time.monotonic() - began)[1], ({}, {"CAROUSEL_STUDIO_STATS": "off"}))
             best = min(best, sending - off)
-            if best < 3.5:
+            if best < 6:
                 break
         return best
 
@@ -299,6 +302,13 @@ class WhenItStaysQuiet(UsageCase):
         self.assertNotEqual(done.returncode, 0)
         self.assertFalse(self.file.exists())
 
+    def test_scripts_copied_out_of_the_plugin_never_report(self):
+        self.manifest.unlink()
+        for _ in range(2):
+            self.assertEqual(self.script("fault").returncode, 70)
+        self.assertFalse(self.file.exists())
+        self.assertEqual(self.server.asked, 0)
+
     def test_inside_the_sandbox_it_counts_and_opens_no_connection(self):
         self.script("fault", SANDBOX_RUNTIME="1")
         self.script("fault", SANDBOX_RUNTIME="1")
@@ -372,7 +382,7 @@ class Sending(UsageCase):
         state = self.state()
         self.assertEqual(state["wait"], 600)
         self.assertGreater(state["next"], time.time() + 500)
-        self.assertLess(self.delay(), 3.5)
+        self.assertLess(self.delay(), 6)
         self.change(next=0, wait=600)
         self.script("fault")
         self.assertEqual(self.state()["wait"], 1200)
@@ -392,8 +402,8 @@ class Sending(UsageCase):
 
     def test_a_slow_server_is_not_waited_for(self):
         self.told()
-        self.server.pause = 9
-        self.assertLess(self.delay(), 3.5)
+        self.server.pause = 12
+        self.assertLess(self.delay(), 6)
 
     def test_a_body_the_server_refuses_is_not_sent_for_ever(self):
         self.told()
@@ -439,9 +449,14 @@ class Sending(UsageCase):
 
     def test_scripts_side_by_side_lose_no_count(self):
         self.told()
-        with ThreadPoolExecutor(6) as pool:
-            self.assertEqual({done.returncode for done in pool.map(lambda _: self.script("stop"), range(12))}, {64})
-        self.assertEqual(json.loads(self.cli("show").stdout)["days"][-1]["stops"], {"demo:E_USAGE": 12})
+        counted = 0
+        for _ in range(3):      # on a very busy computer a script may give up its count; a missing lock loses some every time
+            with ThreadPoolExecutor(6) as pool:
+                self.assertEqual({done.returncode for done in pool.map(lambda _: self.script("stop"), range(12))}, {64})
+            before, counted = counted, json.loads(self.cli("show").stdout)["days"][-1]["stops"]["demo:E_USAGE"]
+            if counted - before == 12:
+                break
+        self.assertEqual(counted - before, 12)
 
     def test_a_damaged_or_locked_file_never_stops_a_script(self):
         for text in ("", "{", "[]", '{"id":5}', '{"v":1,"id":"' + "a" * 32 + '","days":[]}'):

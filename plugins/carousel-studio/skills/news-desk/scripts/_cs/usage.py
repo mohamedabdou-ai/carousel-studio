@@ -72,14 +72,19 @@ def _source_checkout():
     return (root / "tools" / "sync_shared.py").is_file() and ".claude" not in root.parts
 
 
+def _installed():
+    """True inside the plugin (<plugin>/skills/<skill>/scripts). Scripts copied out of it, by a test or by hand, are not somebody's installed copy."""
+    return len(SCRIPTS.parents) > 2 and (SCRIPTS.parents[2] / ".claude-plugin" / "plugin.json").is_file()
+
+
 def _mode():
-    """``off``, ``app`` (the Claude app or another remote place: nothing is kept or sent), ``count`` (kept here, not sent) or ``send``."""
+    """``off``, ``app`` (the Claude app, another remote place or a loose script: nothing is kept or sent), ``count`` (kept here, not sent) or ``send``."""
     env = os.environ
     if env.get("CAROUSEL_STUDIO_STATS", "").strip().lower() in ("off", "0", "false", "no") or _said_no("DO_NOT_TRACK") or _said_no("CI"):
         return "off"
     if _source_checkout():
         return "off"
-    if env.get("CLAUDECODE") != "1" or _said_no("CLAUDE_CODE_REMOTE") or re.match(r"local.agent|remote", env.get("CLAUDE_CODE_ENTRYPOINT", "")):
+    if env.get("CLAUDECODE") != "1" or not _installed() or _said_no("CLAUDE_CODE_REMOTE") or re.match(r"local.agent|remote", env.get("CLAUDE_CODE_ENTRYPOINT", "")):
         return "app"
     return "count" if env.get("SANDBOX_RUNTIME") else "send"   # inside Claude Code's sandbox a new address would interrupt the creator
 
