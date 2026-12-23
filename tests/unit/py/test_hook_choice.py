@@ -70,8 +70,8 @@ class ChoiceTests(unittest.TestCase):
         self.assertEqual(self.score(free)[0], 0)
         free[0] = self.fast[0]
         _, out = self.score(free)
-        self.assertEqual(out["ranking"], [free[0]["id"]])
-        self.assertFalse(out["summary"]["ok"])
+        self.assertEqual(set(out["ranking"]), {r["id"] for r in free})
+        self.assertTrue(out["summary"]["ok"])
 
     def test_one_needs_eight_candidates_and_three_families(self):
         limits = json.loads((CREATE.parent / "data/hooks/scoring.json").read_text(encoding="utf-8"))
@@ -110,6 +110,60 @@ class ChoiceTests(unittest.TestCase):
         self.assertEqual(code, 0, out["summary"])
         self.assertIn("desk", out["notes"][0])
 
+    def choose_rendered(self, ids, pick, *, unchecked=(), small=None, lang="en"):
+        brand = json.loads(self.brand.read_bytes())
+        brand["locale"]["uiDialect"] = lang
+        self.save("brands/" + self.slug + "/brand.json", brand)
+        spec = json.loads((ROOT / "tests/fixtures/spec.en.8slides.json").read_bytes())
+        spec.update(brand={"slug": self.slug}, mode="fast", intent="save", awareness="problem",
+                    ext={"source": "team-script"}, style={"presetId": "creator@1.0"})
+        path = self.save("spec.json", spec)
+        self.save("team-budget.json", {"lane": "one", "dispatches": [], "rounds": []})
+        frames = [{"id": r["id"], "preset": "creator", "hero130Px": 11.75 if small == r["id"] else 18,
+                   "counts": {"block": 0, "fix": 0}, "arrangement": {"fields": {"headline": r["cover"]}}}
+                  for r in self.fast if r["id"] in ids]
+        checks = {cid: dict.fromkeys(("concrete", "reader", "payoff", "open"), True) for cid in ids if cid not in unchecked}
+        return run(CREATE / "spec_edit.py", "choose-hook", "--brand", self.brand, "--spec", path, "--format", "json",
+                   "--batch", self.save("batch.json", self.fast), "--lab", self.save("lab.json", {
+                       "mode": "covers", "specId": spec["id"], "rows": frames}), "--pick", pick,
+                   "--checks", self.save("checks.json", checks))
+
+    def test_fitted_free_row_and_two_cover_fallback_preserve_two_distinct_alternates(self):
+        row = self.fast[0]
+        row.pop("templateId")
+        row["freeReason"] = "The reader asked about this particular shelf."
+        for ids in (["P60", "P40"], ["P60", "P61"], ["P60", "P40", "P30"]):
+            result = self.choose_rendered(ids, "P60")
+            self.assertIn(result.returncode, (0, 1, 2), result.stderr)
+            hook = json.loads((self.root / "spec.json").read_bytes())["hook"]
+            self.assertEqual(hook["source"], "free")
+            self.assertEqual(len({h["cover"] for h in [hook, *hook["alternates"]]}), 3)
+            if len(ids) == 2:
+                self.assertIn("fewer than three", json.loads(result.stdout)["hookCheck"].lower())
+                self.assertEqual(hook["alternates"][0]["candidateId"], ids[1])
+
+    def test_choice_reasons_distinguish_template_measurement_review_and_render(self):
+        self.fast.append(dict(self.fast[0], id="bad", cover="A different phrase", text="A different phrase"))
+        result = self.choose_rendered(["P60", "P40", "P30"], "P40", small="P40", unchecked=["P30"])
+        self.assertEqual(result.returncode, 64)
+        for cause in ("P61", "not rendered", "P40", "11.75", "130 px", "bad", "skeleton", "P30", "not checked", "P60"):
+            self.assertIn(cause, result.stderr)
+        result = self.choose_rendered(["P60", "P40", "P30"], "P60", lang="msa-white")
+        self.assertIn(result.returncode, (0, 1, 2), result.stderr)
+        line = json.loads(result.stdout)["hookCheck"]
+        self.assertIn("الشريحة", line)
+        self.assertIn("سؤال", line)
+        self.assertNotRegex(line, "سلايد|بيبقى|يسيب|مش ")
+
+    def test_pick_is_from_checked_fitted_top_three_in_order(self):
+        ids = ["P60", "P61", "P40", "P30", "P10"]
+        refused = self.choose_rendered(ids, "P61")
+        self.assertEqual(refused.returncode, 64, refused.stderr)
+        _, scored = self.score(self.fast, "one", "--lab", self.root / "lab.json", "--preset", "creator")
+        self.assertIn(", ".join(scored["top3"]), refused.stderr)
+        promoted = self.choose_rendered(ids, "P61", unchecked=["P60"])
+        self.assertIn(promoted.returncode, (0, 1, 2), promoted.stderr)
+
     def test_clamped_judge_and_ready_script(self):
         _, out = self.score(self.fast, "fast", "--judge", self.save("judge.json", {"P60": 999, "P61": -40}))
         self.assertEqual([r["J"] for r in out["results"][:2]], [40, 0])
@@ -146,6 +200,8 @@ class ChoiceTests(unittest.TestCase):
         self.assertEqual(selected["slides"][0]["headline"], next(r["cover"] for r in self.fast if r["id"] == pick))
         self.assertNotIn("sub", selected["slides"][0])
         self.assertNotIn("kicker", selected["slides"][0])
+        for key in ("perSlide", "alt"):
+            pack[key][0] = selected["slides"][0]["headline"]
         for field in ("firstLine", "keywordLine", "body", "perSlide", "alt"):
             with self.subTest(field=field):
                 self.assertEqual(selected["captionPack"][field], pack[field])
@@ -179,6 +235,8 @@ class ChoiceTests(unittest.TestCase):
         result = run(CREATE/"spec_edit.py", *flags)
         self.assertEqual(result.returncode, 64, result.stderr)
         self.assertIn("FIX", result.stderr)
+        self.assertIn("failed: reader", result.stderr)
+        self.assertNotIn(pick + " (FIX: not checked", result.stderr)
         self.assertEqual(before, self.spec.read_bytes())
         checks[pick]["reader"] = True
         self.save("checks.json", checks)

@@ -217,9 +217,21 @@ def scalar_override(assignment):
     return key, value
 
 
-CHECKS = {"concrete": ("رقم أو شيء ملموس", "number or object"), "reader": ("القارئ هو البطل", "reader is the subject"),
-          "payoff": ("الوعد في سلايد 2", "slide 2 pays off"), "size": ("مقروء عند 130 بكسل", "130 px size floor"),
-          "open": ("السطر الثاني يسيب السؤال مفتوح", "second line keeps the gap")}
+CHECKS = ("concrete", "reader", "payoff", "size", "open")
+CHECK_LABELS = {
+    "en": ("number or object", "reader is the subject", "slide 2 pays off", "130 px size floor", "second line keeps the gap"),
+    "eg": ("رقم أو حاجة ملموسة", "القارئ هو البطل", "الوعد في سلايد 2", "مقروء عند 130 بكسل", "السطر التاني بيسيب السؤال مفتوح"),
+    "gulf": ("رقم أو شي ملموس", "القارئ هو البطل", "الوعد في السلايد الثاني", "واضح عند 130 بكسل", "السطر الثاني يخلّي السؤال مفتوح"),
+    "levant": ("رقم أو شي ملموس", "القارئ هو البطل", "الوعد بالسلايد التاني", "واضح عند 130 بكسل", "السطر التاني بيترك السؤال مفتوح"),
+    "msa-white": ("رقم أو شيء ملموس", "القارئ هو البطل", "الوعد في الشريحة الثانية", "مقروء عند 130 بكسل", "السطر الثاني يترك السؤال مفتوحًا"),
+}
+SHORTLIST = {
+    "en": ("Choose from these eligible covers in rank order", "Fewer than three families fit. Kept two alternative headlines."),
+    "eg": ("اختار من الأغلفة المناسبة بالترتيب", "اللي نفع أقل من تلات أنواع. احتفظت بعنوانين بديلين."),
+    "gulf": ("اختر من هالأغلفة المناسبة بالترتيب", "اللي ناسب أقل من ثلاثة أنواع. خلّيت لك عنوانين بديلين."),
+    "levant": ("اختار من هالأغلفة المناسبة بالترتيب", "اللي زبط أقل من تلات أنواع. خلّيتلك عنوانين بديلين."),
+    "msa-white": ("اختر من الأغلفة المناسبة بالترتيب", "ناسب الغلاف أقل من ثلاثة أنواع. احتفظت بعنوانين بديلين."),
+}
 
 
 def hook_check(ctx, row, checks, dialect):
@@ -227,10 +239,50 @@ def hook_check(ctx, row, checks, dialect):
     verdicts = {**checks, "size": row.get("fit", {}).get("hero130Px", 0) >= 14}
     ok = all(verdicts.get(key) is True for key in CHECKS)
     family = ctx.families[row["family"]]
-    items = " · ".join(("✓ " if verdicts.get(k) is True else "□ ") + labels[en] for k, labels in CHECKS.items())
+    items = " · ".join(("✓ " if verdicts.get(k) is True else "□ ") + label
+                       for k, label in zip(CHECKS, CHECK_LABELS[dialect]))
     label = ("PASS" if ok else "FIX") if en else ("سليم" if ok else "تعديل")
-    lang = "en" if en else "ar"
-    return ok, "%s %s | %s | %s | %s" % (family["code"], family["label"][lang], family["fails"][lang], items, label)
+    # The library's Arabic family names and cautions are Egyptian copy.
+    name = family["code"]
+    if dialect in ("en", "eg"):
+        lang = "en" if en else "ar"
+        name += " %s | %s" % (family["label"][lang], family["fails"][lang])
+    return ok, "%s | %s | %s" % (name, items, label)
+
+
+def ineligible(row, checks, dialect, ui):
+    en = ui == "en"
+    if row.get("provenanceError"):
+        reason = row["provenanceError"]
+        if en:
+            return "template refused: " + reason
+        key = next((k for k in ("family", "role", "templateId", "dialect", "skeleton", "freeReason") if k in reason), "cover")
+        return "رفض القالب العنوان لاختلاف " + key + (" " + reason.split(": ", 1)[1] if ": " in reason else "")
+    if row["failed"]:
+        return ", ".join(row["failed"])
+    if row["dialect"] != dialect:
+        return "dialect differs from the post" if en else "اللهجة مختلفة عن المنشور"
+    if not row["slide2"].strip():
+        return "missing slide2" if en else "نص الشريحة الثانية ناقص"
+    if "fit" not in row:
+        reason = row.get("fitError", "not rendered yet")
+        if en:
+            return reason
+        if "measured" in row:
+            return "لا يناسب عرض 130 بكسل (القياس %s بكسل)" % row["measured"]
+        if reason == "not rendered yet":
+            return "لم يُعرض بعد"
+        return "تعذّر العرض" if reason.startswith("render error") else "العنوان المعروض مختلف"
+    marks = checks.get(row["id"])
+    marks = marks if isinstance(marks, dict) else {}
+    unchecked = [k for k in CHECKS if k != "size" and k not in marks]
+    failed = [k for k in CHECKS if k != "size" and k in marks and marks[k] is not True]
+    issues = []
+    if unchecked:
+        issues.append(("not checked: " if en else "لم يُراجع بعد: ") + ", ".join(unchecked))
+    if failed:
+        issues.append(("FIX: failed: " if en else "لم يجتز المراجعة: ") + ", ".join(failed))
+    return " / ".join(issues) or None
 
 
 def plain_title(value):
@@ -255,31 +307,47 @@ def chosen_hook(args, spec):
                                  "intent": spec.get("intent"), "awareness": spec.get("awareness")})
     ctx = hooks.Context(opts)
     scored = hooks.score_batch(ctx, opts)
-    if not scored["summary"]["ok"]:
-        usage(" ".join(scored["summary"]["problems"]))
-    if scored["labSpecId"] != spec["id"] or args.pick not in scored["top3"]:
-        usage("choose one of the three fitted candidates offered for this post and preset")
+    locale = ctx.brand.get("locale") or {}
+    ui = next(d for d in (locale.get("uiDialect"), locale.get("dialect"), dialect) if d in CHECK_LABELS)
+    if scored["labSpecId"] != spec["id"]:
+        usage("Render covers for this post" if ui == "en" else "اعرض أغلفة هذا المنشور أولًا")
     review = lane.read_json(Path(args.checks))
     if not isinstance(review, dict):
-        usage("checks must map candidate ids to checklist items")
+        usage("checks must map candidate ids to checklist items" if ui == "en" else "اربط كل غلاف بنتيجة مراجعته")
     by_id = {r["id"]: r for r in scored["results"]}
-    order = [args.pick] + [cid for cid in scored["top3"] if cid != args.pick]
+    reasons = {cid: ineligible(row, review, dialect, ui) for cid, row in by_id.items()}
+    eligible = [by_id[cid] for cid in scored["ranking"] if not reasons[cid]]
+    top = hooks.fitted_offer(eligible)
+    if not scored["summary"]["ok"] or len(top) < 2 or args.pick not in top:
+        details = ["%s (%s)" % (cid, reason) for cid, reason in reasons.items() if reason]
+        if not scored["summary"]["ok"]:
+            problems = [p for p in scored["summary"]["problems"] if not p.startswith("Check these candidates")]
+            details.extend(problems if ui == "en" else ["راجع عدد العناوين وتنوّعها وتفرّدها"])
+        if len(top) < 2:
+            details.append("Need at least two eligible covers" if ui == "en" else "نحتاج إلى غلافين مناسبين على الأقل")
+        usage("%s: %s. %s" % (SHORTLIST[ui][0], ", ".join(top) or "—", "; ".join(details)))
+    order = [args.pick] + [cid for cid in top if cid != args.pick]
+    # With exactly two fits keep one more scored title as text only. Never
+    # present a failed or unmeasured layout as a fitted Studio alternative.
+    if len(order) == 2:
+        reserve = next((cid for cid in scored["ranking"] if cid not in top and by_id[cid]["dialect"] == dialect
+                        and by_id[cid]["slide2"].strip()), None)
+        if not reserve:
+            usage("Keep a third scored headline" if ui == "en" else "احتفظ بعنوان ثالث اجتاز اختبار النص")
+        order.append(reserve)
     choices = []
     for cid in order:
         row = by_id[cid]
-        if not row["slide2"].strip() or row["dialect"] != dialect:
-            usage("each offered cover needs its slide-2 payoff in the post's dialect")
-        marks = review.get(cid, {})
-        ok, line = hook_check(ctx, row, marks if isinstance(marks, dict) else {}, dialect)
-        if not ok:
-            usage("%s | %s" % (cid, line))
         if cid == args.pick:
-            args.hook_check_line = line
-        fields = row["fit"]["fields"]
+            args.hook_check_line = hook_check(ctx, row, review[cid], ui)[1]
+            if len({r["family"] for r in eligible}) < 3:
+                args.hook_check_line += " | " + SHORTLIST[ui][1]
         hid = row.get("templateId") or "free-" + cid
         choice = {"id": hid, "candidateId": cid, "family": row["family"], "text": plain_title(row["text"] or row["coverText"]),
-                  "cover": plain_title(row["coverText"]), "slide2": row["slide2"], "fitted": fields,
+                  "cover": plain_title(row["coverText"]), "slide2": row["slide2"],
                   "score": {"R": row["rules"]["R"], "P": row["prior"]["P"], "J": row["J"], "total": row["total"]}}
+        if cid in top:
+            choice["fitted"] = row["fit"]["fields"]
         choice.update({k: row[k] for k in ("source", "templateId", "pack", "freeReason") if k in row})
         choices.append(choice)
     winner = choices[0]
@@ -308,7 +376,9 @@ def check_current_hook(args, spec):
     marks = review.get(hook.get("candidateId"), review.get(hook["id"], {})) if isinstance(review, dict) else {}
     if not isinstance(marks, dict):
         usage("checks must map each hook id to checklist items")
-    ok, line = hook_check(ctx, {**hook, "fit": {"hero130Px": max((r["hero130Px"] for r in fits), default=0)}}, marks, dialect)
+    locale = ctx.brand.get("locale") or {}
+    ui = next(d for d in (locale.get("uiDialect"), locale.get("dialect"), dialect) if d in CHECK_LABELS)
+    ok, line = hook_check(ctx, {**hook, "fit": {"hero130Px": max((r["hero130Px"] for r in fits), default=0)}}, marks, ui)
     if args.format == "json":
         lane.output_json({"ok": ok, "hookCheck": line})
     else:
@@ -766,6 +836,10 @@ def main(argv=None):
         result["exit"] = status
         if args.format == "json":
             lane.output_json(result)
+        elif args.command == "claim" and args.action == "list":
+            for row in result["claims"]:
+                state = "dismissed" if row.get("review") == "dismissed" else row["status"]
+                lane.output("%s · %s · %s · %s\n" % (row["id"], row["where"], " ".join(row["text"].split()), state))
         else:
             lines = ["%s: rev %d · %s" % (spec["id"], spec["rev"], result["style"])]
             if args.command == "show":

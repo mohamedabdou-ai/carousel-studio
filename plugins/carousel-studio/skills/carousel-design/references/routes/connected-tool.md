@@ -21,7 +21,7 @@ For a service the creator connected in Claude Code on a computer. For first conn
 - Most tools answer at once and finish later. Keep the request identifier and ask for the status at the tool's own interval until it says completed or failed; stop on a state that waits for a person.
 
 ## After
-Get the live address from the tool (or the creator). Read back what the tool shows of the post (item count, order and kinds, caption), write it as `live.json` and run `publish_kit.py after`. Tell the creator the one line it prints.
+As soon as the post is live, get its address from the tool or creator and run `publish_kit.py after --post DIR --brand FILE --url URL --date YYYY-MM-DD` before anything else. Read back the item count, order, kinds and caption where available. Record those details in live.json and repeat `after` with the same URL and `--live live.json`. Tell the creator the result.
 
 ## Never
 Publish for an account the creator did not name; send a file that is not in `handoff.json`; change the caption «to fit»; skip the alt text silently; send a «test» post, a draft or a validation call before the yes.

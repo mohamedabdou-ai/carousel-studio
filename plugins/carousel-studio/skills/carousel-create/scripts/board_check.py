@@ -1066,17 +1066,18 @@ def check_one_export(folder, spec, brand, rep):
             or manifest.get("verdict") == "red" or any(ch.get("state") == "red" for ch in manifest.get("checks", []))):
         rep.error("T15", "kit", "resolve every BLOCK: use a simpler layout or merge the slide, then " + again)
     fixes = [r for r in rows if r.get("sev") == "FIX" and not r.get("overridden")]
+    groups = dict.fromkeys((r.get("slide"), r.get("rule")) for r in fixes)
     notes = (spec.get("ext") or {}).get("openNotes", [])
-    valid = (isinstance(notes, list) and len(notes) == len(fixes) == counts.get("fix") and len(notes) <= 3
+    valid = (isinstance(notes, list) and len(notes) == len(groups) and len(fixes) == counts.get("fix") and len(notes) <= 3
              and (report["status"] != "fix" or fixes) and all(plain(n) and len(n) <= 160 for n in notes)
              and len(set(notes)) == len(notes))
     if valid:
-        for row, note in zip(fixes, notes):
-            slide = re.fullmatch(r"s(\d+)", row.get("slide") or "")
+        for (sid, _), note in zip(groups, notes):
+            slide = re.fullmatch(r"s(\d+)", sid or "")
             if slide and int(slide[1]) not in [int(n) for n in re.findall(r"\d+", note)]:
                 valid = False
     if not valid:
-        rep.error("T16", "spec.ext.openNotes", "fix the remaining issues or list one short plain sentence per active FIX in report order, "
+        rep.error("T16", "spec.ext.openNotes", "fix the remaining issues or list one short plain sentence per slide and active FIX rule in first report order, "
                   "including its slide number (max 3). Remove stale notes and keep rule IDs out.")
 
 

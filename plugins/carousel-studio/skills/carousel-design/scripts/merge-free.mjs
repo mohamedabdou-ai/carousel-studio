@@ -2,7 +2,8 @@
 // Merge named free blocks into the current spec while holding its shared pen lock.
 import fs from 'node:fs';
 import path from 'node:path';
-import {pathToFileURL} from 'node:url';
+import {fileURLToPath, pathToFileURL} from 'node:url';
+import {spawnSync} from 'node:child_process';
 import {loadPlanner, withPostLock} from './plan.mjs';
 
 export const BASE = '.f-root{height:100%;display:flex;flex-direction:column;gap:32px;padding-block-end:32px}.f-title{margin:0;font-family:var(--cs-font-display);font-size:var(--cs-fs-title)}.f-body{margin:0;font-size:var(--cs-fs-body);line-height:1.5}.f-bridge{margin:0;line-height:1.5;font-size:var(--cs-fs-small);font-weight:700;color:var(--cs-ink)}';
@@ -19,6 +20,34 @@ function read(file) {
     return new TextDecoder('utf-8', {fatal: true}).decode(fs.readFileSync(file)).replace(/\r\n?/g, '\n');
   } catch (error) {
     fail(error.code === 'ENOENT' ? 66 : 65, `${file}: ${error.message}`);
+  }
+}
+
+// Use validate.py's parser and contract for the edited slides only. The rest of
+// the post can still be a draft. No paths or slide text are interpolated into code.
+function validateFree(slides, limits) {
+  const check = `
+import json, sys
+from _cs import free
+slides = json.load(sys.stdin.buffer)
+print(json.dumps([free.check_slide(s)[0] for s in slides]))
+`;
+  const run = spawnSync(process.env.PYTHON || 'python', ['-B', '-c', check], {
+    cwd: fileURLToPath(new URL('.', import.meta.url)), input: JSON.stringify(slides), encoding: 'utf8',
+    timeout: 30000, windowsHide: true
+  });
+  if (run.error || run.status !== 0) fail(65, 'Cannot check free designs: ' + (run.error?.message || run.stderr));
+  for (const [index, findings] of JSON.parse(run.stdout).entries()) {
+    if (!findings.length) continue;
+    const {id} = slides[index];
+    const {part, message} = findings[0];
+    let hint;
+    if (part === 'free/html') {
+      hint = 'Use an allowed tag such as <div>, an f-* class and only these attributes: ' + limits.html.attributes.join(', ');
+    } else {
+      hint = 'Use a selector such as .f-title and a flat rule such as .f-title{color:var(--cs-ink)}.';
+    }
+    fail(2, (message.startsWith(id + ' ') ? '' : id + ' ') + message + '. ' + hint);
   }
 }
 
@@ -48,6 +77,8 @@ export function mergeFree(specFile, freeDir, ids) {
     if (!spec || !Array.isArray(spec.slides)) fail(2, 'spec.slides must be an array');
     const {CS} = loadPlanner();
     const limits = CS.visual.free.contract();
+    const changed = [];
+    let cssError;
     for (const [id, free, skipped] of blocks) {
       const matches = spec.slides.filter(slide => slide?.id === id);
       if (matches.length !== 1 || matches[0].type === 'cover') fail(2, `${id}: name one existing inner slide`);
@@ -58,10 +89,16 @@ export function mergeFree(specFile, freeDir, ids) {
         CS.visual.free.css(free.css, id, skipped);
       } catch (error) {
         if (error.code !== 'E_FREE_CSS') throw error;
-        fail(2, error.message);
+        // Keep the engine's source line and property-specific tip. For its
+        // generic refusal use the precise selector diagnosis from the parser.
+        if (!error.message.includes('Invalid or unsafe free.css')) fail(2, error.message);
+        cssError ??= error.message.replace('Invalid or unsafe free.css', 'Use a flat .f-* rule, e.g. .f-title{color:var(--cs-ink)}');
       }
       matches[0].free = free;
+      changed.push(matches[0]);
     }
+    validateFree(changed, limits);
+    if (cssError) fail(2, cssError);
     // The pen holder changes what the slide shows, so the revision and the approvals follow it.
     spec = CS.core.approval.afterTool(JSON.parse(new TextDecoder('utf-8').decode(original)), spec);
     temp = `${specFile}.${process.pid}.${Date.now()}.tmp`;

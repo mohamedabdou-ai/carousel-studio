@@ -571,10 +571,13 @@ class Card(unittest.TestCase):
 
     def test_a_refusal_never_shows_a_card(self):
         post = self.ready()
+        publish_card.card(post.dir, post.spec, post.brand, "eg", now=NOW, for_approval=True)
+        self.assertTrue((post.dir / "publish/card.json").is_file())
         post.spec["approvals"] = {}
         card = publish_card.card(post.dir, post.spec, post.brand, "eg", now=NOW)
         self.assertFalse(card["ok"])
         self.assertNotIn("«انشر»", card["text"])
+        self.assertFalse((post.dir / "publish/card.json").exists())
 
     def test_every_refusal_has_a_next_step_for_the_creator_and_one_for_the_assistant(self):
         data = json.loads((DESIGN.parent / "data" / "publish-card.json").read_text(encoding="utf-8"))
@@ -589,7 +592,12 @@ class Card(unittest.TestCase):
         publish.build_handoff(post.dir, post.spec, post.brand, now=NOW)
         card = publish_card.card(post.dir, post.spec, post.brand, "eg", now=NOW)
         self.assertTrue(card["ok"], card)
-        self.assertIn("لسه ما اتسمّتش", card["text"])
+        self.assertIn("أداة النشر المتوصلة عندك", card["text"])
+        for lang in ("eg", "gulf", "levant", "msa-white", "en"):
+            self.assertNotRegex(publish.route_line({"kind": "tool"}, lang), r"تسم|يسم|تُسم|named|\(")
+        self.assertIn("الحساب", publish.route_line({"kind": "tool", "tool": "Desk", "profile": "paper"}, "msa-white"))
+        self.assertIn("Publish", publish.say("route", "question", "en"))
+        self.assertIn("الشريحة", publish.say("labels", "fileSlide", "msa-white", n=3))
 
     def test_a_handoff_or_manifest_that_names_a_path_outside_the_folder_is_never_followed(self):
         post = self.ready()
@@ -721,8 +729,37 @@ class Route(unittest.TestCase):
         self.assertEqual(routes.read(brand)["profile"], "My page")
         self.assertEqual(routes.check(brand["ext"]["publishRoute"]), [])
 
+    def test_ordinary_account_names_are_not_credentials(self):
+        from _cs import CSError
+        names = ["ghosn.clinic", "dr_sara_nutrition_clinic_cairo", "secret.garden.cairo", "bearer.of.news",
+                 "password.reset.tips", "sk_studio.ar", "pk.designs2025", "ahmed2024mohamed1990x", "ghp_coffee.house",
+                 "authorization_arch", "skincare.studio", "tokenbakery", "daily.design.2026", "coffee_shop.eg", "A3x" * 10]
+        for name in names:
+            with self.subTest(name=name):
+                self.assertEqual(routes.build("browser", profile="@" + name)["profile"], name)
+        for name in names[:-1] + ["Secret Scheduler", "Bearer Studio", "Design Studio 2026"]:
+            with self.subTest(name=name):
+                self.assertEqual(routes.build("tool", name, name)["profile"], name)
+        for bad in ("a" * 31, "paper notes", "a-b", "أوراق", "@@two", "user\n"):
+            with self.assertRaises(CSError):
+                routes.build("browser", profile=bad)
+
+    def test_service_token_shapes_refused_but_never_stays_strict(self):
+        from _cs import CSError
+        tail = "q7z2j" * 4
+        tokens = [p + sep + tail for p, sep in [("sk", "-"), ("pk", "_"), ("rk", "_"), ("ghp", "_"), ("gho", "_"),
+                                                ("xoxb", "-"), ("shpat", "_"), ("ya29", ".")]]
+        tokens.extend(["aB2c" * 7, "Bearer " + tail, ".".join(["ey" + "J" + "a" * 10, "ey" + "J" + "b" * 8, "c" * 10])])
+        for n, token in enumerate(tokens):
+            with self.subTest(n=n):
+                for pair in ((token, "desk"), ("desk", token)):
+                    with self.assertRaises(CSError):
+                        routes.build("tool", *pair)
+        with self.assertRaises(CSError):
+            routes.build("tool", "desk", never=["ghosn.clinic"])
+
     def test_secrets_are_refused_wherever_they_could_hide(self):
-        for value in ("sk-abcdefghijklmnop1234", "Bearer abcdefghijkl", "abcdefghijklmnopqrstuvwxyz0123456789", "api_key: abc12345", "token=abc12345", "ghp_abcdefghijkl"):
+        for value in ("sk-" + "a1" * 10, "Bearer " + "a" * 12, "abC2" * 9, "api_key: abc12345", "token=abc12345", "ghp_" + "z5" * 10):
             with self.assertRaises(Exception, msg=value):
                 routes.build("tool", value, "p")
             with self.assertRaises(Exception, msg=value):
@@ -821,11 +858,10 @@ class SinglePostAndPlatforms(unittest.TestCase):
         publish.build_handoff(post.dir, post.spec, post.brand, now=NOW)
         self.assertIn("بيتجهّز", publish_card.card(post.dir, post.spec, post.brand, "eg", now=NOW)["text"])
 
-    def test_a_sentence_the_creator_writes_may_mention_a_password_but_a_name_may_not(self):
+    def test_an_ordinary_name_or_sentence_may_mention_a_password(self):
         route = routes.build("tool", "fake-tool", "fake-profile", None, None, ["never ask me for my password or a key"], NOW)
         self.assertEqual(route["never"], ["never ask me for my password or a key"])
-        with self.assertRaises(Exception):
-            routes.build("tool", "my password tool", "p")
+        self.assertEqual(routes.build("tool", "my password tool", "p")["tool"], "my password tool")
 
 
 class AfterPublishing(unittest.TestCase):
@@ -846,6 +882,18 @@ class AfterPublishing(unittest.TestCase):
         record = json.loads((post.dir / "published.json").read_text(encoding="utf-8"))
         self.assertEqual(record["published"][0]["url"], "https://www.instagram.com/p/EXAMPLE123/")
         self.assertEqual(post.brand["ext"]["hookHistory"][post.spec["id"]]["published"], {"url": "https://www.instagram.com/p/EXAMPLE123/", "date": "2026-12-06"})
+
+    def test_file_count_has_an_arabic_plural_and_singular(self):
+        post = self.ready()
+        path = post.dir / "publish/handoff.json"
+        for count, form in ((8, "8 ملفات"), (11, "11 ملفًا"), (2, "ملفان"), (1, "ملف واحد")):
+            handoff = dict(self.handoff, files=[self.handoff["files"][0]] * count)
+            path.write_text(json.dumps(handoff), encoding="utf8")
+            for lang in ("eg", "gulf", "levant", "msa-white"):
+                result = publish_after.record_published(post.dir, post.spec, post.brand, url="https://example.org/p/a",
+                                                        date="2026-12-06", live={"count": count}, dialect=lang)
+                if lang == "msa-white" or count == 8:
+                    self.assertIn(form, result["line"])
 
     def test_a_difference_is_named_in_one_line(self):
         post = self.ready()
@@ -900,6 +948,30 @@ class Cli(unittest.TestCase):
             done = self.run_cli("route", "--brand", brand, "--show", "--format", "json", ok=(64,))
             self.assertNotIn("abc123", done.stdout + done.stderr)
 
+    def test_same_post_live_blocks_all_card_modes_and_again_still_checks_approval(self):
+        post = Post(self)
+        post.green()
+        publish.build_handoff(post.dir, post.spec, post.brand)
+        args = ["--post", post.dir, "--brand", self.files(post)]
+        preview = json.loads(self.run_cli("card", *args, "--for-approval", "--format", "json").stdout)
+        url, date = "https://example.org/post/3", "2026-12-03"
+        self.run_cli("after", *args, "--url", url, "--date", date)
+        path = post.dir / "publish/card.json"
+        for mode in (("--same", preview["code"]), (), ("--for-approval",)):
+            result = self.run_cli("card", *args, *mode, ok=(2,))
+            self.assertIn(url, result.stdout)
+            self.assertIn(date, result.stdout)
+            self.assertFalse(path.exists())
+        fresh = json.loads(self.run_cli("card", *args, "--for-approval", "--again", "--format", "json").stdout)
+        self.run_cli("card", *args, "--same", fresh["code"], "--again")
+        self.run_cli("card", *args, "--same", "wrong", "--again", ok=(2,))
+        self.assertFalse(path.exists())
+        record = post.dir / "published.json"
+        row = json.loads(record.read_text(encoding="utf8"))["published"][0]
+        for key in ("platform", "scriptFingerprint", "designFingerprint"):
+            record.write_text(json.dumps({"published": [dict(row, **{key: "other"})]}), encoding="utf8")
+            self.run_cli("card", *args)
+
     def test_browser_card_before_and_after_real_approval(self):
         post = Post(self, motion=True)
         post.spec["approvals"] = {"angle": approval.stamp(post.spec, "angle", NOW, "chat")}
@@ -928,6 +1000,8 @@ class Cli(unittest.TestCase):
         self.assertEqual((record["text"], record["code"]), (preview["text"], preview["code"]))
         self.assertIsNotNone(datetime.fromisoformat(record["at"]).tzinfo)
         self.assertEqual(len(self.run_cli("card", *args, "--same", preview["code"], ok=(2,)).stdout.splitlines()), 1)
+        self.assertFalse(path.exists())
+        preview = json.loads(self.run_cli("card", *args, "--for-approval", "--format", "json").stdout)
         editor = support.SKILLS / "carousel-create/scripts/spec_edit.py"
         for stage in ("script", "design"):
             done = subprocess.run([sys.executable, str(editor), "--spec", str(post.dir / "spec.json"), "--brand", str(brand),
@@ -959,6 +1033,8 @@ class Cli(unittest.TestCase):
                                ("spec.json", "slides", [dict(post.spec["slides"][0], headline="changed"), *post.spec["slides"][1:]])):
             with self.subTest(key=key):
                 path = post.dir / name
+                card_path = post.dir / "publish/card.json"
+                card_path.write_text(json.dumps(saved), encoding="utf8")
                 # A stale kit stays stale on disk. Isolate the independent changes so each refusal must stand on its own.
                 manifest.write_bytes(current)
                 before = path.read_bytes()
@@ -969,9 +1045,11 @@ class Cli(unittest.TestCase):
                     denied = self.run_cli(*args, "--same", saved["code"], ok=(2,))
                     self.assertEqual(len(denied.stdout.splitlines()), 1)
                     self.assertNotIn("«انشر»", denied.stdout)
+                    self.assertFalse(card_path.exists())
                 finally:
                     path.write_bytes(before)
         manifest.write_bytes(current)
+        card_path.write_text(json.dumps(saved), encoding="utf8")
         self.run_cli(*args, "--same", saved["code"])
         (post.dir / "publish/card.json").unlink()
         self.run_cli(*args, "--same", saved["code"], ok=(2,))
@@ -1199,10 +1277,13 @@ class FixRound1(unittest.TestCase):
             publish.build_handoff(post.dir, post.spec, post.brand, now=NOW)
         self.assertIn("route --set", str(ctx.exception))
 
-    def test_hex_and_base64_runs_are_not_names_and_the_never_field_follows_the_same_rule(self):
+    def test_only_mixed_case_digit_runs_are_tokens_in_names_while_never_stays_strict(self):
         for blob in ("a3f9c2d1e4b5a6978877665544332211", "Zm9vYmFyYmF6cXV4MTIzNDU2Nzg5"):
-            with self.assertRaises(Exception, msg=blob):
-                routes.build("tool", "tool", blob)
+            if blob.lower() == blob:
+                self.assertEqual(routes.build("tool", "tool", blob)["profile"], blob)
+            else:
+                with self.assertRaises(Exception, msg=blob):
+                    routes.build("tool", "tool", blob)
             with self.assertRaises(Exception, msg=blob):
                 routes.build("tool", "tool", "p", never=["use " + blob])
         self.assertEqual(routes.build("tool", "tool", "pyramedia_markting")["profile"], "pyramedia_markting")

@@ -518,6 +518,31 @@ class ValidatePy(unittest.TestCase):
         path.write_text(json.dumps(spec, ensure_ascii=False), encoding="utf-8")
         return path
 
+    def test_merge_rejects_the_same_html_and_selectors_as_validate_before_writing(self):
+        spec = load_example()
+        path = self.write("spec.json", spec)
+        original = path.read_bytes()
+        folder = path.parent / "free"
+        folder.mkdir()
+        for html, css, offending, allowed in [
+            ('<div data-if="title"></div>', "", "data-if", "data-field"),
+            ('<div class="g-jar"></div>', "", "g-jar", "f-"),
+            ("<i></i>", "", "<i>", "div"),
+            ("<div></div>", ".g-jar{color:red}", ".g-jar", ".f-"),
+            ("<div></div>", ".f-box i{color:red}", ".f-box i", ".f-"),
+            ('<p data-field="missing"></p>', "", "missing", "title"),
+        ]:
+            with self.subTest(offending=offending):
+                (folder / "s02.html").write_text(html, encoding="utf8")
+                (folder / "s02.css").write_text(css, encoding="utf8")
+                merge = subprocess.run(["node", str(DESIGN / "scripts/merge-free.mjs"), "--spec", path, "--slides", "s02"],
+                                       capture_output=True, encoding="utf8", timeout=60)
+                self.assertEqual(merge.returncode, 2, merge.stderr)
+                self.assertIn(offending, merge.stderr)
+                self.assertIn(allowed, merge.stderr)
+                self.assertNotIn("Invalid or unsafe", merge.stderr)
+                self.assertEqual(path.read_bytes(), original)
+
     def test_free_css_matches_compose_before_a_batch_can_change_the_post(self) -> None:
         cases = [
             ("letter-spacing: 1px", "Remove", "Arabic"),

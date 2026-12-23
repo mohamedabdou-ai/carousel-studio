@@ -46,6 +46,16 @@ def looks_secret(value, words: bool = True) -> bool:
     return bool((words and _SECRET_WORDS.search(value)) or _ASSIGNED.search(value) or _SECRET_PREFIX.search(value) or _LONG_RUN.search(value) or _blob(value))
 
 
+# A service or profile can legitimately contain words such as Secret and Password.
+# Keep looks_secret unchanged for free prose, first comments and URL parameters.
+_NAME_TOKEN = re.compile(
+    r"\b(?i:bearer\s+[A-Za-z0-9._~+-]{8,}|(?:(?:sk|pk|rk|ghp|gho|xox[abp]|shpat)[_-]|ya29\.)[A-Za-z0-9_-]{16,})"
+    r"|\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+"
+    r"|\bAKIA[A-Z0-9]{16}\b|\bAIza[A-Za-z0-9_-]{35}\b"
+    r"|(?=[A-Za-z0-9]*[A-Z])(?=[A-Za-z0-9]*[a-z])(?=[A-Za-z0-9]*\d)[A-Za-z0-9]{20,}"
+)
+
+
 def _name(label: str, value, required: bool):
     if value is None or value == "":
         if required:
@@ -54,7 +64,7 @@ def _name(label: str, value, required: bool):
     value = " ".join(str(value).split())
     if len(value) > NAME_LEN or not _NAME.match(value):
         raise CSError("E_USAGE", "%s: a plain name of at most %d characters, no address and no symbols such as / : @ =" % (label, NAME_LEN))
-    if looks_secret(value):
+    if _NAME_TOKEN.search(value):
         raise CSError("E_USAGE", "the %s looks like a key or a token. The plugin never stores a secret: keep it in the tool's own settings, never here or in chat" % label)
     return value
 
@@ -76,7 +86,10 @@ def build(kind, tool=None, profile=None, platforms=None, staging=None, never=Non
             raise CSError("E_USAGE", "a browser route has no service or staging option")
         if not isinstance(profile, str):
             raise CSError("E_USAGE", "the browser route needs the account name shown on the platform")
-        route["profile"] = _name("account name", profile.strip().removeprefix("@"), True)
+        handle = profile.removeprefix("@")
+        if not re.fullmatch(r"[A-Za-z0-9._]{1,30}", handle):
+            raise CSError("E_USAGE", "use a platform handle of 1–30 letters A–Z, digits, dots or underscores, optionally starting with @")
+        route["profile"] = handle
     elif tool or profile:
         raise CSError("E_USAGE", "a manual route has no tool or profile; choose the tool route to name them")
     if any(items is not None and (not isinstance(items, (list, tuple)) or not all(isinstance(v, str) for v in items))

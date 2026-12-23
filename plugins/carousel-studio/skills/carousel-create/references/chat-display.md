@@ -2,10 +2,10 @@
 
 Arabic mixed with English can scramble in some chat clients (the desktop app has an open bug for mixed-direction text). The reliable way to read Arabic copy is the **Studio**, where the text is set by the engine with every Latin run isolated. So: the copy itself is reviewed in the Studio; chat carries short messages, built so they survive a client that gets bidi wrong.
 
-Name things the way `data/glossary.json` does, in chat and in the Studio alike: «كتاب البراند» (the Brand Book), «الستايل», «الكابشن» (never «التعليق»), «سلايد» as a masculine noun («السلايد الثاني»), and Instagram in Latin letters.
+Name things the way `data/glossary.json` does, in chat and in the Studio alike: «كتاب البراند» (the Brand Book), «الستايل», «الكابشن» (never «التعليق»), «شريحة» / «شرائح» in simplified MSA, otherwise «سلايد» as a masculine noun («السلايد الثاني»), and Instagram in Latin letters.
 
 ## One message
-Use `delivery.py` for topics and supplied material. Send its two alternates and verbatim card or caption. Attach the sheet and moving cover locally. Only an explicit cover stop shows three rendered options first. Use the brand’s digits throughout.
+Use `delivery.py` for topics and supplied material. Keep the single lead for both quoted headlines. Arabic framing or a continuation line may be needed around Latin names. Send the verbatim card, or the caption only with `--no-card`. Attach the sheet and moving cover locally. Only an explicit cover stop shows three rendered options first. Use the brand’s digits throughout.
 
 ## What goes where in other lanes
 | In chat | In the Studio (except the exact publishing card) |

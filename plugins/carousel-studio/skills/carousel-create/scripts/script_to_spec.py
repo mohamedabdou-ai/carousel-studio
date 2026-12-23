@@ -948,9 +948,14 @@ def cover_edit(spec: dict, fields: dict, original: dict | None = None, hook: dic
     if cover is None:
         raise CSError("E_USAGE", "the post has no cover")
     if hook is not None:
-        # Picking a fitted hook gives no provenance for matching words in the writer's caption or alt text.
+        # A fitted choice owns the cover row only. Do this during replay too.
         cover.update(fields)
         spec["hook"] = copy.deepcopy(hook)
+        headline = " ".join(cstext.strip_markup(fields["headline"]).split())
+        for field in ("perSlide", "alt"):
+            rows = (spec.get("captionPack") or {}).get(field)
+            if isinstance(rows, list) and rows:
+                rows[0] = headline[:100] if field == "perSlide" else headline
         return
     replacements = []
     for key, value in fields.items():

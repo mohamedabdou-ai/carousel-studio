@@ -389,6 +389,7 @@ def cmd_new(args):
         "createdAt": stamp,
         "updatedAt": stamp,
         "locale": locale,
+        "ext": {"since": "2.1"},
         "onboarding": {"sections": {s: "todo" for s in SECTIONS}, "current": "identity"},
     }
     if args.handle:
@@ -1158,11 +1159,11 @@ OPENING_QUESTIONS = {
              "ask": _five("نظهر اللوجو على السلايدات؟", "تبي الشعار يظهر على الشرائح؟", "بدك نبيّن الشعار عالشرائح؟",
                           "هل تريد إظهار الشعار على الشرائح؟", "Show your logo on the slides?")},
     "cta-kind": {"path": "ext.ctaKind", "values": ("topic", "save", "send", "question", "keyword-dm", "follow", "ask"), "default": "topic",
-                 "ask": _five("نختم حسب الموضوع، ولا نطلب حفظ، إرسال، إجابة، كلمة في الكومنت أو متابعة؟",
-                              "نختم حسب الموضوع، أو نطلب حفظ، إرسال، إجابة، كلمة في التعليق أو متابعة؟",
-                              "منختم حسب الموضوع، ولا منطلب حفظ، إرسال، جواب، كلمة بالتعليق أو متابعة؟",
-                              "هل نختار خاتمة تناسب الموضوع، أم نطلب الحفظ أو الإرسال أو الإجابة أو كلمة في التعليق أو المتابعة؟",
-                              "Choose the ending by topic, or always ask for a save, send, answer, comment keyword or follow?")},
+                 "ask": _five("في آخر سلايد، نختم حسب الموضوع، ولا نطلب حفظ، إرسال، إجابة، كلمة في الكومنت أو متابعة؟",
+                              "في آخر سلايد، نختم حسب الموضوع، أو نطلب حفظ، إرسال، إجابة، كلمة في التعليق أو متابعة؟",
+                              "بآخر سلايد، منختم حسب الموضوع، ولا منطلب حفظ، إرسال، جواب، كلمة بالتعليق أو متابعة؟",
+                              "في الشريحة الأخيرة، هل نختار خاتمة تناسب الموضوع، أم نطلب الحفظ أو الإرسال أو الإجابة أو كلمة في التعليق أو المتابعة؟",
+                              "On the last slide, choose the ending by topic, or always ask for a save, send, answer, comment keyword or follow?")},
     "first-comment": {"path": "ext.firstComment", "values": ("write", "skip", "ask"), "default": "skip",
                       "ask": _five("أكتب لك أول كومنت مع كل بوست؟", "تبي أكتب لك أول تعليق مع كل منشور؟",
                                    "بدك أكتب لك أول تعليق مع كل منشور؟", "هل أكتب لك أول تعليق مع كل منشور؟", "Write a first comment for every post?")},
@@ -1229,12 +1230,18 @@ def _stamp_opening(args, brand, *, defaults=False):
     seen = ext.setdefault("seen", {})
     changed = "2.1" not in seen
     seen.setdefault("2.1", stamp)
+    if args.host != "code" and not routes.read(brand) and changed:
+        seen["2.1-route-deferred"] = stamp
+    elif args.host == "code" and seen.pop("2.1-route-deferred", None):
+        changed = True
     if defaults:
         for qid, value in opening_status(brand).items():
             if qid == "look" or value is not None:
                 continue
             q = OPENING_QUESTIONS[qid]
             if qid == "publish-route":
+                if args.host != "code":
+                    continue
                 routes.apply(brand, routes.build(q["default"], now=stamp))
             else:
                 set_path(brand, q["path"], q["default"])
@@ -1263,13 +1270,48 @@ def cmd_questions(args):
     return EXIT_OK
 
 
+QUICK = _five("سؤالين سريعين، وممكن ترد عليهم بعدين.", "سؤالين خفيفين، وتقدر تجاوب بعدين.",
+              "سؤالين سريعين، وفيك تجاوب بعدين.", "سؤالان سريعان، ويمكنك الإجابة لاحقًا.",
+              "Two quick questions. They can wait.")
+ONE_QUICK = _five("سؤال سريع، وممكن ترد بعدين.", "سؤال خفيف، وتقدر تجاوب بعدين.",
+                  "سؤال سريع، وفيك تجاوب بعدين.", "سؤال سريع يمكنك تأجيله.", "One quick question. It can wait.")
+DEFAULT_WORDS = {
+    "cover-kind": _five("غلاف متحرك", "غلاف متحرك", "غلاف متحرّك", "غلاف متحرك", "moving cover"),
+    "dialect": _five("لهجة مصرية", "لهجة مصرية", "لهجة مصرية", "لهجة مصرية", "Egyptian Arabic"),
+    "digits": _five("أرقام غربية", "أرقام غربية", "أرقام غربية", "أرقام غربية", "Western digits"),
+    "logo": _five("ظهور اللوجو لو موجود", "إظهار الشعار إذا موجود", "إظهار الشعار إذا موجود", "إظهار الشعار إن وُجد", "logo if available"),
+    "cta-kind": _five("خاتمة حسب الموضوع", "خاتمة حسب الموضوع", "خاتمة حسب الموضوع", "خاتمة حسب الموضوع", "ending by topic"),
+    "first-comment": _five("من غير أول كومنت", "بدون أول تعليق", "بلا أول تعليق", "بلا تعليق أول", "no first comment"),
+}
+KEEP_DEFAULTS = _five("الباقي زي ما هو: {}. للتعديل قول «غيّر هويتي».", "الباقي على حاله: {}. للتعديل قل «غيّر هويتي».",
+                      "الباقي متل ما هو: {}. للتعديل قول «غيّر هويتي».", "الخيارات الافتراضية الأخرى: {}. لتعديلها قل «غيّر هويتي».",
+                      "Other defaults: {}. Say “change my look” to adjust them.")
+
+
 def cmd_whats_new(args):
-    """Show the 2.1 changes once, with the first two missing choices. They are optional and never delay the post; the others keep their defaults."""
+    """Show the upgrade once. A first visit on a page host must not consume the later Code question."""
     brand = load_brand(args, args.slug)
-    if "2.1" in ((brand.get("ext") or {}).get("seen") or {}):
+    ext = brand.get("ext") or {}
+    seen = ext.get("seen") or {}
+    pending = _pending(brand, args.host)[0]
+    lang = _opening_language(brand)
+    if "2.1" in seen and "2.1-route-deferred" not in seen:
         return EXIT_OK
-    pending = _pending(brand, args.host)[0][:2]
-    text = "\n".join([CLOSING[_opening_language(brand)], *(q["ask"] for q in pending)])
+    if ext.get("since") == "2.1" or "2.1" in seen:
+        pending = [q for q in pending if q["id"] == "publish-route"]
+        if not pending:
+            return EXIT_OK
+        text = pending[0]["ask"]
+    else:
+        pending, rest = pending[:2], pending[2:]
+        lines = [CLOSING[lang]]
+        if pending:
+            lines.append((QUICK if len(pending) == 2 else ONE_QUICK)[lang])
+            lines.extend(q["ask"] for q in pending)
+        if rest:
+            choices = (", " if lang == "en" else "، ").join(DEFAULT_WORDS[q["id"]][lang] for q in rest)
+            lines.append(KEEP_DEFAULTS[lang].format(choices))
+        text = "\n".join(lines)
     _stamp_opening(args, brand)
     emit(args, {"ok": True, "slug": args.slug, "ask": pending, "text": text}, text)
     return EXIT_OK
