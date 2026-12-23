@@ -64,10 +64,9 @@ shows, use msa-white. The dialect they pick then replaces it for every later mes
 After the answer, confirm in the new dialect and ask `W-2` (sub-variety, only for gulf and levant)
 together with `W-3` (brand name). Then run:
 ```
-python brand_io.py new --slug <latin-slug> --name "<name>" --dialect <code> [--sub-variety najdi|hijazi|emirati|lebanese|syrian] [--handle @h]
+python brand_io.py new [--slug <latin-slug>] --name "<name>" --dialect <code> [--sub-variety najdi|hijazi|emirati|lebanese|syrian] [--handle @h]
 ```
-Derive the slug from a Latin form of the name (lowercase, hyphens); ask for one if the name has no
-Latin form. The profile now exists with defaults (Western digits, register from the dialect, swipe
+Omit `--slug` unless a slug was supplied. Use the unique slug returned by `new`, including for Arabic names. The profile now exists with defaults (Western digits, register from the dialect, swipe
 cue from the app language) and `onboarding.current = identity`.
 
 ## 4. The six sections
@@ -169,7 +168,7 @@ Make this one short group after the six sections. Read `brand_io.py questions --
 
 - **First pair.** Ask about «شكلك الثابت» and, only in Claude Code on a computer, the publishing route. The route entry is the exact `publish_kit.py route-question --dialect D` text. Show it once here. Never repeat the notice on cards, at delivery or on later posts. Save with `brand_io.py answer --slug S --id fixed-look --value V` using `kit`, `posts` or `later`. Use `identity.md` for the first two. Later means the first post gets a proposal from their colours and field. «ثبّت الشكل ده» keeps it. Respect a look they already fixed. «عايز ستايل بوستر» still works.
 - For browser reuse the confirmed platform handle or ask for the displayed account name only. Run `publish_kit.py route --brand FILE --set --kind browser --profile NAME`. For service follow carousel-design’s `routes/connect.md`. For manual use `publish_kit.py route --brand FILE --set --kind manual`. The scripts publish nothing. No password, code or key passes through the assistant. No post leaves without «انشر» on its exact card.
-- **Remaining pairs.** Cover and logo visibility, then ending and first comment, only when unanswered. A logo question concerns visibility only. Never ask for the logo, photos or colours again. Use the saved dialect and digits. Save each answer with `brand_io.py answer --slug S --id ID --value V`. A single sentence changes one preference at any time.
+- **Remaining pairs.** Cover and logo visibility, then ending and first comment, only when unanswered. With no saved logo, the script leaves the logo question out. It reuses an exact VO-05 answer for the ending. A logo question concerns visibility only. Never ask for the logo, photos or colours again. Use the saved dialect and digits. Save each answer with `brand_io.py answer --slug S --id ID --value V`. A single sentence changes one preference at any time.
 - **Finish or skip.** Run `brand_io.py questions --defaults --slug S --format json` with the same host. It leaves existing answers intact. Keep its `closing` for after approval. Defaults are later, by hand, moving cover, Western digits, show an available logo, choose the ending by topic and no automatic first comment. A standing request to write a comment still applies. Only the exact comment shown on the card may be posted.
 
 ## 5. Just-in-time returns

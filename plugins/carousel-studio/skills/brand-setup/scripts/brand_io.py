@@ -352,9 +352,35 @@ def infer_app_language(countries, dialect, defaults):
     return "en" if dialect == "en" else "ar"
 
 
+# Keep explicit slugs exact. Generated names use a compact, unvocalised transliteration.
+_ARABIC = str.maketrans(dict(zip(
+    "ابتثجحخدذرزسشصضطظعغفقكلمنهويىةءؤئـ",
+    "a b t th j h kh d dh r z s sh s d t z a gh f q k l m n h w y a a _ w y _".split(), strict=True)))
+
+
+def available_slug(args):
+    name = unicodedata.normalize("NFKD", args.name.casefold())
+    name = "".join(c for c in name if unicodedata.category(c) != "Mn").translate(_ARABIC).replace("_", "")
+    stem = re.sub("[^a-z0-9]+", "-", name).strip("-")[:40].rstrip("-")
+    if len(stem) < 2:
+        stem = "brand" + ("-" + stem if stem else "")
+    candidate, n = stem, 2
+    while brand_path(args, candidate).parent.exists():
+        tail = "-" + str(n)
+        candidate = stem[:40-len(tail)].rstrip("-") + tail
+        n += 1
+    return candidate
+
+
+def english(brand):
+    return _opening_language(brand) == "en"
+
+
 def cmd_new(args):
-    if not args.slug or not args.name or not args.dialect:
-        fail("E_USAGE", "new needs --slug, --name and --dialect", EXIT_USAGE)
+    if not args.name or not args.dialect:
+        fail("E_USAGE", "new needs --name and --dialect", EXIT_USAGE)
+    if args.slug is None:
+        args.slug = available_slug(args)
     p = brand_path(args, args.slug)
     if p.exists():
         fail("E_CONFLICT", "brand %r already exists at %s" % (args.slug, p), EXIT_CONFLICT)
@@ -371,7 +397,7 @@ def cmd_new(args):
         "uiDialect": args.ui_dialect or args.dialect,
         "register": defaults["register"]["defaults"][args.dialect],
         "digits": defaults["digits"]["default"],
-        "digitsReason": defaults["digits"]["evidence"]["ar"],
+        "digitsReason": defaults["digits"]["evidence"][args.ui_dialect or args.dialect],
         "appLanguage": app,
         "swipeCue": cue,
     }
@@ -400,7 +426,7 @@ def cmd_new(args):
             fail("E_CONFLICT", "brand %r already exists" % args.slug, EXIT_CONFLICT)
         out = save_brand(args, brand)
     emit(args, {"ok": True, "slug": args.slug, "path": str(out), "id": brand["id"], "next": "identity"},
-         "تم إنشاء البراند %s ← %s" % (args.slug, out))
+         ("Created brand %s at %s" if english(brand) else "تم إنشاء البراند %s ← %s") % (args.slug, out))
     return EXIT_OK
 
 
@@ -431,7 +457,7 @@ def cmd_set(args):
     brand["updatedAt"] = now_iso()
     check_or_fail(brand)
     save_brand(args, brand)
-    emit(args, {"ok": True, "slug": args.slug, "path": args.path}, "تم تحديث %s" % args.path)
+    emit(args, {"ok": True, "slug": args.slug, "path": args.path}, ("Updated %s" if english(brand) else "تم تحديث %s") % args.path)
     return EXIT_OK
 
 
@@ -471,6 +497,7 @@ def cmd_save_section(args):
     prog = progress(brand)
     emit(args, {"ok": True, "slug": args.slug, "section": args.section, "status": args.status,
                 "next": onboarding["current"], "progress": prog},
+         "Saved %s (%s). Next up is %s." % (args.section, args.status, onboarding["current"]) if english(brand) else
          "تم حفظ قسم «%s» (%s). التالي: %s" % (SECTION_LABEL[args.section], args.status,
                                               SECTION_LABEL.get(onboarding["current"], "الاعتماد")))
     return EXIT_OK
@@ -485,7 +512,10 @@ def cmd_resume(args):
     index = SECTIONS.index(nxt) + 1 if nxt in SECTIONS else None
     data = {"slug": args.slug, "next": nxt, "index": index, "sections": {s: sections.get(s, "todo") for s in SECTIONS},
             "progress": prog, "gaps": gaps, "approved": bool(brand.get("approvedAt"))}
-    if nxt == "close":
+    if english(brand):
+        text = ("All sections closed. Missing sections: " + (", ".join(gaps) or "none") if nxt == "close" else
+                "Section %d of %d: %s" % (index, len(SECTIONS), nxt.title()))
+    elif nxt == "close":
         text = "كل الأقسام مغلقة. الناقص: %s" % ("، ".join(SECTION_LABEL[g] for g in gaps) or "لا شيء")
     else:
         text = "القسم %d من %d: %s" % (index, len(SECTIONS), SECTION_LABEL[nxt])
@@ -531,12 +561,12 @@ def cmd_use(args):
         emit(args, {"default": d}, d or "-")
         return EXIT_OK
     brand_path(args, args.slug)
-    load_brand(args, args.slug)
+    brand = load_brand(args, args.slug)
     try:
         paths.write_text(root_dir(args) / ".default", args.slug + "\n")
     except OSError as exc:
         fail("E_ABORTED", "cannot write default: %s" % exc, EXIT_WRITE)
-    emit(args, {"ok": True, "default": args.slug}, "البراند الافتراضي الآن: %s" % args.slug)
+    emit(args, {"ok": True, "default": args.slug}, ("Default brand: %s" if english(brand) else "البراند الافتراضي الآن: %s") % args.slug)
     return EXIT_OK
 
 
@@ -603,7 +633,7 @@ def cmd_migrate(args):
         check_or_fail(brand)
         save_brand(args, brand)
     emit(args, {"ok": True, "slug": args.slug, "changes": changes},
-         "\n".join(changes) if changes else "البراند على أحدث نسخة.")
+         "\n".join(changes) if changes else ("Your brand is up to date." if english(brand) else "البراند على أحدث نسخة."))
     return EXIT_OK
 
 
@@ -712,7 +742,7 @@ def cmd_import(args):
             save_brand(args, brand, look_change=True)
         else:
             save_brand(args, brand)
-    emit(args, {"ok": True, "slug": brand["slug"], "path": str(target)}, "تم استيراد البراند %s" % brand["slug"])
+    emit(args, {"ok": True, "slug": brand["slug"], "path": str(target)}, ("Imported brand %s" if english(brand) else "تم استيراد البراند %s") % brand["slug"])
     return EXIT_OK
 
 
@@ -730,6 +760,7 @@ def cmd_approve(args):
     save_brand(args, brand)
     notes = [] if brand.get("handle") else ["no handle: the handle slot is left out of every slide until one is set"]
     emit(args, {"ok": True, "slug": args.slug, "version": brand["version"], "approvedAt": stamp, "warnings": notes},
+         "Brand Book approved (version %d)." % brand["version"] + (" No handle is set, so slides will omit it." if notes else "") if english(brand) else
          "تم اعتماد كتاب البراند (النسخة %d)" % brand["version"] + ("\n  ملاحظة: لا يوجد حساب، فسيُترك مكانه فارغًا في كل السلايدات" if notes else ""))
     return EXIT_OK
 
@@ -920,7 +951,7 @@ def cmd_remember(args):
     check_or_fail(brand)
     save_brand(args, brand)
     emit(args, {"ok": True, "slug": args.slug, "count": len(brand["creativeMemory"])},
-         "اتسجّل البوست في ذاكرة البراند (%d من %d)" % (len(brand["creativeMemory"]), MEMORY_MAX))
+         ("Saved post to brand memory (%d of %d)." if english(brand) else "اتسجّل البوست في ذاكرة البراند (%d من %d)") % (len(brand["creativeMemory"]), MEMORY_MAX))
     return EXIT_OK
 
 
@@ -979,30 +1010,32 @@ def cmd_memory(args):
     """Print what the Creative Director reads at the brief."""
     brand = load_brand(args, args.slug)
     summary = memory_summary(brand.get("creativeMemory") or [])
+    en = english(brand)
     if not summary["count"]:
-        emit(args, summary, "ذاكرة البراند فاضية: ده أول بوست مع الفريق.")
+        emit(args, summary, "No posts in brand memory yet." if en else "ذاكرة البراند فاضية: ده أول بوست مع الفريق.")
         return EXIT_OK
-    lines = ["ذاكرة البراند: %d بوست" % summary["count"]]
+    sep = ", " if en else "، "
+    lines = [("Posts in brand memory: %d" if en else "ذاكرة البراند: %d بوست") % summary["count"]]
     for e in summary["recent"]:
         lines.append("  %s · %s · %s · %s · %s · %s" % (e.get("date", "-"), e.get("family", "-"), e.get("move", "-"), e.get("motion", "-"), e.get("cta", "-"), e.get("idea", "")))
     if summary["rest"]:
-        lines.append("ريّح: " + "، ".join("%s %s" % (k, v) for k, v in summary["rest"].items()))
+        lines.append(("Rest: " if en else "للتنويع: ") + sep.join("%s %s" % (k, v) for k, v in summary["rest"].items()))
     if summary["familyAvoid"]:
-        lines.append("عائلة هوك مش من: " + "، ".join(summary["familyAvoid"]))
+        lines.append(("Avoid hook families: " if en else "عائلة هوك مش من: ") + sep.join(summary["familyAvoid"]))
     if summary["ctaAvoid"]:
-        lines.append("دعوة مختلفة عن: " + "، ".join(summary["ctaAvoid"]))
+        lines.append(("Avoid closings: " if en else "دعوة مختلفة عن: ") + sep.join(summary["ctaAvoid"]))
     if summary["hooks"]:
-        lines.append("آخر الأغلفة (من غير تكرار): " + " | ".join(summary["hooks"]))
+        lines.append(("Recent covers: " if en else "آخر الأغلفة (من غير تكرار): ") + " | ".join(summary["hooks"]))
     if summary["pitchBias"]:
-        lines.append("المبدع بيختار الاتجاه %s في أغلب المرات" % ("الآمن" if summary["pitchBias"] == "safe" else "الجريء"))
+        lines.append("Usual choice: " + summary["pitchBias"] if en else "المبدع بيختار الاتجاه %s في أغلب المرات" % ("الآمن" if summary["pitchBias"] == "safe" else "الجريء"))
     if summary["series"]:
-        lines.append("سلسلة مفتوحة: %s (%d)" % (summary["series"]["name"], summary["series"]["count"]))
+        lines.append(("Open series: %s (%d)" if en else "سلسلة مفتوحة: %s (%d)") % (summary["series"]["name"], summary["series"]["count"]))
     if summary["killed"]:
-        lines.append("اتلغى: " + " | ".join(k["idea"] for k in summary["killed"]))
+        lines.append(("Dropped: " if en else "اتلغى: ") + " | ".join(k["idea"] for k in summary["killed"]))
     if summary["loved"]:
-        lines.append("اتحبّ: " + " | ".join(summary["loved"]))
+        lines.append(("Liked: " if en else "اتحبّ: ") + " | ".join(summary["loved"]))
     if summary["rejected"]:
-        lines.append("اتشال: " + " | ".join(summary["rejected"]))
+        lines.append(("Removed: " if en else "اتشال: ") + " | ".join(summary["rejected"]))
     emit(args, summary, "\n".join(lines))
     return EXIT_OK
 
@@ -1138,26 +1171,26 @@ def _five(eg, gulf, levant, msa, en):
 # The old look menu remains available by request. It is never a second onboarding question.
 OPENING_QUESTIONS = {
     "fixed-look": {"path": "ext.identityChoice", "values": ("kit", "posts", "later"), "default": "later",
-                   "ask": _five("تحب نعمل شكلك الثابت دلوقتي، ناخده من بوستاتك، ولا بعدين؟",
-                                "تبي نجهّز شكلك الثابت الحين، ناخذه من منشوراتك، أو بعدين؟",
-                                "بدك نجهّز شكلك الثابت هلّق، ناخده من منشوراتك، ولا بعدين؟",
+                   "ask": _five("نعمل شكلك الثابت دلوقتي، ناخده من بوستاتك، ولا بعدين؟",
+                                "نجهّز شكلك الثابت الحين، ناخذه من منشوراتك، أو بعدين؟",
+                                "منجهّز شكلك الثابت هلّق، ناخده من منشوراتك، ولا بعدين؟",
                                 "هل نجهّز شكلك الثابت الآن، أم نستمدّه من منشوراتك، أم نؤجّله؟",
                                 "Create your signature look now, use your own past posts, or leave it for later?")},
     "publish-route": {"path": "ext.publishRoute", "values": ("browser", "tool", "manual"), "default": "manual",
                       "host": "Claude Code", "ask": paths.read_json(paths.data_path("publish-card.json"))["route"]["question"]},
     "cover-kind": {"path": "ext.coverKind", "values": ("video", "still", "ask"), "default": "video",
-                   "ask": _five("تحب الغلاف يتحرك ولا يبقى صورة ثابتة؟", "تبي الغلاف يتحرك أو يكون صورة ثابتة؟",
-                                "بدك الغلاف يتحرّك ولا يضلّ صورة ثابتة؟", "هل تفضّل غلافًا متحركًا أم صورة ثابتة؟",
+                   "ask": _five("الغلاف يتحرك ولا يبقى صورة ثابتة؟", "الغلاف يتحرك أو يكون صورة ثابتة؟",
+                                "الغلاف يتحرّك ولا يضلّ صورة ثابتة؟", "غلاف متحرك أم صورة ثابتة؟",
                                 "A moving cover or a still image?")},
     "dialect": {"path": "locale.dialect", "values": DIALECTS, "default": "eg",
-                "ask": _five("نكتب بأنهي لهجة؟", "بأي لهجة تبي نكتب؟", "بأي لهجة بدك نكتب؟", "بأي لهجة نكتب؟", "Which dialect should we write in?")},
+                "ask": _five("نكتب بأنهي لهجة؟", "بأي لهجة نكتب؟", "بأي لهجة منكتب؟", "بأي لهجة نكتب؟", "Which dialect should we write in?")},
     "digits": {"path": "locale.digits", "values": ("western", "arabic-indic"), "default": "western",
-               "ask": _five("نكتب الأرقام زي 123 ولا تحب الأرقام الهندية؟", "تبي الأرقام مثل 123 أو بالأرقام الهندية؟",
-                            "بدك الأرقام متل 123 ولا بالأرقام الهندية؟", "هل تفضّل الأرقام مثل 123 أم الأرقام الهندية؟",
+               "ask": _five("نكتب الأرقام زي 123 ولا الأرقام الهندية؟", "الأرقام مثل 123 أو بالأرقام الهندية؟",
+                            "الأرقام متل 123 ولا بالأرقام الهندية؟", "الأرقام مثل 123 أم الأرقام الهندية؟",
                             "Western digits like 123 or Arabic-Indic digits?")},
     "logo": {"path": "ext.logoChoice", "values": ("show", "hide", "ask"), "default": "show",
-             "ask": _five("نظهر اللوجو على السلايدات؟", "تبي الشعار يظهر على الشرائح؟", "بدك نبيّن الشعار عالشرائح؟",
-                          "هل تريد إظهار الشعار على الشرائح؟", "Show your logo on the slides?")},
+             "ask": _five("نظهر اللوجو على السلايدات؟", "الشعار يظهر على الشرائح؟", "منبيّن الشعار عالشرائح؟",
+                          "هل نظهر الشعار على الشرائح؟", "Show your logo on the slides?")},
     "cta-kind": {"path": "ext.ctaKind", "values": ("topic", "save", "send", "question", "keyword-dm", "follow", "ask"), "default": "topic",
                  "ask": _five("في آخر سلايد، نختم حسب الموضوع، ولا نطلب حفظ، إرسال، إجابة، كلمة في الكومنت أو متابعة؟",
                               "في آخر سلايد، نختم حسب الموضوع، أو نطلب حفظ، إرسال، إجابة، كلمة في التعليق أو متابعة؟",
@@ -1165,23 +1198,54 @@ OPENING_QUESTIONS = {
                               "في الشريحة الأخيرة، هل نختار خاتمة تناسب الموضوع، أم نطلب الحفظ أو الإرسال أو الإجابة أو كلمة في التعليق أو المتابعة؟",
                               "On the last slide, choose the ending by topic, or always ask for a save, send, answer, comment keyword or follow?")},
     "first-comment": {"path": "ext.firstComment", "values": ("write", "skip", "ask"), "default": "skip",
-                      "ask": _five("أكتب لك أول كومنت مع كل بوست؟", "تبي أكتب لك أول تعليق مع كل منشور؟",
-                                   "بدك أكتب لك أول تعليق مع كل منشور؟", "هل أكتب لك أول تعليق مع كل منشور؟", "Write a first comment for every post?")},
+                      "ask": _five("أكتب لك أول كومنت مع كل بوست؟", "أكتب لك أول تعليق مع كل منشور؟",
+                                   "بكتب لك أول تعليق مع كل منشور؟", "هل أكتب لك أول تعليق مع كل منشور؟", "Write a first comment for every post?")},
     "look": {"path": "ext.styleChoice", "values": ("creator", "notebook", "poster", "swiss", "interface", "heritage", "presence", "ask"),
              "default": "ask", "ask": _five(
-                 "تختار صانع المحتوى، دفتر ملاحظات، بوستر، سويس، واجهة، تراثي، حضور ولا نختار كل مرة؟",
-                 "تبي صانع المحتوى، دفتر ملاحظات، بوستر، سويس، واجهة، تراثي، حضور أو نختار كل مرة؟",
-                 "بدك صانع المحتوى، دفتر ملاحظات، بوستر، سويس، واجهة، تراثي، حضور ولا منختار كل مرة؟",
-                 "هل تختار صانع المحتوى، دفتر ملاحظات، بوستر، سويس، واجهة، تراثي، حضور أم نختار في كل مرة؟",
+                 "نختار صانع المحتوى، دفتر ملاحظات، بوستر، سويس، واجهة، تراثي، حضور ولا نختار كل مرة؟",
+                 "نختار صانع المحتوى، دفتر ملاحظات، بوستر، سويس، واجهة، تراثي، حضور أو نختار كل مرة؟",
+                 "منختار صانع المحتوى، دفتر ملاحظات، بوستر، سويس، واجهة، تراثي، حضور ولا منختار كل مرة؟",
+                 "هل نختار صانع المحتوى، دفتر ملاحظات، بوستر، سويس، واجهة، تراثي، حضور أم نختار في كل مرة؟",
                  "Keep one look (creator, notebook, poster, swiss, interface, heritage or presence), or choose each time?")},
 }
 
 CLOSING = _five(
-    "دلوقتي تقدر تعمل كاروسيل من رسالة واحدة.\nولو حابب، قول «وريني أغلفة» أو «بالفريق كله».\nالنشر بأمر منك محتاج Claude Code على الكمبيوتر. وللتغيير قول «غيّر طريقة النشر» أو «غيّر هويتي».",
-    "الحين تقدر تسوي كاروسيل برسالة وحدة.\nوتقدر تقول «ورّني أغلفة» أو «بالفريق كله».\nالنشر بأمرك يحتاج Claude Code على الكمبيوتر. للتغيير قل «غيّر طريقة النشر» أو «غيّر هويتي».",
-    "هلّق فيك تعمل كاروسيل برسالة وحدة.\nوفيك تقول «فرجيني أغلفة» أو «بالفريق كله».\nالنشر بأمرك بدّه Claude Code عالكمبيوتر. للتغيير قول «غيّر طريقة النشر» أو «غيّر هويتي».",
-    "يمكنك الآن إعداد كاروسيل برسالة واحدة.\nجرّب «أرني أغلفة» أو «بالفريق كله».\nالنشر بأمرك يتطلب Claude Code على الكمبيوتر. للتغيير قل «غيّر طريقة النشر» أو «غيّر هويتي».",
-    "You can now make a carousel with one message.\nTry “show me covers” or “with the whole team”.\nPublishing by command needs Claude Code on a computer. Say “change how I publish” or “change my look” anytime.")
+    "دلوقتي الكاروسيل بيطلع من رسالة واحدة.\nلخيارات أكتر، «وريني أغلفة» أو «بالفريق كله».\nللتغيير، «غيّر طريقة النشر» أو «غيّر هويتي».",
+    "الحين الكاروسيل يطلع من رسالة وحدة.\nلخيارات أكثر، «ورّني أغلفة» أو «بالفريق كله».\nللتغيير، «غيّر طريقة النشر» أو «غيّر هويتي».",
+    "هلّق الكاروسيل بيطلع من رسالة وحدة.\nلخيارات أكتر، «فرجيني أغلفة» أو «بالفريق كله».\nللتغيير، «غيّر طريقة النشر» أو «غيّر هويتي».",
+    "تكفي الآن رسالة واحدة لإعداد كاروسيل.\nلخيارات إضافية، «أرني أغلفة» أو «بالفريق كله».\nللتغيير، «غيّر طريقة النشر» أو «غيّر هويتي».",
+    "You can now make a carousel with one message.\nTry “show me covers” or “with the whole team”.\nSay “change how I publish” or “change my look” anytime.")
+COMPUTER = _five("النشر بأمر منك محتاج Claude Code على الكمبيوتر.", "النشر بأمرك يحتاج Claude Code على الكمبيوتر.",
+                 "النشر بأمرك بدّه Claude Code عالكمبيوتر.", "يتطلب النشر بأمرك Claude Code على الكمبيوتر.",
+                 "Publishing by command needs Claude Code on a computer.")
+
+
+def closing(lang, host):
+    return CLOSING[lang] + (" " + COMPUTER[lang] if host != "code" else "")
+
+
+# VO-05 is a free-text field. Only exact options from the question bank settle the choice.
+CTA_ANSWERS = {
+    "save": ("1", "save", "احفظ"),
+    "send": ("2", "send", "send to a friend", "ابعت لصاحبك", "أرسل لصاحبك", "أرسل لصديق"),
+    "question": ("3", "question", "a question", "سؤال", "سؤال للمتابعين"),
+    "keyword-dm": ("4", "keyword-dm", "keyword", "keyword in dm", "a keyword by dm", "كلمة في الخاص", "كلمة بالخاص", "كلمة في الرسائل"),
+    "follow": ("5", "follow", "تابعني"),
+}
+
+
+def save_known_choices(args, brand):
+    ext = brand.setdefault("ext", {})
+    before = dict(ext)
+    answer = ((brand.get("voice") or {}).get("ctaStyle") or "").strip().casefold()
+    for kind, answers in CTA_ANSWERS.items():
+        if answer in answers:
+            ext.setdefault("ctaKind", kind)
+            break
+    if before != ext:
+        brand["updatedAt"] = now_iso()
+        check_or_fail(brand)
+        save_brand(args, brand)
 
 
 def opening_status(brand):
@@ -1210,11 +1274,12 @@ def _pending(brand, host):
     status = opening_status(brand)
     lang = _opening_language(brand)
     pending = []
-    visual_done = ((brand.get("onboarding") or {}).get("sections") or {}).get("visual") in ("done", "skipped")
+    logo = ((brand.get("visual") or {}).get("logo") or {}).get("assetId")
     for qid, q in OPENING_QUESTIONS.items():
         if qid == "look" or status[qid] is not None or ("host" in q and host != "code"):
             continue
-        if qid == "logo" and visual_done and not (brand.get("visual") or {}).get("logo"):
+        # Nothing to place yet. The question comes back once a logo is saved.
+        if qid == "logo" and not logo:
             continue
         entry = {"id": qid, "path": q["path"], "values": list(q["values"]), "default": q["default"], "ask": q["ask"][lang]}
         if "host" in q:
@@ -1256,6 +1321,7 @@ def cmd_questions(args):
     """List unanswered choices. With --defaults, save the missing answers together and print the onboarding close."""
     brand = load_brand(args, args.slug)
     lang = _opening_language(brand)
+    save_known_choices(args, brand)
     if args.defaults:
         _stamp_opening(args, brand, defaults=True)
     pending, answered = _pending(brand, args.host)
@@ -1265,16 +1331,16 @@ def cmd_questions(args):
         if "host" in q:
             label += " (%s %s)" % (q["host"], "only" if lang == "en" else "فقط")
         lines.append("%s — %s" % (label, q["ask"]))
-    text = CLOSING[lang] if args.defaults else "\n".join(lines) or ("All choices saved." if lang == "en" else "كل الاختيارات محفوظة.")
-    emit(args, {"ok": True, "slug": args.slug, "ask": pending, "answered": answered, "closing": CLOSING[lang]}, text)
+    text = closing(lang, args.host) if args.defaults else "\n".join(lines) or ("All choices saved." if lang == "en" else "كل الاختيارات محفوظة.")
+    emit(args, {"ok": True, "slug": args.slug, "ask": pending, "answered": answered, "closing": closing(lang, args.host)}, text)
     return EXIT_OK
 
 
-QUICK = _five("سؤالين سريعين، وممكن ترد عليهم بعدين.", "سؤالين خفيفين، وتقدر تجاوب بعدين.",
-              "سؤالين سريعين، وفيك تجاوب بعدين.", "سؤالان سريعان، ويمكنك الإجابة لاحقًا.",
+QUICK = _five("سؤالين سريعين، والرد ممكن بعدين.", "سؤالين خفيفين، والجواب ممكن بعدين.",
+              "سؤالين سريعين، والجواب فينا نأجّله.", "سؤالان سريعان، ويمكنك الإجابة لاحقًا.",
               "Two quick questions. They can wait.")
-ONE_QUICK = _five("سؤال سريع، وممكن ترد بعدين.", "سؤال خفيف، وتقدر تجاوب بعدين.",
-                  "سؤال سريع، وفيك تجاوب بعدين.", "سؤال سريع يمكنك تأجيله.", "One quick question. It can wait.")
+ONE_QUICK = _five("سؤال سريع، والرد ممكن بعدين.", "سؤال خفيف، والجواب ممكن بعدين.",
+                  "سؤال سريع، والجواب فينا نأجّله.", "سؤال سريع يمكنك تأجيله.", "One quick question. It can wait.")
 DEFAULT_WORDS = {
     "cover-kind": _five("غلاف متحرك", "غلاف متحرك", "غلاف متحرّك", "غلاف متحرك", "moving cover"),
     "dialect": _five("لهجة مصرية", "لهجة مصرية", "لهجة مصرية", "لهجة مصرية", "Egyptian Arabic"),
@@ -1283,8 +1349,8 @@ DEFAULT_WORDS = {
     "cta-kind": _five("خاتمة حسب الموضوع", "خاتمة حسب الموضوع", "خاتمة حسب الموضوع", "خاتمة حسب الموضوع", "ending by topic"),
     "first-comment": _five("من غير أول كومنت", "بدون أول تعليق", "بلا أول تعليق", "بلا تعليق أول", "no first comment"),
 }
-KEEP_DEFAULTS = _five("الباقي زي ما هو: {}. للتعديل قول «غيّر هويتي».", "الباقي على حاله: {}. للتعديل قل «غيّر هويتي».",
-                      "الباقي متل ما هو: {}. للتعديل قول «غيّر هويتي».", "الخيارات الافتراضية الأخرى: {}. لتعديلها قل «غيّر هويتي».",
+KEEP_DEFAULTS = _five("الباقي زي ما هو: {}. للتعديل، «غيّر هويتي».", "الباقي على حاله: {}. للتعديل، «غيّر هويتي».",
+                      "الباقي متل ما هو: {}. للتعديل، «غيّر هويتي».", "الخيارات الافتراضية الأخرى: {}. لتعديلها، «غيّر هويتي».",
                       "Other defaults: {}. Say “change my look” to adjust them.")
 
 
@@ -1293,6 +1359,7 @@ def cmd_whats_new(args):
     brand = load_brand(args, args.slug)
     ext = brand.get("ext") or {}
     seen = ext.get("seen") or {}
+    save_known_choices(args, brand)
     pending = _pending(brand, args.host)[0]
     lang = _opening_language(brand)
     if "2.1" in seen and "2.1-route-deferred" not in seen:
@@ -1304,7 +1371,7 @@ def cmd_whats_new(args):
         text = pending[0]["ask"]
     else:
         pending, rest = pending[:2], pending[2:]
-        lines = [CLOSING[lang]]
+        lines = [closing(lang, args.host)]
         if pending:
             lines.append((QUICK if len(pending) == 2 else ONE_QUICK)[lang])
             lines.extend(q["ask"] for q in pending)
@@ -1331,7 +1398,7 @@ def cmd_answer(args):
     brand["updatedAt"] = now_iso()
     check_or_fail(brand)
     save_brand(args, brand)
-    emit(args, {"ok": True, "slug": args.slug, "id": args.id, "path": q["path"], "value": args.value}, "تم حفظ %s: %s" % (args.id, args.value))
+    emit(args, {"ok": True, "slug": args.slug, "id": args.id, "path": q["path"], "value": args.value}, ("Saved %s: %s" if english(brand) else "تم حفظ %s: %s") % (args.id, args.value))
     return EXIT_OK
 
 
@@ -1486,6 +1553,7 @@ def cmd_look_save(args):
     save_brand(args, brand, look_change=True)
     expected = looks.look_hash(look["presetId"], look["overrides"])
     emit(args, {"ok": True, "slug": args.slug, "name": look["name"], "presetId": look["presetId"], "overrides": look["overrides"], "lookHash": expected},
+         "Saved “%s” based on %s." % (look["name"], looks.BASE_NAMES[look["presetId"]][1]) if english(brand) else
          "تم حفظ الستايل الشخصي \"%s\" على ستايل %s" % (look["name"], looks.BASE_NAMES[look["presetId"]][0]))
     return EXIT_OK
 
@@ -1494,7 +1562,11 @@ def cmd_look_show(args):
     """The personal look saved in the brand, or none."""
     brand = load_brand(args, args.slug)
     look = personal_look_of(brand)
-    emit(args, {"ok": True, "slug": args.slug, "look": look}, ("%s على ستايل %s" % (look["name"], looks.BASE_NAMES.get(look["presetId"], (look["presetId"],))[0])) if look else "مفيش ستايل شخصي")
+    en = english(brand)
+    message = "No personal look saved." if en else "مفيش ستايل شخصي"
+    if look:
+        message = ("%s based on %s" if en else "%s على ستايل %s") % (look["name"], looks.BASE_NAMES[look["presetId"]][en])
+    emit(args, {"ok": True, "slug": args.slug, "look": look}, message)
     return EXIT_OK
 
 
@@ -1515,7 +1587,9 @@ def cmd_look_clear(args):
     brand["updatedAt"] = now_iso()
     check_or_fail(brand)
     save_brand(args, brand, look_change=True)
-    emit(args, {"ok": True, "slug": args.slug, "removed": had}, "اتشال الستايل الشخصي" if had else "مفيش ستايل شخصي يتشال")
+    emit(args, {"ok": True, "slug": args.slug, "removed": had},
+         ("Personal look removed." if had else "No personal look to remove.") if english(brand) else
+         "اتشال الستايل الشخصي" if had else "مفيش ستايل شخصي يتشال")
     return EXIT_OK
 
 
@@ -1600,7 +1674,7 @@ def main(argv=None):
             args.dir = paths.post_workspace(args.spec)  # resolve once, before locking the brand we will update
         writes_existing = ("set", "save-section", "migrate", "approve", "remember", "answer", "record-hook", "backfill-hooks", "learn-hooks",
                            "pose-add", "pose-remove", "pose-frequency", "look-save", "look-clear")
-        if args.cmd in writes_existing or args.cmd == "whats-new" or (args.cmd == "questions" and args.defaults):
+        if args.cmd in writes_existing or args.cmd in ("whats-new", "questions"):
             with brand_lock(existing_brand_path(args, args.slug)):
                 rc = args.func(args)
         else:

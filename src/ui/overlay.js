@@ -210,5 +210,5 @@ function meter(count, soft, hard) {
   var state = hard && count > hard ? "bad" : soft && count > soft ? "warn" : "ok";
   var limit = hard && count > soft ? hard : soft;
   return h("span", { class: "ui-meter ui-meter--" + state, dir: "ltr", title: t("meter.words", { n: count, max: limit || "" }) },
-    h("span", { class: "ui-meter-n" }, String(count)), limit ? h("span", { class: "ui-meter-max" }, "/" + limit) : null);
+    h("span", { class: "ui-meter-n" }, uiNumber(count)), limit ? h("span", { class: "ui-meter-max" }, "/" + uiNumber(limit)) : null);
 }

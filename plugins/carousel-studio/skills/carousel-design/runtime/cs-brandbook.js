@@ -48,7 +48,7 @@ function FirstRunHint(ctx) {
     h("h2", { class: "ui-h3", id: headId }, t("hint.title")),
     h("button", { type: "button", class: "ui-btn ui-btn--icon ui-btn--ghost", "aria-label": t("common.close"), onclick: close }, icon("x"))));
   el.appendChild(h("ol", { class: "ui-firstrun-steps" }, steps.map(function (s, i) {
-    return h("li", {}, h("span", { class: "ui-firstrun-n", "aria-hidden": "true", dir: "ltr" }, String(i + 1)), h("span", { html: bidi(t(s)) }));
+    return h("li", {}, h("span", { class: "ui-firstrun-n", "aria-hidden": "true", dir: "ltr" }, U.uiNumber(i + 1)), h("span", { html: bidi(t(s)) }));
   })));
   el.appendChild(h("button", { type: "button", class: "ui-btn ui-btn--secondary", dataset: { csAction: "dismiss-hint" }, onclick: close }, t("hint.done")));
   return el;
@@ -97,7 +97,7 @@ function usesPresenter(preset) {
 
 /** The one-line "best for" of a look: the string written for it, else the first sentence of its own description. */
 function lookBest(preset) {
-  var key = "look.best." + preset.id;
+  var key = preset.id === "identity" ? "style.identity.description" : "look.best." + preset.id;
   if (hasStr(key)) return t(key);
   var text = msgOf(preset.description).trim();
   var cut = text.search(/[.。]/);
@@ -516,7 +516,7 @@ function FactsPanel(ctx) {
 
   function group(cls, summaryText, n, rows, build, isOpen, onToggle, attr) {
     if (!rows.length) return null;
-    var box = h("details", { class: cls, dataset: attr }, h("summary", {}, icon("chevron-down"), h("span", {}, summaryText), h("span", { class: "ui-chip-count" }, String(n))), h("ul", { class: "ui-fact-quiet-list" }, rows.map(build)));
+    var box = h("details", { class: cls, dataset: attr }, h("summary", {}, icon("chevron-down"), h("span", {}, summaryText), h("span", { class: "ui-chip-count" }, U.uiNumber(n))), h("ul", { class: "ui-fact-quiet-list" }, rows.map(build)));
     box.open = isOpen;
     box.addEventListener("toggle", function () { onToggle(box.open); });
     return box;
@@ -1053,13 +1053,19 @@ function secLocale(brand) {
   var rules = U.guard("rules", function () { return CS.core.registry.rules(); }, null);
   var cueLabels = rules && rules.locale && rules.locale.swipeCue && rules.locale.swipeCue.labels && rules.locale.swipeCue.labels[l.swipeCue];
   var cueText = cueLabels ? (cueLabels[l.dialect] || cueLabels["msa-white"] || cueLabels.en) : U.t("bb.cue." + l.swipeCue);
+  var reason = l.digitsReason || "";
+  var evidence = rules && rules.locale && rules.locale.digits && rules.locale.digits.evidence;
+  if (evidence && (Object.values(evidence).includes(reason) || /أغلفة الكاروسيل العربي|غلاف كاروسيل عربي ناجح/.test(reason))) {
+    reason = l.digits === "western" ? evidence[U.dialect()] : "";
+  }
+  if (l.dialect === "en" || U.uiLang() === "en" && /[ء-ي]/.test(reason)) reason = "";
   return bbSection("locale", U.t("bb.locale"), U.t("bb.n", { n: 2 }), [
     U.h("dl", { class: "bb-facts" },
       bbFact(U.t("bb.dialect"), U.dialectLabel(l.dialect) + (l.subVariety ? " · " + l.subVariety : "")),
       /* Gulf and Levantine chrome is white MSA until a native speaker has reviewed it; say so where the dialect is shown */
       l.uiDialect === "gulf" || l.uiDialect === "levant" ? bbFact(U.t("bb.uidialect"), U.dialectLabel(l.uiDialect) + " — " + U.t("bb.uidialect.white")) : null,
-      bbFact(U.t("bb.register"), U.t("bb.register." + l.register)),
-      bbFact(U.t("bb.digits"), U.t("digits." + l.digits) + (l.digitsReason ? " — " + l.digitsReason : "")),
+      l.dialect === "en" ? null : bbFact(U.t("bb.register"), U.t("bb.register." + l.register)),
+      bbFact(U.t("bb.digits"), U.t("digits." + l.digits) + (reason ? " — " + reason : "")),
       bbFact(U.t("bb.swipe"), cueText + " — " + U.t("cue.reason." + l.swipeCue)),
       bbFact(U.t("bb.applang"), U.t("applang." + l.appLanguage)),
       bbFact(U.t("bb.countries"), (l.countries || []).map(bbCountry).join(" · "))),
@@ -1071,7 +1077,7 @@ function toneBars(tone) {
   return U.h("div", { class: "bb-tone" }, TONE_AXES.map(function (a) {
     var v = tone && tone[a[0]];
     var dots = [1, 2, 3, 4, 5].map(function (i) { return U.h("span", { class: "bb-dot" + (v === i ? " is-on" : "") }); });
-    return U.h("div", { class: "bb-tone-row" }, U.h("span", {}, U.t(a[1])), U.h("span", { class: "bb-dots", dir: "ltr", role: "img", "aria-label": v ? v + "/5" : "" }, dots), U.h("span", {}, U.t(a[2])));
+    return U.h("div", { class: "bb-tone-row" }, U.h("span", {}, U.t(a[1])), U.h("span", { class: "bb-dots", dir: "ltr", role: "img", "aria-label": v ? U.uiNumber(v + "/5") : "" }, dots), U.h("span", {}, U.t(a[2])));
   }));
 }
 
@@ -1150,7 +1156,7 @@ function fixedLook(brand, state) {
     }, function () { host.frame.classList.replace("is-loading", "is-failed"); });
   });
   return h("div", { class: "bb-block bb-fixed", style: { gap: "14px", marginBlockEnd: "24px", overflowWrap: "anywhere" } },
-    h("h3", { class: "bb-h3", style: { fontSize: "19px", color: "var(--bb-ink)" } }, t("bb.fixed"), doc.name === t("bb.fixed") ? null : h("bdi", {}, " · " + doc.name)),
+    h("h3", { class: "bb-h3", style: { fontSize: "19px", color: "var(--bb-ink)" } }, h("bdi", {}, doc.name)),
     marks, pages, h("p", { class: "bb-muted", style: { margin: "0", fontSize: "15px" } }, t("bb.fixed.change")));
 }
 
@@ -1167,12 +1173,12 @@ function secVisual(brand, theme, state) {
     U.h("tbody", {}, pairs.map(function (p) {
       var r = bbContrast(p[2], p[3]);
       var grade = r === null ? "" : r >= 7 ? "AAA" : r >= 4.5 ? "AA" : r >= 3 ? "AA-large" : "fail";
-      return U.h("tr", {}, U.h("td", {}, U.h("span", { class: "bb-pairchip", style: { background: p[3], color: p[2] } }, "Aa أب"), " " + U.t("bb.role." + p[0]) + " / " + U.t("bb.role." + p[1])),
-        U.h("td", { dir: "ltr" }, r === null ? "–" : (Math.round(r * 10) / 10) + ":1"), U.h("td", {}, U.h("span", { class: "bb-grade bb-grade--" + (grade === "fail" ? "bad" : grade === "AA-large" ? "warn" : "ok") }, grade === "fail" ? U.t("bb.fail") : grade)));
+      return U.h("tr", {}, U.h("td", {}, U.h("span", { class: "bb-pairchip", style: { background: p[3], color: p[2] } }, U.uiLang() === "en" ? "Aa" : "أب"), " " + U.t("bb.role." + p[0]) + " / " + U.t("bb.role." + p[1])),
+        U.h("td", { dir: "ltr" }, r === null ? "–" : U.uiNumber((Math.round(r * 10) / 10) + ":1")), U.h("td", {}, U.h("span", { class: "bb-grade bb-grade--" + (grade === "fail" ? "bad" : grade === "AA-large" ? "warn" : "ok") }, grade === "fail" ? U.t("bb.fail") : grade)));
     })));
   var fonts = document.getElementById("cs-identity") ? null : bbFontPicker(brand, theme, state);   // a saved look carries its own fonts
   return bbSection("visual", U.t("bb.visual"), U.t("bb.n", { n: 4 }), [
-    fixedLook(brand, state),
+    document.getElementById("cs-identity") ? null : fixedLook(brand, state),
     U.h("div", { class: "bb-cols bb-cols--2" },
       U.h("div", { class: "bb-block" }, U.h("h3", { class: "bb-h3" }, U.t("bb.palette")), swatches),
       U.h("div", { class: "bb-block" }, U.h("h3", { class: "bb-h3" }, U.t("bb.contrast")), matrix)),
@@ -1233,7 +1239,7 @@ function bbDemoSpec(brand, presetId, hook) {
 }
 
 function secPreset(brand, theme, state) {
-  if (document.getElementById("cs-identity")) return null;   // the posts wear the saved look, shown above
+  if (document.getElementById("cs-identity")) return bbSection("preset", t("bb.fixed"), t("bb.n", { n: 5 }), [fixedLook(brand, state)]);
   var v = brand.visual || {};
   var presetId = v.presetId || CS.core.DEFAULT_PRESET;
   var alts = (v.presetAlternates || []).slice(0, 2);
@@ -1281,11 +1287,11 @@ function secStrategy(brand, n) {
   return bbSection("strategy", U.t("bb.strategy"), U.t("bb.n", { n: n }), [
     pillars.length ? U.h("div", { class: "bb-block" }, U.h("h3", { class: "bb-h3" }, U.t("bb.pillars")),
       U.h("div", { class: "bb-bars" }, pillars.map(function (p) {
-        return U.h("div", { class: "bb-bar-row" }, U.h("span", {}, p.name), U.h("span", { class: "bb-bar", dir: "ltr" }, U.h("span", { style: { width: Math.round((p.share || 0) * 100) + "%" } })), U.h("b", { dir: "ltr" }, Math.round((p.share || 0) * 100) + "%"));
+        return U.h("div", { class: "bb-bar-row" }, U.h("span", {}, p.name), U.h("span", { class: "bb-bar", dir: "ltr" }, U.h("span", { style: { width: Math.round((p.share || 0) * 100) + "%" } })), U.h("b", { dir: "ltr" }, U.uiNumber(Math.round((p.share || 0) * 100)) + "%"));
       }))) : null,
     Object.keys(mix).length ? U.h("div", { class: "bb-block" }, U.h("h3", { class: "bb-h3" }, U.t("bb.mix")),
       U.h("div", { class: "bb-stack", dir: "ltr", role: "img", "aria-label": U.t("bb.mix") }, INTENT_KEYS.filter(function (k) { return mix[k]; }).map(function (k, i) {
-        return U.h("span", { class: "bb-stack-seg bb-stack-seg--" + i, style: { flexGrow: mix[k] } }, Math.round(mix[k] * 100) + "%");
+        return U.h("span", { class: "bb-stack-seg bb-stack-seg--" + i, style: { flexGrow: mix[k] } }, U.uiNumber(Math.round(mix[k] * 100)) + "%");
       })),
       U.h("p", { class: "bb-chips" }, INTENT_KEYS.filter(function (k) { return mix[k]; }).map(function (k, i) { return U.h("span", { class: "bb-chip bb-chip--k" + i }, U.t("intent." + k)); }))) : null,
     U.h("dl", { class: "bb-facts" },
@@ -1308,7 +1314,7 @@ function mountBook(root, brand, opts) {
   bbApplyTheme(el, theme);
   el.appendChild(secCover(current, theme));
   var ready = secPreset(current, theme, state);
-  [secIdentity(current), secLocale(current), secVoice(current), secVisual(current, theme, state), ready, secStrategy(current, ready ? 6 : 5)].forEach(function (s) { if (s) el.appendChild(s); });
+  [secIdentity(current), secLocale(current), secVoice(current), secVisual(current, theme, state), ready, secStrategy(current, 6)].forEach(function (s) { if (s) el.appendChild(s); });
   el.appendChild(U.h("footer", { class: "bb-foot" }, current.approvedAt ? U.t("bb.approved", { v: current.version, date: U.fmtDate(current.approvedAt, U.uiLang()) }) : U.t("bb.draft")));
   root.appendChild(el);
   return {
@@ -1409,6 +1415,7 @@ function mountBrandHome(root, data) {
   var saved = U.local.get("cs-theme", null);
   if (saved && !document.documentElement.getAttribute("data-theme")) U.applyTheme(saved);
   var pref = U.local.get("cs-ui-dialect", null);
+  U.setUiDigits(data.brand.locale && data.brand.locale.digits);
   var brandDialect = data.brand.locale && (data.brand.locale.uiDialect || data.brand.locale.dialect);
   U.setUiDialect(pref && U.UI_DIALECTS.indexOf(pref) >= 0 ? pref : (data.config && data.config.uiDialect) || brandDialect || "msa-white");
 
@@ -1972,7 +1979,7 @@ function PreviewScreen(ctx) {
  * shows the choice and checks that frame 0 equals the last frame. The live preview animates its own render of slide 1; it never touches the shared thumbs. */
 
 function coverMotion(ctx) {
-  return (ctx.spec.cover && ctx.spec.cover.motion) || { recipe: "none" };
+  return (!(ctx.config && ctx.config.stillCover) && ctx.spec.cover && ctx.spec.cover.motion) || { recipe: "none" };
 }
 
 function reducedCoverMotion() {
@@ -2459,7 +2466,7 @@ function CopyScreen(ctx) {
 
   function counter(n, lo, hi, hard) {
     var kind = hard && n > hard ? "bad" : n < lo || n > hi ? "warn" : "ok";
-    return h("span", { class: "ui-meter ui-meter--" + kind, dir: "ltr" }, h("span", { class: "ui-meter-n" }, String(n)), h("span", { class: "ui-meter-max" }, "/" + hi));
+    return h("span", { class: "ui-meter ui-meter--" + kind, dir: "ltr" }, h("span", { class: "ui-meter-n" }, U.uiNumber(n)), h("span", { class: "ui-meter-max" }, "/" + U.uiNumber(hi)));
   }
 
   /* ---- caption ---------------------------------------------------------------------------------------------- */
@@ -2479,7 +2486,7 @@ function CopyScreen(ctx) {
         clear(meterHost);
         var n = charCount(ta.value);
         if (key === "firstLine") meterHost.appendChild(counter(n, 0, p.firstLineMaxChars, 0));
-        else meterHost.appendChild(h("span", { class: "ui-meter ui-meter--ok", dir: "ltr" }, h("span", { class: "ui-meter-n" }, String(n))));
+        else meterHost.appendChild(h("span", { class: "ui-meter ui-meter--ok", dir: "ltr" }, h("span", { class: "ui-meter-n" }, U.uiNumber(n))));
       }
       ta.addEventListener("input", function () { autosize(ta); paint(); });
       ta.addEventListener("change", function () { var patch = {}; patch[key] = cleanText(ta.value); ctx.setCaption(patch); ta.value = captionDisplay(patch[key]); ctx.runTextQa(); paintFold(); });
@@ -2548,7 +2555,7 @@ function CopyScreen(ctx) {
     input.addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === ",") { e.preventDefault(); add(); } });
     paintTags();
     return h("div", { class: "ui-card" },
-      h("div", { class: "ui-row ui-row--between" }, h("h2", { class: "ui-h2" }, t("copy.tags")), h("span", { class: "ui-meter ui-meter--" + (tags.length > max ? "bad" : "ok"), dir: "ltr" }, tags.length + "/" + max)),
+      h("div", { class: "ui-row ui-row--between" }, h("h2", { class: "ui-h2" }, t("copy.tags")), h("span", { class: "ui-meter ui-meter--" + (tags.length > max ? "bad" : "ok"), dir: "ltr" }, U.uiNumber(tags.length + "/" + max))),
       h("p", { class: "ui-hint" }, t("copy.tags.hint")),
       chips,
       h("div", { class: "ui-row" }, input, h("button", { type: "button", class: "ui-btn ui-btn--secondary", onclick: add }, icon("plus"), t("common.add")), copyBtn(function () { return tags.join(" "); }, t("copy.tags"))),
@@ -2564,7 +2571,7 @@ function CopyScreen(ctx) {
     ctx.slides().forEach(function (s, i) {
       var f = ctx.slideFrame(s.id, "ui-mini-frame");
       var cap = h("input", {
-        class: "ui-input", type: "text", maxlength: 300, dir: "auto", "aria-label": t("copy.per") + " " + (i + 1),
+        class: "ui-input", type: "text", maxlength: 300, dir: "auto", "aria-label": t("copy.per") + " " + U.uiNumber(i + 1),
         onchange: function () { var a = ensureLen(cp().perSlide, n); a[i] = cleanText(cap.value); ctx.setCaption({ perSlide: a }); ctx.runTextQa(); paintCap(); }
       });
       cap.value = captionDisplay(per[i]);
@@ -2573,7 +2580,7 @@ function CopyScreen(ctx) {
       cap.addEventListener("input", paintCap);
       paintCap();
       var altEl = h("textarea", {
-        class: "ui-input ui-text", rows: 2, maxlength: 1000, dir: "auto", "aria-label": t("copy.alt") + " " + (i + 1),
+        class: "ui-input ui-text", rows: 2, maxlength: 1000, dir: "auto", "aria-label": t("copy.alt") + " " + U.uiNumber(i + 1),
         onchange: function () { var a = ensureLen(cp().alt, n); a[i] = cleanText(altEl.value); ctx.setCaption({ alt: a }); ctx.runTextQa(); paintAlt(); }
       });
       altEl.value = captionDisplay(alt[i]);
@@ -2583,7 +2590,7 @@ function CopyScreen(ctx) {
       paintAlt();
       requestAnimationFrame(function () { autosize(altEl); });
       rows.appendChild(h("article", { class: "ui-persl-row", dataset: { sid: s.id } },
-        h("div", { class: "ui-persl-thumb" }, f.frame, h("span", { class: "ui-persl-n", dir: "ltr" }, String(i + 1))),
+        h("div", { class: "ui-persl-thumb" }, f.frame, h("span", { class: "ui-persl-n", dir: "ltr" }, U.uiNumber(i + 1))),
         h("div", { class: "ui-persl-fields" },
           h("div", { class: "ui-field" }, h("div", { class: "ui-field-head" }, h("span", { class: "ui-label" }, t("copy.per")), capMeter, copyBtn(function () { return captionValue(cap.value); }, t("copy.per"))), cap),
           h("div", { class: "ui-field" }, h("div", { class: "ui-field-head" }, h("span", { class: "ui-label" }, t("copy.alt")), altMeter, copyBtn(function () { return captionValue(altEl.value); }, t("copy.alt"))), altEl))));
@@ -2605,6 +2612,13 @@ function CopyScreen(ctx) {
   function build() {
     releaseFrames(host);
     clear(host);
+    var final = ctx.config && ctx.config.finalAlt;
+    if (final && !ctx.dirty) {
+      host.appendChild(h("details", { class: "ui-card" }, h("summary", {}, t("copy.finalAlt")),
+        h("p", {}, final.whole), final.slides.map(function (line, i) {
+          return h("p", {}, t("slide.n", { n: i + 1 }) + " · " + line);
+        })));
+    }
     [captionSection(), hashtagSection(), perSlideSection()].forEach(function (s) { host.appendChild(s); });
     stale = false;
   }
@@ -2682,7 +2696,7 @@ function attachExport(ctx) {
   var videoChosen = false;
   function wantsVideo() {
     var spec = ctx.spec, motion = spec.cover?.motion;
-    return !!(motion && (motion.clip || motion.recipe !== "none") && spec.format !== "single" && spec.compat?.mp4 !== "off");
+    return !(ctx.config && ctx.config.stillCover) && !!(motion && (motion.clip || motion.recipe !== "none") && spec.format !== "single" && spec.compat?.mp4 !== "off");
   }
   ctx.exp = { running: false, done: 0, total: 0, label: "", ctrl: null, last: null, caps: null,
     options: { video: wantsVideo(), variants4x5: true, pdf: true, source: false } };
@@ -2724,7 +2738,7 @@ function attachExport(ctx) {
   ctx.videoIssue = function () {
     var sp = ctx.spec, m = sp.cover && sp.cover.motion, caps = ctx.exp.capsValue;
     if (m?.clip && !CS.export.mp4?.clip?.hasFile(m.clip.file)) return "clip";
-    if (sp.format === "single" || !m || (!m.clip && m.recipe === "none") || sp.compat?.mp4 === "off") return "motion";
+    if (ctx.config && ctx.config.stillCover || sp.format === "single" || !m || (!m.clip && m.recipe === "none") || sp.compat?.mp4 === "off") return "motion";
     if (!m.clip && m.source === "external") return "external";
     if (caps && (caps.videoEncoder === false || caps.h264 === false)) return m.clip ? "clip-encoder" : "encoder";
     return "";
@@ -2878,7 +2892,7 @@ function attachExport(ctx) {
       else if (kind === "mp4-4x5") files = [await CS.export.cover(spec, ectx, { variant: "4x5", onProgress: ectx.onProgress, signal: signal })];
       else if (kind === "pdf") {
         var pages = await CS.export.slides(spec, ectx, { format: "png", onProgress: ectx.onProgress, signal: signal });
-        files = [await CS.export.pdf(pages, { title: (spec.brief && spec.brief.topic) || "carousel" })];
+        files = [await CS.export.pdf(pages, { title: U.postTitle(spec) || "carousel" })];
       } else if (kind === "source") {
         var src = await CS.export.source(spec, ectx, { signal: signal, check: true });
         files = [CS.export.zip(src.files, { name: spec.id + "-source.zip", root: "carousel-source" })];

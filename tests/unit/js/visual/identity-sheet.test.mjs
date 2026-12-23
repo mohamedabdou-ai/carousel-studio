@@ -156,8 +156,9 @@ test("the Brand Book reads with any palette, and a saved look replaces the ready
     assert.deepEqual(seen.faint,[]);
     assert.match(seen.text,/الكويت/);
     assert.match(seen.text,/أسلوب الدعوة\s+احفظ/);
-    assert.deepEqual([seen.sections,seen.styled,seen.fonts > 0],saved ? [5,false,false] : [6,true,true]);
-    assert.match(seen.text,saved ? /القسم 5\s+الاستراتيجية/ : /القسم 6\s+الاستراتيجية/);
+    assert.deepEqual([seen.sections,seen.styled,seen.fonts > 0],saved ? [6,true,false] : [6,true,true]);
+    assert.match(seen.text,/القسم 6\s+الاستراتيجية/);
+    if (saved) assert.equal(await page.locator("#bb-preset .bb-fixed").count(),1);
     await page.close();
   }
 });
@@ -241,4 +242,62 @@ test("a cover finding cannot reject an unrelated hand page during extraction", a
   const out=await draw(page,{}, {}, [{id:"s02",template:"own-s02",size:"max"}], false);
   assert.equal(out.pages[0].BLOCK.map(x=>x.rule).join(","),"whole-deck");
   assert.equal(out.pages[0].FIX.map(x=>x.rule).join(","),"this-page");
+});
+
+test("sheet labels and order follow the post locale", async () => {
+  const {sheetHTML} = await import(pathToFileURL(path.join(scripts,"review_sheet.mjs")).href);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(),"cs-sheet-"));
+  try {
+    const f = path.join(dir,"01-cover.png");
+    fs.writeFileSync(f,Buffer.from([137,80,78,71,13,10,26,10]));
+    const ar = sheetHTML([f],{locale:{dialect:"gulf",digits:"arabic-indic"}});
+    assert.match(ar,/dir="rtl"/);
+    assert.match(ar,/>٠١</);
+    const en = sheetHTML([f],{locale:{dialect:"en",digits:"western"}});
+    assert.match(en,/dir="ltr"/);
+    assert.match(en,/>01</);
+  } finally { fs.rmSync(dir,{recursive:true,force:true}); }
+});
+
+test("demo pages only show the look, and first-run steps leave the cover visible on real posts", {timeout:150000}, async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(),"cs-demo-page-"));
+  t.after(() => fs.rmSync(dir,{recursive:true,force:true}));
+  const brand = read(path.join(root,"tests/fixtures/brand.msa.indic.json"));
+  brand.ext = {coverKind:"still"};
+  const profile = path.join(dir,"brands",brand.slug,"brand.json");
+  fs.mkdirSync(path.dirname(profile),{recursive:true});
+  write(profile,brand);
+  function run(script,...args) {
+    const r = spawnSync(process.env.PYTHON || "python",[path.join(scripts,script),...args,"--format","json"],
+      {encoding:"utf8",env:{...process.env,CS_WORKSPACE:dir,PYTHONUTF8:"1"}});
+    assert.equal(r.status,0,r.stdout+r.stderr);
+    return JSON.parse(r.stdout);
+  }
+  const draft = run("identity.py","propose","--slug",brand.slug,"--count","1","--out",dir).drafts[0];
+  run("identity.py","demo","--file",draft.file,"--brand",profile,"--out",dir);
+  const browser = await launchChromium({chromium:process.env.CS_CHROME});
+  t.after(()=>browser.close());
+  for (const demo of [false,true]) {
+    const file = path.join(dir,"post.html"), post = path.join(dir,"post.json");
+    const spec = read(path.join(dir,"demo.json"));
+    spec.brief.topic = "عنوان آخر";
+    spec.slides[0].headline = "أسبوعك\nفي ==صفحة==";
+    if (!demo) delete spec.ext.identityDemo;
+    write(post,spec);
+    run("build_studio.py","--view","design","--spec",post,"--brand",profile,"--standalone","--out",file);
+    const page = await browser.newPage({offline:true,viewport:{width:390,height:844}});
+    await page.goto(pathToFileURL(file).href);
+    await page.locator(".ui-big .ui-frame-in > *").first().waitFor({timeout:15000});
+    const seen = await page.evaluate(() => {
+      const el = s => document.querySelector(s);
+      const hint = el(".ui-firstrun");
+      return [el(".ui-doc-title").textContent, el(".ui-stage-count").textContent,
+        !!hint, !hint || hint.getBoundingClientRect().bottom <= el(".ui-big").getBoundingClientRect().top,
+        !!el(".ui-qachip"), !!el('[data-screen="export"]'), !!el('[data-screen="check"]')];
+    });
+    if (demo) assert.equal(await page.locator(".ui-film-dot").count(),0);
+    if (!demo) assert.equal(await page.locator(".ui-cover-play:visible").count(),0);
+    assert.deepEqual(seen,["أسبوعك في صفحة","١ من ٦",!demo,true,!demo,!demo,!demo]);
+    await page.close();
+  }
 });

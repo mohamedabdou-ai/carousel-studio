@@ -156,7 +156,7 @@ function FactsPanel(ctx) {
 
   function group(cls, summaryText, n, rows, build, isOpen, onToggle, attr) {
     if (!rows.length) return null;
-    var box = h("details", { class: cls, dataset: attr }, h("summary", {}, icon("chevron-down"), h("span", {}, summaryText), h("span", { class: "ui-chip-count" }, String(n))), h("ul", { class: "ui-fact-quiet-list" }, rows.map(build)));
+    var box = h("details", { class: cls, dataset: attr }, h("summary", {}, icon("chevron-down"), h("span", {}, summaryText), h("span", { class: "ui-chip-count" }, U.uiNumber(n))), h("ul", { class: "ui-fact-quiet-list" }, rows.map(build)));
     box.open = isOpen;
     box.addEventListener("toggle", function () { onToggle(box.open); });
     return box;

@@ -146,7 +146,7 @@ function StyleTab(ctx) {
     if (current && current.id === "identity") return;   // a saved look keeps its colours, fonts and marks; the looks section says how it is changed
     var options = h("details", { class: "ui-details ui-style-options", open: open },
       h("summary", {}, t("style.options")),
-      current && current.description ? h("p", { class: "ui-preset-desc", html: bidi(msgOf(current.description)) }) : null);
+      current && current.description ? h("p", { class: "ui-preset-desc", html: bidi(current.id === "identity" ? t("style.identity.description") : msgOf(current.description)) }) : null);
     [accentSection(), fontSection(), cueSection(), metaSection()].forEach(function (s) { if (s) options.appendChild(s); });
     runExtensions(options, CS.ui._.panels.style, ctx, ctx.slide());
     el.appendChild(options);

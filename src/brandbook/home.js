@@ -17,6 +17,7 @@ function mountBrandHome(root, data) {
   var saved = U.local.get("cs-theme", null);
   if (saved && !document.documentElement.getAttribute("data-theme")) U.applyTheme(saved);
   var pref = U.local.get("cs-ui-dialect", null);
+  U.setUiDigits(data.brand.locale && data.brand.locale.digits);
   var brandDialect = data.brand.locale && (data.brand.locale.uiDialect || data.brand.locale.dialect);
   U.setUiDialect(pref && U.UI_DIALECTS.indexOf(pref) >= 0 ? pref : (data.config && data.config.uiDialect) || brandDialect || "msa-white");
 

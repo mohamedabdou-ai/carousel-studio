@@ -1161,7 +1161,13 @@ textarea.ui-input:not(.ui-text) { resize: vertical; }
   .ui-hook-covers .ui-cover { flex: 0 0 var(--ui-cover-card); scroll-snap-align: start; }
   .ui-hook-covers .ui-cover.is-chosen { order: -1; }
   /* first visit: the hint is a strip over the slide, closed once and remembered */
-  .ui-app[data-ui-screen="design"] .ui-main > .ui-firstrun { display: grid; position: fixed; z-index: 5; inset-inline: var(--ui-s-2); top: calc(var(--ui-sticky-height, var(--ui-top-h)) + env(safe-area-inset-top, 0px) + var(--ui-s-2)); box-shadow: var(--ui-shadow-lg); }
+  /* Let the hint size the first row. The cover and the phone sheet share the space below it. */
+  .ui-app[data-ui-screen="design"] .ui-main:has(> .ui-firstrun) {
+    position: fixed; inset-inline: 0; top: calc(var(--ui-sticky-height, var(--ui-top-h)) + env(safe-area-inset-top, 0px));
+    bottom: var(--ui-dock); display: grid; grid-template-rows: auto minmax(400px, 1fr); gap: 0; overflow-y: auto;
+  }
+  .ui-main:has(> .ui-firstrun) > .ui-screen--design { grid-row: 2; grid-template-rows: minmax(0, 1fr); }
+  .ui-main:has(> .ui-firstrun) .ui-screen--design .ui-design { position: relative; inset: auto; }
   .ui-app[data-ui-screen="design"]:has(.ui-design-reason:not([hidden])) .ui-main > .ui-firstrun { display: none; }
 }
 

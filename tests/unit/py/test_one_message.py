@@ -3,6 +3,9 @@ import contextlib
 import io
 import json
 import re
+import os
+import subprocess
+import sys
 from pathlib import Path
 import tempfile
 import unittest
@@ -113,7 +116,7 @@ class Post(unittest.TestCase):
             path.write_bytes({"png": pic, "jpeg": jpeg(), "mp4": b"\x00\x00\x00\x18ftypisom" + bytes(85)}[row["kind"]])
         (stage / "contact-sheet.png").write_bytes(pic)
         (stage / "caption.txt").write_text(qa.assemble_caption(self.spec), encoding="utf-8")
-        (stage / "slide-captions.txt").write_text("".join("%02d: ورق\n" % i for i in range(1, 6)), encoding="utf-8")
+        (stage / "slide-captions.txt").write_text("".join("%02d: %s\n" % item for item in enumerate(self.spec["captionPack"]["perSlide"], 1)), encoding="utf-8")
         written = [p.relative_to(stage).as_posix() for p in stage.rglob("*") if p.is_file()]
         manifest = publish.seal(self.post, self.spec, self.brand, stage, written, formats=("png", "jpeg", "qa"),
                                 video=video, video_gate=ok_gate)
@@ -290,6 +293,91 @@ class DeliveryTests(Post):
         self.assertTrue(card["ok"], card)
         return card
 
+    def test_english_setup_and_one_message_commands_print_no_arabic(self):
+        scripts = {p.stem: p for skill in ("brand-setup", "carousel-create", "carousel-design")
+                   for p in (support.SKILLS / skill / "scripts").glob("*.py")}
+        leaks = {}
+        def run(script, *args, ok=(0,)):
+            cmd = [sys.executable, str(scripts[script]), *map(str, args)]
+            env = dict(os.environ, PYTHONUTF8="1", PYTHONIOENCODING="utf-8", CS_WORKSPACE=str(self.post))
+            r = subprocess.run(cmd, capture_output=True, encoding="utf-8", env=env)
+            text = r.stdout + r.stderr
+            self.assertIn(r.returncode, ok, (cmd, text[:1000]))
+            if re.search("[ء-ي]", text):
+                leaks[script + " " + str(args[0])] = next(line for line in text.splitlines() if re.search("[ء-ي]", line))[:150]
+            return text
+        def brand(cmd, *args):
+            return run("brand_io", cmd, "--slug", "paper-tray", *args)
+        brand("new", "--name", "Paper Tray", "--dialect", "en")
+        section = self.post / "identity.json"
+        save(section, {"identity": {"who": "Organiser", "niche": "Stationery"}})
+        brand("save-section", "--section", "identity", "--file", section)
+        brand("set", "--path", "voice.ctaStyle", "--value", "save")
+        brand("whats-new")
+        brand("questions")
+        brand("answer", "--id", "cover-kind", "--value", "still")
+        brand("questions", "--defaults")
+        brand("memory")
+        brand("remember", "--json", json.dumps({"postId": self.spec["id"], "idea": "Filing papers"}))
+        for cmd in ("memory", "resume", "approve", "validate", "use", "capsule", "get", "migrate", "look-show", "look-clear"):
+            brand(cmd)
+        run("brand_io", "list")
+        samples = self.post / "samples.txt"
+        samples.write_text("One clean desk.\n---\nOne shelf at a time.\n---\nKeep a tray nearby.", encoding="utf-8")
+        run("fingerprint", "--file", samples, "--dialect", "en")
+        run("palette", "--seed", "#123456", "--dialect", "en")
+        run("icon_search", "--query", "Baking bread")
+        run("icon_search", "--query", "qqqqqqqqqq")
+        run("hook_features", "--text", "A", "--dialect", "en", "--format", "text", ok=(0,2))
+        self.brand_file = self.post / "brands/paper-tray/brand.json"
+        self.brand = json.loads(self.brand_file.read_bytes())
+        run("build_studio", "--brand-home", "--brand", self.brand_file, "--out", self.post / "book.html")
+        run("hook_features", "--catalog", "--brand", self.brand_file, "--dialect", "en")
+        run("validate", "brand", self.brand_file)
+        run("identity", "propose", "--slug", "paper-tray", "--out", self.post / "looks")
+        run("identity", "demo", "--file", self.post / "looks/1.identity.json", "--brand", self.brand_file, "--out", self.post / "looks")
+        run("build_studio", "--view", "design", "--spec", self.post / "looks/demo.json", "--brand", self.brand_file, "--out", self.post / "look.html")
+        self.spec["locale"] = {"dialect": "en", "digits": "western"}
+        self.spec["hook"]["alternates"] = [{"cover": "Lost a bill?"}, {"cover": "Where did that receipt go?"}]
+        for slide in self.spec["slides"]:
+            for key in ("title", "body", "headline"):
+                if key in slide:
+                    slide[key] = "A place for paper"
+        self.spec["captionPack"] = {"firstLine": "A desk that works", "body": "Give every bill a folder.",
+                                    "hashtags": ["#desk"], "perSlide": ["Paper"] * 5}
+        self.spec["ext"]["teamLog"] = [{"k": k, "t": t} for k, t in (
+            ("director", "Lead with a bill"), ("editor", "PASS"), ("design", "A large folder"))]
+        save(self.file, self.spec)
+        self.export()
+        self.review.write_text("Opened: " + ", ".join(self.names), encoding="utf-8")
+        run("board_check", "--seal", self.review)
+        check = run("board_check", "--stage", "one", "--spec", self.file, "--brand", self.brand_file, ok=(0,1,2))
+        for step in (["dispatch", "cs-arabic-editor"], ["brief"], ["report"]):
+            run("team_budget", "--post", self.post, "--lane", "one", *step)
+        run("publish_kit", "route-question", "--dialect", "en")
+        args = ["--post", self.post, "--brand", self.brand_file]
+        alt = self.post / "alt.json"
+        save(alt, {"slides": ["Paper in a tray."] * 5, "whole": "Five filing tips."})
+        for cmd, more in (("alt-brief", []), ("alt", ["--file", alt]), ("status", []), ("handoff", []), ("card", ["--for-approval"])):
+            run("publish_kit", cmd, *args, *more)
+        message = run("delivery", *args, "--studio", "https://studio.example/tray")
+        self.assertFalse(leaks, leaks)
+        self.assertNotRegex(check, "ERROR|FIX")
+        self.assertEqual(message.count("Publish”"), 1)
+
+    def test_delivery_is_compact_and_the_cover_counts_as_one_slide(self):
+        self.export(video=True)
+        self.prepare_card()
+        rc, msg = invoke(self.delivery.main, self.args)
+        self.assertEqual(rc, 0, msg)
+        self.assertNotIn("وغلاف", msg.splitlines()[0])
+        self.assertIn("متحرك", msg.splitlines()[0])
+        self.assertEqual(msg.splitlines()[1], self.args[-1])
+        self.assertEqual(msg.count("انشر"), 1)
+        self.assertNotIn("ترتيب الورق", msg)
+        self.assertNotRegex(msg, "شوف|قولي|تقدر|انتبه|خد بالك|قول «")
+        self.assertIn("#ترتيب", msg)
+
     def test_missing_card_names_both_commands_and_only_explicit_no_card_uses_caption(self):
         save(self.file, self.spec)
         rc, why = invoke(self.delivery.main, self.args)
@@ -358,8 +446,8 @@ class DeliveryTests(Post):
                                 "source": {"type": "official", "url": "https://paper.example/data", "title": "تقرير الورق"}}]
         self.export(video=True)
         save(self.file, self.spec)
-        for dialect, voice, save_word in [("eg", "عاجبك", "احفظ"), ("gulf", "عجبك", "احفظ"), ("levant", "عجبك", "نزّل"),
-                                          ("msa-white", "أعجبك", "احفظ"), ("en", "like", "Save")]:
+        for dialect, voice, save_word in [("eg", "عاجبك", "للحفظ"), ("gulf", "عجبك", "للحفظ"), ("levant", "عجبك", "للتنزيل"),
+                                          ("msa-white", "أعجبك", "للحفظ"), ("en", "Like", "Save")]:
             with self.subTest(dialect=dialect):
                 self.brand["locale"]["uiDialect"] = dialect
                 card = self.prepare_card()
@@ -370,7 +458,7 @@ class DeliveryTests(Post):
                     self.assertIn(token, msg)
                 self.assertNotIn(card["code"], msg)
                 self.assertNotRegex(msg, "ألوانك|your colors")
-                self.assertNotRegex(msg.splitlines()[-1], "Publish|انشر")
+                self.assertRegex(msg.splitlines()[-1], "Publish|انشر")
                 self.assertLessEqual(len(msg.split(card["text"])[0].splitlines()), 12)
                 self.assertNotRegex(msg, r"ABCDEF|s03|\.png|\.mp4|teamLog|cs-|FIX|BLOCK|paper\.example")
                 rc, raw = invoke(self.delivery.main, self.args + ["--format", "json"])

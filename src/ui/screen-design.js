@@ -169,12 +169,13 @@ function DesignScreen(ctx) {
 
   function paintApprove() {
     clear(approveHost);
+    if (ctx.identityDemo) { approveReason.hidden = true; return; }
     var s = ctx.spec;
     var approval = designApproval(ctx);
     approveReason.hidden = !approval.reason;
     approveReason.textContent = approval.reason ? t(approval.reason) : "";
     var motion = s.cover && s.cover.motion;
-    var movingCover = motion && (motion.clip || motion.recipe !== "none");
+    var movingCover = !(ctx.config && ctx.config.stillCover) && motion && (motion.clip || motion.recipe !== "none");
     if (approval.ok) {
       approveHost.appendChild(pill(t("design.approved"), "ok", "lock"));
     } else if (!approval.reason && movingCover && ctx.index() > 0) {
@@ -219,7 +220,7 @@ function DesignScreen(ctx) {
         "aria-selected": String(s.id === ctx.sel), "aria-current": s.id === ctx.sel ? "true" : null,
         "aria-label": t("slide.n", { n: i + 1 }) + " · " + typeLabel(s.type),
         onclick: function () { ctx.select(s.id); }
-      }, f.frame, h("span", { class: "ui-film-n", dir: "ltr" }, String(i + 1)), sev ? h("span", { class: "ui-film-dot ui-film-dot--" + sev, "aria-hidden": "true" }) : null);
+      }, f.frame, h("span", { class: "ui-film-n", dir: "ltr" }, uiNumber(i + 1)), !ctx.identityDemo && sev ? h("span", { class: "ui-film-dot ui-film-dot--" + sev, "aria-hidden": "true" }) : null);
       film.appendChild(item);
     });
     scrollFilmToSelected();
@@ -545,6 +546,7 @@ function DesignScreen(ctx) {
   ctx.bus.on("render-error", function () { big.frame.classList.add("is-failed"); });
 
   function refreshDots() {
+    if (ctx.identityDemo) return;
     Array.prototype.forEach.call(film.children, function (item) {
       var id = item.dataset.csSlideId;
       var fs = ctx.findingsOf(id).filter(function (x) { return !x.overridden; });

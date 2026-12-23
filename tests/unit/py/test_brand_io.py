@@ -141,6 +141,14 @@ class BrandIoTests(unittest.TestCase):
                 self.assertIn("not found", err)
                 self.assertFalse(workspace.exists())
 
+    def test_name_only_slug_is_readable_unique_and_explicit_slug_wins(self):
+        for expected in ("byt-alzatr", "byt-alzatr-2", "own-name"):
+            args = ["--slug", expected] if expected == "own-name" else []
+            code, out, err = self.cli("new", "--name", "بَيْت الزَّعْتَر", "--dialect", "levant", "--format", "json", *args)
+            self.assertEqual(code, 0, err)
+            self.assertEqual(json.loads(out)["slug"], expected)
+            self.assertEqual(self.brand(expected)["name"], "بَيْت الزَّعْتَر")
+
     def test_new_defaults(self):
         b = self.new()
         self.assertEqual(b["schemaVersion"], 1)
@@ -493,13 +501,35 @@ class OpeningQuestionTests(unittest.TestCase):
         self.assertEqual(code, 0, err)
         return json.loads(out)
 
+    def test_voice_answers_and_absent_logo_are_saved_once(self):
+        for i, (answer, value) in enumerate([
+            ("save", "save"), ("send", "send"), ("question", "question"),
+            ("keyword in DM", "keyword-dm"), ("follow", "follow"), ("keyword-dm", "keyword-dm"),
+            ("احفظ", "save"), ("أرسل لصديق", "send"), ("سؤال للمتابعين", "question"),
+            ("كلمة بالخاص", "keyword-dm"), ("تابعني", "follow"),
+        ]):
+            with self.subTest(answer=answer):
+                slug = "choice-" + str(i)
+                b = self.new(slug)
+                b["voice"] = {"ctaStyle": answer}
+                self.write("brands/" + slug + "/brand.json", b)
+                code, out, err = self.cli("questions", "--slug", slug, "--format", "json")
+                self.assertEqual(code, 0, err)
+                self.assertFalse({"logo", "cta-kind"} & {q["id"] for q in json.loads(out)["ask"]})
+                ext = self.brand(slug)["ext"]
+                self.assertEqual(ext["ctaKind"], value)
+                self.assertNotIn("logoChoice", ext, "no logo yet, so nothing was decided about it")
+                self.cli("answer", "--slug", slug, "--id", "cta-kind", "--value", "ask")
+                self.cli("questions", "--slug", slug, "--defaults")
+                self.assertEqual(self.brand(slug)["ext"]["ctaKind"], "ask")
+
     def test_a_brand_without_answers_is_asked_once_and_then_remembered(self):
         self.new()
         first = self.asked()
         ids = [q["id"] for q in first["ask"]]
         self.assertEqual(ids[:2], ["fixed-look", "publish-route"])
         self.assertNotIn("look", ids)
-        for qid in ("fixed-look", "cover-kind", "logo", "cta-kind", "first-comment", "publish-route"):
+        for qid in ("fixed-look", "cover-kind", "cta-kind", "first-comment", "publish-route"):
             self.assertIn(qid, ids)
         self.assertEqual(set(first["answered"]), {"dialect", "digits"}, "a brand always has its dialect and digits")
         for qid, value in (("look", "notebook"), ("cover-kind", "video"), ("logo", "hide"), ("cta-kind", "save"), ("first-comment", "ask")):
@@ -542,7 +572,7 @@ class OpeningQuestionTests(unittest.TestCase):
             self.write("brands/" + slug + "/brand.json", brand)
             code, out, err = self.cli("questions", "--slug", slug, "--format", "json")
             self.assertEqual(code, 0, err)
-            self.assertEqual([q["id"] for q in json.loads(out)["ask"]], ["cover-kind", "logo", "cta-kind"])
+            self.assertEqual([q["id"] for q in json.loads(out)["ask"]], ["cover-kind", "cta-kind"])
             code, _, err = self.cli("questions", "--slug", slug, "--defaults")
             self.assertEqual(code, 0, err)
             ext = self.brand(slug)["ext"]
@@ -580,7 +610,8 @@ class OpeningQuestionTests(unittest.TestCase):
         self.assertEqual(code, 0, err)
         self.assertIn("آخر سلايد", msg)
         self.assertIn("أول كومنت", msg.splitlines()[-1])
-        self.assertIn("غيّر", msg.splitlines()[-1])
+        self.assertIn("غيّر", msg)
+        self.assertNotIn("Claude Code", msg)
         self.assertEqual(msg.count("؟"), 2)
 
     def test_whats_new_prints_only_missing_choices_once_preserving_v20_routes_and_seen(self):
@@ -655,6 +686,7 @@ class OpeningQuestionTests(unittest.TestCase):
             code, out, err = self.cli("questions", "--slug", slug, "--defaults")
             self.assertEqual(code, 0, err)
             self.assertEqual(len(out.splitlines()), 3)
+            self.assertNotIn("Claude Code", out)
             self.assertEqual(lint.lint_text(out, dialect=d), [], d)
 
     def test_one_sentence_changes_an_answer_and_a_bad_value_is_refused(self):

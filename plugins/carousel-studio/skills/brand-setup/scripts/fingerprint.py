@@ -270,8 +270,20 @@ def compute(captions, dialect, computed_at):
     return fp, report
 
 
-def render_text(fp, report):
+def render_text(fp, report, dialect=None):
     sl = fp["sentLen"]
+    if dialect == "en":
+        return "\n".join([
+            "Captions: %d  |  Sentences: %d  |  Words: %d" % (fp["sampleCount"], report["sentences"], report["words"]),
+            "Sentence length in words: p25={p25}  p50={p50}  p75={p75}  p90={p90}".format(**sl),
+            "Emoji per 100 words: %s  %s" % (fp["emojiPer100w"], " ".join(fp["emojiSet"])),
+            "Latin script: %s%%  |  Ellipses per sentence: %s  |  Questions and exclamations: %s"
+            % (fp["latinMixPct"], fp["ellipsisRate"], fp["questionBangRate"]),
+            "Person: %s  |  Caption length: %s" % (fp.get("person", "-"), fp["captionLenBand"]),
+            "Detected language: %s" % report["detectedDialect"],
+            "Openers: " + ", ".join(fp["openers"]), "Repeated phrases: " + ", ".join(fp["signatures"]),
+            *["Note: " + w for w in report["warnings"]],
+        ])
     lines = [
         "عدد الكابشنات: %d  |  الجمل: %d  |  الكلمات: %d" % (fp["sampleCount"], report["sentences"], report["words"]),
         "طول الجملة (كلمات): p25=%s  p50=%s  p75=%s  p90=%s" % (sl["p25"], sl["p50"], sl["p75"], sl["p90"]),
@@ -318,7 +330,7 @@ def main(argv=None):
     if args.format == "json":
         print(json.dumps({"fingerprint": fp, "report": report} if args.with_report else fp, ensure_ascii=False))
     else:
-        print(render_text(fp, report))
+        print(render_text(fp, report, args.dialect))
     return 0
 
 

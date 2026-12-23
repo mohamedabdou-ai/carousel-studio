@@ -2,7 +2,7 @@
  * shows the choice and checks that frame 0 equals the last frame. The live preview animates its own render of slide 1; it never touches the shared thumbs. */
 
 function coverMotion(ctx) {
-  return (ctx.spec.cover && ctx.spec.cover.motion) || { recipe: "none" };
+  return (!(ctx.config && ctx.config.stillCover) && ctx.spec.cover && ctx.spec.cover.motion) || { recipe: "none" };
 }
 
 function reducedCoverMotion() {

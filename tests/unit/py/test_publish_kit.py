@@ -463,40 +463,30 @@ class Card(unittest.TestCase):
         handoff = json.loads((post.dir / "publish" / "handoff.json").read_text(encoding="utf-8"))
         self.assertNotIn(handoff["kit"]["designFingerprint"][:8], text, "no hash on a creator's card")
         self.assertNotIn("بصمة", text)
-        self.assertIn("الحزمة اتصدّرت", text)
+        self.assertNotIn("الحزمة اتصدّرت", text)
         self.assertNotIn("مفيش", text, "rows with nothing to show are left out")
 
-    def test_export_time_on_the_card_uses_the_local_clock_and_the_posts_digits(self):
+    def test_approval_keeps_the_full_caption_and_schedule_but_not_export_or_repeated_details(self):
         post = self.ready()
         handoff = publish.load_handoff(post.dir)
-        # Both stamps name the same instant on different calendar dates.
-        expected = datetime(2026, 12, 4, 23, 30, tzinfo=timezone.utc).astimezone().isoformat(sep=" ", timespec="minutes")
-        for stamp in ("2026-12-04T23:30:00Z", "2026-12-05T13:30:00+14:00"):
-            handoff["kit"]["exportedAt"] = stamp
-            for digits in ("western", "arabic-indic"):
-                with self.subTest(stamp=stamp, digits=digits):
-                    post.spec["locale"]["digits"] = digits
-                    text = publish_card.render_card(handoff, "eg", post.spec)["text"]
-                    local = expected if digits == "western" else expected.translate(str.maketrans("0123456789", "٠١٢٣٤٥٦٧٨٩"))
-                    self.assertIn(local, text)
-                    self.assertNotIn("UTC", text)
-
-    def test_export_time_uses_the_scheduled_zone_at_the_export_instant(self):
-        post = self.ready()
-        handoff = publish.load_handoff(post.dir)
-        handoff["kit"]["exportedAt"] = "2026-07-01T01:30:00Z"
-        # A December schedule has New York's standard offset. The earlier export is in daylight time.
-        try:
-            ZoneInfo("America/New_York")
-            ny_time = "2026-06-30 21:30-04:00"
-        except ZoneInfoNotFoundError:
-            ny_time = "2026-06-30 20:30-05:00"  # no regional data installed: use the recorded offset
-        for zone, at, expected in (("America/New_York", "2026-12-06T18:00:00-05:00", ny_time),
-                                   ("Local/Unlisted", "2026-12-06T18:00:00+05:30", "2026-07-01 07:00+05:30")):
-            with self.subTest(zone=zone):
-                handoff["schedule"] = {"mode": "scheduled", "timezone": zone, "at": at}
-                text = publish_card.render_card(handoff, "en", post.spec)["text"]
-                self.assertIn(expected, text)
+        handoff["kit"]["exportedAt"] = "2008-07-01T01:30:00Z"
+        handoff["schedule"] = {"mode": "scheduled", "timezone": "Europe/London", "at": "2027-12-06T18:00:00+00:00"}
+        handoff["claimsSetAside"] = [{"text": "A larger loaf"}]
+        handoff["caption"]["text"] = "Read on " * 180 + "End."
+        for approval in (False, True):
+            text = publish_card.render_card(handoff, "en", post.spec, for_approval=approval)["text"]
+            self.assertNotIn("2008", text)
+            self.assertIn("Europe/London", text)
+            self.assertIn("A larger loaf", text)
+            self.assertNotIn("the team", text)
+            if approval:
+                self.assertIn("Studio", text)
+                self.assertNotIn(handoff["altText"]["whole"], text)
+                self.assertIn(handoff["caption"]["text"], text)
+                self.assertNotIn("1080", text)
+                self.assertIn("Publish", text)
+                for tag in handoff["hashtags"]:
+                    self.assertIn(tag, text)
 
     def test_a_missing_or_stale_approval_refuses(self):
         post = self.ready()
@@ -553,7 +543,7 @@ class Card(unittest.TestCase):
         self.assertEqual(self.codes(post), [], "once the creator vouches for it, the card appears")
         card = publish_card.card(post.dir, post.spec, post.brand, "eg", now=NOW)
         disclosure = next(line for line in card["text"].splitlines() if "83%" in line)
-        self.assertIn("أكدت", disclosure)
+        self.assertIn("تأكيدك", disclosure)
         self.assertNotIn("رقمي", disclosure, "the card identifies the claim without copying the creator's private words")
 
     def test_publish_files_that_changed_after_they_were_prepared_refuse(self):
@@ -583,7 +573,7 @@ class Card(unittest.TestCase):
         data = json.loads((DESIGN.parent / "data" / "publish-card.json").read_text(encoding="utf-8"))
         for code, texts in data["refusals"].items():
             for dialect, message in texts.items():
-                self.assertTrue(re.search(r"(هصلّح|هصدّر|هجهّز|هكتب|راجع|قولّي|نحط|هطلّع|نضيف|منحطلو|تؤكد|أكدلي|تأكد|بصلّح|بصدّر|بجهّز|بكتب|بطلّعها|قل لي|قلّي|رح |أصلح|سأ|أجب|Review|I will|Let us|tell me|Tell me)", message), (code, dialect, message))
+                self.assertTrue(re.search(r"(للمراجعة|بانتظار|مستني|ينتظر|ناطر|تنتظر|محتاجين|بدنا|نحتاج|هصلّح|هصدّر|هجهّز|هكتب|راجع|قولّي|نحط|هطلّع|نضيف|منحطلو|تؤكد|أكدلي|تأكد|بصلّح|بصدّر|بجهّز|بكتب|بطلّعها|قل لي|قلّي|رح |أصلح|سأ|أجب|Review|I will|Let us|tell me|Tell me)", message), (code, dialect, message))
 
     def test_a_1_2_0_brand_that_only_says_tool_still_gets_a_card(self):
         post = Post(self)
@@ -1113,11 +1103,69 @@ class Cli(unittest.TestCase):
             self.assertIn("service" if d == "en" else "خدمة", lines[3])
             self.assertIn("hand" if d == "en" else "ب", lines[4])
             text = self.run_cli("card", "--post", post.dir, "--brand", brand, "--for-approval", "--dialect", d).stdout
-            self.assertIn("«انشر»", text.splitlines()[-1])
+            self.assertIn("Publish" if d == "en" else "«انشر»", text.splitlines()[-1])
             self.assertNotIn(lines[2], text)
             for string in (q, text):
                 self.assertEqual(lint.lint_text(string, dialect=d), [], d)
         self.assertEqual(len(questions), 5)
+
+    def test_studio_can_read_the_final_descriptions_without_changing_the_approved_caption_pack(self):
+        post = Post(self)
+        post.green()
+        brand = self.files(post)
+        page = post.dir / "studio.html"
+        def build():
+            result = subprocess.run([sys.executable, str(DESIGN / "build_studio.py"), "--view", "design",
+                                     "--brand", str(brand), "--spec", str(post.dir / "spec.json"), "--out", str(page)],
+                                    capture_output=True, encoding="utf-8")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            return page.read_text(encoding="utf-8")
+        self.assertIn("وصف السلايد 1.", build())
+        post.spec["slides"][2]["body"] = "The post changed."
+        self.files(post)
+        self.assertNotIn("وصف السلايد 1.", build())
+
+    def test_only_the_changed_picture_needs_review_and_can_be_confirmed(self):
+        post = Post(self)
+        post.green()
+        old = publish.load_alt(post.dir)
+        post.spec["slides"][2]["body"] = "نص جديد"
+        post.spec["rev"] += 1
+        def change(stage, _):
+            with (stage / "3x4/03.png").open("ab") as f:
+                f.write(b"updated")
+        post.seal(tweak=change)
+        args = ["--post", post.dir, "--brand", self.files(post)]
+        status = json.loads(self.run_cli("status", *args, "--format", "json", ok=(1,)).stdout)
+        self.assertEqual(status["needsAlt"], ["s03"])
+        brief = publish.alt_brief(post.dir, post.spec, post.brand)
+        self.assertEqual(brief["slides"][0]["finalAlt"], old["slides"][0]["alt"])
+        self.assertIsNone(brief["slides"][2]["finalAlt"])
+        self.assertEqual(brief["slides"][2]["previousAlt"], old["slides"][2]["alt"])
+        self.run_cli("handoff", *args, ok=(2,65))
+        self.run_cli("alt", *args, "--confirm", "s01", ok=(65,))
+        self.run_cli("alt", *args, "--confirm", "s03")
+        self.assertEqual(publish.load_alt(post.dir)["slides"], old["slides"])
+        self.run_cli("handoff", *args)
+        post.seal()  # same words, different picture
+        self.assertEqual(publish.kit_state(post.dir, post.spec, post.brand)["state"], "pending")
+        file = post.dir / "changes.json"
+        file.write_text(json.dumps({"slides": {"s03": "A replacement."}}), encoding="utf-8")
+        self.run_cli("alt", *args, "--file", file)
+        new = publish.load_alt(post.dir)
+        self.assertEqual(new["slides"][2]["alt"], "A replacement.")
+        self.assertEqual(new["slides"][1]["alt"], old["slides"][1]["alt"])
+        self.assertIn("A replacement.", (post.dir / "kit/alt-text.txt").read_text(encoding="utf-8"))
+
+    def test_an_edit_with_identical_images_keeps_alt_and_missing_text_never_passes(self):
+        post = Post(self)
+        post.green()
+        post.spec["slides"][2]["body"] = "Another line"
+        self.assertEqual(post.seal()["verdict"], "green")
+        record = publish.load_alt(post.dir)
+        record["slides"][1]["alt"] = " "
+        (post.dir / "alt-final.json").write_text(json.dumps(record), encoding="utf-8")
+        self.assertEqual(publish.kit_state(post.dir, post.spec, post.brand)["state"], "pending")
 
     def test_bad_draft_alt_returns_a_data_error_naming_the_field(self):
         post = Post(self)
@@ -1236,9 +1284,9 @@ class Cli(unittest.TestCase):
 
     def test_the_route_question_is_read_in_the_creators_dialect(self):
         eg = self.run_cli("route-question", "--dialect", "eg").stdout
-        self.assertIn("هتنشر إزاي", eg)
+        self.assertIn("إزاي ننشر", eg)
         self.assertIn("«انشر»", eg)
-        self.assertNotIn("هتنشر إزاي", self.run_cli("route-question", "--dialect", "en").stdout)
+        self.assertNotIn("إزاي ننشر", self.run_cli("route-question", "--dialect", "en").stdout)
 
 
 class FixRound1(unittest.TestCase):
@@ -1437,6 +1485,11 @@ class FixRound1(unittest.TestCase):
             self.assertTrue(any("render.mjs" in str(c) for c in calls))
             self.assertEqual(calls[-1][calls[-1].index("--timeout") + 1], "7000")
             self.assertEqual(publish.load_manifest(post.dir)["status"], "current")
+            post.brand.setdefault("ext", {})["coverKind"] = "still"
+            brand.write_text(json.dumps(post.brand), encoding="utf-8")
+            publish_kit.main(["export", "--post", str(post.dir), "--brand", str(brand), "--formats", "png,jpeg,qa"])
+            self.assertEqual(calls[-1][calls[-1].index("--video") + 1], "none")
+            self.assertFalse((post.dir / "kit/3x4/01-cover.mp4").exists())
             publish_kit.subprocess.run = stub(True)
             code = publish_kit.main(["export", "--post", str(post.dir), "--brand", str(brand), "--video", "none", "--formats", "png,jpeg,qa"])
             self.assertEqual(code, 2, "a post that changed during the export is refused")

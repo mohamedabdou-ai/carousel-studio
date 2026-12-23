@@ -64,6 +64,7 @@ def build_parser():
     p.add_argument("--timeout", default="600", help="export: time limit in whole seconds (default: 600)")
     p.add_argument("--from", dest="source", help="seal: a folder an export already wrote")
     p.add_argument("--render-json", help="seal: the summary render.mjs printed, to know which files the export wrote")
+    p.add_argument("--confirm", action="append", default=[], metavar="SLIDE", help="alt: reuse a reviewed description, e.g. --confirm s03 (repeatable)")
     p.add_argument("--file", help="alt: a JSON file like " + publish.ALT_INPUT_EXAMPLE)
     p.add_argument("--first-comment", help="handoff: the first comment, if the creator wants one")
     p.add_argument("--at", help="handoff: a scheduled time with its offset, 2026-12-06T20:30:00+02:00")
@@ -109,6 +110,13 @@ def report_state(args, state, spec, brand, dialect, extra=None):
     data = {"state": state["state"], "verdict": line, "assistantStep": step, "revision": manifest.get("revision"), "fingerprints": manifest.get("fingerprints"),
             "reasons": [{"id": c["id"], "params": c.get("params", {}), "message": publish.explain(c, dialect, spec)} for c in state.get("reasons", [])], **(extra or {})}
     notes = data.pop("notes", [])
+    if state["state"] == "pending":
+        _, _, needed = publish.review_alt(spec, manifest, publish.prior_alt(args.post, spec))
+        data["needsAlt"] = needed
+        if needed:
+            numbers = [publish._num(i, spec) for i, s in enumerate(spec["slides"], 1) if s["id"] in needed]
+            line += " " + publish.say("verdict", "reviewSlides", dialect, slides=(", " if dialect == "en" else "، ").join(numbers))
+            data["verdict"] = line
     out(args, data, "\n".join([line] + notes + ["assistant: " + step]))
     return STATE_EXIT[state["state"]]
 
@@ -230,6 +238,8 @@ def main(argv=None):
             out(args, brief, json.dumps(brief, ensure_ascii=False, indent=2))
             return EXIT["ok"]
         dialect = publish.dialect_of(spec, brand, args.dialect)
+        if publish.still_cover(spec, brand):
+            args.video = "none"
         variants = [v.strip() for v in args.variants.split(",") if v.strip()]
         if args.command == "export":
             if any(v not in ("3x4", "4x5") for v in variants) or not variants:
@@ -275,9 +285,10 @@ def main(argv=None):
         if args.command == "status":
             return report_state(args, publish.kit_state(post, spec, brand), spec, brand, dialect)
         if args.command == "alt":
-            if not args.file:
+            if not args.file and not args.confirm:
                 raise CSError("E_USAGE", "alt needs --file alt.json with " + publish.ALT_INPUT_EXAMPLE, {"exit": EXIT["usage"]})
-            record = publish.record_alt(post, spec, brand, load(Path(args.file), "the alt text file"))
+            data = load(Path(args.file), "the alt text file") if args.file else {"slides": {}}
+            record = publish.update_alt(post, spec, brand, data, args.confirm)
             return report_state(args, publish.kit_state(post, spec, brand), spec, brand, dialect, {"altRecordedAt": record["at"]})
         if args.command == "handoff":
             when = {"schedule_at": args.at, "timezone_name": args.timezone}

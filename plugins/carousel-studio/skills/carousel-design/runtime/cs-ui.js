@@ -288,6 +288,13 @@ var UI_DIALECTS = ["eg", "gulf", "levant", "msa-white", "en"];
 var slideLimitStrings = { "slide.limit": { "msa-white": "الحد الأقصى {max} شرائح بما فيها الغلاف. احذف شريحة قبل الإضافة أو النسخ أو التقسيم.", "en": "A carousel allows {max} slides including the cover. Remove a slide before adding, duplicating or splitting." } };
 var uiStrings = {};
 var uiDialect = "msa-white";
+var uiDigits = "western";
+function setUiDigits(system) { uiDigits = system || "western"; }
+function uiNumber(n) { return CS.core.text.digits.convert(String(n), uiDigits); }
+function postTitle(spec) {
+  var cover = spec.slides && spec.slides[0];
+  return String((cover && cover.headline) || (spec.brief && spec.brief.topic) || "").replace(/==/g, "").replace(/\s+/g, " ").trim();
+}
 
 function loadUiStrings(doc) {
   ["cs-ui-strings", "cs-ui-strings-visual"].forEach(function (id) {
@@ -312,7 +319,7 @@ function mergeUiStrings(strings) {
 
 function fillTemplate(template, params) {
   if (!params) return template;
-  return String(template).replace(/\{([A-Za-z0-9_]+)\}/g, function (m, k) { return params[k] === undefined || params[k] === null ? m : String(params[k]); });
+  return String(template).replace(/\{([A-Za-z0-9_]+)\}/g, function (m, k) { return params[k] === undefined || params[k] === null ? m : typeof params[k] === "number" ? uiNumber(params[k]) : String(params[k]); });
 }
 
 /** The plural category of a count (CLDR): Arabic has zero, one, two, few (3-10), many (11-99) and other; English has one and other. */
@@ -587,7 +594,7 @@ function meter(count, soft, hard) {
   var state = hard && count > hard ? "bad" : soft && count > soft ? "warn" : "ok";
   var limit = hard && count > soft ? hard : soft;
   return h("span", { class: "ui-meter ui-meter--" + state, dir: "ltr", title: t("meter.words", { n: count, max: limit || "" }) },
-    h("span", { class: "ui-meter-n" }, String(count)), limit ? h("span", { class: "ui-meter-max" }, "/" + limit) : null);
+    h("span", { class: "ui-meter-n" }, uiNumber(count)), limit ? h("span", { class: "ui-meter-max" }, "/" + uiNumber(limit)) : null);
 }
 
   /* ---- file: caps.js ---- */
@@ -975,6 +982,7 @@ function createCtx(root, data, opts) {
     CS.emit("cs:select", { slideId: id });
   };
   ctx.go = function (screen, o) {
+    if (ctx.identityDemo && !["design", "preview", "about"].includes(screen)) return;
     if (screen !== ctx.screen) {
       ctx.screen = screen;
       if (screen === "script" || screen === "design") {
@@ -1039,6 +1047,7 @@ function createCtx(root, data, opts) {
   };
 
   ctx.setMotion = function (patch, o) {
+    if (ctx.config.stillCover) delete ctx.config.stillCover;
     return ctx.commit(function (spec) {
       var motion = Object.assign({}, (spec.cover && spec.cover.motion) || {}, patch);
       return Object.assign({}, spec, { cover: Object.assign({}, spec.cover || {}, { motion: motion }) });
@@ -2552,14 +2561,14 @@ function sidesEditor(ctx, slide) {
   var wrap = h("div", { class: "ui-field ui-field--group" }, h("div", { class: "ui-field-head" }, h("span", { class: "ui-label" }, t("field.sides"))));
   (slide.sides || [{ text: "" }, { text: "" }]).forEach(function (side, i) {
     var label = h("input", {
-      class: "ui-input", type: "text", maxlength: 40, dataset: { field: "sides.label", index: i }, placeholder: t("field.side-label"), "aria-label": t("field.side-label") + " " + (i + 1),
+      class: "ui-input", type: "text", maxlength: 40, dataset: { field: "sides.label", index: i }, placeholder: t("field.side-label"), "aria-label": t("field.side-label") + " " + uiNumber(i + 1),
       onchange: function () { commitSide(i, { label: cleanText(label.value) || undefined }); }
     });
     label.value = side.label || "";
     wrap.appendChild(h("div", { class: "ui-side-edit" },
       label,
       textEditor(ctx, {
-        label: t("field.side-text") + " " + (i + 1), field: "sides", index: i, max: 240, rows: 2,
+        label: t("field.side-text") + " " + uiNumber(i + 1), field: "sides", index: i, max: 240, rows: 2,
         getValue: function () { return (((ctx.slide(id) || {}).sides || [])[i] || {}).text; },
         commit: function (v) { commitSide(i, { text: v }); }
       })));
@@ -2586,7 +2595,7 @@ function bulletsEditor(ctx, slide) {
     cur.forEach(function (b, i) {
       wrap.appendChild(h("div", { class: "ui-bullet-edit" },
         textEditor(ctx, {
-          label: t("field.bullet") + " " + (i + 1), field: "bullets", index: i, max: 200, rows: 1,
+          label: t("field.bullet") + " " + uiNumber(i + 1), field: "bullets", index: i, max: 200, rows: 1,
           getValue: function () { return ((ctx.slide(id) || {}).bullets || [])[i]; },
           commit: function (v) {
             var list = ((ctx.slide(id) || {}).bullets || []).slice();
@@ -2650,7 +2659,7 @@ function ctaEditor(ctx, slide) {
 /* ui/screen-script.js · checkpoint 2: review and edit the whole script as wireframe cards, then approve it. */
 
 function sevPill(sev, n) {
-  return pill(String(n), sev === "BLOCK" ? "bad" : sev === "FIX" ? "warn" : "mute", sev === "BLOCK" ? "circle-alert" : sev === "FIX" ? "triangle-alert" : "info");
+  return pill(uiNumber(n), sev === "BLOCK" ? "bad" : sev === "FIX" ? "warn" : "mute", sev === "BLOCK" ? "circle-alert" : sev === "FIX" ? "triangle-alert" : "info");
 }
 
 function typeLabel(type) { return t("type." + type); }
@@ -2743,18 +2752,17 @@ function ScriptScreen(ctx) {
 
     summary.appendChild(h("div", { class: "ui-card ui-card--hero" },
       h("div", { class: "ui-eyebrow" }, t("script.topic")),
-      h("p", { class: "ui-topic", html: bidi((s.brief && s.brief.topic) || "") }),
+      h("p", { class: "ui-topic", html: bidi(postTitle(s)) }),
       chips,
       s.hook ? hookBlock() : null));
     appendTo(summary, teamLogCard(s));
   }
 
   function hookBlock() {
-    var hook = ctx.spec.hook;
     var box = h("div", { class: "ui-hook" },
       h("div", { class: "ui-eyebrow" }, t("script.hook")),
       h("div", { class: "ui-hook-main" },
-        h("p", { class: "ui-hook-text", html: bidi(fieldEmphasis(String(hook.cover || hook.text || "")).plain.replace(/\n/g, " ")) })));
+        h("p", { class: "ui-hook-text", html: bidi(postTitle(ctx.spec)) })));
     var covers = CS.ui._.coverChooser ? CS.ui._.coverChooser(ctx) : null;
     if (covers) { box.appendChild(h("p", { class: "ui-hint ui-hook-lede" }, t("covers.lede"))); box.appendChild(h("div", { class: "ui-hook-covers" }, covers)); }
     return box;
@@ -2819,7 +2827,7 @@ function ScriptScreen(ctx) {
     var card = h("article", { class: "ui-scard", dataset: { sid: slide.id, type: slide.type, csSlide: slide.id } });
     var menuBtn = h("button", { type: "button", class: "ui-btn ui-btn--icon ui-btn--ghost", "aria-label": t("slide.menu"), onclick: function () { slideMenu(ctx, menuBtn, ctx.slide(slide.id) || slide); } }, icon("ellipsis"));
     card.appendChild(h("header", { class: "ui-scard-head" },
-      h("span", { class: "ui-scard-n", "aria-label": t("slide.n", { n: i + 1 }) }, String(i + 1)),
+      h("span", { class: "ui-scard-n", "aria-label": t("slide.n", { n: i + 1 }) }, uiNumber(i + 1)),
       h("div", { class: "ui-scard-title" }, h("strong", {}, typeLabel(slide.type)), h("div", { class: "ui-scard-meta" })),
       h("div", { class: "ui-scard-actions" },
         h("button", { type: "button", class: "ui-btn ui-btn--ghost ui-btn--sm", onclick: function () { ctx.select(slide.id); ctx.go("design"); } }, icon("palette"), t("script.open-design")),
@@ -3043,7 +3051,7 @@ function StyleTab(ctx) {
     if (current && current.id === "identity") return;   // a saved look keeps its colours, fonts and marks; the looks section says how it is changed
     var options = h("details", { class: "ui-details ui-style-options", open: open },
       h("summary", {}, t("style.options")),
-      current && current.description ? h("p", { class: "ui-preset-desc", html: bidi(msgOf(current.description)) }) : null);
+      current && current.description ? h("p", { class: "ui-preset-desc", html: bidi(current.id === "identity" ? t("style.identity.description") : msgOf(current.description)) }) : null);
     [accentSection(), fontSection(), cueSection(), metaSection()].forEach(function (s) { if (s) options.appendChild(s); });
     runExtensions(options, CS.ui._.panels.style, ctx, ctx.slide());
     el.appendChild(options);
@@ -3465,12 +3473,13 @@ function DesignScreen(ctx) {
 
   function paintApprove() {
     clear(approveHost);
+    if (ctx.identityDemo) { approveReason.hidden = true; return; }
     var s = ctx.spec;
     var approval = designApproval(ctx);
     approveReason.hidden = !approval.reason;
     approveReason.textContent = approval.reason ? t(approval.reason) : "";
     var motion = s.cover && s.cover.motion;
-    var movingCover = motion && (motion.clip || motion.recipe !== "none");
+    var movingCover = !(ctx.config && ctx.config.stillCover) && motion && (motion.clip || motion.recipe !== "none");
     if (approval.ok) {
       approveHost.appendChild(pill(t("design.approved"), "ok", "lock"));
     } else if (!approval.reason && movingCover && ctx.index() > 0) {
@@ -3515,7 +3524,7 @@ function DesignScreen(ctx) {
         "aria-selected": String(s.id === ctx.sel), "aria-current": s.id === ctx.sel ? "true" : null,
         "aria-label": t("slide.n", { n: i + 1 }) + " · " + typeLabel(s.type),
         onclick: function () { ctx.select(s.id); }
-      }, f.frame, h("span", { class: "ui-film-n", dir: "ltr" }, String(i + 1)), sev ? h("span", { class: "ui-film-dot ui-film-dot--" + sev, "aria-hidden": "true" }) : null);
+      }, f.frame, h("span", { class: "ui-film-n", dir: "ltr" }, uiNumber(i + 1)), !ctx.identityDemo && sev ? h("span", { class: "ui-film-dot ui-film-dot--" + sev, "aria-hidden": "true" }) : null);
       film.appendChild(item);
     });
     scrollFilmToSelected();
@@ -3841,6 +3850,7 @@ function DesignScreen(ctx) {
   ctx.bus.on("render-error", function () { big.frame.classList.add("is-failed"); });
 
   function refreshDots() {
+    if (ctx.identityDemo) return;
     Array.prototype.forEach.call(film.children, function (item) {
       var id = item.dataset.csSlideId;
       var fs = ctx.findingsOf(id).filter(function (x) { return !x.overridden; });
@@ -3998,7 +4008,7 @@ function CheckScreen(ctx) {
       filterHost.appendChild(h("button", {
         type: "button", class: "ui-chip-btn ui-chip-btn--" + sev.toLowerCase(), "aria-pressed": String(filter === sev), dataset: { csCheckFilter: sev },
         onclick: function () { filter = sev; paintFilters(); paintList(); filterHost.querySelector('[aria-pressed="true"]').focus(); }
-      }, t(sev === "all" ? "check.all" : "sev." + sev), h("span", { class: "ui-chip-count" }, String(n))));
+      }, t(sev === "all" ? "check.all" : "sev." + sev), h("span", { class: "ui-chip-count" }, uiNumber(n))));
     });
   }
 
@@ -4153,6 +4163,9 @@ function mountStudio(root, data, opts) {
   setUiDialect(initialUiDialect(data));
 
   var ctx = createCtx(root, data, opts);
+  var demo = data.config && data.config.identityDemo === true;
+  ctx.identityDemo = demo;
+  setUiDigits(ctx.spec.locale && ctx.spec.locale.digits);
   ctx.startedAt = startedAt;
   var current = null;
   var built = {};
@@ -4207,8 +4220,8 @@ function mountStudio(root, data, opts) {
     return h("header", { class: "ui-top" },
       h("div", { class: "ui-top-in" },
         h("div", { class: "ui-wordmark" }, markSvg(), h("span", { class: "ui-wordmark-text" }, t("app.name"))),
-        h("div", { class: "ui-doc" }, chrome.title, chrome.state),
-        h("div", { class: "ui-top-actions" }, chrome.undo, chrome.redo, chrome.qa, chrome.save, chrome.menu)),
+        h("div", { class: "ui-doc" }, chrome.title, demo ? null : chrome.state),
+        h("div", { class: "ui-top-actions" }, chrome.undo, chrome.redo, demo ? null : chrome.qa, demo ? null : chrome.save, chrome.menu)),
       h("div", { class: "ui-toasts", "aria-live": "polite" }));
   }
 
@@ -4243,9 +4256,11 @@ function mountStudio(root, data, opts) {
   }
 
   function paintTop() {
-    var topic = (ctx.spec.brief && ctx.spec.brief.topic) || (ctx.brand && ctx.brand.name) || t("app.name");
+    setUiDigits(ctx.spec.locale && ctx.spec.locale.digits);
+    var topic = postTitle(ctx.spec) || (ctx.brand && ctx.brand.name) || t("app.name");
     chrome.title.textContent = topic;   // plain text: its own first strong letter sets its direction, so a long title is cut at its end
     chrome.title.title = topic;
+    document.title = topic;
     var localTime = ctx.deviceSavedAt();
     var unsaved = pendingInput || (ctx.dirty && !localTime);
     var time = localTime || (ctx.spec.meta && ctx.spec.meta.updatedBy === "studio" && ctx.spec.meta.updatedAt);
@@ -4262,7 +4277,7 @@ function mountStudio(root, data, opts) {
     }
     chrome.state.dataset.tone = mark.tone;
     chrome.state.classList.toggle("is-dirty", unsaved || !ctx.draftDurable);
-    chrome.notice.hidden = noticeDismissed || (ctx.caps.publish !== false && ctx.writer);
+    chrome.notice.hidden = demo || noticeDismissed || (ctx.caps.publish !== false && ctx.writer);
     chrome.undo.disabled = !ctx.canUndo();
     chrome.redo.disabled = !ctx.canRedo();
     var sum = ctx.summary(), counts = sum.counts;
@@ -4272,8 +4287,8 @@ function mountStudio(root, data, opts) {
     chrome.qa.appendChild(h("span", { class: "ui-qa-label" }, t("nav.check")));
     // The chip and rail count every open item, the same number as the banner and the chips on the Check screen.
     var count = counts.block + counts.fix + counts.note;   // the one count: the banner, the chips and this badge all show the total
-    if (count) chrome.qa.appendChild(h("span", { class: "ui-qa-count" }, String(count)));
-    chrome.qa.title = t("top.qa.open") + (count ? " · " + count : "");
+    if (count) chrome.qa.appendChild(h("span", { class: "ui-qa-count" }, uiNumber(count)));
+    chrome.qa.title = t("top.qa.open") + (count ? " · " + uiNumber(count) : "");
     chrome.qa.setAttribute("aria-label", chrome.qa.title);
     clear(chrome.save);
     chrome.save.appendChild(ctx.busy.save ? h("span", { class: "ui-spinner", "aria-hidden": "true" }) : icon("save"));
@@ -4297,7 +4312,7 @@ function mountStudio(root, data, opts) {
       chrome.navBtns[id] = b;
       return b;
     }
-    var all = SCREENS.filter(function (s) { return s.id !== "about"; }).map(function (s) { return navBtn(s.id); });
+    var all = SCREENS.filter(function (s) { return s.id !== "about" && (!demo || ["design", "preview"].includes(s.id)); }).map(function (s) { return navBtn(s.id); });
     chrome.next = h("button", { type: "button", class: "ui-nav-btn ui-next", onclick: function () {
       ctx.flushActiveField();
       if (ctx.screen === "script" && !(ctx.spec.approvals && ctx.spec.approvals.script)) ctx.approve("script");
@@ -4321,7 +4336,7 @@ function mountStudio(root, data, opts) {
   }
 
   function paintNext() {
-    var next = NEXT_SCREEN[ctx.screen];
+    var next = demo && ctx.screen !== "design" ? null : NEXT_SCREEN[ctx.screen];
     var approve = ctx.screen === "script" && !(ctx.spec.approvals && ctx.spec.approvals.script);
     chrome.next.hidden = !next;
     if (!next) return;
@@ -4342,7 +4357,7 @@ function mountStudio(root, data, opts) {
       b.className = "ui-nav-badge" + (kind ? " ui-nav-badge--" + kind : "");
     }
     var open = sum.counts.block + sum.counts.fix + sum.counts.note;
-    badge("check", open ? String(open) : "", sum.counts.block ? "bad" : "warn");
+    badge("check", open ? uiNumber(open) : "", sum.counts.block ? "bad" : "warn");
     badge("script", ctx.spec.approvals && ctx.spec.approvals.script ? "✓" : "", "ok");
     badge("design", designApproval(ctx).ok ? "✓" : "", "ok");
   }
@@ -4384,7 +4399,7 @@ function mountStudio(root, data, opts) {
     var topEl = buildTop();
     chrome.foot = h("footer", { class: "ui-foot" }, chrome.credit || null);
     chrome.main = h("main", { class: "ui-main", id: "ui-main", tabindex: "-1" }, chrome.notice, chrome.foot);
-    var hint = CS.ui._.firstRunHint ? CS.ui._.firstRunHint(ctx) : null;
+    var hint = !demo && CS.ui._.firstRunHint ? CS.ui._.firstRunHint(ctx) : null;
     if (hint) chrome.main.insertBefore(hint, chrome.notice.nextSibling);
     var layer = h("div", { class: "ui-layer" });
     root.appendChild(h("a", { class: "ui-skip", href: "#ui-main", onclick: function (e) { e.preventDefault(); chrome.main.focus(); } }, t("a11y.skip")));
@@ -4450,7 +4465,7 @@ function mountStudio(root, data, opts) {
   disposers.push(CS.ui._.watchKeyboard ? CS.ui._.watchKeyboard(root) : function () {});
   buildShell();
   var cfgView = data.config && data.config.view;
-  var firstScreen = cfgView === "design" ? "design" : "script";
+  var firstScreen = demo || cfgView === "design" ? "design" : "script";
   ctx.screen = firstScreen;
   ctx.view = firstScreen === "script" ? "script" : "design";
   showScreen(firstScreen);
@@ -4529,6 +4544,7 @@ Object.assign(CS.ui, {
   /** Helpers for cs-brandbook.js, which is a separate script scope (see brandbook/shared.js). Not part of the contract. */
   _: {
     h: h, icon: icon, clear: clear, bidi: bidi, esc: esc, clone: clone, cloneUnique: cloneUnique, same: same, setPath: setPath, uid: uid, isoNow: isoNow, pad2: pad2, raf: raf, fmtDate: fmtDate,
+    uiNumber: uiNumber, setUiDigits: setUiDigits, postTitle: postTitle,
     t: t, hasStr: hasStr, msgOf: msgOf, uiLang: uiLang, uiDir: uiDir, dialectLabel: dialectLabel, dialect: function () { return uiDialect; }, UI_DIALECTS: UI_DIALECTS,
     guard: guard, guardAsync: guardAsync, reportError: reportError, cleanText: cleanText, autosize: autosize, readJsonBlock: readJsonBlock, jsonForScript: jsonForScript,
     toast: toast, dialog: dialog, askText: askText, openMenu: openMenu, copyWithFeedback: copyWithFeedback, setLayer: setLayer,

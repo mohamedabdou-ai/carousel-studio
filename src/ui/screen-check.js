@@ -121,7 +121,7 @@ function CheckScreen(ctx) {
       filterHost.appendChild(h("button", {
         type: "button", class: "ui-chip-btn ui-chip-btn--" + sev.toLowerCase(), "aria-pressed": String(filter === sev), dataset: { csCheckFilter: sev },
         onclick: function () { filter = sev; paintFilters(); paintList(); filterHost.querySelector('[aria-pressed="true"]').focus(); }
-      }, t(sev === "all" ? "check.all" : "sev." + sev), h("span", { class: "ui-chip-count" }, String(n))));
+      }, t(sev === "all" ? "check.all" : "sev." + sev), h("span", { class: "ui-chip-count" }, uiNumber(n))));
     });
   }
 
