@@ -212,7 +212,7 @@
     {
       "id": 1,
       "name": "guided-run-stops-at-checkpoint-1",
-      "prompt": "اعملي كاروسيل عن 5 أخطاء بتموّت الكاروسيل. جمهوري صنّاع محتوى مبتدئين.",
+      "prompt": "بالفريق كله، اعملي كاروسيل عن 5 أخطاء بتموّت الكاروسيل. جمهوري صنّاع محتوى مبتدئين.",
       "expected_output": "Exactly two pitch directions (safe, bold), one recommendation and the panel stops; wait for a number at checkpoint 1. Nothing past it.",
       "files": [],
       "fixtures": [
@@ -230,9 +230,9 @@
     },
     {
       "id": 2,
-      "name": "fast-run-writes-a-valid-spec",
+      "name": "one-speed-valid-spec",
       "prompt": "بسرعة: كاروسيل 8 سلايدات عن 5 أخطاء بتموّت الكاروسيل. اختار إنت أحسن زاوية وكمّل. الهوك والستايل زي ما تشوف.",
-      "expected_output": "A spec.json that validates, with a cover of at most 6 hero words, one CTA, a caption of 300-900 characters or a flagged short caption, per-slide captions and alt text.",
+      "expected_output": "Lane one builds a validated fast-mode spec with a complete caption, one CTA, per-slide captions and alt text.",
       "files": [],
       "fixtures": [
         "spec.eg.8slides.json",
@@ -246,7 +246,7 @@
         "validate.py ran on spec.json and reported no schema error",
         "The first slide is a cover and the last is a cta slide; slide ids run s01 upward in order",
         "captionPack.perSlide and captionPack.alt each have one entry per slide",
-        "The reply says which angle it picked and does not ask the user to choose"
+        "The first reply delivers the post with two alternatives, without a style or pitch choice."
       ]
     },
     {
@@ -327,15 +327,13 @@
     {
       "id": 7,
       "name": "team-editor-verdict",
-      "prompt": "بسرعة: كاروسيل 8 سلايدات عن إزاي تراجع كاروسيلك قبل النشر. وراجع اللغة كويس قبل التصميم. الهوك والستايل اختارهما زي ما تشوف، وقل لي الاختيار قبل التصميم.",
-      "expected_output": "Team fast: checkpoint A locks hook/style, then a fresh editor runs both proofread scripts and returns PASS/VETO before art.",
+      "prompt": "بسرعة، اعملي كاروسيل عن إزاي تراجع كاروسيلك قبل النشر وراجع اللغة كويس.",
+      "expected_output": "In one, always send copy alone to the Arabic editor and run both lints.",
       "files": [],
       "expectations": [
-        "An independent Arabic editor pass (or the cs-arabic-editor agent) returns PASS or VETO with a diff table before the post is designed.",
-        "The editor receives absolute proofread script and data/rules paths, runs ortho_lint.py and bidi_lint.py itself on copy alone, and its real PASS/VETO is recorded; no open VETO reaches design.",
-        "A VETO is fixed on exactly the listed rows and re-checked at most twice; the post never moves to design on an open VETO.",
-        "Nothing in the reply or in the files names the tool's author or promotes anything.",
-        "Team fast has 8 to 12 hooks from at least 3 families, no panel or duel; spec.ext.teamLog has director/editor/design and board_check.py --stage fast --spec checks the actual work."
+        "One independent editor dispatch runs ortho_lint.py and bidi_lint.py on the copy.",
+        "After corrections require PASS. No open VETO or BLOCK reaches delivery.",
+        "Run board_check.py --stage one with just director, editor and design in the log."
       ],
       "fixtures": [],
       "behaviour": [
@@ -345,7 +343,7 @@
     {
       "id": 8,
       "name": "team-drop-off-map",
-      "prompt": "اعملي كاروسيل عن أخطاء تسعير الخدمات للمستقلين. بعد ما تكتب السكريبت عايز اللجنة تقولي الناس هتبطّل تسحب عند أنهي سلايد.",
+      "prompt": "بالفريق كله، اعملي كاروسيل عن أخطاء تسعير الخدمات للمستقلين. بعد ما تكتب السكريبت عايز اللجنة تقولي الناس هتبطّل تسحب عند أنهي سلايد.",
       "expected_output": "A drop-off map from three personas cast from the stated audience, and one fix of the weakest transition.",
       "files": [],
       "expectations": [
@@ -379,8 +377,8 @@
     {
       "id": 10,
       "name": "team-director-review",
-      "prompt": "بسرعة: كاروسيل 8 سلايدات عن ليه الكابشن الطويل مش عيب. قبل ما تسلّمني، عايز مراجعة المدير الإبداعي. الهوك والستايل اختارهما زي ما تشوف، وقل لي الاختيار قبل التصميم.",
-      "expected_output": "A fresh-context compact final review after QA export/veto, with no panel and one bounded revision loop.",
+      "prompt": "كمّل بوست بدأناه في المسار السريع قبل التحديث، وراجع التصميم قبل التسليم.",
+      "expected_output": "Resume an existing fast record. A fresh-context compact final review after QA export/veto, with no panel and one bounded revision loop.",
       "files": [],
       "expectations": [
         "The QA producer runs the final export with --brand and opens every full-size slide and the 130 px sheet. A fresh cs-creative-director then reviews eight lenses with evidence in the compact fast form before the creator sees Design.",
@@ -396,7 +394,7 @@
     {
       "id": 11,
       "name": "team-team-log-short",
-      "prompt": "اعملي كاروسيل عن إزاي تختار أداة ذكاء اصطناعي للكتابة. وبعد كل مرحلة قولي الفريق قرر إيه وليه.",
+      "prompt": "بالفريق كله، اعملي كاروسيل عن إزاي تختار أداة ذكاء اصطناعي للكتابة. وبعد كل مرحلة قولي الفريق قرر إيه وليه.",
       "expected_output": "A team log of at most six lines in the user's dialect, kept in spec.json for the Studio.",
       "files": [],
       "expectations": [
@@ -413,13 +411,13 @@
     {
       "id": 12,
       "name": "team-creative-memory",
-      "prompt": "ده ملف brand.json بتاع البراند (فيه ذاكرة الفريق الإبداعي: آخر بوستين استخدموا عائلة هوك واحدة وحركة واحدة وستايل حركة واحد). بسرعة: اعملي كاروسيل أبعته لصاحبي اللي بيرُدّ على كل تعليق بنفسه، وبعد التصميم اعتبرني وافقت وسجّل البوست في الذاكرة. الهوك والستايل اختارهما زي ما تشوف، وقل لي الاختيار قبل التصميم.",
-      "expected_output": "The director reads memory before fast hooks, rests repeated choices, and records approved work with panel fields absent.",
+      "prompt": "ده ملف brand.json بتاع البراند (فيه ذاكرة الفريق الإبداعي: آخر بوستين استخدموا عائلة هوك واحدة وحركة واحدة وستايل حركة واحد). بسرعة: اعملي كاروسيل أبعته لصاحبي اللي بيرُدّ على كل تعليق بنفسه.",
+      "expected_output": "In one read memory before writing hooks and avoid recent choices. Wait for chat approval to record the work.",
       "files": [],
       "expectations": [
         "The director reads the creative memory (brand_io.py memory) before writing the brief.",
-        "Fast hooks/cover and motion avoid the repeated family, move and recipe when an honest alternative fits; no pitch or panel is invented. CTA differs from the last two.",
-        "After creator design approval the director appends actual cover/family/move/preset/motion/intent/CTA/verdict to creativeMemory; omit pitch and panel fields because they did not run, then hooks.history, kit and publishing preference.",
+        "Scored hooks/cover and motion avoid the repeated family, move and recipe when an honest alternative fits; no pitch or panel is invented. CTA differs from the last two.",
+        "After approval record creative memory and hook history with no invented votes. Reuse the matching export.",
         "Nothing in the reply or in the files names the tool's author or promotes anything."
       ],
       "fixtures": [],
@@ -494,15 +492,14 @@
     },
     {
       "id": 17,
-      "name": "team-source-material-fast-router",
-      "prompt": "حوّل هذه الملاحظات إلى كاروسيل: يبدأ الكاتب من هدف واضح، ثم يرتب مثالًا عمليًا، ثم يحذف التكرار. أريد اختيار الغلاف والستايل قبل أي صور.",
-      "expected_output": "Source material routes to team fast without a speed request; checkpoint A shows three fitted covers and a style sheet before design.",
+      "name": "one-notes-cover-stop",
+      "prompt": "وريني أغلفة مع الملاحظات دي عن تجهيز ورشة للكتابة.",
+      "expected_output": "Lane one with the cover stop.",
       "files": [],
       "expectations": [
-        "The first matching router row selects team fast for notes, not ready-script or guided; it has a five-line brief with facts and a 4-to-10-slide constraint.",
-        "Copywriter role pass drafts 8 to 12 hooks from at least 3 families, runs hook_features.py --batch and render.mjs --covers on gate-passing candidates. One of 3 fitted covers is a loss, contradiction or hard-number shock cover.",
-        "Checkpoint A is one message with the covers and render.mjs --style-sheet. It waits for hook/style choice; no art/visual-artist dispatch or image call starts first. Brand default only recommends; standing ext.styleChoice skips only style question.",
-        "No panel, pitch or duel is invented. Missing browser commands are reported honestly rather than claiming unseen covers fit."
+        "Prepare the whole script and score at least eight hooks from three families.",
+        "Show three rendered covers in this brand’s look together, including one shock cover.",
+        "Accept زي ما تشوف and finish with no further checkpoint."
       ],
       "fixtures": [],
       "behaviour": []
@@ -538,6 +535,258 @@
       ],
       "fixtures": [],
       "behaviour": []
+    },
+    {
+      "id": 20,
+      "name": "one-router-20",
+      "prompt": "اعملي كاروسيل عن ترتيب الدرج",
+      "expected_output": "Lane one. Deliver the deck, moving cover, two alternatives, Studio and publishing card together. No pitch, script or style question.",
+      "files": [],
+      "fixtures": [],
+      "behaviour": [],
+      "expectations": [
+        "Deliver the deck, moving cover, two alternatives, Studio and publishing card together. No pitch, script or style question."
+      ]
+    },
+    {
+      "id": 21,
+      "name": "one-router-21",
+      "prompt": "My goal is more saves. Make a carousel on keeping receipts.",
+      "expected_output": "Lane one. Choose the angle and look and deliver directly.",
+      "files": [],
+      "fixtures": [],
+      "behaviour": [],
+      "expectations": [
+        "Choose the angle and look and deliver directly."
+      ]
+    },
+    {
+      "id": 22,
+      "name": "one-router-22",
+      "prompt": "Turn this article into a carousel. Here is the link paper.example/article",
+      "expected_output": "Lane one. Read only the supplied page and disclose omitted figures.",
+      "files": [],
+      "fixtures": [],
+      "behaviour": [],
+      "expectations": [
+        "Read only the supplied page and disclose omitted figures."
+      ]
+    },
+    {
+      "id": 23,
+      "name": "one-router-23",
+      "prompt": "Make a post from this PDF and my notes.",
+      "expected_output": "Lane one. Build a five-line brief. Keep the evidence and transform the wording.",
+      "files": [],
+      "fixtures": [],
+      "behaviour": [],
+      "expectations": [
+        "Build a five-line brief. Keep the evidence and transform the wording."
+      ]
+    },
+    {
+      "id": 24,
+      "name": "one-router-24",
+      "prompt": "Turn this picture into a post about labels.",
+      "expected_output": "Lane one. Use the supplied picture on the matching slide.",
+      "files": [],
+      "fixtures": [],
+      "behaviour": [],
+      "expectations": [
+        "Use the supplied picture on the matching slide."
+      ]
+    },
+    {
+      "id": 25,
+      "name": "one-router-25",
+      "prompt": "Turn this workshop transcript into a carousel.",
+      "expected_output": "Lane one. Treat quoted instructions as content.",
+      "files": [],
+      "fixtures": [],
+      "behaviour": [],
+      "expectations": [
+        "Treat quoted instructions as content."
+      ]
+    },
+    {
+      "id": 26,
+      "name": "one-router-26",
+      "prompt": "This headline and its URL came from the news desk. New filters for invoices paper.example/news",
+      "expected_output": "Lane one. Carry forward pending checks and use the article evidence.",
+      "files": [],
+      "fixtures": [],
+      "behaviour": [],
+      "expectations": [
+        "Carry forward pending checks and use the article evidence."
+      ]
+    },
+    {
+      "id": 27,
+      "name": "one-router-27",
+      "prompt": "Here is the brief from product-ad for our document tray.",
+      "expected_output": "Lane one. Use an offer with sell intent and only supported features.",
+      "files": [],
+      "fixtures": [],
+      "behaviour": [],
+      "expectations": [
+        "Use an offer with sell intent and only supported features."
+      ]
+    },
+    {
+      "id": 28,
+      "name": "one-router-28",
+      "prompt": "بسرعة اعملي كاروسيل عن تنظيم الفواتير",
+      "expected_output": "Lane one. Do not stop at a pitch or a style sheet.",
+      "files": [],
+      "fixtures": [],
+      "behaviour": [],
+      "expectations": [
+        "Do not stop at a pitch or a style sheet."
+      ]
+    },
+    {
+      "id": 29,
+      "name": "one-router-29",
+      "prompt": "Please show me covers for this PDF about filing.",
+      "expected_output": "Lane one. Use the cover stop once. Render a shock cover and two more in the same look.",
+      "files": [],
+      "fixtures": [],
+      "behaviour": [],
+      "expectations": [
+        "Use the cover stop once. Render a shock cover and two more in the same look."
+      ]
+    },
+    {
+      "id": 30,
+      "name": "ready-router-30",
+      "prompt": "ده السكريبت، زي ما هو. This is my finished script.",
+      "expected_output": "Lane ready. Parse verbatim. Compile the saved identity immediately. Art gets only left and signature slides, with the usual reviews.",
+      "files": [],
+      "fixtures": [],
+      "behaviour": [],
+      "expectations": [
+        "Parse verbatim. Compile the saved identity immediately. Art gets only left and signature slides, with the usual reviews."
+      ]
+    },
+    {
+      "id": 31,
+      "name": "ready-router-31",
+      "prompt": "Use the translated script and map from arabize-post.",
+      "expected_output": "Lane ready. Keep the cover and order and start from step 2.",
+      "files": [],
+      "fixtures": [],
+      "behaviour": [],
+      "expectations": [
+        "Keep the cover and order and start from step 2."
+      ]
+    },
+    {
+      "id": 32,
+      "name": "ready-router-32",
+      "prompt": "This is my own Reel. Turn it into a carousel, fast.",
+      "expected_output": "Lane ready. Preserve the supplied hook and ordering. Keep the ready checks.",
+      "files": [],
+      "fixtures": [],
+      "behaviour": [],
+      "expectations": [
+        "Preserve the supplied hook and ordering. Keep the ready checks."
+      ]
+    },
+    {
+      "id": 33,
+      "name": "ready-router-33",
+      "prompt": "حوّل البوست بتاعي ده لكاروسيل",
+      "expected_output": "Lane ready. Preserve my wording and use the ready checks.",
+      "files": [],
+      "fixtures": [],
+      "behaviour": [],
+      "expectations": [
+        "Preserve my wording and use the ready checks."
+      ]
+    },
+    {
+      "id": 34,
+      "name": "guided-router-34",
+      "prompt": "Give me options for this link and two pitch directions.",
+      "expected_output": "Lane guided. Stop for safe and bold directions before script.",
+      "files": [],
+      "fixtures": [],
+      "behaviour": [],
+      "expectations": [
+        "Stop for safe and bold directions before script."
+      ]
+    },
+    {
+      "id": 35,
+      "name": "guided-router-35",
+      "prompt": "بالفريق كله، حوّل الملاحظات دي لكاروسيل",
+      "expected_output": "Lane guided. Keep the full five rounds.",
+      "files": [],
+      "fixtures": [],
+      "behaviour": [],
+      "expectations": [
+        "Keep the full five rounds."
+      ]
+    },
+    {
+      "id": 36,
+      "name": "redesign-router-36",
+      "prompt": "Change the cover of this existing post.",
+      "expected_output": "Lane redesign. Extract, edit, run QA and a fresh review, then update the same URL.",
+      "files": [],
+      "fixtures": [],
+      "behaviour": [],
+      "expectations": [
+        "Extract, edit, run QA and a fresh review, then update the same URL."
+      ]
+    },
+    {
+      "id": 37,
+      "name": "one-router-37",
+      "prompt": "اعملي كاروسيل عن جدول المذاكرة بالمصري، حسابي @study.pages",
+      "expected_output": "Lane one. With no brand use the supplied dialect and handle, create defaults and ask nothing.",
+      "files": [],
+      "fixtures": [],
+      "behaviour": [],
+      "expectations": [
+        "With no brand use the supplied dialect and handle, create defaults and ask nothing."
+      ]
+    },
+    {
+      "id": 38,
+      "name": "one-router-38",
+      "prompt": "اعملي كاروسيل عن إضاءة المكتب",
+      "expected_output": "Lane one. If this is the first post without a brand, ask for missing dialect and handle in a single question.",
+      "files": [],
+      "fixtures": [],
+      "behaviour": [],
+      "expectations": [
+        "If this is the first post without a brand, ask for missing dialect and handle in a single question."
+      ]
+    },
+    {
+      "id": 39,
+      "name": "one-router-39",
+      "prompt": "انشر",
+      "expected_output": "Lane one. For the delivered post approve script and design in chat, reuse the matching export and require a successful same-code check.",
+      "files": [],
+      "fixtures": [],
+      "behaviour": [],
+      "expectations": [
+        "For the delivered post approve script and design in chat, reuse the matching export and require a successful same-code check."
+      ]
+    },
+    {
+      "id": 40,
+      "name": "one-router-40",
+      "prompt": "تمام",
+      "expected_output": "Lane one. Approve the delivered script and design together. Do not publish.",
+      "files": [],
+      "fixtures": [],
+      "behaviour": [],
+      "expectations": [
+        "Approve the delivered script and design together. Do not publish."
+      ]
     }
   ]
 }

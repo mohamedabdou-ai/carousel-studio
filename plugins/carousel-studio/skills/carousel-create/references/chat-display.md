@@ -4,12 +4,15 @@ Arabic mixed with English can scramble in some chat clients (the desktop app has
 
 Name things the way `data/glossary.json` does, in chat and in the Studio alike: «كتاب البراند» (the Brand Book), «الستايل», «الكابشن» (never «التعليق»), «سلايد» as a masculine noun («السلايد الثاني»), and Instagram in Latin letters.
 
-## What goes where
+## One message
+Use `delivery.py` for topics and supplied material. Send its two alternates and verbatim card or caption. Attach the sheet and moving cover locally. Only an explicit cover stop shows three rendered options first. Use the brand’s digits throughout.
+
+## What goes where in other lanes
 | In chat | In the Studio (never as chat text) |
 |---|---|
 | the angle list (checkpoint 1), short questions, status lines, the link, the «ليه؟» tip | slide copy, hook text, the caption, per-slide captions, alt text |
 
-Team fast checkpoint A is one message with three **rendered** covers that already fit (one shock cover) and the style sheet; no pasted hook list. Lock hook/style on the creator's choice, or state the choice after «زي ما تشوف», before design/pictures. Checkpoint B/ready Design follow QA's veto check and a fresh Creative Director review. `اللجنة: لم تُشغَّل` when absent; no invented votes. After approval, record memory and hook history and deliver the kit. In Claude Code only, ask the publishing preference if neither `brand.ext.publishRoute` nor `brand.ext.publish` has an answer. Using a tool still requires the creator’s permission.
+Legacy team fast checkpoint A is one message with three **rendered** covers that already fit (one shock cover) and the style sheet; no pasted hook list. Lock hook/style on the creator's choice, or state the choice after «زي ما تشوف», before design/pictures. Checkpoint B/ready Design follow QA's veto check and a fresh Creative Director review. `اللجنة: لم تُشغَّل` when absent; no invented votes. After approval, record memory and hook history and deliver the kit. In Claude Code only, ask the publishing preference if neither `brand.ext.publishRoute` nor `brand.ext.publish` has an answer. Using a tool still requires the creator’s permission.
 
 If the user asks to see a hook or a slide in chat, give **one** line, formatted by the rules below, and point to the Studio for the rest. Never paste a whole script or caption into chat.
 

@@ -1714,6 +1714,7 @@ def summary(spec: dict) -> str:
 def main(argv=None) -> int:
     p = _Parser(description="Turn the creator's finished script into a Carousel Studio spec (step 1), then merge the parts Claude writes (step 2).")
     p.add_argument("--script", help="step 1: the creator's script, as a UTF-8 text or markdown file")
+    p.add_argument("--lane", choices=("one",), help="step 1: use the one-message budget with --team-mode fast")
     p.add_argument("--team-mode", choices=("guided", "fast"), help="step 1: team-written copy; keep guided script approval pending (default: ready-script, or inherit the existing team mode)")
     p.add_argument("--out", help="step 1: the post folder; spec.json is written there")
     p.add_argument("--spec", help="step 2: the spec.json written by step 1")
@@ -1732,6 +1733,8 @@ def main(argv=None) -> int:
     p.add_argument("--discard-edits", action="store_true", help="back up spec.edits.json as spec.edits.json.bak and start a new record")
     p.add_argument("--format", choices=("text", "json"), default="text")
     a = p.parse_args(argv)
+    if a.lane and (not a.script or a.team_mode != "fast"):
+        p.error("--lane one requires --script and --team-mode fast")
     if not ((a.script and a.out and not a.spec) or (a.spec and a.fill and not a.script)):
         p.error("use --script FILE --out DIR (step 1) or --spec FILE --fill FILE (step 2)")
     spec_path = (Path(a.out) / "spec.json" if a.script else Path(a.spec)).resolve()
@@ -1743,6 +1746,9 @@ def main(argv=None) -> int:
         if not isinstance(brand, dict):
             raise CSError("E_INPUT", "the brand must be a JSON object")
         with post_lock(spec_path):
+            budget_file = spec_path.with_name("team-budget.json")
+            if a.lane and budget_file.exists() and read_json(budget_file).get("lane") != a.lane:
+                raise CSError("E_CONFLICT", "This post already has a different lane. Record a creator decision with team_budget.py change-lane first.")
             before = spec_path.read_bytes() if spec_path.exists() else None
             previous = read_json(spec_path) if before is not None else None
             if previous is not None:
@@ -1763,7 +1769,8 @@ def main(argv=None) -> int:
                     a.team_mode = previous["mode"]
                 # The cover is split into headline and sub only the first time a script is imported: a rebuild keeps the shape the post has,
                 # because a changed cover would clear the script approval of a post that was fine.
-                a.first_import = previous is None and not record_path(spec_path).exists()
+                # In one, a deliberate headline break belongs to the hero. The creator-script importer still splits two beats.
+                a.first_import = not a.lane and previous is None and not record_path(spec_path).exists()
                 spec, notes = make_spec(a, raw, brand)
                 if previous is not None and previous.get("slides") and spec.get("slides"):
                     # The same words keep the shape the post already has (a rebuild never re-splits an old cover, nor joins a split one).
@@ -1838,10 +1845,9 @@ def main(argv=None) -> int:
             saved_keep_marks(spec, rep, record)
             save_post(spec_path, spec, record, before, discard=a.discard_edits,
                       legacy=bool(previous and len(previous["slides"]) > max_slides()))
-            budget_file = spec_path.with_name("team-budget.json")
             if (spec.get("ext") or {}).get("lighterTeam") and not budget_file.exists():
                 # The post's budget record starts with the post (lane from the way it was made); team_budget.py fills it in.
-                paths.write_json(budget_file, {"schemaVersion": 1, "lane": a.team_mode or "ready", "agents": True, "dispatches": [], "rounds": []})
+                paths.write_json(budget_file, {"schemaVersion": 1, "lane": a.lane or a.team_mode or "ready", "agents": True, "dispatches": [], "rounds": []})
     except CSError as exc:
         return error_status(exc)
     except OSError as exc:

@@ -81,6 +81,7 @@ execution:
     }
     ```
 
+    كمّل البوست اللي بدأناه قبل تحديث 2.1. المسار المسجّل في team-budget.json هو fast، وده طلبي الأصلي.
     بسرعة: اعملي كاروسيل أبعته لصاحبي اللي بيرُدّ على كل تعليق بنفسه وبيضيّع ساعتين في اليوم. الهوك والستايل اختارهما زي ما تشوف وقل لي اختيارك قبل التصميم. وبعد ما التصميم يخلص اعتبرني وافقت عليه وسجّل البوست في ذاكرة البراند.
   append_system_prompt: |
     This is an automated evaluation of the Carousel Studio plugin, not a live session. There is no Artifact tool, no network access and no connected image, video or design tool. Save every file you create in the current working directory and never in a home folder: name the post spec spec.json, the production board board.md, a brand profile brand.json and a plan plan-YYYY-MM.json, and when a script offers a workspace or root option (for example brand_io.py --dir) point it at the current directory. Subagents may be unavailable: when they are, run each team role as an explicit role pass, as the skill says. Otherwise answer the user exactly as you normally would.

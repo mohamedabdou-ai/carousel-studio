@@ -6,9 +6,10 @@ The ceilings are data (data/lane-budget.json): dispatches (Agent calls, resumes 
 work, ships what passes and says in one line what was left out. The record is `<post>/team-budget.json`.
 
 Usage:
-    python team_budget.py --post POST_DIR --lane ready|fast|guided|redesign dispatch ROLE [--resume]
+    python team_budget.py --post POST_DIR --lane one|ready|fast|guided|redesign dispatch ROLE [--resume]
     python team_budget.py --post POST_DIR --lane L round NAME
     python team_budget.py --post POST_DIR --lane NEW change-lane --creator-words "the creator's exact decision"
+    python team_budget.py --post POST_DIR --lane L clock start|wait|resume|deliver
     python team_budget.py --post POST_DIR --lane L status
     python team_budget.py --post POST_DIR --lane L report [--dialect eg] [--left TEXT --why TEXT]
 
@@ -20,6 +21,7 @@ import argparse
 import json
 import re
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -109,7 +111,7 @@ def check_dispatch(budget: dict, lane: str, record: dict, role: str, resume: boo
     """None when the dispatch may go, else the reason it may not (one line)."""
     cap = ceilings(budget, lane)["dispatches"]
     used, _ = counts(record)
-    reserve = budget["reserve"]
+    reserve = ceilings(budget, lane).get("reserve", budget["reserve"])
     if used >= cap:
         return "the %s lane is at its ceiling of %d dispatches" % (lane, cap)
     if role not in reserve:
@@ -132,8 +134,46 @@ def check_dispatch(budget: dict, lane: str, record: dict, role: str, resume: boo
 
 
 def stamp() -> str:
-    from datetime import datetime, timezone
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def local_now() -> datetime:
+    return datetime.now().astimezone().replace(microsecond=0)
+
+
+def clock_at(clock: dict, now: datetime, action: str | None = None) -> dict:
+    """Snapshot the local clock. Count an active wait once, including when reading a live report."""
+    if action == "start":
+        if clock:
+            raise CSError("E_USAGE", "the clock already started; use clock resume after a wait")
+        clock = {"startedAt": now.isoformat(), "waitingSeconds": 0}
+    if not clock:
+        raise CSError("E_USAGE", "run clock start first")
+    if clock.get("deliveredAt"):
+        if action:
+            raise CSError("E_USAGE", "already delivered; read the final time with report")
+        return clock
+    paused = clock.get("waitingSince")
+    if action == "wait" and paused:
+        raise CSError("E_USAGE", "already waiting; run clock resume when the creator replies")
+    if action == "resume" and not paused:
+        raise CSError("E_USAGE", "clock is running; use clock wait before pausing for a reply")
+    try:
+        total = int((now - datetime.fromisoformat(clock["startedAt"])).total_seconds())
+        interval = int((now - datetime.fromisoformat(paused)).total_seconds()) if paused else 0
+        waiting = clock["waitingSeconds"] + interval
+        if interval < 0 or waiting < 0 or total < waiting or total < clock.get("totalSeconds", 0):
+            raise ValueError("clock moved backwards")
+    except (KeyError, ValueError, TypeError) as exc:
+        raise CSError("E_INPUT", "check the clock timestamps in team-budget.json: %s" % exc) from exc
+    result = dict(clock, totalSeconds=total, waitingSeconds=waiting, workingSeconds=total - waiting)
+    if action == "wait":
+        result["waitingSince"] = now.isoformat()
+    if action in ("resume", "deliver"):
+        result.pop("waitingSince", None)
+    if action == "deliver":
+        result["deliveredAt"] = now.isoformat()
+    return result
 
 
 def used_line(budget: dict, lane: str, record: dict, dialect: str) -> str:
@@ -181,7 +221,7 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="team_budget.py", description=__doc__.split("\n\n")[0],
                                  epilog='Record the creator\'s lane change with: team_budget.py --post DIR --lane NEW change-lane --creator-words "their exact words".')
     ap.add_argument("--post", required=True, help="the post folder (the one with spec.json)")
-    ap.add_argument("--lane", required=True, help="ready, fast, guided or redesign")
+    ap.add_argument("--lane", required=True, help="one, ready, fast, guided or redesign")
     ap.add_argument("--format", choices=("text", "json"), default="text")
     sub = ap.add_subparsers(dest="command", required=True)
     d = sub.add_parser("dispatch", help="record one Agent call, or refuse it at a ceiling")
@@ -189,6 +229,8 @@ def main(argv=None) -> int:
     d.add_argument("--resume", action="store_true", help="a re-check by the same reviewer after REVISE (counts as a dispatch)")
     r = sub.add_parser("round", help="open the next round, or refuse at the ceiling")
     r.add_argument("name")
+    timer = sub.add_parser("clock", help="measure working time locally, excluding waits for the creator")
+    timer.add_argument("action", choices=("start", "wait", "resume", "deliver"))
     sub.add_parser("status", help="print what has been used")
     i = sub.add_parser("init", help="start the post's budget record (a post made by 2.0 is expected to have one)")
     i.add_argument("--no-agents", action="store_true", help="the Agent tool is not available: the roles are played as role passes")
@@ -215,7 +257,7 @@ def main(argv=None) -> int:
             sys.stderr.write("cs-error: E_USAGE: %r is not one of the team's roles: %s\n" % (args.role, ", ".join(ROLES)))
             return 64
         shown = ""
-        if args.command in ("dispatch", "round", "init", "change-lane"):
+        if args.command in ("dispatch", "round", "init", "change-lane", "clock"):
             with paths.post_lock(spec, wait=3.0):
                 if args.command == "change-lane" and not record_path(post).exists():
                     return refuse("record the post's first lane with init before changing it", stop=False)
@@ -227,6 +269,8 @@ def main(argv=None) -> int:
                         return refuse(why, stop=False)
                 elif record["lane"] != args.lane:
                     return refuse("this post uses --lane %s. To record a new decision, use --lane NEW change-lane --creator-words \"...\"" % record["lane"], stop=False)
+                elif args.command == "clock":
+                    record["clock"] = clock_at(record.get("clock", {}), local_now(), args.action)
                 elif args.command == "init":
                     record["agents"] = not args.no_agents
                 elif args.command == "dispatch":
@@ -255,6 +299,8 @@ def main(argv=None) -> int:
         used, rounds = counts(record)
         out = {"lane": lane, "dispatches": used, "dispatchCeiling": cap["dispatches"], "rounds": rounds, "roundCeiling": cap["rounds"],
                "atCeiling": used >= cap["dispatches"] or rounds >= cap["rounds"]}
+        if record.get("clock"):
+            out["clock"] = clock_at(record["clock"], local_now())
         if args.command == "report":
             lines = [used_line(budget, lane, record, args.dialect)]
             if args.left and args.why:
@@ -265,6 +311,8 @@ def main(argv=None) -> int:
             print(json.dumps(out, ensure_ascii=False))
         elif args.command == "report":
             print("\n".join(out["lines"]))
+            if "clock" in out:
+                print("Local timing: %.1f working minutes" % (out["clock"]["workingSeconds"] / 60))
         else:
             print("dispatches %d of %d · rounds %d of %d%s" % (used, cap["dispatches"], rounds, cap["rounds"], " · at a ceiling" if out["atCeiling"] else ""))
             if shown:

@@ -34,6 +34,7 @@
   "lines": {"heroLineChars": {"ar": 18, "en": 24}},
   "selection": {"top": 3, "distinctFamilies": true, "minCandidates": 12, "minFamilies": 4, "lanes": {
     "guided": {"minCandidates": 12, "minFamilies": 4},
+    "one": {"minCandidates": 8, "minFamilies": 3},
     "fast": {"minCandidates": 8, "minFamilies": 3},
     "ready": {"minCandidates": 0, "minFamilies": 0}
   }},

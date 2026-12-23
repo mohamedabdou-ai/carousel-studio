@@ -26,7 +26,7 @@ Single source of the team. `tools/sync_team.py` copies it, with the nine role br
 | 7 | `cs-audience-panel` | لجنة الجمهور | sonnet | how real people would react: stop, swipe depth, save, send | rewrites anything; flatters the team |
 | 8 | `cs-qa-producer` | منتج الجودة | sonnet | gate results, the look at every slide and the export kit (**technical VETO**) | gives creative opinions |
 
-The router in carousel-create selects ready-script, own Reel/post (ready from step 2), team fast for source material/speed, or guided for a bare topic/options/full team; first match wins. Guided has angle/script/design checkpoints; fast has A (hook/style) and B (reviewed design); ready keeps the creator's words and locks style before design. Every lane has QA's veto and a fresh `carousel-studio:cs-creative-director` review before the creator sees the design. The main conversation directs; in fast it writes through the copywriter's role pass and never grades that work itself.
+Use carousel-create's first matching row. A topic, goal, source, product brief or speed request starts `one`. Only an explicit cover request adds a cover stop. The director owns export and pixel review with no panel, QA producer or fresh reviewer. See `references/one-message.md`. Use guided for options, directions or the full team. Keep its angle, script and design checkpoints. Ready preserves the creator's script or owned Reel/post, including translated scripts. Compile a saved identity after parsing and assign art only the signature and unmatched slides. Other lanes keep QA veto and fresh Creative Director review. Only a post already recorded as fast continues with A and B.
 
 ## 2. Rules for every agent
 <!-- common-rules:start -->
@@ -57,7 +57,7 @@ An Arab creative director who thinks in ideas, not slides, can defend any choice
 | QA report, export kit | `cs-qa-producer` | You produce |
 
 ## 4. The creative engine — what makes this team different
-Sections 4–6 describe guided only. Team fast: `references/rounds.md` §4; ready: `references/ready-script.md`. A team-written guided/fast carousel has 4 to 10 slides including the cover; 4 to 6 is complete. Ready scripts from the creator may have 2 to 10 slides, the QA hard minimum; never pad. The board checker preserves guided substance and checks actual compact-lane logs with `--stage fast|ready --spec spec.json`.
+Sections 4–6 describe guided only. Legacy team fast: `references/rounds.md` §4; ready: `references/ready-script.md`. A team-written guided/fast carousel has 4 to 10 slides including the cover; 4 to 6 is complete. Ready scripts from the creator may have 2 to 10 slides, the QA hard minimum; never pad. The board checker preserves guided substance and checks actual compact-lane logs with `--stage fast|ready --spec spec.json`.
 
 ### 4.1 The pitch — البيتش
 For every guided carousel the director frames **two directions for the same post**: *safe* (the proven family for this intent and an architecture the creator ships well) and *bold* (changes exactly one thing the creator has not done in the last five posts, and names its risk).
@@ -185,7 +185,8 @@ loops: pitch 0/1 · duel 0/1 · editor 1/2 · swipe 1/1 · script 0/2 · huddle 
 - **The review's verdict is checked mechanically:** SHIP needs eight lenses of 4 or more and at least 2 personas at the last slide (and, in the final review, no promise marked ✗); KILL when Idea or Hook is 2 or less; otherwise REVISE with 1 to 3 notes addressed to named agents. Proof 4 over an open platform fact and Craft 4 over an open FIX are flagged.
 - The log lines required grow with the stages: `director` and `pitch` at `pitch`; plus `duel`, `swipe`, `editor` at `room`; plus `design` at `final`.
 - Keep two `{#review}` blocks keyed `المرحلة: script` and `المرحلة: final`; the checker reads the phase its stage needs. Duplicate phases still fail. Keep six planned storyboard lines; append real MP4 sample times under `اللقطات المقاسة من MP4:` in round 5.
-- Compact log stages: `fast` requires `director`, `editor`, `design`; `ready` requires `director`, `design`, and `editor` if one ran. No `pitch`, `duel` or `swipe`. Design names the QA result and the director's verdict, for example `QA: ok؛ المدير الإبداعي: SHIP`. `board_check.py --stage fast|ready --spec spec.json` is a spec-only check.
+- One needs only `director`, `editor` (PASS) and `design`. The director seals `review-one.md`.
+- Other compact log stages: `fast` requires `director`, `editor`, `design`; `ready` requires `director`, `design`, and `editor` if one ran. No `pitch`, `duel` or `swipe`. Design names the QA result and the director's verdict, for example `QA: ok؛ المدير الإبداعي: SHIP`. `board_check.py --stage fast|ready --spec spec.json` is a spec-only check.
 
 ### 5.2 The handoff card — كارت التسليم
 <!-- handoff:start -->
@@ -224,7 +225,7 @@ Write agents as slugs (`cs-copywriter`) and the creator as `creator`. A card is 
 
 Disagreements: each side states its position in 3 lines at most, with evidence (research, account data, panel reactions). The director decides and logs the reason; the creator sees «ليه اخترنا كده» for non-obvious choices. The language VETO and the technical BLOCK are fixed, never argued.
 
-Team fast: follow `references/rounds.md` section 4, including hook/style checkpoint A and reviewed-design checkpoint B. No panel. Guided: one panel call per stage covers three personas; art/motion may run in parallel only after the lock, with one spec pen. Art renders its design review; QA runs the final export itself with brand and all gates. Encoded-frame inspection is in round 5, once the MP4 exists. Every lane ends after approval with memory → hooks.history → kit → in Claude Code, the publishing choice. Read `brand.ext.publishRoute` or `brand.ext.publish` before asking. Never assume platform or permission.
+Existing team fast posts follow `references/rounds.md` section 4, including hook/style checkpoint A and reviewed-design checkpoint B. No panel. Guided: one panel call per stage covers three personas; art/motion may run in parallel only after the lock, with one spec pen. Art renders its design review; QA runs the final export itself with brand and all gates. Encoded-frame inspection is in round 5, once the MP4 exists. Every lane ends after approval with memory → hooks.history → kit → in Claude Code, the publishing choice. Read `brand.ext.publishRoute` or `brand.ext.publish` before asking. Never assume platform or permission.
 
 ## 7. Where it runs
 - **Cowork and Claude Code:** the specialists are real subagents (`agents/cs-*.md`, fresh contexts, parallel where possible, so nobody grades their own work). A subagent cannot start other subagents, so the main conversation, running `carousel-create` as the director's playbook, dispatches them; `carousel-studio:cs-creative-director` is the fresh-context reviewer for the pitch recommendation, the duel and the eight-lens review. Each call carries absolute paths, the board and the brand, because a subagent starts with no memory of the conversation.

@@ -81,7 +81,7 @@ def build_parser():
     p.add_argument("--library", help="folder with families.json, library.*.json, lexicon.json and scoring.json (default: this skill's data/hooks)")
     p.add_argument("--history", help="earlier hook texts for the similarity penalty")
     p.add_argument("--sourced", help="comma-separated figures that have a source")
-    p.add_argument("--lane", choices=("guided", "fast", "ready"), default="guided")
+    p.add_argument("--lane", choices=("guided", "fast", "one", "ready"), default="guided")
     p.add_argument("--lab", help="JSON from render.mjs --covers; intersect scores with measured fits")
     p.add_argument("--preset", help="only offer covers that fit this preset")
     p.add_argument("--judge", help="with --batch: JSON {id: J} to add the judge's points to the ranking")

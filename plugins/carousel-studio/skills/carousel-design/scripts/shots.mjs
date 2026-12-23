@@ -29,7 +29,7 @@ const SK = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const COMMANDS = ["list", "register", "crop", "remove", "cover", "scale", "callout", "place", "replace", "check"];
 const FLAGS = new Set(["reset", "clear", "headed", "replace", "fit", "exact"]);
 const VALUE = ["dir", "spec", "brand", "file", "step", "source", "page", "text-px", "id", "alt", "asset", "rect", "region", "ratio", "width", "max-upscale", "kind", "n", "label", "slide", "with", "recipe", "format", "timeout", "chromium"];
-export const USAGE = `usage: node plates.mjs shot ${COMMANDS.join("|")} --dir POST ...  (see plates.md, section Screenshots)\n       node plates.mjs shot crop --dir POST --asset ID [--rect x,y,w,h | --region x,y,w,h | --ratio W:H | --reset] [--text-px N]\n       node plates.mjs shot remove ID --dir POST`;
+export const USAGE = `usage: node plates.mjs shot ${COMMANDS.join("|")} --dir POST ...  (see plates.md, section Screenshots)\n       node plates.mjs shot register --dir POST --file IMG --step N --source creator|captured [--id ID]\n       node plates.mjs shot place --dir POST --slide s03 --asset ID\n       node plates.mjs shot crop --dir POST --asset ID [--rect x,y,w,h | --region x,y,w,h | --ratio W:H | --reset] [--text-px N]\n       node plates.mjs shot remove ID --dir POST`;
 // every message is Arabic first and English after it (the repo's pattern); a message already written in both is left alone
 const lead = code => code === EXIT.USAGE ? "استخدام غلط: " : code === 75 ? "تعارض: " : code === EXIT.NOINPUT ? "ملف أو سجل ناقص: " : "مشكلة في اللقطة: ";
 const fail = (msg, code = EXIT.BLOCK) => { throw new LaneError(code === EXIT.USAGE ? "E_USAGE" : "E_SCHEMA", /[؀-ۿ]/.test(msg) ? msg : lead(code) + msg, code); };

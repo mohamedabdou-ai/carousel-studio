@@ -15,7 +15,7 @@ import re
 import sys
 
 import hook_features as hooks
-from team_budget import CREATOR_HEADING, CREATOR_ID, read_notes
+from team_budget import CREATOR_HEADING, CREATOR_ID, read_notes, read_record as budget_record
 import script_to_spec as lane
 from _cs import CSError, paths, schema, text as cstext
 from _cs import approval, claims as csclaims
@@ -246,8 +246,12 @@ def chosen_hook(args, spec):
     if lane.read_json(Path(args.brand)).get("slug") != spec["brand"]["slug"]:
         usage("the supplied brand belongs to a different post")
     dialect = spec["locale"]["dialect"]
+    # The spec keeps fast copy limits. Re-score with the same lane that selected these covers.
+    scoring_lane = spec.get("mode", "guided")
+    if scoring_lane == "fast" and budget_record(Path(args.spec).resolve().parent, "fast")["lane"] == "one":
+        scoring_lane = "one"
     opts = argparse.Namespace(**{**vars(args), "library": None, "history": None, "role": "cover", "family": None,
-                                 "lane": spec.get("mode", "guided"), "dialect": dialect, "preset": spec["style"]["presetId"],
+                                 "lane": scoring_lane, "dialect": dialect, "preset": spec["style"]["presetId"],
                                  "intent": spec.get("intent"), "awareness": spec.get("awareness")})
     ctx = hooks.Context(opts)
     scored = hooks.score_batch(ctx, opts)
