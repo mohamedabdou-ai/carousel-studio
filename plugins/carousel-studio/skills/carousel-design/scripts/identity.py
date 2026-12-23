@@ -725,10 +725,11 @@ def reject_unfit(doc, folder, brand, skipped):
             proofs_run = json.loads(result.stdout)
         except (OSError, subprocess.SubprocessError, ValueError) as e:
             raise Refusal("node", str(e)) from e
-    passed = {(p["template"], p["size"]) for p in proofs_run if not p["BLOCK"] and not p["FIX"]}
+    blind = isinstance(proofs_run, dict)  # {"noBrowser": true}
+    passed = set() if blind else {(p["template"], p["size"]) for p in proofs_run if not p["BLOCK"] and not p["FIX"]}
     failed = {t["id"] for t in own_templates(doc) if any((t["id"], size) not in passed for size in ("min", "max"))}
     for tid in failed:
-        skipped[tid.removeprefix("own-")] = "proofFailed"
+        skipped[tid.removeprefix("own-")] = "noBrowser" if blind else "proofFailed"
     doc["templates"] = [t for t in doc["templates"] if t["id"] not in failed]
     if doc.get("closing") in failed:
         doc.pop("closing")

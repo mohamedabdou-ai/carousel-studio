@@ -165,7 +165,13 @@ async function checkProofs({brand, posts}) {
 
 async function main() {
   if (process.argv[2]==="--proofs") {
-    console.log(JSON.stringify(await checkProofs(read(0))));
+    try {
+      console.log(JSON.stringify(await checkProofs(read(0))));
+    } catch (e) {
+      // The Claude app and Cowork have no browser. The look is still worth keeping without its hand pages.
+      if (e.code !== "E_NO_CAPABILITY") throw e;
+      console.log(JSON.stringify({noBrowser:true}));
+    }
     return;
   }
   if (process.argv[2]==="--sanitize") {

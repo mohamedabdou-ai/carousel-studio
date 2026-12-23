@@ -167,6 +167,13 @@ LINES = {
         "لم أحفظ الصفحة {} لأن تصميمها لم يتّسع للنص المتغيّر.",
         "I left out page {} because the layout failed with different text.",
     ),
+    "noBrowser": (
+        "ما حفظتش تصميم صفحة {} لأن تجربته بكلام جديد محتاجة Claude Code على الكمبيوتر.",
+        "ما حفظت تصميم صفحة {} لأن تجربته بكلام جديد تحتاج Claude Code على الكمبيوتر.",
+        "ما حفظت تصميم صفحة {} لأن تجربته بكلام جديد بدها Claude Code على الكمبيوتر.",
+        "لم أحفظ تصميم الصفحة {} لأن تجربته بنص جديد تحتاج إلى Claude Code على الكمبيوتر.",
+        "I left out the layout of page {} because trying it with new words needs Claude Code on a computer.",
+    ),
     "native": ("سيبت صفحة {} بتصميمها الأصلي.", "خلّيت صفحة {} بتصميمها الأصلي.", "تركت صفحة {} بتصميمها الأصلي.",
                "أبقيت الصفحة {} بتصميمها الأصلي.", "Page {} keeps the original layout."),
     "skipped": (

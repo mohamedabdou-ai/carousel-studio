@@ -737,6 +737,31 @@ class Identity(unittest.TestCase):
         self.assertNotIn("s02", run["skipped"][0]["reason"])
         self.assertEqual([t["id"] for t in read(Path(run["file"]))["templates"]], ["own-s03"])
 
+    def test_without_a_browser_a_post_still_becomes_the_look_and_its_hand_pages_wait(self):
+        block = self.root / "no-browser.cjs"
+        block.write_text(
+            "const cp = require('node:child_process'), real = cp.spawn;\n"
+            "cp.spawn = (cmd, ...rest) => { if (/chrom|msedge|headless/i.test(cmd)) throw new Error('no browser here'); return real(cmd, ...rest); };\n"
+            "require('node:module').syncBuiltinESMExports();\n", encoding="utf8")
+        for preset in ("creator@1.0", "identity@1.0"):
+            spec = read(self.post)
+            if preset == "identity@1.0":
+                self.propose()
+                spec, _ = I.compile_post(spec, read(self.draft))
+            else:
+                spec["style"] = {"presetId": preset, "overrides": {"roles.accent": "#385745"}}
+            spec["slides"][2] = {"type": "step", "id": "s03", "n": 3, "title": "Warm soil", "free": {
+                "html": '<div class="f-root"><h2 data-field="title"></h2></div>', "css": ".f-root{display:flex}"}}
+            put(self.post, spec)
+            with patch.dict(os.environ, NODE_OPTIONS='--require "%s"' % block.as_posix()):
+                run = self.cli("from-post", "--spec", self.post, "--out", self.out / preset[:4])
+            self.assertEqual([p["id"] for p in run["skipped"]], ["s03"], preset)
+            self.assertIn("Claude Code", run["skipped"][0]["reason"])
+            doc = read(Path(run["file"]))
+            self.assertEqual(doc["base"], preset)
+            self.assertFalse([t for t in doc["templates"] if t["id"].startswith("own-")])
+            self.cli("save", "--slug", self.slug, "--file", run["file"], "--approved", run["look"], "--via", "page")
+
     def test_long_bound_title_and_numbered_page_recovery(self):
         spec = read(self.post)
         for index, key in enumerate(("title", "headline"), 1):
