@@ -164,12 +164,12 @@ def studio_address(value):
 
 
 def note_words(value, dialect):
-    """Only the assistant's notes use the UI slide noun. Leave quoted post copy intact."""
+    """Only the assistant's notes use the UI slide noun, and only where it names a slide. Leave quoted post copy intact: a SIM card is «شريحة» too."""
     if dialect == "msa-white":
         return re.sub(r"\b([وف]?(?:ال|بال|لل|ب|ل)?)سلايد(ات)?\b",
                       lambda m: m[1] + ("شرائح" if m[2] else "شريحة"), value)
     if dialect in ("eg", "gulf", "levant"):
-        return re.sub(r"\b([وف]?(?:ال|بال|لل|ب|ل)?)شر(يحة|ائح)\b",
+        return re.sub(r"\b([وف]?(?:ال|بال|لل|ب|ل)?)شر(يحة|ائح)\b(?=\s+(?:رقم\s+)?(?:[0-9٠-٩]|ال(?:أول|اول|ثان|تان|ثالث|تالت|رابع|خامس|سادس|سابع|ثامن|تامن|تاسع|عاشر|أخير|اخير|غلاف|ختام|خاتمة)))",
                       lambda m: m[1] + ("سلايدات" if m[2] == "ائح" else "سلايد"), value)
     return value
 

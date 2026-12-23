@@ -12,6 +12,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from datetime import date
@@ -619,6 +620,30 @@ class TestFreeBlockMerge(unittest.TestCase):
         self.assertNotIn(b"\r", self.spec.read_bytes())
         self.assertFalse(self.spec.read_bytes().startswith(b"\xef\xbb\xbf"))
         self.assertEqual(sorted(p.name for p in self.post.iterdir()), ["free", "spec.json"])
+
+    def test_it_finds_python_by_whichever_name_the_computer_has(self):
+        node = shutil.which("node")
+        def call(folder, **env):
+            return subprocess.run([node, str(self.script), "--spec", str(self.spec), "--free-dir", str(self.free), "--slides", "s02"], capture_output=True, text=True, encoding="utf-8",
+                                  env={**{k: v for k, v in os.environ.items() if k.upper() not in ("PATH", "PYTHON")}, "PATH": str(folder), **env})
+        names = self.post / "names"
+        names.mkdir()
+        original = self.spec.read_bytes()
+        nothing = call(names)
+        self.assertEqual((nothing.returncode, self.spec.read_bytes()), (65, original))
+        self.assertIn("Python 3.11 or newer is needed", nothing.stderr)
+        if os.name == "nt":
+            other = shutil.which("py")
+            folder = Path(other).parent if other else names
+            if not other or (folder / "python.exe").exists():
+                self.skipTest("no launcher apart from python on this computer")
+        else:
+            folder = names
+            (names / "python3").symlink_to(sys.executable)
+        done = call(folder)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.spec.write_bytes(original)
+        self.assertEqual(call(names, PYTHON=sys.executable).returncode, 0)
 
     def test_bad_or_missing_inputs_leave_spec_untouched(self):
         original = self.spec.read_bytes()

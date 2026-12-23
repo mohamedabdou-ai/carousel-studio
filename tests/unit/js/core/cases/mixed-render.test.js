@@ -87,4 +87,12 @@
       } finally { rendered.el.remove(); display.el.remove(); }
     }
   });
+
+  test("mixed render: a range breaks before its middle word, beside a Latin name too, and stays as it was in a post made before 2.1", function () {
+    var plain = function (copy, before) { var p = document.createElement("p"); p.innerHTML = CS.core.compose.html(copy, { lang: "ar", digits: "western", before: before }); return p.textContent; };
+    eq(plain("نام من 7 إلى 9 ساعات مع Sleep"), "نام من 7 إلى\u00a09\u00a0ساعات مع Sleep");
+    eq(plain("نام من 7 إلى 9 ساعات مع Sleep", true), "نام من 7\u00a0إلى 9\u00a0ساعات مع Sleep");
+    eq(plain("نام من 7 إلى 9 ساعات", true), "نام من 7\u00a0إلى 9\u00a0ساعات");
+    eq(plain("خطوة 3 في Sheets\nو5 دقايق"), "خطوة\u00a03 في Sheetsو5 دقايق");
+  });
 })();

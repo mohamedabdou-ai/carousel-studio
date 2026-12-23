@@ -32,10 +32,16 @@ from _cs import free
 slides = json.load(sys.stdin.buffer)
 print(json.dumps([free.check_slide(s)[0] for s in slides]))
 `;
-  const run = spawnSync(process.env.PYTHON || 'python', ['-B', '-c', check], {
-    cwd: fileURLToPath(new URL('.', import.meta.url)), input: JSON.stringify(slides), encoding: 'utf8',
-    timeout: 30000, windowsHide: true
-  });
+  let run;
+  for (const python of [process.env.PYTHON, 'python3', 'python', 'py'].filter(Boolean)) {
+    run = spawnSync(python, ['-B', '-c', check], {
+      cwd: fileURLToPath(new URL('.', import.meta.url)), input: JSON.stringify(slides), encoding: 'utf8',
+      timeout: 30000, windowsHide: true
+    });
+    // On Windows python3 can be a shortcut to the store that answers nothing.
+    if (!run.error && (run.status === 0 || /Traceback/.test(run.stderr))) break;
+  }
+  if (run.error?.code === 'ENOENT') fail(65, 'Python 3.11 or newer is needed to check free designs. Install it from python.org, then run this again.');
   if (run.error || run.status !== 0) fail(65, 'Cannot check free designs: ' + (run.error?.message || run.stderr));
   for (const [index, findings] of JSON.parse(run.stdout).entries()) {
     if (!findings.length) continue;

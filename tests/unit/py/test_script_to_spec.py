@@ -479,6 +479,31 @@ class ScriptToSpecTests(unittest.TestCase):
         self.assertEqual((spec["mode"], spec["checkpoint"]), ("fast", "design"))
         self.assertIn("bridges for s02, s03, s04, s05, s06, s07, s08", res.stdout)
 
+    def test_a_post_written_again_keeps_its_look_and_the_version_it_was_made_in(self) -> None:
+        dough = "ليه عجينتك مش بتخمر؟\n---\nالخميرة ضعيفة\nغذّيها قبل العجن بست ساعات.\n---\nالمية ساقعة\nدفّي المية قبل ما تعجن.\n---\nاحفظ البوست."
+        one = ("--lane", "one", "--team-mode", "fast")
+        brand = json.loads(self.brand.read_text(encoding="utf-8"))
+        brand["visual"] = dict(brand.get("visual") or {}, presetId="swiss")
+        brand["ext"] = {}
+        self.brand.write_text(json.dumps(brand, ensure_ascii=False), encoding="utf-8")
+        first = self.step1(dough, *one, "--style", "poster")[1]
+        self.assertEqual((first["style"]["presetId"], first["slides"][0]["visual"]["anchor"]["icon"]), ("poster@1.0", "croissant"))
+        file = self.dir / "post-20261024-0007" / "spec.json"
+        old = {"createdAt": "2026-12-08T09:00:00Z", "generator": {"skill": "carousel-create", "version": "2.0.0"}}
+        first["meta"].update(old)
+        file.write_text(json.dumps(first, ensure_ascii=False), encoding="utf-8")
+        brand["ext"] = {"styleChoice": "notebook", "identity": {"id": "a", "rev": 1, "hash": "b"}}
+        self.brand.write_text(json.dumps(brand, ensure_ascii=False), encoding="utf-8")
+        again = self.step1(dough.replace("ليه عجينتك مش بتخمر؟", "ليه قهوتك طعمها مر؟"))[1]
+        self.assertEqual((again["style"]["presetId"], again["slides"][0]["visual"]["anchor"]["icon"]), ("poster@1.0", "coffee"))
+        self.assertEqual({k: again["meta"][k] for k in old}, old, "its pages are drawn the way that version drew them")
+        self.assertGreater(again["meta"]["updatedAt"], first["meta"]["updatedAt"][:10])
+        self.assertEqual(self.step1(dough, "--style", "swiss")[1]["style"]["presetId"], "swiss@1.0", "a look named now wins")
+        again["style"] = {"presetId": "identity@1.0"}
+        again["rev"] += 5
+        file.write_text(json.dumps(again, ensure_ascii=False), encoding="utf-8")
+        self.assertEqual(self.step1(dough)[1]["style"]["presetId"], "identity@1.0", "a look of the creator's own stays too")
+
     def test_the_post_starts_in_the_look_the_brand_keeps(self) -> None:
         brand = json.loads(self.brand.read_text(encoding="utf-8"))
         for choice, extra, want in (("notebook", (), "notebook@1.0"), ("ask", (), "swiss@1.0"), (None, (), "swiss@1.0"), ("notebook", ("--style", "poster"), "poster@1.0")):
@@ -486,6 +511,7 @@ class ScriptToSpecTests(unittest.TestCase):
                 brand["visual"] = dict(brand.get("visual") or {}, presetId="swiss")
                 brand["ext"] = {"styleChoice": choice} if choice else {}
                 self.brand.write_text(json.dumps(brand, ensure_ascii=False), encoding="utf-8")
+                shutil.rmtree(self.dir / "post-20261024-0007", ignore_errors=True)
                 self.assertEqual(self.step1(NUMBERED, *extra)[1]["style"]["presetId"], want)
 
     def test_one_message_in_a_ready_look_draws_the_topic_on_its_cover(self) -> None:

@@ -35,7 +35,8 @@ def card(post_dir, spec: dict, brand, dialect: str, now=None, *, for_approval=Fa
     """Regular cards require both approvals. Only the delivery preview may precede them.
     A matching code checks a local snapshot, never the creator's permission."""
     result = _build_card(post_dir, spec, brand, dialect, now, for_approval, same, again)
-    if not result["ok"]:
+    # A plain card only asks whether everything is recorded: its refusal leaves the card the creator is reading.
+    if not result["ok"] and (for_approval or same is not None):
         card_file(post_dir).unlink(missing_ok=True)
     return result
 

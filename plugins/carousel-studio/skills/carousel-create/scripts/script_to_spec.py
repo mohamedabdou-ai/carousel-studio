@@ -735,8 +735,11 @@ def make_spec(args, raw: str, brand: dict) -> tuple[dict, list]:
     if len(slides) < warn_below:
         notes.append("%d slides: fewer than %d slides can read thin; consider another useful slide, without padding" % (len(slides), warn_below))
     fixed = (brand.get("ext") or {}).get("styleChoice")  # the look the creator keeps for every post; "ask" means none
-    style = args.style or (fixed if fixed != "ask" else None) or ((brand.get("visual") or {}).get("presetId")) or "creator"
-    preset_id = style if "@" in style else style + "@1.0"
+    full = lambda style: style if "@" in style else style + "@1.0"
+    own = full((fixed if fixed != "ask" else None) or ((brand.get("visual") or {}).get("presetId")) or "creator")
+    kept = getattr(args, "post_style", None)  # a post written again keeps the look it has
+    preset_id = full(args.style) if args.style else kept or own
+    named = args.style or (kept if kept != own else None)
     arch = args.architecture or guess_architecture(slides)
     cover = slides[0]
     cover_line = one_line(cover.get("headline", ""))
@@ -776,7 +779,7 @@ def make_spec(args, raw: str, brand: dict) -> tuple[dict, list]:
     spec["locale"].setdefault("digits", digits)
     spec["locale"].setdefault("appLanguage", "en" if en else "ar")
     spec["locale"].setdefault("swipeCue", "arrow-ltr" if spec["locale"]["appLanguage"] == "en" else "arrow-rtl")
-    if getattr(args, "lane", None) == "one" and ready_look(brand, args.style) and not (preset_id.startswith("presence@") and (brand.get("visual") or {}).get("presenter")):
+    if getattr(args, "lane", None) == "one" and ready_look(brand, named) and not (preset_id.startswith("presence@") and (brand.get("visual") or {}).get("presenter")):
         # One message has nobody to dress the cover of a ready look: it shows what the post is about under its words. A photo or a portrait takes that place.
         cover["visual"] = {"anchor": dict({"kind": "field"}, **drawing.cover_art(spec, spec["locale"]["dialect"]))}
     spec["cover"] = {"motion": pick_motion(spec, load_preset(preset_id), Path(args.out), notes)}
@@ -1396,7 +1399,9 @@ def migrate_record(spec: dict, record: dict, managed=()) -> None:
 def bump(spec: dict, previous: dict | None = None, brand=None, directory=None) -> None:
     previous = previous if previous is not None else copy.deepcopy(spec)
     spec["rev"] = int((previous if previous is not None else spec).get("rev") or 0) + 1
-    spec.setdefault("meta", {}).update({"updatedAt": now(), "updatedBy": "tool"})
+    # The version a post was made in decides how its pages are drawn, so writing it again does not move it.
+    made = {k: copy.deepcopy(v) for k, v in (previous.get("meta") or {}).items() if k in ("createdAt", "generator")}
+    spec.setdefault("meta", {}).update({**made, "updatedAt": now(), "updatedBy": "tool"})
     spec["approvals"] = copy.deepcopy(previous.get("approvals", {}))
     spec["checkpoint"] = previous.get("checkpoint", "design")
     if spec.get("mode") == "guided" and previous.get("checkpoint") in ("angle", "script"):
@@ -1797,6 +1802,8 @@ def main(argv=None) -> int:
                 a.first_import = not a.lane and previous is None and not record_path(spec_path).exists()
                 if lane == "one":
                     a.lane = lane   # a post written again keeps the lane it was made in
+                look = ((previous or {}).get("style") or {}).get("presetId") or ""
+                a.post_style = None if look.startswith("identity@") else look or None   # a creator's own look is compiled again after the words
                 spec, notes = make_spec(a, raw, brand)
                 drawn = copy.deepcopy(spec["slides"][0].get("visual"))
                 if previous is not None and previous.get("slides") and spec.get("slides"):

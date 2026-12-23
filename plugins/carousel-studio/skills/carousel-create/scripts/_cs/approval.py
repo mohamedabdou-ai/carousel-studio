@@ -94,11 +94,16 @@ def media_digests(spec, directory, *, required=False):
     return result
 
 
+def slide_script(slide):
+    """Everything one slide says, as the script approval reads it."""
+    return dict(_pick(slide, "scriptSlide"), literals=text.free_text(slide))
+
+
 def fingerprint(spec, kind, brand=None, *, brand_hash=None, media=None):
     payload = {"kind": kind, "post": _pick(spec, kind)}
     slides = spec.get("slides", [])
     if kind == "script":
-        payload["slides"] = [dict(_pick(s, "scriptSlide"), literals=text.free_text(s)) for s in slides]
+        payload["slides"] = [slide_script(s) for s in slides]
     if kind == "design":
         if (spec.get("style") or {}).get("identity"):   # only a post that carries one: a design approved before 2.1 keeps its fingerprint
             payload["post"].update(_pick(spec, "designIdentity"))

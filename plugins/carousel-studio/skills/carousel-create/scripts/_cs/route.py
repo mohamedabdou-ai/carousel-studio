@@ -54,6 +54,8 @@ _NAME_TOKEN = re.compile(
     r"|\bAKIA[A-Z0-9]{16}\b|\bAIza[A-Za-z0-9_-]{35}\b"
     r"|(?=[A-Za-z0-9]*[A-Z])(?=[A-Za-z0-9]*[a-z])(?=[A-Za-z0-9]*\d)[A-Za-z0-9]{20,}"
 )
+# A handle is at most 30 characters, so few whole tokens fit. What fits and has the shape of a key is refused; sk_live_music is a name.
+_HANDLE_KEY = re.compile(r"^(?:[spr]k_(?:live|test)_(?=[a-zA-Z]*\d)[A-Za-z0-9]{8,}|gh[opsu]_[A-Za-z0-9]{20,}|AKIA[A-Z0-9]{16}|(?:AIza|eyJ)[A-Za-z0-9_]{20,})$")
 
 
 def _name(label: str, value, required: bool):
@@ -89,6 +91,8 @@ def build(kind, tool=None, profile=None, platforms=None, staging=None, never=Non
         handle = profile.removeprefix("@")
         if not re.fullmatch(r"[A-Za-z0-9._]{1,30}", handle):
             raise CSError("E_USAGE", "use a platform handle of 1–30 letters A–Z, digits, dots or underscores, optionally starting with @")
+        if _HANDLE_KEY.match(handle):
+            raise CSError("E_USAGE", "the account name looks like a key or a token. The plugin never stores a secret: give the name shown on the platform")
         route["profile"] = handle
     elif tool or profile:
         raise CSError("E_USAGE", "a manual route has no tool or profile; choose the tool route to name them")

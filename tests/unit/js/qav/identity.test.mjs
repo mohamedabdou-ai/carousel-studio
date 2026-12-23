@@ -207,14 +207,17 @@ test('the creator\'s identity', { concurrency: 4 }, async t => {
           };
           const fresh = await look2({ useFrozen: false }), again = await look2({});
           spec.frozen.engine = 'cs-2.0.0';
-          rows.push({ look, fresh, again, old: (await look2({})).variants });
+          const old = (await look2({})).variants;
+          delete spec.frozen; spec.meta = { generator: { skill: 'carousel-create', version: '2.0.0' } };   // approved in a chat, which keeps no layout
+          rows.push({ look, fresh, again, old, chat: (await look2({})).variants });
         }
         return rows;
       }, pack);
-      for (const { look, fresh, again, old } of rows) {
+      for (const { look, fresh, again, old, chat } of rows) {
         assert.deepEqual([fresh.bad, fresh.art, fresh.variants[0], again.ok], [[], true, 'base', true], look);
         assert.deepEqual([again.art, again.variants], [fresh.art, fresh.variants], look);
         assert.deepEqual(old, [fresh.variants[1], fresh.variants[1]], look + ': a page approved in 2.0 stays as it was approved');
+        assert.deepEqual(chat, old, look + ': also when it was approved in a chat');
       }
     });
 

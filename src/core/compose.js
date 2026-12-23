@@ -35,14 +35,16 @@
     for (var i = 0; i < slides.length; i++) { if (slides[i].kashidaWord) { kashidaOwner = slides[i].id; break; } }
     var steps = slides.filter(function (s) { return s.type === "step"; }).length;
     var archetype = core.registry.getArchetype(slide.type);
+    // A post made or approved before 2.1 keeps what 2.1 draws in a new way as it was.
+    var held = opts?.frozenOk && /-2\.0/.test(spec.frozen.engine), before = held || /^(1|2\.0)\./.test(spec.meta?.generator?.version);
     return {
       spec: spec, slide: slide, tokens: tokens, brand: brand || null, opts: opts || {}, rules: rules, locale: rules.locale,
       id: slide.id, type: slide.type, index: index, total: Math.max(slides.length, 1), dialect: dialect, lang: lang, dir: lang === "en" ? "ltr" : "rtl",
       digits: tokens.digits || locale.digits || "western", swipe: swipe, archetype: archetype,
       variant: core.resolve.variantFor(tokens, slide).variant, kashidaOwner: kashidaOwner, steps: steps,
-      isEdit: (opts && opts.mode) === "edit", kashida: false,
-      // A cover draws what its page asks for. One approved before 2.1 stays the way it was approved, and a creator's own look draws its covers itself.
-      draws: slide.type !== "cover" || !tokens.identity && !!slide.visual?.anchor && slide.visual.anchor.kind !== "none" && !(opts?.frozenOk && /-2\.0/.test(spec.frozen.engine))
+      isEdit: (opts && opts.mode) === "edit", kashida: false, before: before,
+      // A cover draws what its page asks for. A creator's own look draws its covers itself.
+      draws: slide.type !== "cover" || !tokens.identity && !!slide.visual?.anchor && slide.visual.anchor.kind !== "none" && !held
     };
   }
 
@@ -65,7 +67,7 @@
 
   function html(value, cx, o) {
     o = o || {};
-    var opts = { digits: cx.digits, lang: cx.lang, markup: o.markup !== false, wordSpans: o.words !== false };
+    var opts = { digits: cx.digits, lang: cx.lang, markup: o.markup !== false, wordSpans: o.words !== false, before: cx.before };
     if (o.kashidaWord) { opts.kashidaWord = o.kashidaWord; opts.allowKashida = !!cx.tokens.decor.kashida.allowed; }
     var text = prep(value, cx);
     var body = cx.lang === "ar" ? mixed(text, opts) : T().toHTML(text, opts);
@@ -189,14 +191,16 @@
       groups.push({ html: body, text: words.slice(i, j + 1).map(function (w) { return w.text; }).join(" "), sep: w.sep });
       i = j;
     }
+    var at = 0, plain = groups.map(function (g, i) { var t = (i ? /[\n\r]/.test(g.sep) ? "\n" : " " : "") + g.text; g.end = at += t.length; return t; });
+    plain = T().bind(plain.join(""), o.before);
     for (var i = groups.length - 2; i >= 0; i--) {
       var a = groups[i], b = groups[i + 1];
       if (/[\n\r]/.test(b.sep)) continue;
       // Only the pairs the text library binds (a number and its noun), as in 1.1. Gluing every short word to its neighbour made
       // unbreakable runs that shrank covers («حد الـ5 ساعات») and pushed giant titles out of their panels («المرجع ده»).
-      var pair = !/[A-Za-zÀ-ɏ]/.test(a.text) && T().bind(a.text + " " + b.text)[a.text.length] === "\u00a0";
+      var pair = !/[A-Za-zÀ-ɏ]/.test(a.text) && plain[a.end] === "\u00a0";
       if (pair) {
-        a.html = bind(a.html + "\u00a0" + b.html, "words"); a.text += " " + b.text;
+        a.html = bind(a.html + "\u00a0" + b.html, "words");
         groups.splice(i + 1, 1);
       }
     }

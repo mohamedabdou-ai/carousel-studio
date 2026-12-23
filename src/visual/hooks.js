@@ -53,7 +53,7 @@ var q=s=>r.querySelector(s),m=q(".cs-content");M.set(m,c);
 var sl=q(".cs-anchor-slot"),k=kind(c);c.o=[];
 if(sl){m.dataset.recipe=c.recipe;r.dataset.anchorKind=c.v.anchor.kind;if(c.anchorMin)sl.style.minHeight=c.anchorMin+"px";
 // The faint number stands where the drawing now stands: it goes back above the title, and only its foot never shows.
-if(c.variant==="ghost-number"&&!(c.opts.frozenOk&&/-2\.0/.test(c.spec.frozen.engine)))r.dataset.variant="base"}
+if(c.variant==="ghost-number"&&!c.before)r.dataset.variant="base"}
 r.dataset.tone=c.tone;
 if(c.tone!=="base")["bg","surface","ink","inkMuted","accent","accent2","onAccent","line"].forEach(k=>r.style.setProperty("--cs-"+({inkMuted:"ink-muted",accent2:"accent-2",onAccent:"on-accent"}[k]||k),c.a.tokens[k]));
 var counter=q(".cs-counter");if(counter)counter.style.color=C.color.onColor(c.a.tokens.bg);

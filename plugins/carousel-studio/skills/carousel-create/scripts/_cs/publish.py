@@ -260,15 +260,21 @@ def _check(cid: str, state: str, **params) -> dict:
 
 
 def picture_keys(spec, manifest):
-    """Bind each description to every exported rendition of its slide, including a moving cover."""
+    """Bind each description to the exported pictures of its slide. A video never encodes to the same bytes twice, so a moving cover is bound to
+    its picture and to the fact that it moves."""
     if not manifest or not manifest.get("variants"):
         return {}
     ids = [slide.get("id") for slide in spec["slides"]]
     groups = {key: {} for key in ids}
     for row in expected_names(spec, manifest["variants"], manifest.get("video")):
         digest = manifest["files"].get(row["path"], {}).get("sha256")
-        groups[ids[row["slide"]]][row["variant"] + "/" + row["kind"]] = digest
+        groups[ids[row["slide"]]][row["variant"] + "/" + row["kind"]] = digest and ("moves" if row["kind"] == "mp4" else digest)
     return {key: group for key, group in groups.items() if group and all(group.values())}
+
+
+def slide_words(spec):
+    """What each slide said when its description was written. An old description is never confirmed on a slide that now says something else."""
+    return {slide.get("id"): canon.hash16(approval.slide_script(slide)) for slide in spec["slides"]}
 
 
 def prior_alt(post_dir, spec):
@@ -585,7 +591,7 @@ def seal(post_dir, spec: dict, brand, staging, written, *, variants=("3x4", "4x5
     kept, _, needed = review_alt(spec, manifest, previous)
     carried = bool(previous) and not needed and valid_description(previous.get("whole"))
     if carried:
-        previous.update(scriptFingerprint=fps["script"], designFingerprint=fps["design"],
+        previous.update(scriptFingerprint=fps["script"], designFingerprint=fps["design"], words=slide_words(spec),
                         slides=[{"id": s["id"], "alt": kept[s["id"]]} for s in spec["slides"]])
         apply_final_alt(staging, spec, previous)
         refresh_files(staging, manifest, ("alt-text.txt", "alt-text-post.txt", "%s-kit.zip" % spec.get("id")))
@@ -719,7 +725,7 @@ def alt_brief(post_dir, spec: dict, brand) -> dict:
     return {"specId": spec.get("id"), "dialect": locale.get("dialect"), "coverVideo": bool(manifest.get("video")), "slides": slides,
             "needsAlt": needed, "previousWhole": record.get("whole"), "wholePostDraft": None, "rules": str(references / rules),
             "guidance": "Open each changed image. Use the post language, quote the slide's words in reading order and describe what the visual shows. "
-                        "Aim for 300 characters each (hard limit 1000), plus one description of the whole post."}
+                        "Aim for 300 characters each (hard limit 1000), plus one description of the whole post. After an edit the earlier `whole` stays unless you send a new one."}
 
 
 def update_alt(post_dir, spec, brand, data, confirm=()):
@@ -735,13 +741,19 @@ def update_alt(post_dir, spec, brand, data, confirm=()):
     kept, old, needed = review_alt(spec, state["manifest"], record)
     edits = data["slides"]
     ids = [s["id"] for s in spec["slides"]]
+    words, said = slide_words(spec), record.get("words")   # a record from 2.0 keeps only the fingerprint of the whole script
     for sid in confirm:
         if sid not in needed or sid not in old or sid in edits:
             raise CSError("E_SCHEMA", "no pending previous description to confirm for " + sid)
+        if said.get(sid) != words[sid] if said else record.get("scriptFingerprint") != state["manifest"]["fingerprints"]["script"]:
+            raise CSError("E_SCHEMA", "the words on %s changed after its description was written: open the picture and write the new one with --file" % sid)
         kept[sid] = old[sid]
     if not set(edits).issubset(ids):
         raise CSError("E_SCHEMA", "unknown slide id in descriptions")
     kept.update(edits)
+    missing = [sid for sid in ids if not kept.get(sid)]
+    if missing:
+        raise CSError("E_SCHEMA", "descriptions are still needed for %s: write them in the same file, or --confirm the ones whose earlier text still fits" % ", ".join(missing))
     return record_alt(post_dir, spec, brand, {"slides": [kept.get(sid) for sid in ids],
                                               "whole": data.get("whole", record.get("whole"))})
 
@@ -764,7 +776,7 @@ def record_alt(post_dir, spec: dict, brand, data: dict, *, now=None) -> dict:
     fps = fingerprints(spec, brand, post_dir)
     ids = [s.get("id") for s in spec.get("slides") or []]
     record = {"altVersion": 1, "specId": spec.get("id"), "scriptFingerprint": fps["script"], "designFingerprint": fps["design"],
-              "at": now or now_iso(), "slides": [{"id": i, "alt": a} for i, a in zip(ids, cleaned)], "whole": whole}
+              "at": now or now_iso(), "slides": [{"id": i, "alt": a} for i, a in zip(ids, cleaned)], "whole": whole, "words": slide_words(spec)}
     manifest = load_manifest(post_dir)
     if manifest and manifest.get("fingerprints") == {"script": fps["script"], "design": fps["design"]}:
         record["pictures"] = picture_keys(spec, manifest)

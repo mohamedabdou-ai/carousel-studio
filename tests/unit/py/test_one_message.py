@@ -439,6 +439,12 @@ class DeliveryTests(Post):
         self.assertIn("الشرائح الأولى", msg)
         self.assertIn("كيف تكتب سلايد واضحًا؟", msg)
 
+    def test_a_slide_is_renamed_only_where_the_note_names_one(self):
+        for text, want in (("عنوان الشريحة 3 طويل", "عنوان السلايد 3 طويل"), ("شريحة رقم ٤ فيها فراغ", "سلايد رقم ٤ فيها فراغ"), ("تفاصيل من الشرائح الأولى", "تفاصيل من السلايدات الأولى"),
+                           ("وشريحة الغلاف هادية", "وسلايد الغلاف هادية"), ("شلت جزء شريحة الموبايل والباقة", None), ("الشريحة المستهدفة أصحاب المحلات", None)):
+            for dialect in ("eg", "gulf", "levant"):
+                self.assertEqual(self.delivery.note_words(text, dialect), want or text)
+
     def test_ui_dialect_with_card_and_studio_only_caption(self):
         self.ext.update(lookDraft=True, openNotes=["عنوان سلايد 3 طويل شوية"], leftOut=["حذفنا 70% عشان ملقيناش مصدر"])
         self.spec["slides"][2]["body"] = "التكلفة نزلت 37%"

@@ -106,7 +106,7 @@ def report_state(args, state, spec, brand, dialect, extra=None):
     else:
         line = publish.verdict_line(manifest, dialect, spec, state["state"])
     step = {"missing": "publish_kit.py export", "stale": "publish_kit.py export", "pending": "publish_kit.py alt-brief, write the alt text from the exported slides, then publish_kit.py alt",
-            "red": "fix what the manifest lists (kit/kit-manifest.json), then publish_kit.py export", "current": "publish_kit.py handoff, then publish_kit.py card"}[state["state"]]
+            "red": "fix what the manifest lists (kit/kit-manifest.json), then publish_kit.py export", "current": "publish_kit.py handoff, then publish_kit.py card --for-approval (the plain card once both approvals are recorded)"}[state["state"]]
     data = {"state": state["state"], "verdict": line, "assistantStep": step, "revision": manifest.get("revision"), "fingerprints": manifest.get("fingerprints"),
             "reasons": [{"id": c["id"], "params": c.get("params", {}), "message": publish.explain(c, dialect, spec)} for c in state.get("reasons", [])], **(extra or {})}
     notes = data.pop("notes", [])
@@ -220,7 +220,7 @@ def main(argv=None):
         paths.refuse_foreign_link(Path(args.spec) if args.spec else post / "spec.json", "the spec")
         if args.command in ("seal", "alt", "handoff", "after", "card"):
             guard.enter_context(paths.post_lock(spec_file, wait=3.0))
-        if args.command == "card":
+        if args.command == "card" and (args.for_approval or args.same is not None):
             discard_card = publish.card_file(post)
         spec = load(spec_file, "the spec")
         if not isinstance(spec, dict):

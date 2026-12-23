@@ -730,8 +730,10 @@ class Route(unittest.TestCase):
         for name in names[:-1] + ["Secret Scheduler", "Bearer Studio", "Design Studio 2026"]:
             with self.subTest(name=name):
                 self.assertEqual(routes.build("tool", name, name)["profile"], name)
-        for bad in ("a" * 31, "paper notes", "a-b", "أوراق", "@@two", "user\n"):
-            with self.assertRaises(CSError):
+        self.assertEqual(routes.build("browser", profile="sk_live_music")["profile"], "sk_live_music")
+        for bad in ("a" * 31, "paper notes", "a-b", "أوراق", "@@two", "user\n",
+                    "ghp_" + "q7z2j" * 5, "sk_" + "live_" + "q7z2j" * 4, "AKIA" + "Q7Z2" * 4, "AIza" + "q7z2j" * 5, "@eyJ" + "q7z2j" * 5):
+            with self.subTest(bad=bad), self.assertRaises(CSError):
                 routes.build("browser", profile=bad)
 
     def test_service_token_shapes_refused_but_never_stays_strict(self):
@@ -972,6 +974,31 @@ class Cli(unittest.TestCase):
         post.spec.update(mode="fast", approvals={})
         self.check_delivery_approval(post)
 
+    def test_a_refused_plain_card_leaves_the_card_the_creator_is_reading(self):
+        post = Post(self)
+        post.spec["approvals"] = {}
+        post.green()
+        publish.build_handoff(post.dir, post.spec, post.brand)
+        brand = self.files(post)
+        args = ["--post", post.dir, "--brand", brand]
+        self.assertIn("card --for-approval", self.run_cli("status", *args).stdout, "the next step names the card that can be shown now")
+        shown = json.loads(self.run_cli("card", *args, "--for-approval", "--format", "json").stdout)
+        path = post.dir / "publish/card.json"
+        saved = path.read_bytes()
+        self.run_cli("card", *args, ok=(2,))
+        self.assertEqual(path.read_bytes(), saved)
+        original = brand.read_bytes()
+        brand.write_text("{", encoding="utf-8")
+        self.run_cli("card", *args, ok=(65,))
+        self.assertEqual(path.read_bytes(), saved)
+        brand.write_bytes(original)
+        post.sign()
+        self.files(post)
+        self.run_cli("card", *args, "--same", shown["code"])
+        brand.write_text("{", encoding="utf-8")
+        self.run_cli("card", *args, "--same", shown["code"], ok=(2,))
+        self.assertFalse(path.exists())
+
     def check_delivery_approval(self, post):
         post.green(video=True)
         brand = self.files(post)
@@ -1144,18 +1171,59 @@ class Cli(unittest.TestCase):
         self.assertEqual(brief["slides"][2]["previousAlt"], old["slides"][2]["alt"])
         self.run_cli("handoff", *args, ok=(2,65))
         self.run_cli("alt", *args, "--confirm", "s01", ok=(65,))
-        self.run_cli("alt", *args, "--confirm", "s03")
-        self.assertEqual(publish.load_alt(post.dir)["slides"], old["slides"])
-        self.run_cli("handoff", *args)
-        post.seal()  # same words, different picture
+        self.assertIn("words on s03 changed", self.run_cli("alt", *args, "--confirm", "s03", ok=(65,)).stderr)
         self.assertEqual(publish.kit_state(post.dir, post.spec, post.brand)["state"], "pending")
         file = post.dir / "changes.json"
         file.write_text(json.dumps({"slides": {"s03": "A replacement."}}), encoding="utf-8")
         self.run_cli("alt", *args, "--file", file)
+        self.run_cli("handoff", *args)
+        post.seal()  # same words, different picture
+        self.assertEqual(publish.kit_state(post.dir, post.spec, post.brand)["state"], "pending")
+        self.run_cli("alt", *args, "--confirm", "s03")
         new = publish.load_alt(post.dir)
         self.assertEqual(new["slides"][2]["alt"], "A replacement.")
         self.assertEqual(new["slides"][1]["alt"], old["slides"][1]["alt"])
         self.assertIn("A replacement.", (post.dir / "kit/alt-text.txt").read_text(encoding="utf-8"))
+
+    def test_a_record_from_2_0_confirms_only_while_the_script_is_the_same(self):
+        post = Post(self)
+        post.green()
+        record = publish.load_alt(post.dir)
+        record.pop("words"), record.pop("pictures")
+        for body, ok in ((None, True), ("نص جديد", False)):
+            change = lambda stage, _: (stage / "3x4/03.png").write_bytes((stage / "3x4/03.png").read_bytes() + str(ok).encode())
+            (post.dir / "alt-final.json").write_text(json.dumps(record), encoding="utf-8")
+            if body:
+                post.spec["slides"][5]["body"] = body
+                post.spec["rev"] += 1
+            post.seal(tweak=change)
+            args = ["--post", post.dir, "--brand", self.files(post)]
+            waiting = publish.alt_brief(post.dir, post.spec, post.brand)["needsAlt"]
+            self.assertIn("s03", waiting)
+            done = self.run_cli("alt", *args, *[a for sid in waiting for a in ("--confirm", sid)], ok=(0,) if ok else (65,))
+            self.assertEqual("changed after" in done.stderr, not ok)
+
+    def test_a_cover_video_encoded_again_keeps_its_description_and_a_dropped_one_asks_for_it(self):
+        post = Post(self, motion=True)
+        post.green(video=True)
+        encode = lambda stage, _: (stage / "3x4/01-cover.mp4").write_bytes((stage / "3x4/01-cover.mp4").read_bytes() + b"again")
+        self.assertEqual(post.seal(video=True, tweak=encode)["verdict"], "green")
+        self.assertEqual(publish.alt_brief(post.dir, post.spec, post.brand)["needsAlt"], [])
+        post.seal(video=False)
+        self.assertEqual(publish.alt_brief(post.dir, post.spec, post.brand)["needsAlt"], ["s01"])
+
+    def test_a_partial_file_names_the_slides_that_still_wait(self):
+        post = Post(self)
+        post.green()
+        def change(stage, _):
+            for name in ("01-cover", "03", "05"):
+                with (stage / ("3x4/%s.png" % name)).open("ab") as f:
+                    f.write(b"updated")
+        post.seal(tweak=change)
+        file = post.dir / "changes.json"
+        file.write_text(json.dumps({"slides": {"s03": "A replacement."}}), encoding="utf-8")
+        done = self.run_cli("alt", "--post", post.dir, "--brand", self.files(post), "--file", file, ok=(65,))
+        self.assertIn("still needed for s01, s05", done.stderr)
 
     def test_an_edit_with_identical_images_keeps_alt_and_missing_text_never_passes(self):
         post = Post(self)

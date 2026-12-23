@@ -61,7 +61,7 @@ All notable changes to Carousel Studio (كاروسيل ستوديو) are recorde
 
 ### Under the hood
 
-- Engine `cs-2.1.0`. The seven looks draw every slide as 2.0 did, except a cover that asks for a drawing and a numbered slide whose drawing covered its faint number.
+- Engine `cs-2.1.0`. In a new post the seven looks draw every slide as 2.0 did, except a cover that asks for a drawing and a numbered slide whose drawing covered its faint number.
 - A page carries its static parts compressed and its pictures as WebP when the copy cannot be told from the original. `--fonts current` keeps only the fonts of the post.
 - A skill carries only the shared modules its scripts use.
 - The browser steps of the checks on GitHub run independently, so one failure no longer hides the rest.
@@ -69,7 +69,7 @@ All notable changes to Carousel Studio (كاروسيل ستوديو) are recorde
 ### How old posts carry over
 
 - Nothing to set. The style a brand fixed stays until its creator asks for a look of their own, and all seven looks are still one sentence away.
-- Script and design approvals given in 2.0 stay valid. A post from 1.2 asks for its design approval again, as in 2.0.
+- Script and design approvals given in 2.0 stay valid, and a post made before 2.1 keeps the way its slides were drawn, also when its words are written again. A post from 1.2 asks for its design approval again, as in 2.0.
 - A brand whose look was never set up gets one proposed from its own colours on its next post instead of a shipped style.
 - Rebuild a Studio page made with 2.0 or earlier before you share it.
 

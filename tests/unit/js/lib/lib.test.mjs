@@ -249,6 +249,7 @@ test("toHTML: digits follow the post's system, emphasis wraps whole words, Engli
 test("bind and digits: bindings, conversion, detection, counters", () => {
   assert.equal(text.bind("5 ساعات و الخطوة 3 و رقم 7"), "5 ساعات و الخطوة 3 و رقم 7");
   assert.equal(text.bind("نام من 7 إلى 9 ساعات"), "نام من 7 إلى\u00a09\u00a0ساعات", "a range breaks before its middle word, never after it");
+  assert.equal(text.bind("نام من 7 إلى 9 ساعات", true), "نام من 7\u00a0إلى 9\u00a0ساعات", "a post made before 2.1 keeps its lines");
   assert.equal(text.bind("وصل إلى 9 ساعات"), "وصل إلى 9\u00a0ساعات");
   assert.equal(text.digits.convert("1,200 و 3.5 و 50%", "arabic-indic"), "١٬٢٠٠ و ٣٫٥ و ٥٠٪");
   assert.equal(text.digits.convert("٣٫٥ و ٥٠٪", "western"), "3.5 و 50%");

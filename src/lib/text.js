@@ -344,19 +344,19 @@
   function isBindLabel(text) { return bindLabelSet().has(text.replace(/[ً-ٰٟـ]/g, "")); }
 
   /** In place: the single ordinary space between "number + Arabic word" and "bind-label + number" becomes U+00A0. */
-  function bindTokens(tokens) {
-    const num = i => tokens[i]?.kind === "number";
+  function bindTokens(tokens, before) {
+    const num = i => tokens[i]?.kind === "number", to = t => !before && RE_TO.test(t);
     for (let i = 0; i + 2 < tokens.length; i++) {
       const a = tokens[i], sp = tokens[i + 1], b = tokens[i + 2];
       if (sp.kind !== "space" || sp.text !== " ") continue;
-      /* a range breaks before "to" */
-      if (num(i) ? b.kind === "ar" && !(RE_TO.test(b.text) && num(i + 4)) : a.kind === "ar" && num(i + 2) && (isBindLabel(a.text) || RE_TO.test(a.text) && num(i - 2))) sp.text = NBSP;
+      /* a range breaks before "to"; a post made before 2.1 keeps its lines */
+      if (num(i) ? b.kind === "ar" && !(to(b.text) && num(i + 4)) : a.kind === "ar" && num(i + 2) && (isBindLabel(a.text) || to(a.text) && num(i - 2))) sp.text = NBSP;
     }
     return tokens;
   }
 
   /** Applies the NBSP bindings only; returns plain text. */
-  function bind(s) { return bindTokens(tokenize(s)).map(function (t) { return t.text; }).join(""); }
+  function bind(s, before) { return bindTokens(tokenize(s), before).map(function (t) { return t.text; }).join(""); }
 
   /* ---- toHTML --------------------------------------------------------------------------------------------------- */
 
@@ -388,7 +388,7 @@
         t.ltr = digits === "western";
       }
     });
-    if (!english) bindTokens(tokens);
+    if (!english) bindTokens(tokens, o.before);
 
     /* foreign = needs its own isolate in this paragraph direction; rtlTag = an Arabic hashtag in an Arabic paragraph */
     const foreign = function (t) {
