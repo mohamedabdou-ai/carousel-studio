@@ -490,7 +490,7 @@ class Identity(unittest.TestCase):
         self.assertTrue(tool.own_templates(recovered))
 
     def test_from_post_and_proofs(self):
-        self.cli("from-post", "--spec", self.post, "--out", self.out, ok=False)
+        self.cli("from-post", "--spec", self.post, "--out", self.out)
         self.propose()
         self.cli("compile", "--file", self.draft, "--spec", self.post)
         spec = read(self.post)
@@ -515,6 +515,281 @@ class Identity(unittest.TestCase):
         self.assertIn('data-each="rows"', own["html"])
         self.assertIn('data-field="@row.title"', own["html"])
         demo = self.cli("demo", "--file", self.draft, "--out", self.root / "demo")
-        self.assertEqual({p["size"] for p in demo["pages"] if p.get("template") == own["id"]}, {"demo", "min", "max"})
+        self.assertEqual({p["size"] for p in demo["pages"] if p.get("template") == own["id"]}, {"min", "max"})
         self.save("--via", "page", ok=False)
         self.save("--via", "post", "--post", self.post.parent, ok=False)
+
+    def test_seven_looks_only_the_saved_settings_and_pages(self):
+        from _cs import approval
+        for base in ("creator", "poster", "interface", "presence", "swiss", "heritage", "notebook"):
+            with self.subTest(base=base):
+                spec = read(SK / "data/look-sample.spec.json")
+                spec["brand"] = {"slug": self.slug}
+                spec["style"] = {"presetId": base + "@1.0", "overrides": {"roles.accent": "#664433"}}
+                sl = spec["slides"]
+                sl[0].update(variant="split", visual={"tone": "field", "recipe": "under", "idea": "Old idea",
+                    "anchor": {"kind": "icon", "icon": "apple", "size": "xl"}}, overrides={"layout.align": "center"})
+                sl[1] = {"id": "s02", "n": 2, "type": "step", "title": "Invented plan", "body": "Start with one idea",
+                    "free": {"html": '<div class="f-root"><div data-icon="book-open"></div><h2 data-field="title"></h2>'
+                                     '<p data-field="body"></p><div data-icon="bookmark"></div></div>', "css": ""}}
+                sl[2]["free"] = {"html": '<div class="f-root">Private words</div>'}
+                put(self.post, spec)
+                doc, skipped = tool.recover(spec)
+                self.assertEqual(list(skipped), ["s03"])
+                self.assertEqual(doc["base"], spec["style"]["presetId"])
+                self.assertNotIn("chrome", doc)
+                self.assertNotIn("tokens", doc)
+                self.assertEqual(len(doc["templates"]), 1)
+                for word in ("book-open", "apple", "Invented", "Private words", "Old idea"):
+                    self.assertNotIn(word, json.dumps(doc))
+                tool.check_shape(doc)
+                self.assertTrue(schema.validate_named("identity", dict(doc, chrome={"own": "name"})))
+                self.assertTrue(schema.validate_named("identity", dict(doc, look=dict(doc["look"], extra=True))))
+                self.assertNotEqual(I.look_hash(doc), I.look_hash(dict(doc, base="identity@1.0")))
+                next_post = copy.deepcopy(spec)
+                pages = next_post["slides"]
+                pages[0].update(headline="A new garden", visual={"anchor": {"kind": "icon", "icon": "flower"}})
+                pages[0].pop("variant")
+                pages[1].pop("free")
+                pages[1].update(title="Soil", body="Try this", visual={"anchor": {"kind": "icon", "icon": "target"}})
+                pages[2].pop("free")
+                pages[3]["visual"] = {"signature": True}
+                next_post["style"] = {"presetId": "identity@1.0", "overrides": {"layout.align": "start"}}
+                result, report = I.compile_post(next_post, doc)
+                self.assertEqual(result["style"], spec["style"])
+                self.assertEqual(result["ext"]["look"]["hash"], I.look_hash(doc))
+                self.assertEqual(report["templates"], ["own-s02"])
+                self.assertEqual(report["signature"], "s04")
+                self.assertIn("closing", [i["kind"] for i in report["left"]])
+                cover, inner = result["slides"][:2]
+                self.assertEqual(cover["visual"]["anchor"], {"kind": "icon", "icon": "flower", "size": "xl"})
+                self.assertEqual((cover["variant"], cover["visual"]["tone"]), ("split", "field"))
+                self.assertIn('data-icon="target"', inner["free"]["html"])
+                self.assertIn('data-icon="bookmark"', inner["free"]["html"])
+                self.assertFalse(I.by_hand(inner))
+                for before, after in zip(pages, result["slides"]):
+                    self.assertEqual([before.get(k) for k in I.COPY], [after.get(k) for k in I.COPY])
+                self.assertEqual(I.compile_post(result, doc)[0], result)
+                self.assertEqual(schema.validate_named("spec", result), [])
+                mark = approval.stamp(result, "design", "2026-01-01T00:00:00Z", "chat", self.brand)
+                result["ext"].pop("look")
+                self.assertEqual(mark, approval.stamp(result, "design", "2026-01-01T00:00:00Z", "chat", self.brand))
+
+    def test_preset_cli_and_empty_pool(self):
+        result = self.cli("from-post", "--spec", self.post, "--out", self.out)
+        self.draft = Path(result["file"])
+        self.assertEqual(result["skipped"], [])
+        self.assertEqual(read(self.draft)["templates"], [])
+        bad = self.cli("draft", "--file", self.draft, "--out", self.out, "--set", 'look.overrides={"imaginary":"1"}', ok=False)
+        self.assertEqual(bad["error"], "overrides")
+        self.cli("draft", "--file", self.draft, "--out", self.out, "--set", "look.cover.variant=center")
+        self.cli("demo", "--file", self.draft, "--out", self.out)
+        report = self.cli("compile", "--spec", self.post, "--file", self.draft, "--product", "Lemon")
+        self.assertTrue(report["productNotice"])
+        self.assertEqual(len(report["left"]), len(read(self.post)["slides"])-1)
+        self.assertTrue(read(self.post)["ext"]["lookDraft"])
+        self.save("--via", "page")
+        self.assertEqual(self.cli("show", "--slug", self.slug)["cover"], "center")
+        self.cli("compile", "--spec", self.post, "--brand", self.profile)
+        self.assertNotIn("lookDraft", read(self.post)["ext"])
+        self.cli("clear", "--slug", self.slug)
+
+    def test_repeating_and_fixed_bindings(self):
+        from _cs.identity_templates import extract, proofs
+        doc, _ = tool.recover(read(self.post))
+        for key, fields, values, family in [
+            ("items", ["title", "text"], [{"title": "Seed", "text": "New life"}]*3, "rows"),
+            ("bullets", [""], ["Seed", "Roots", "Plant"], "bullets"),
+            ("sides", ["label", "text"], [{"label": "First", "text": "Seed"}]*2, "sides"),
+            ("demo.lines", ["text"], [{"who": "me", "text": "Seed"}]*3, "lines"),
+        ]:
+            for same in (True, False):
+                sl = dict(id="s02", n=2, type="compare" if key == "sides" else "step", title="Garden")
+                if family == "lines":
+                    sl["demo"] = {"lines": values}
+                else:
+                    sl[key] = values
+                rows = ""
+                for i, _ in enumerate(values):
+                    cls = "f-plain" if same or i else "f-special"
+                    rows += '<div class="%s"><div data-icon="%s"></div>' % (cls, ("apple", "book-open", "target")[i])
+                    rows += "".join('<p data-field="%s"></p>' % (f"{key}.{i}" + ("."+f if f else "")) for f in fields) + "</div>"
+                sl["free"] = {"html": '<div class="f-root"><h2 data-field="title"></h2>' + rows + "</div>"}
+                t = extract(sl, doc, {})
+                self.assertEqual(t["repeat"], dict(field=family, min=len(values)-int(same), max=len(values)))
+                self.assertEqual('data-each=' in t["html"], same)
+                self.assertNotIn("apple", t["html"])
+                self.assertLess(t["limits"]["title"], 12)
+                self.assertIsNone(I.misfit(t, sl, {}))
+                for _, proof, _ in proofs(t, doc, {}):
+                    self.assertIsNone(I.misfit(t, proof, {}))
+
+    def test_no_browser_proposals_to_private_home_and_back(self):
+        import base64
+        import re
+        build = support.load_module(SK / "scripts/build_studio.py", "look_builder")
+        extract = support.load_module(SK / "scripts/extract_spec.py", "look_extractor")
+        with patch.dict(os.environ, CS_CHROME=str(self.root / "no-browser")), patch.object(
+            art, "inspect_browser", side_effect=AssertionError("unexpected browser")
+        ):
+            pair = self.cli("propose", "--slug", self.slug, "--out", self.out, "--logo", self.logo)
+            for n, proposal in enumerate(pair["drafts"]):
+                preview = self.cli("demo", "--file", proposal["file"], "--spec", self.post,
+                                   "--brand", self.profile, "--out", self.out / str(n))
+                self.assertEqual(preview["look"], proposal["look"])
+                page = self.root / f"page{n}.html"
+                self.cli("--view", "design", "--spec", preview["posts"][0]["file"], "--brand", self.profile,
+                         "--out", page, script=SK / "scripts/build_studio.py")
+                self.assertNotIn('id="cs-identity"', page.read_text(encoding="utf8"))
+            self.save("--via", "page")
+            self.cli("product", "add", "--slug", self.slug, "--name", "Fruit", "--logo", self.logo)
+            args = build.make_parser().parse_args(["--brand-home", "--brand", str(self.profile)])
+            html, info = build.build_page(args)
+        self.assertIn("identity", info["presets"])
+        payload = json.loads(re.search(r'id="cs-identity">(.*?)</script>', html, re.S).group(1))
+        self.assertEqual(len(payload["preview"]["slides"]), 3)
+        self.assertEqual(payload["identity"], read(self.saved))
+        self.assertIn(base64.b64encode(self.logo.read_bytes()).decode(), json.dumps(payload["pictures"]))
+        home = self.root / "home.html"
+        home.write_text(html, encoding="utf8")
+        target = self.root / "restored/brand.json"
+        self.assertEqual(extract.main([str(home), "--kind", "brand", "--out", str(target)]), 0)
+        for f in self.saved.parent.iterdir():
+            self.assertEqual(f.read_bytes(), (target.parent / "identity" / f.name).read_bytes())
+        self.assertEqual(read(target), read(self.profile))
+        bad = self.root / "bad/brand.json"
+        home.write_text(html.replace(read(self.profile)["ext"]["identity"]["hash"], "0000000000000000", 1), encoding="utf8")
+        with contextlib.redirect_stderr(io.StringIO()) as err:
+            self.assertEqual(extract.main([str(home), "--kind", "brand", "--out", str(bad)]), 2)
+        self.assertFalse(bad.exists())
+        self.assertEqual(len(err.getvalue().strip().splitlines()), 1)
+        with patch.object(tool, "HOME_CAP", 100):
+            with self.assertRaises(tool.Refusal):
+                tool.home_block(self.profile, read(self.profile))
+        self.saved.write_bytes(b" " * 150001)
+        with self.assertRaises(build.BuildError):
+            build.build_page(args)
+
+    def test_large_product_is_made_portable_before_save(self):
+        self.propose()
+        self.save("--via", "page")
+        self.logo.write_text('<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="40" fill="#274"/></svg>' + " " * 50000)
+        svg = self.logo.with_suffix(".svg")
+        self.logo.rename(svg)
+        self.cli("product", "add", "--slug", self.slug, "--name", "Lime", "--logo", svg)
+        row = read(self.saved)["assets"][0]
+        self.assertLessEqual((self.saved.parent / row["file"]).stat().st_size, 40000)
+        self.assertEqual(row["mime"], "image/webp")
+
+    def test_post_approval_and_reusable_step_number(self):
+        import test_publish_kit as kits
+        from _cs import publish, approval, qa
+        with patch.multiple(kits, create=True, approval=approval, publish=publish, qa=qa):
+            kit = kits.Post(self)
+            kit.spec["style"] = {"presetId": "notebook@1.0", "overrides": {"layout.align": "center"}}
+            kit.spec["slides"][1] = {"id": "s02", "n": 2, "type": "step", "title": "Seed",
+                "free": {"html": '<div class="f-root"><div class="f-num" data-edit="step">1</div>'
+                                 '<h2 data-field="title"></h2></div>', "css": ""}}
+            kit.sign()
+            put(kit.dir / "spec.json", kit.spec)
+            kit.seal()
+            kit.alt()
+            doc, skipped = tool.recover(kit.spec)
+            self.assertNotIn("s02", skipped)
+            self.assertIn("@step", doc["templates"][0]["html"])
+            self.assertNotIn(">1<", doc["templates"][0]["html"])
+            put(self.draft, doc)
+            self.save("--via", "post", "--post", kit.dir)
+            doc["look"]["cover"]["variant"] = "photo"
+            put(self.draft, doc)
+            self.assertEqual(self.save("--via", "post", "--post", kit.dir, ok=False)["error"], "kit")
+
+    def test_drawings_and_pictures_follow_the_new_subject(self):
+        from _cs.identity_templates import extract
+        doc, _ = tool.recover(read(self.post))
+        sl = {"id": "s02", "n": 2, "type": "step", "title": "Drawings", "free": {
+            "html": '<div class="f-root"><h2 data-field="title"></h2><div data-icon="music"></div>'
+                    '<div data-icon="arrow-left"></div><div data-icon="book-open"></div></div>'}}
+        template = extract(sl, doc, {})
+        self.assertEqual(template["html"].count("@topic"), 2)
+        sl["visual"] = {"anchor": {"kind": "scene", "icons": ["camera", "folder"]}}
+        html = I.expand(template, sl, {})["html"]
+        for icon in ("camera", "folder", "arrow-left"):
+            self.assertIn(f'data-icon="{icon}"', html)
+        sl["free"]["html"] = '<div class="f-root"><h2 data-field="title"></h2><div data-picture="old"></div></div>'
+        template = extract(sl, doc, {})
+        self.assertIn('data-picture="@media"', template["html"])
+        self.assertEqual(template["kind"], "photo")
+        sl["media"] = {"slot": "photo", "assetId": "new"}
+        self.assertIn('data-picture="new"', I.expand(template, sl, {})["html"])
+
+    def test_extracted_proof_fails_closed_for_one_page_only(self):
+        spec = read(self.post)
+        spec["slides"][1] = {"type": "step", "id": "s02", "n": 2, "title": "Mint", "free": {
+            "html": '<div class="f-root"><h2 data-field="title"></h2></div>',
+            "css": ".f-root{padding-block-start:2000px}"}}
+        spec["slides"][2] = {"type": "step", "id": "s03", "n": 3, "title": "Warm soil", "free": {
+            "html": '<div class="f-root"><h2 data-field="title"></h2></div>',
+            "css": ".f-root{display:flex;flex-direction:column;justify-content:center}"}}
+        put(self.post, spec)
+        run = self.cli("from-post", "--spec", self.post, "--out", self.out)
+        self.assertEqual([p["id"] for p in run["skipped"]], ["s02"])
+        self.assertNotIn("s02", run["skipped"][0]["reason"])
+        self.assertEqual([t["id"] for t in read(Path(run["file"]))["templates"]], ["own-s03"])
+
+    def test_long_bound_title_and_numbered_page_recovery(self):
+        spec = read(self.post)
+        for index, key in enumerate(("title", "headline"), 1):
+            spec["slides"][index] = dict(id=f"s0{index+1}", n=index+1, type="step" if key == "title" else "rehook",
+                free={"html": '<div class="f-root"><h2 data-field="%s"></h2></div>' % key})
+            spec["slides"][index][key] = "x" * (155 if key == "title" else 180)
+        doc, skipped = tool.recover(spec)
+        self.assertFalse(skipped)
+        self.assertEqual(doc["templates"][0]["limits"]["title"], 160)
+        self.assertGreaterEqual(doc["templates"][1]["limits"]["title"], 180)
+        tool.demo(tool.argparse.Namespace(spec=None, out=self.out), doc, {}, self.brand, {})
+
+    def test_recover_a_compiled_numbered_template(self):
+        spec = read(self.post)
+        sl = {"id": "s02", "n": 2, "type": "summary", "bullets": ["Water", "Soil"],
+              "free": {"html": '<div class="f-root">' + "".join(
+                  f'<div class="f-row"><span class="f-index">{i+1}</span><p data-field="bullets.{i}"></p></div>'
+                  for i in range(2)) + '</div>'}}
+        spec["slides"][1] = sl
+        doc, skipped = tool.recover(spec)
+        self.assertFalse(skipped)
+        del sl["free"]
+        compiled, _ = I.compile_post(spec, doc)
+        self.assertIn('::before', compiled["slides"][1]["free"]["css"])
+        again, rejected = tool.recover(compiled)
+        self.assertFalse(rejected)
+        self.assertEqual(again["templates"], doc["templates"])
+        compiled["slides"][1]["free"]["css"] += '.f-index::before{content:"not bound"}'
+        self.assertIn("s02", tool.recover(compiled)[1])
+
+    def test_home_preserves_original_newlines_and_checks_custom_asset_bytes(self):
+        from base64 import b64encode
+        doc = self.propose("--logo", self.logo)
+        doc["chrome"]["logo"] = doc["assets"][0]["id"] = "custom-mark"
+        put(self.draft, doc)
+        self.save("--via", "page")
+        self.saved.write_bytes(self.saved.read_bytes().replace(b"\n", b"\r\n"))
+        brand = read(self.profile)
+        payload = tool.home_block(self.profile, brand)
+        target = self.root / "new" / "brand.json"
+        tool.restore_home(payload, target, brand)
+        with self.subTest("original bytes"):
+            self.assertEqual(self.saved.read_bytes(), tool.identity_path(target).read_bytes())
+        payload["pictures"]["custom-mark"] = "data:image/png;base64," + b64encode(png(True)).decode()
+        with self.subTest("tamper"), self.assertRaises(art.Refusal):
+            tool.restore_home(payload, self.root / "other" / "brand.json", brand)
+
+    def test_preset_preview_uses_the_saved_page(self):
+        spec = read(self.post)
+        spec["slides"][1] = {"id": "s02", "n": 2, "type": "step", "title": "Plan for the morning",
+            "body": "One step at a time, beginning with your most important task of the day",
+            "free": {"html": '<div class="f-root"><h2 data-field="title"></h2><p data-field="body"></p></div>'}}
+        doc, _ = tool.recover(spec)
+        preview = tool.home_preview(doc, self.brand, {})
+        self.assertTrue(preview["slides"][1].get("free", {}).get("from", "").startswith("own-s02:"))
+        self.assertEqual(len(preview["slides"]), 3)

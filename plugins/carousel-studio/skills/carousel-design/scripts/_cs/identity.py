@@ -185,7 +185,11 @@ class _Slide:
     def __init__(self, slide: dict, ctx: dict):
         self.slide, self.ctx, self.rows = slide, ctx, rows_of(slide)
         self.art = topic_art(slide, ctx.get("dialect", "eg"))
+        visual = slide.get("visual") or {}
+        subjects = (visual.get("anchor") or {}).get("icons") or visual.get("rowIcons") or []
+        self.subjects = iter(name for name in subjects if icons.has(name))
         self.lines = (slide.get("demo") or {}).get("lines") or []
+        self.sides = slide.get("sides") or []
         self.media = (slide.get("media") or {}).get("assetId")
         self.person = bool(ctx.get("photo")) and ctx.get("photoKind") == "person" and not self.media
         self.size = (ctx.get("assets") or {}).get(ctx["photo"] if self.person else self.media) or {}
@@ -202,6 +206,17 @@ class _Slide:
             if name == "ord" and s.get("ord") is not None or _full(free.field_value(s, name)):
                 return name
         return None
+
+    def points(self, field):
+        if field == "lines":
+            return [{"text": "demo.lines.%d.text" % n, "title": "demo.lines.%d.text" % n, "who": x.get("who")}
+                    for n, x in enumerate(self.lines)]
+        if field == "sides":
+            return [{k: "sides.%d.%s" % (n, k) for k in ("label", "text") if _full(x.get(k))}
+                    for n, x in enumerate(self.sides)]
+        if field == "bullets" and not self.slide.get("bullets"):
+            return []
+        return self.rows
 
     def has(self, ref: str, row: dict | None = None) -> bool:
         if ref.startswith("!"):
@@ -220,7 +235,11 @@ class _Slide:
 
     def drawing(self, ref: str, row: dict | None = None) -> dict:
         if ref == "@topic":
-            return self.art
+            name = next(self.subjects, None)
+            return {"data-icon": name} if name else self.art
+        if ref == "@row" and row and not row.get("icon"):
+            words = " ".join(str(free.field_value(self.slide, row[k]) or "") for k in ("title", "text") if row.get(k))
+            return topic_art({"title": words}, self.ctx.get("dialect", "eg")) or self.art
         if ref == "@next":
             return {"data-icon": "arrow-right" if self.ctx.get("dir") == "ltr" else "arrow-left"}
         name = (row or {}).get("icon") if ref == "@row" else CTA_ICONS.get((self.slide.get("cta") or {}).get("kind")) if ref == "@cta" else ref
@@ -240,7 +259,7 @@ def expand(template: dict, slide: dict, ctx: dict) -> dict:
         a = node.attrs
         each = a.pop("data-each", None)
         if each:
-            for i, r in enumerate(s.rows if each == "rows" else [{"title": "demo.lines.%d.text" % n, "who": x.get("who")} for n, x in enumerate(s.lines)]):
+            for i, r in enumerate(s.points(each)):
                 walk(node.clone(), r, i, out)
             return
         cond = a.pop("data-if", None)
@@ -277,6 +296,8 @@ def expand(template: dict, slide: dict, ctx: dict) -> dict:
                 node.add_class("f-card")
         if a.get("data-from") == "@who":
             a["data-from"] = "me" if (row or {}).get("who") == "me" else "them"
+        if len(node.kids) == 1 and node.kids[0].text == "@step":
+            node.kids[0].text = text.convert_digits(str(max(1, slide.get("n", 2) - 1)), digits)
         if len(node.kids) == 1 and node.kids[0].text is not None and node.kids[0].text.strip() == "@index":
             node.kids, n = [], (index or 0) + 1
             node.add_class("f-i%d" % n)
@@ -336,12 +357,13 @@ def limits_at(template: dict, rows: int) -> dict:
 def misfit(template: dict, slide: dict, ctx: dict) -> str | None:
     """Why this template cannot carry this slide, or None."""
     s, rep = _Slide(slide, ctx), template.get("repeat")
-    limits = limits_at(template, len(s.rows))
+    count = len(s.points(rep["field"])) if rep else len(s.rows)
+    limits = limits_at(template, count)
     for need in template.get("needs") or []:
         if not s.has(need):
             return "needs " + need
-    if rep and not rep["min"] <= len(s.rows) <= rep["max"]:
-        return "%d points" % len(s.rows)
+    if rep and not rep["min"] <= count <= rep["max"]:
+        return "%d points" % count
     sizes = [(ref, _length(free.field_value(slide, s.path("@" + ref)))) for ref in ("title", "body") if s.path("@" + ref)]
     sizes += [("row", r["size"]) for r in s.rows] + [("side", _length(x.get("text"))) for x in slide.get("sides") or []] + [("line", _length(x.get("text"))) for x in s.lines]
     for ref, size in sizes:
@@ -361,8 +383,10 @@ def choose(slide: dict, templates: list, ctx: dict, previous: str | None = None,
 
     ``templates`` are the identity's own; when none of them fits, the shipped ones of the same kind are tried, then the kinds in ``OTHER``."""
     used, reasons, own = used or {}, {}, [t["id"] for t in templates]
-    pool = list(templates) + [t for t in shipped()["templates"] if t["id"] not in own]
-    for kind in (kind_of(slide),) + OTHER.get(kind_of(slide), ()):
+    pool = list(templates)
+    if not ctx.get("preset"):
+        pool.extend(t for t in shipped()["templates"] if t["id"] not in own)
+    for kind in (kind_of(slide),) + (() if ctx.get("preset") else OTHER.get(kind_of(slide), ())):
         for mine in (True, False):
             fits = []
             for order, t in enumerate(pool):
@@ -407,26 +431,86 @@ def by_hand(slide: dict) -> bool:
     return made_by != _stamp(made_by.split(":")[0], {"html": page["html"], "css": page.get("css") or ""})
 
 
+# A drawing belongs to the new topic. Only the way it is placed travels between posts.
+STYLE_KEYS = ("visualMode", "rail", "thread", "panorama")
+VISUAL_KEYS = ("recipe", "field", "bleed", "tone", "marks", "person")
+ANCHOR_KEYS = ("roles", "template", "treatment", "size", "badge", "companion", "pattern", "wordStyle")
+
+
+def cover_of(doc):
+    return doc["look"]["cover"] if "look" in doc else doc["cover"]
+
+
+def preset_settings(spec):
+    def pick(source, keys):
+        return {k: copy.deepcopy(source[k]) for k in keys if k in source}
+
+    style = spec["style"]
+    slide = next(sl for sl in spec["slides"] if sl["type"] == "cover")
+    cover = pick(slide, ("variant", "overrides"))
+    visual = slide.get("visual") or {}
+    arrangement = pick(visual, VISUAL_KEYS)
+    anchor = pick(visual.get("anchor") or {}, ANCHOR_KEYS)
+    if anchor:
+        arrangement["anchor"] = anchor
+    if arrangement:
+        cover["visual"] = arrangement
+    return {"overrides": copy.deepcopy(style.get("overrides", {})), "style": pick(style, STYLE_KEYS), "cover": cover}
+
+
+def apply_cover(slide, cover):
+    for key in ("variant", "overrides"):
+        slide.pop(key, None)
+    visual = slide.get("visual", {})
+    anchor = visual.get("anchor")
+    for key in VISUAL_KEYS:
+        visual.pop(key, None)
+    settings = copy.deepcopy(cover)
+    arrangement = settings.pop("visual", {})
+    drawing = arrangement.pop("anchor", {})
+    if anchor:
+        for key in ANCHOR_KEYS:
+            anchor.pop(key, None)
+        anchor.update(drawing)
+    visual.update(arrangement)
+    slide.update(settings)
+    if visual:
+        slide["visual"] = visual
+    else:
+        slide.pop("visual", None)
+
+
 def compile_post(spec: dict, identity: dict, *, product: dict | None = None, assets=(), avoid: dict | None = None, recent=()) -> tuple:
     """``(spec, report)``: a copy of the post in the creator's identity. No word of the copy changes.
 
-    It writes ``style.identity`` and, for every page but the cover, ``free`` from the template that fits. It leaves alone the page marked
+    It writes the preset settings or ``style.identity`` and, for every page but the cover, ``free`` from the template that fits. It leaves alone the page marked
     ``visual.signature`` and every page a hand touched. ``product`` is one entry of the identity's ``products`` or None; ``assets`` are the identity's own
     pictures as asset rows; ``avoid`` names templates a page may not take (``{"s03": ["step-b"]}``), for a page whose words did not fit once drawn.
     ``recent`` is the list of template ids per earlier post, oldest first. History never travels in the identity.
     """
     out = copy.deepcopy(spec)
     style, locale = out.setdefault("style", {}), out.get("locale") or {}
-    if not str(style.get("presetId") or "").startswith("identity@"):
-        style["overrides"] = {}
-    style.update(presetId="identity@1.0", identity=snapshot(identity, product))
-    if style.get("visualMode") in (None, "off"):
-        style["visualMode"] = "manual"
+    preset = "look" in identity
+    if preset:
+        style.pop("identity", None)
+        for key in STYLE_KEYS:
+            style.pop(key, None)
+        style.update(copy.deepcopy(identity["look"].get("style", {})))
+        style.update(presetId=identity["base"], overrides=copy.deepcopy(identity["look"]["overrides"]))
+        out.setdefault("ext", {})["look"] = {"id": identity["id"], "rev": identity["rev"], "hash": look_hash(identity)}
+    else:
+        out.get("ext", {}).pop("look", None)
+        if not str(style.get("presetId") or "").startswith("identity@"):
+            style["overrides"] = {}
+        style.update(presetId="identity@1.0", identity=snapshot(identity, product))
+        if style.get("visualMode") in (None, "off"):
+            style["visualMode"] = "manual"
     fresh = {a["id"]: a for a in assets}
     out["assets"] = [fresh.pop(a.get("id"), a) for a in out.get("assets") or []] + list(fresh.values())
-    cover, base = identity["cover"], shipped()["base"]
+    cover, base = cover_of(identity), "" if preset else shipped()["base"]
     ctx = {"dialect": locale.get("dialect") or "eg", "digits": locale.get("digits") or "western", "base": base, "photo": cover.get("photo"), "photoKind": cover.get("photoKind"),
            "assets": {a.get("id"): a for a in out["assets"]}}
+    ctx["preset"] = preset
     ctx["dir"] = "ltr" if ctx["dialect"] == "en" else "rtl"
     used = {}
     for row in recent[-2:]:
@@ -436,13 +520,17 @@ def compile_post(spec: dict, identity: dict, *, product: dict | None = None, ass
     previous = None
     pool = identity.get("templates") or []
     # A private copy is authoritative. A deliberately dropped page cannot reappear through choose's built-in fallback.
-    dropped = {t["id"] for t in shipped()["templates"]} - {t["id"] for t in pool} if "templates" in identity else set()
+    dropped = {t["id"] for t in shipped()["templates"]} - {t["id"] for t in pool} if not preset and "templates" in identity else set()
     for slide in out["slides"]:
         visual = slide.get("visual") or {}
         anchor = visual.get("anchor") or {}
         named = anchor.get("object") or (anchor.get("icon") and icons.has(anchor["icon"]))
         art = {} if named else topic_art(slide, ctx["dialect"])
         if slide.get("type") == "cover":
+            if preset:
+                apply_cover(slide, cover)
+                previous = "full"
+                continue
             has_picture = cover.get("photo") or (slide.get("media") or {}).get("assetId") or (out.get("cover") or {}).get("presenter")
             if not named and not has_picture:
                 art = art or topic_art({"title": (out.get("brief") or {}).get("topic")}, ctx["dialect"])

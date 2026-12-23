@@ -27,7 +27,7 @@ function usedFontFaces(families) {
 
 function printableHtml(el, brand, theme, state) {
   var copy = el.cloneNode(true);
-  copy.querySelectorAll(".bb-fontrow").forEach(function (n) { n.remove(); });
+  copy.querySelectorAll(".bb-fontrow,.bb-fixed,.bb-fixed-empty").forEach(function (n) { n.remove(); });
   var live = el.querySelectorAll(".bb-frame");
   copy.querySelectorAll(".bb-frame").forEach(function (f, i) {
     var rec = state.slides.filter(function (s) { return s.frame === live[i]; })[0];

@@ -133,8 +133,12 @@ class PublicPage(unittest.TestCase):
             "cover":{"variant":"id-band"}, "tokens":{"type":{"display":{"family":"el-messiri"},"body":{"family":"readex-pro"}},
             "roles":{"ink":"#151515","bg":"#FFFFFF","accent":"#66FF00"}}}}
         self.spec["ext"]["lookDraft"] = True
+        self.spec["ext"]["look"] = self.brand["ext"]["identity"]
         html, info = self.page("--view", "design")
         self.assertClean(html, private)
+        self.assertNotIn('id="cs-identity"', html)
+        self.assertNotIn("look", block(html, "spec").get("ext", {}))
+        self.assertNotIn("lookDraft", block(html, "spec").get("ext", {}))
         self.assertIn("el-messiri", info["fonts"])
         self.assertIn("inter", info["fonts"])
         self.assertEqual(block(html, "spec")["style"]["identity"], self.spec["style"]["identity"])

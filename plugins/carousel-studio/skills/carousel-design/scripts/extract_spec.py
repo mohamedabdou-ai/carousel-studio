@@ -72,7 +72,7 @@ def read_json(path: Path):
 def extract_block(page: str, kind: str):
     if kind == "brand" and page_config(page).get("brandEmbed") == "public":
         raise ExtractError("E_USAGE", "This page contains only the post’s settings, and the full brand lives in the brand folder.", EX_INVALID)
-    block_id = BLOCK_IDS[kind]
+    block_id = "cs-identity" if kind == "identity" else BLOCK_IDS[kind]
     pattern = re.compile(r"<script\b(?=[^>]*\btype=[\"']application/json[\"'])(?=[^>]*\bid=[\"']" + re.escape(block_id) + r"[\"'])[^>]*>(.*?)</script>", re.S | re.I)
     match = pattern.search(page)
     if not match:
@@ -291,6 +291,23 @@ def save_summary(doc, decided) -> str:
     return "\n".join(lines)
 
 
+def restore_brand(page, brand, target):
+    import identity as look
+    has_block = re.search(r"""<script\b[^>]*\bid=["']cs-identity["']""", page, re.I)
+    if not has_block and not (brand.get("ext") or {}).get("identity"):
+        return
+    try:
+        payload = extract_block(page, "identity")
+        if target is None:
+            with tempfile.TemporaryDirectory() as tmp:
+                look.restore_home(payload, Path(tmp) / "brand.json", brand)
+        else:
+            look.restore_home(payload, target, brand)
+    except (ExtractError, look.Refusal, look.CSError, OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+        key = "homeSize" if isinstance(exc, look.Refusal) and exc.key == "homeSize" else "homeMismatch"
+        raise ExtractError("E_SCHEMA", look.say(look.dialect(brand), key), EX_INVALID) from exc
+
+
 def run_extract(args) -> int:
     if True:
         if args.apply_patch:
@@ -311,6 +328,8 @@ def run_extract(args) -> int:
                     raise ExtractError("E_USAGE", "--expect-rev only applies to --kind spec", EX_USAGE)
                 if doc.get("rev") != args.expect_rev:
                     raise ExtractError("E_CONFLICT", f"the page holds rev {doc.get('rev')}, expected {args.expect_rev}; read the page again", EX_CONFLICT)
+            if kind == "brand" and isinstance(doc, dict):
+                restore_brand(page, doc, Path(args.out) if args.out else None)
             if kind == "spec" and args.out:
                 doc = restore_post(doc, page_config(page), Path(args.out))
         if problems:  # validate before writing: a result that breaks the schema never reaches -o or stdout
@@ -344,6 +363,14 @@ def main(argv=None) -> int:
     try:
         args = parser.parse_args(argv)
         guard = contextlib.nullcontext()
+        if args.out and not args.apply_patch and args.kind == "brand" and _cs_paths is not None:
+            from _cs import CSError
+            try:
+                _cs_paths.refuse_foreign_link(args.out)
+                with _cs_paths.brand_lock(args.out):
+                    return run_extract(args)
+            except CSError as exc:
+                raise ExtractError(exc.code, str(exc), EX_CONFLICT) from exc
         if args.out and (args.apply_patch or args.kind == "spec") and _cs_paths is not None:
             # A post's spec is written under the post's one lock (read and written inside it, so the revision check holds), and only inside the
             # folder of the page or spec it comes from.

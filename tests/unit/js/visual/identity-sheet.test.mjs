@@ -4,7 +4,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { buildStudioPage, launchChromium, openStudio } from "../../../../plugins/carousel-studio/skills/carousel-design/scripts/cover_video.mjs";
 
 const root = fileURLToPath(new URL("../../../../", import.meta.url));
 const scripts = path.join(root, "plugins/carousel-studio/skills/carousel-design/scripts");
@@ -59,4 +60,132 @@ test("real identity sheet binds both extremes, the draft and visible brand detai
   write(brand,original);
   run(false,save);
   assert.equal(read(brand).ext.identity.hash,entry.look);
+});
+
+test("private Brand Home draws the saved cover and two pages, with no horizontal overflow", { timeout: 120000 }, async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cs-private-home-"));
+  t.after(() => fs.rmSync(dir, {recursive:true,force:true}));
+  const brand = read(path.join(root,"tests/fixtures/brand.eg.creator.json"));
+  const profile = path.join(dir,"brands",brand.slug,"brand.json");
+  fs.mkdirSync(path.dirname(profile),{recursive:true});
+  write(profile,brand);
+  function run(script, ...args) {
+    const r = spawnSync(process.env.PYTHON || "python",[path.join(scripts,script),...args,"--format","json"],
+      {encoding:"utf8",env:{...process.env,CS_WORKSPACE:dir,PYTHONUTF8:"1"}});
+    assert.equal(r.status,0,r.stdout + r.stderr);
+    return JSON.parse(r.stdout);
+  }
+  const draft = run("identity.py","propose","--slug",brand.slug,"--count","1","--out",dir).drafts[0];
+  run("identity.py","save","--slug",brand.slug,"--file",draft.file,"--approved",draft.look,"--via","page");
+  const logo = path.join(dir,"leaf.svg");
+  fs.writeFileSync(logo,'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20"><circle cx="10" cy="10" r="9" fill="#176540"/></svg>');
+  run("identity.py","product","add","--slug",brand.slug,"--name","Lime","--logo",logo);
+  const file = path.join(dir,"home.html");
+  run("build_studio.py","--brand-home","--brand",profile,"--standalone","--out",file);
+  const browser = await launchChromium({chromium:process.env.CS_CHROME});
+  t.after(() => browser.close());
+  const page = await browser.newPage({offline:true});
+  const errors = [];
+  page.on("pageerror", e=>errors.push(e.message));
+  await page.goto(pathToFileURL(file).href);
+  const panel = page.locator(".bb-fixed");
+  await panel.waitFor({timeout:12000});
+  await panel.locator(".ui-frame-in > *").nth(2).waitFor({timeout:10000});
+  assert.match(await panel.innerText(),/شكلك الثابت/);
+  assert.equal(await panel.locator("button,input,select").count(),0);
+  assert.equal(await panel.locator("img[alt=Lime]").count(),1);
+  for (const width of [390,1440]) for (const theme of ["dark","light"]) {
+    await page.setViewportSize({width,height:900});
+    await page.emulateMedia({colorScheme:theme});
+    await panel.scrollIntoViewIfNeeded();
+    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+    const result = await panel.evaluate(el=>({
+      fits:el.scrollWidth<=el.clientWidth+1 && document.documentElement.scrollWidth<=innerWidth+1,
+      widths:Array.from(el.querySelectorAll(".ui-frame-in > *"), s=>s.getBoundingClientRect().width),
+      logos:[...el.querySelectorAll("img")].every(i=>i.naturalWidth>0),
+    }));
+    assert.ok(result.fits && result.logos && result.widths.length===3 && result.widths.every(w=>w>=240 && w<=390),JSON.stringify(result));
+  }
+  assert.deepEqual(errors,[]);
+});
+
+test("all seven saved presets paint the same PNG as a hand-written post", {timeout:160000}, async t => {
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),"cs-look-pixels-"));
+  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+  const brandFile=path.join(root,"tests/fixtures/brand.eg.creator.json"), brand=read(brandFile);
+  const sample=read(path.join(scripts,"../data/look-sample.spec.json"));
+  sample.brand={slug:brand.slug};
+  sample.slides=[
+    {id:"s01",n:1,type:"cover",headline:"خطّة صغيرة",variant:"center",visual:{tone:"field",anchor:{kind:"icon",icon:"target"}}},
+    {id:"s02",n:2,type:"step",title:"اختار هدف",body:"خلّي أول خطوة بسيطة",
+      free:{html:'<div class="f-root"><h2 data-field="title"></h2><p data-field="body"></p></div>',
+            css:".f-root{display:flex;flex-direction:column;gap:40px;justify-content:center}"}},
+    {id:"s03",n:3,type:"cta",title:"ابدأ النهارده",cta:{kind:"save",text:"احفظ الخطة"}}
+  ];
+  const presets=["creator","notebook","poster","swiss","interface","heritage","presence"];
+  const hand=presets.map(id=>({...sample,style:{presetId:id+"@1.0",overrides:{"roles.accent":"#327154"}}}));
+  const script = [
+    "import sys,json,copy",
+    "sys.path.insert(0,sys.argv[1])",
+    "from _cs import identity as I, identity_templates as tpl, schema",
+    "out=[]",
+    "for s in json.load(sys.stdin):",
+    " source=copy.deepcopy(s)",
+    " source['slides'][0]['headline']='New words'",
+    " source['slides'][0]['visual']['anchor']['icon']='book-open'",
+    " doc, skipped=tpl.recover(source)",
+    " assert not skipped and not schema.validate_named('identity',doc)",
+    " s['style']={}",
+    " del s['slides'][0]['variant'],s['slides'][0]['visual']['tone'],s['slides'][1]['free']",
+    " spec, report=I.compile_post(s,doc)",
+    " assert report['templates']==['own-s02'] and 'identity' not in spec['style']",
+    " out.append([spec,doc])",
+    "print(json.dumps(out))"
+  ].join("\n");
+  const run=spawnSync(process.env.PYTHON||"python",["-c",script,scripts],{encoding:"utf8",input:JSON.stringify(hand),env:{...process.env,PYTHONUTF8:"1"}});
+  assert.equal(run.status,0,run.stderr);
+  const outputs=JSON.parse(run.stdout);
+  const file=path.join(dir,"spec.json");
+  write(file,hand[0]);
+  const studioFile=buildStudioPage({specFile:file,brandFile,outFile:path.join(dir,"studio.html")});
+  const browser=await launchChromium({chromium:process.env.CS_CHROME});
+  const studio=await openStudio({browser,studioFile,timeout:50000});
+  try {
+    const schema=read(path.join(scripts,"../schemas/identity.schema.json"));
+    await studio.page.evaluate(s=>CS.core.schema.register("identity",s),schema);
+    for (const [i,[spec,doc]] of outputs.entries()) {
+      const result=await studio.page.evaluate(async ({spec,doc,hand,brand})=>{
+        const errors=CS.core.schema.validate("identity",doc).errors;
+        async function png(data) {
+          const deck=await CS.core.render.deck(data,brand,{mode:"export",useFrozen:false});
+          try {
+            await document.fonts.ready;
+            const pictures=[];
+            for(const sl of deck.slides) pictures.push((await CS.paint.toCanvas(sl.el,{scale:1,painter:"svg"})).toDataURL());
+            return pictures;
+          } finally { deck.dispose(); }
+        }
+        const manual=await png(hand), compiled=await png(spec);
+        return {errors,identical:manual.map((a,j)=>a===compiled[j])};
+      },{spec,doc,hand:hand[i],brand});
+      assert.deepEqual(result,{errors:[],identical:[true,true,true]},presets[i]);
+    }
+  } finally {await studio.close();await browser.close();}
+});
+
+test("a cover finding cannot reject an unrelated hand page during extraction", async () => {
+  const { draw } = await import(pathToFileURL(path.join(scripts,"identity_sheet.mjs")).href);
+  const page = {evaluate: async (callback, data) => {
+    const CS = {core:{resolve:{post:()=>({})},render:{deck:async()=>({slides:[],dispose(){}})}},
+      qa:{runRendered:async()=>[
+        {slide:"s01",sev:"BLOCK",rule:"cover-only"},
+        {slide:"s02",sev:"FIX",rule:"this-page"},
+        {sev:"BLOCK",rule:"whole-deck"},
+      ]}};
+    const {runInNewContext} = await import("node:vm");
+    return runInNewContext("("+callback.toString()+")(data)",{data,window:{CS},document:{fonts:{ready:Promise.resolve()}}});
+  }};
+  const out=await draw(page,{}, {}, [{id:"s02",template:"own-s02",size:"max"}], false);
+  assert.equal(out.pages[0].BLOCK.map(x=>x.rule).join(","),"whole-deck");
+  assert.equal(out.pages[0].FIX.map(x=>x.rule).join(","),"this-page");
 });

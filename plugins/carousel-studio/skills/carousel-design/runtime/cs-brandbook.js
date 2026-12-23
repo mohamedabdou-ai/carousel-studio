@@ -1100,6 +1100,43 @@ function secVoice(brand) {
   ]);
 }
 
+function fixedLook(brand) {
+  var block = document.getElementById("cs-identity");
+  var data = block && JSON.parse(block.textContent);
+  if (!data) return h("p", { class: "bb-muted bb-fixed-empty" }, t("bb.fixed.make"));
+  var doc = data.identity, spec = data.preview;
+  spec.assets.forEach(function (a) { a.ref = data.pictures[a.id]; });
+  var colors = CS.core.resolve.post(spec, brand).roles;
+  var marks = h("div", { class: "bb-chips" });
+  ["bg", "ink", "accent", "accent2"].forEach(function (role) {
+    if (!colors[role] || (role === "accent2" && colors.accent === colors.accent2)) return;
+    marks.appendChild(h("span", { class: "bb-chip", dir: "ltr", style: {
+      background: colors[role], color: bbOnColor(colors[role]), fontSize: "13px"
+    } }, colors[role]));
+  });
+  doc.products.forEach(function (p) {
+    marks.appendChild(h("span", { class: "bb-chip", style: { display: "inline-flex", gap: "8px", alignItems: "center", maxWidth: "100%", overflowWrap: "anywhere" } },
+      h("img", { src: data.pictures[p.assetId], alt: p.name, width: "40", height: "40",
+        style: { objectFit: "contain", background: p.ground === "dark" ? "#222" : "#fff", borderRadius: "6px" } }),
+      h("bdi", {}, p.name)));
+  });
+  var pages = h("div", { style: { display: "grid", gap: "12px", justifyContent: "center",
+    gridTemplateColumns: "repeat(auto-fit,minmax(min(100%,240px),1fr))" } });
+  spec.slides.forEach(function (slide, i) {
+    var host = makeFrame(1080, 1440, "is-loading");
+    Object.assign(host.frame.style, { width: "100%", maxWidth: "360px", justifySelf: "center", borderRadius: "8px", boxShadow: "0 0 0 1px var(--bb-line)" });
+    pages.appendChild(host.frame);
+    CS.core.render.slide(spec, brand, i, { mode: "thumb" }).then(function (r) {
+      if (!host.frame.isConnected) return;
+      host.inner.appendChild(r.el);
+      host.frame.classList.remove("is-loading");
+    }, function () { host.frame.classList.replace("is-loading", "is-failed"); });
+  });
+  return h("div", { class: "bb-block bb-fixed", style: { gap: "14px", marginBlockEnd: "24px", overflowWrap: "anywhere" } },
+    h("h3", { class: "bb-h3", style: { fontSize: "19px", color: "var(--bb-ink)" } }, t("bb.fixed"), doc.name === t("bb.fixed") ? null : h("bdi", {}, " · " + doc.name)),
+    marks, pages, h("p", { class: "bb-muted", style: { margin: "0", fontSize: "15px" } }, t("bb.fixed.change")));
+}
+
 function secVisual(brand, theme, state) {
   var v = brand.visual || {};
   var swatches = U.h("div", { class: "bb-swatches" }, BB_ROLES.map(function (r) {
@@ -1118,6 +1155,7 @@ function secVisual(brand, theme, state) {
     })));
   var fonts = bbFontPicker(brand, theme, state);
   return bbSection("visual", U.t("bb.visual"), U.t("bb.n", { n: 4 }), [
+    fixedLook(brand),
     U.h("div", { class: "bb-cols bb-cols--2" },
       U.h("div", { class: "bb-block" }, U.h("h3", { class: "bb-h3" }, U.t("bb.palette")), swatches),
       U.h("div", { class: "bb-block" }, U.h("h3", { class: "bb-h3" }, U.t("bb.contrast")), matrix)),
@@ -1323,7 +1361,7 @@ function usedFontFaces(families) {
 
 function printableHtml(el, brand, theme, state) {
   var copy = el.cloneNode(true);
-  copy.querySelectorAll(".bb-fontrow").forEach(function (n) { n.remove(); });
+  copy.querySelectorAll(".bb-fontrow,.bb-fixed,.bb-fixed-empty").forEach(function (n) { n.remove(); });
   var live = el.querySelectorAll(".bb-frame");
   copy.querySelectorAll(".bb-frame").forEach(function (f, i) {
     var rec = state.slides.filter(function (s) { return s.frame === live[i]; })[0];
@@ -1654,7 +1692,7 @@ function mountBrandHome(root, data) {
         return h("button", { type: "button", role: "tab", class: "ui-tab", dataset: { csTab: n }, onclick: function () { state.tab = n; U.local.set("cs-home-tab", n); paintTab(); } },
           icon(n === "book" ? "book-open" : n === "plan" ? "calendar" : n === "ideas" ? "lightbulb" : n === "team" ? "users" : "layout-grid"), h("span", {}, t("home.tab." + n)));
       }));
-    chrome.panel = h("section", { class: "ui-screen ui-home-panel", role: "tabpanel" });
+    chrome.panel = h("section", { class: "ui-screen ui-home-panel", role: "tabpanel", style: { gridTemplateColumns: "minmax(0,1fr)" } });
     var foot = h("footer", { class: "ui-foot" }, hasStr("about.credit") ? h("span", { class: "ui-credit", dataset: { csCredit: "" } }, t("about.credit")) : null);
     var layer = h("div", { class: "ui-layer" });
     root.appendChild(h("header", { class: "ui-top" }, h("div", { class: "ui-top-in" },

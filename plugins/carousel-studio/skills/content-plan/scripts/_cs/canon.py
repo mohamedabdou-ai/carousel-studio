@@ -95,6 +95,8 @@ def hash16(obj) -> str:
 
 def identity_hash(identity: dict) -> str:
     """Visible look only. Also available to the brand importer, which has no template compiler."""
+    if "look" in identity:
+        return hash16({k: identity.get(k) for k in ("base", "look", "closing", "templates")})
     return hash16({k: identity.get(k) for k in ("tokens", "chrome", "cover", "closing", "templates")})
 
 
