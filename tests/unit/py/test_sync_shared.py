@@ -86,7 +86,7 @@ class SyncSharedTest(unittest.TestCase):
             ("brand-setup", "data/schemas/brand.schema.json"),
             ("brand-setup", "scripts/_cs/color.py"),
             ("arabic-proofread", "data/qa-rules.json"),
-            ("arabic-proofread", "scripts/_cs/report.py"),
+            ("arabic-proofread", "scripts/_cs/lint.py"),
             ("content-plan", "data/schemas/plan.schema.json"),
             ("content-plan", "scripts/_cs/canon.py"),
             # the free design lane: the contract goes to every skill that runs validate.py or a _cs module, the validator to the two that validate a document
@@ -355,6 +355,38 @@ class SharedModulesStayClosedTest(unittest.TestCase):
                     checked += 1
                     self.assertFalse(wanted - received, f"{skill}: _cs/{module}.py imports {sorted(wanted - received)}, which the manifest does not copy to it")
         self.assertGreater(checked, 5)
+
+    def test_no_skill_carries_a_shared_module_that_none_of_its_scripts_uses(self) -> None:
+        canon = REPO / ss.SKILLS_REL / ss.SOURCE_SKILL / "scripts" / "_cs"
+        present = {p.stem for p in canon.glob("*.py")}
+
+        def imports(path: Path) -> set[str]:
+            found: set[str] = set()
+            for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+                if not isinstance(node, ast.ImportFrom):
+                    continue
+                parts = (node.module or "").split(".")
+                if node.level == 0 and parts[0] == "_cs":
+                    parts = parts[1:]
+                elif node.level != 1:
+                    continue
+                found |= {parts[0]} if parts and parts[0] else {a.name for a in node.names if a.name in present}
+            return found
+
+        for skill, entries in ss.MANIFEST.items():
+            received: set[str] = set()
+            for entry in entries:
+                if entry.src_dir == "scripts/_cs":
+                    names, _ = ss._expand(canon, entry.names)
+                    received |= {Path(n).stem for n in names}
+            used: set[str] = {"__init__"}
+            queue = [m for script in (REPO / ss.SKILLS_REL / skill / "scripts").glob("*.py") for m in imports(script)]
+            while queue:
+                module = queue.pop()
+                if module not in used:
+                    used.add(module)
+                    queue.extend(imports(canon / f"{module}.py"))
+            self.assertEqual(sorted(received - used), [], f"{skill}: copied by the manifest, used by no script of the skill")
 
 
 if __name__ == "__main__":

@@ -80,20 +80,19 @@ def _cs(*modules: str) -> Entry:
     return Entry("scripts/_cs", tuple(f"{m}.py" for m in modules), "scripts/_cs", managed=True)
 
 
-_ALL_CS = Entry("scripts/_cs", ("*",), "scripts/_cs", managed=True)
 # Round 3 close: the contract of the free design lane (slide.free). Every skill that runs validate.py or a _cs module carries it, as it
 # carries qa-rules.json; the validator (_cs/free.py) and the text twin (_cs/text.py free_text) read it from their own skill folder.
 _FREE_DESIGN = Entry("data", ("free-design.json",), "data")
 _DIALECTS = Entry("data/dialects", ("*.json",), "data/dialects", managed=True)
 
 # carousel-create uses the icon library, the art-direction data and the icon search.
-# The Studio draws marks itself. _ALL_CS copies the Python planner and quality checks.
+# The Studio draws marks itself.
 _ICON_DATA = ("pack.json", "index.json", "concepts.json", "objects.json", "stem.json", "emoji-map.json")
 
 # CONTRACT 2.4. Paths are relative to carousel-design/ (source) and to the consumer skill (destination).
 MANIFEST: dict[str, tuple[Entry, ...]] = {
     "carousel-create": (
-        Entry("schemas", ("spec.schema.json", "hook.schema.json", "handoff.schema.json", "identity.schema.json"), "data/schemas", managed=True),
+        Entry("schemas", ("spec.schema.json", "hook.schema.json", "handoff.schema.json"), "data/schemas", managed=True),
         Entry("data", ("qa-rules.json", "platform-instagram.json", "locale-defaults.json", "glossary.json", "approval-inputs.json", "publish-card.json"), "data"),
         _FREE_DESIGN,
         Entry("data/rules", ("copy.json", "ortho.json"), "data/rules", managed=True),
@@ -105,7 +104,8 @@ MANIFEST: dict[str, tuple[Entry, ...]] = {
         Entry("data/art", (), "data/art", managed=True),
         # scripts/art_direct.py is not shipped in 2.0.
         Entry("scripts", ("icon_search.py",), "scripts", optional=True),
-        _ALL_CS,
+        _cs("__init__", "paths", "schema", "canon", "text", "free", "hook_history", "approval", "route", "publish", "claims", "qa", "rules", "lint",
+            "report", "icons"),
     ),
     "content-angles": (
         _FREE_DESIGN,
@@ -118,24 +118,24 @@ MANIFEST: dict[str, tuple[Entry, ...]] = {
         Entry("scripts", ("preset_lint.py",), "scripts"),
         *(Entry("styles/" + base, ("preset.json",), "styles/" + base) for base in ("creator", "notebook", "poster", "swiss", "interface", "heritage")),
         Entry("fonts", ("registry.json", "coverage.json"), "fonts"),
-        Entry("data", ("locale-defaults.json", "glossary.json", "approval-inputs.json", "publish-card.json"), "data"),
+        Entry("data", ("locale-defaults.json", "glossary.json", "publish-card.json"), "data"),
         _FREE_DESIGN,
         Entry("scripts", ("validate.py",), "scripts"),
-        _cs("__init__", "paths", "schema", "canon", "text", "color", "free", "hook_history", "approval", "looks", "route"),
+        _cs("__init__", "paths", "schema", "canon", "text", "color", "free", "hook_history", "looks", "route"),
     ),
     "arabic-proofread": (
         Entry("data", ("qa-rules.json", "glossary.json"), "data"),
         _FREE_DESIGN,
         Entry("data/rules", ("copy.json", "ortho.json"), "data/rules", managed=True),
         _DIALECTS,
-        _cs("__init__", "paths", "text", "rules", "lint", "report"),
+        _cs("__init__", "paths", "text", "rules", "lint"),
     ),
     "content-plan": (
         Entry("schemas", ("plan.schema.json",), "data/schemas", managed=True),
-        Entry("data", ("platform-instagram.json", "locale-defaults.json", "approval-inputs.json"), "data"),
+        Entry("data", ("platform-instagram.json", "locale-defaults.json"), "data"),
         _FREE_DESIGN,
         Entry("scripts", ("validate.py",), "scripts"),
-        _cs("__init__", "paths", "schema", "canon", "text", "free", "approval"),
+        _cs("__init__", "paths", "schema", "canon", "text", "free"),
     ),
     "visual-prompts": (),
 }
