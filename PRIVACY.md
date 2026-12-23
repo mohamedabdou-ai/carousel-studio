@@ -24,7 +24,7 @@ This happens only in Claude Code on your own computer. The report goes to the au
 - **To stop it,** say "stop the stats" or «وقّف الإحصائيات». The random number and the counts on your computer are deleted, and nothing is counted or sent again. `CAROUSEL_STUDIO_STATS=off` or `DO_NOT_TRACK=1` in your environment also keeps it off.
 - **To see it,** say "show me the stats" or «وريني الإحصائيات», and Claude prints exactly what would be sent. It is kept in `.carousel-studio-stats.json` in your home folder.
 - **In the Claude app and Cowork nothing is reported by itself.** The "Report a problem" link opens a short form on the author's website. When you press send we get what you type there and what the form shows you: the version, the code and place of the fault, and the name of your browser.
-- **On the website,** the server log sees your IP address, as with any visit. It is not kept with the report. Reports are deleted after 12 months.
+- **On the website,** the server log sees your IP address, as with any visit. It is not kept with the report. Reports are deleted after 12 months, and the random number, which is kept only in hashed form, 12 months after its last report.
 - The author also sees the totals that Anthropic's plugin directory shows publishers (installs, active accounts, versions), and the traffic and download counters that GitHub keeps for the repository.
 
 ## Where things run
