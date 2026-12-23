@@ -96,7 +96,7 @@ jobs:
       - name: Studio UI logic
         run: node --test "tests/unit/js/ui/*.test.mjs"
       - name: Engine
-        run: npm run -s test:core
+        run: node tests/unit/js/core/run.mjs --lib real
       - name: JavaScript and Python give the same verdicts
         run: node tests/conformance/run_js.mjs --out tests/conformance/.verdicts.js.json && python tests/conformance/run_py.py --compare tests/conformance/.verdicts.js.json
       - name: Defect corpus (every planted defect is found) and clean corpus (no false BLOCK), in both engines
@@ -111,6 +111,10 @@ jobs:
           npm run test:icons
           npm run test:visual
           npm run test:marks
+      # The second half of test:core. Its own step, last: it measures glyphs, so a difference in the runner's text drawing must not hide the steps above.
+      - name: Mixed Arabic and Latin lines in the shipped looks
+        if: ${{ !cancelled() }}
+        run: node tests/unit/js/core/run.mjs --lib real --real-presets --cases mixed-render
 
   browser:
     name: Browser tests
