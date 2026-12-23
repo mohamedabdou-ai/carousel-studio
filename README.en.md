@@ -44,7 +44,7 @@ Free and open source, and it runs in the Claude app on desktop, web and phone, i
 
 Four things change from your first post:
 
-1. **A look of your own, on every post.** Send your logo, photo and colours once, see two proposals on a topic from your field and pick one. Or say «الشكل ده شكلي» (this is my look) after a post you like, or send pictures of your old posts. From then on every carousel comes out with your cover, colours, type and cards, while the words, the kind of each slide and the logo of the product you talk about change with the topic.
+1. **A look of your own, on every post.** Send your logo, photo and colours once, see two looks on the same words and pick one. Or say «الشكل ده شكلي» (this is my look) after a post you like, or send pictures of your old posts. From then on every carousel comes out with your cover, colours, type and cards, while the words, the kind of each slide and the logo of the product you talk about change with the topic.
 2. **A whole carousel from one message.** Write "a carousel about this" with a link, an idea, a picture or a PDF. You get every slide in one picture, the moving cover, the caption, two alternative cover headlines and the source of each number. Answer with a word: «تمام» (fine), «غيّر كذا» (change this) or «انشر» (publish).
 3. **Publish the way you choose.** In Claude Code on a computer: from your own browser while you are signed in, through a publishing service you connect, or by hand. You see one card with exactly what will go out, and nothing is posted before you say «انشر».
 4. **Asked once.** Your look, how you publish, the cover's motion and how posts end are settled while you set up your brand and never asked again. Change any of them with a sentence, such as «غيّر هويتي» (change my look) or «غيّر طريقة النشر» (change how I publish).
@@ -55,6 +55,7 @@ Four things change from your first post:
 **Sharper and lighter too:**
 
 - A Studio page is more than a third lighter and holds this post only. Your brand notes and your other pictures stay in your files.
+- A cover in one of the ready-made styles carries a drawing of your topic when you ask for the post in one message.
 - Screenshots are cropped exactly where you say and stay that way after every edit.
 - A figure you vouched for does not come back as a warning when you reword the sentence around it.
 - English words, brackets and slashes inside an Arabic sentence sit where they should, version names included.

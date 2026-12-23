@@ -28,6 +28,7 @@ All notable changes to Carousel Studio (كاروسيل ستوديو) are recorde
 - **Product logos.** A product's logo is asked for once, kept by name with the brand and used whenever a post is about it. Without one the product's name is written instead.
 - **The one-message lane.** One recipe of under 8 KB replaces about 150 KB of reading for an ordinary post. It keeps the Arabic editor, a source for every claimed number (an unsupported figure is cut and named), every gate, the opened pictures and the approval card. Two agents work on an ordinary post, three when a claim needs checking; the pitch, the hook duel, the panel and the Creative Director stay in the guided lane.
 - **Publishing routes.** `browser`, `tool` or `manual`, saved per brand with the account or profile name. Written recipes cover a signed-in browser and connecting a service. The approval card carries a code: a change of word, account, file, order or time after the card asks for a new one. The scripts of the plugin still publish nothing and make no network request, and nobody asks for a password, code or key.
+- **A drawing on the cover of a ready-made look.** A post made from one message in one of the seven looks shows its topic in one large drawing under the headline. It steps aside when the headline needs the room, follows the words when you rewrite the cover, wears the season's colours in the Ramadan pack, and gives its place to your photo.
 - **What is new, once.** A brand from an earlier version gets one short note under its first post, with the choices it was never asked about. Skipping them saves the defaults.
 
 ### Fixed
@@ -47,6 +48,11 @@ All notable changes to Carousel Studio (كاروسيل ستوديو) are recorde
 - Words that sit under the page counter, a shape or other words on a hand-designed slide now stop the export. They used to pass every check.
 - The Brand Book reads with a dark palette too, writes countries and the kind of ending in words, and shows your saved look instead of a ready-made style.
 - The closing slide prints one call to action in all seven looks.
+- An approved post from the Ramadan pack keeps its approved layout. The greeting on it used to fail the check every time.
+- A drawing follows what the slide is about, not a question mark in its title, and the search knows shoes, jewellery, glasses, spices, cooling, charity and candles.
+- A range such as «من 7 إلى 9» breaks before «إلى», never after it.
+- In a look of your own the lines you broke by hand on the cover are kept while they fit, and no title leaves one short word alone in the middle.
+- A figure can be confirmed by the place written in the post file, and short ids for hook candidates are accepted.
 - A circled word stays readable on its own chip, and the marked words of a cover leave with their tails whole when it moves.
 - Brackets, slashes and version names keep their place inside an Arabic sentence.
 - A numbered step on a hand-designed slide no longer blocks a post that uses Arabic-Indic digits (١٢٣).
@@ -55,7 +61,7 @@ All notable changes to Carousel Studio (كاروسيل ستوديو) are recorde
 
 ### Under the hood
 
-- Engine `cs-2.1.0`. The seven looks draw every slide as 2.0 did.
+- Engine `cs-2.1.0`. The seven looks draw every slide as 2.0 did, except a cover that asks for a drawing and a numbered slide whose drawing covered its faint number.
 - A page carries its static parts compressed and its pictures as WebP when the copy cannot be told from the original. `--fonts current` keeps only the fonts of the post.
 - A skill carries only the shared modules its scripts use.
 - The browser steps of the checks on GitHub run independently, so one failure no longer hides the rest.
