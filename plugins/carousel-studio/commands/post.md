@@ -13,4 +13,4 @@ Make a single Instagram post with the `carousel-create` skill, using `format: si
 
 Same thing in plain words: «اعملي بوست عن…» · «عايز بوست» · «بدّي بوست» · «ابغى بوست» · "make a single post about…".
 
-Keep the single-post format (one poster), but use carousel-create's router and role boundaries: lock hook/style before art; QA runs final export and vetoes BLOCKs; a fresh Creative Director reviews before the Design handoff. Publishing follows the creator's manual/tool choice and named accounts/platforms, never an assumed destination.
+Keep the single-post format (one poster), but use carousel-create's router and role boundaries: lock hook/style before art; QA runs final export and vetoes BLOCKs; a fresh Creative Director reviews before the Design handoff. Use the onboarding route for the named account and platform. In Claude Code on a computer, browser or service posting requires «انشر» on the exact card. By hand is the default and works everywhere.

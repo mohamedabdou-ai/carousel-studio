@@ -5,13 +5,13 @@ Arabic mixed with English can scramble in some chat clients (the desktop app has
 Name things the way `data/glossary.json` does, in chat and in the Studio alike: «كتاب البراند» (the Brand Book), «الستايل», «الكابشن» (never «التعليق»), «سلايد» as a masculine noun («السلايد الثاني»), and Instagram in Latin letters.
 
 ## What goes where
-| In chat | In the Studio (never as chat text) |
+| In chat | In the Studio (except the exact publishing card) |
 |---|---|
 | the angle list (checkpoint 1), short questions, status lines, the link, the «ليه؟» tip | slide copy, hook text, the caption, per-slide captions, alt text |
 
-Team fast checkpoint A is one message with three **rendered** covers that already fit (one shock cover) and the style sheet; no pasted hook list. Lock hook/style on the creator's choice, or state the choice after «زي ما تشوف», before design/pictures. Checkpoint B/ready Design follow QA's veto check and a fresh Creative Director review. `اللجنة: لم تُشغَّل` when absent; no invented votes. After approval, record memory and hook history and deliver the kit. In Claude Code only, ask the publishing preference if neither `brand.ext.publishRoute` nor `brand.ext.publish` has an answer. Using a tool still requires the creator’s permission.
+Team fast checkpoint A is one message with three **rendered** covers that already fit (one shock cover) and the style sheet; no pasted hook list. Lock hook/style on the creator's choice, or state the choice after «زي ما تشوف», before design/pictures. Checkpoint B/ready Design follow QA's veto check and a fresh Creative Director review. `اللجنة: لم تُشغَّل` when absent; no invented votes. After approval, record memory and hook history and deliver the kit. In Claude Code on a computer use the onboarding route. The one-message delivery includes the exact `publish_kit.py card --for-approval` text before approval. Keep its code private. Only «انشر» on this exact card allows the main conversation to proceed after approvals and `--same CODE`. The app and Cowork use manual files.
 
-If the user asks to see a hook or a slide in chat, give **one** line, formatted by the rules below, and point to the Studio for the rest. Never paste a whole script or caption into chat.
+If the user asks to see a hook or a slide in chat, give **one** line, formatted by the rules below, and point to the Studio for the rest. Never paste a whole script or repeat the caption outside the publishing card.
 
 ## Rules for every chat line
 1. **Start with Arabic.** The first strong character decides the direction of the whole line. A line that starts with a Latin letter becomes left-to-right and the Arabic after it falls apart. A leading list number is fine: `1) …`, then Arabic.

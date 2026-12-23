@@ -20,6 +20,9 @@ workspace (CS_WORKSPACE or ~/CarouselStudio). Commands:
     capsule        --slug S       the <=1,500-byte brand capsule for Project instructions
     snapshot-hash  --slug S
     import         --file brand.json [--overwrite]
+    questions      --slug S [--defaults] [--host code|app|cowork]   missing choices or the onboarding close
+    whats-new      --slug S [--host code|app|cowork]   the 2.1 message, once
+    answer         --slug S --id ID --value V   save a standing answer
     approve        --slug S       stamp the Brand Book approval (version, approvedAt)
     remember       --slug S (--json ENTRY | --file F)   append a post to the creative team's memory (last 30, newest last)
     record-hook    --slug S --spec FILE [--approved]   record the design-approved hook
@@ -58,7 +61,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _cs import CSError, canon, hook_history, looks, paths, schema  # noqa: E402
+from _cs import CSError, canon, hook_history, looks, paths, route as routes, schema  # noqa: E402
 import presenter_assets as presenter  # noqa: E402
 
 paths.ensure_utf8_stdio()
@@ -1126,74 +1129,149 @@ def cmd_pose_edit(args):
     return EXIT_OK
 
 
-# ----------------------------------------------------------------------------- opening questions
-# The questions a post opens with are asked once and kept in the brand: `questions` says which the brand still lacks, `answer` saves one.
-# Everything lives in the brand's own fields (`locale.*`, `ext.*`), no schema change, so a brand written by 2.0 still loads on 1.2.0.
-# "ask" is an answer too: the creator chose to be asked each time, and that is not asked again.
+# ----------------------------------------------------------------------------- standing choices
+def _five(eg, gulf, levant, msa, en):
+    return dict(zip(DIALECTS, (eg, gulf, levant, msa, en), strict=True))
+
+
+# The old look menu remains available by request. It is never a second onboarding question.
 OPENING_QUESTIONS = {
+    "fixed-look": {"path": "ext.identityChoice", "values": ("kit", "posts", "later"), "default": "later",
+                   "ask": _five("تحب نعمل شكلك الثابت دلوقتي، ناخده من بوستاتك، ولا بعدين؟",
+                                "تبي نجهّز شكلك الثابت الحين، ناخذه من منشوراتك، أو بعدين؟",
+                                "بدك نجهّز شكلك الثابت هلّق، ناخده من منشوراتك، ولا بعدين؟",
+                                "هل نجهّز شكلك الثابت الآن، أم نستمدّه من منشوراتك، أم نؤجّله؟",
+                                "Create your signature look now, use your own past posts, or leave it for later?")},
+    "publish-route": {"path": "ext.publishRoute", "values": ("browser", "tool", "manual"), "default": "manual",
+                      "host": "Claude Code", "ask": paths.read_json(paths.data_path("publish-card.json"))["route"]["question"]},
+    "cover-kind": {"path": "ext.coverKind", "values": ("video", "still", "ask"), "default": "video",
+                   "ask": _five("تحب الغلاف يتحرك ولا يبقى صورة ثابتة؟", "تبي الغلاف يتحرك أو يكون صورة ثابتة؟",
+                                "بدك الغلاف يتحرّك ولا يضلّ صورة ثابتة؟", "هل تفضّل غلافًا متحركًا أم صورة ثابتة؟",
+                                "A moving cover or a still image?")},
+    "dialect": {"path": "locale.dialect", "values": DIALECTS, "default": "eg",
+                "ask": _five("نكتب بأنهي لهجة؟", "بأي لهجة تبي نكتب؟", "بأي لهجة بدك نكتب؟", "بأي لهجة نكتب؟", "Which dialect should we write in?")},
+    "digits": {"path": "locale.digits", "values": ("western", "arabic-indic"), "default": "western",
+               "ask": _five("نكتب الأرقام زي 123 ولا تحب الأرقام الهندية؟", "تبي الأرقام مثل 123 أو بالأرقام الهندية؟",
+                            "بدك الأرقام متل 123 ولا بالأرقام الهندية؟", "هل تفضّل الأرقام مثل 123 أم الأرقام الهندية؟",
+                            "Western digits like 123 or Arabic-Indic digits?")},
+    "logo": {"path": "ext.logoChoice", "values": ("show", "hide", "ask"), "default": "show",
+             "ask": _five("نظهر اللوجو على السلايدات؟", "تبي الشعار يظهر على الشرائح؟", "بدك نبيّن الشعار عالشرائح؟",
+                          "هل تريد إظهار الشعار على الشرائح؟", "Show your logo on the slides?")},
+    "cta-kind": {"path": "ext.ctaKind", "values": ("topic", "save", "send", "question", "keyword-dm", "follow", "ask"), "default": "topic",
+                 "ask": _five("نختم حسب الموضوع، ولا نطلب حفظ، إرسال، إجابة، كلمة في الكومنت أو متابعة؟",
+                              "نختم حسب الموضوع، أو نطلب حفظ، إرسال، إجابة، كلمة في التعليق أو متابعة؟",
+                              "منختم حسب الموضوع، ولا منطلب حفظ، إرسال، جواب، كلمة بالتعليق أو متابعة؟",
+                              "هل نختار خاتمة تناسب الموضوع، أم نطلب الحفظ أو الإرسال أو الإجابة أو كلمة في التعليق أو المتابعة؟",
+                              "Choose the ending by topic, or always ask for a save, send, answer, comment keyword or follow?")},
+    "first-comment": {"path": "ext.firstComment", "values": ("write", "skip", "ask"), "default": "skip",
+                      "ask": _five("أكتب لك أول كومنت مع كل بوست؟", "تبي أكتب لك أول تعليق مع كل منشور؟",
+                                   "بدك أكتب لك أول تعليق مع كل منشور؟", "هل أكتب لك أول تعليق مع كل منشور؟", "Write a first comment for every post?")},
     "look": {"path": "ext.styleChoice", "values": ("creator", "notebook", "poster", "swiss", "interface", "heritage", "presence", "ask"),
-             "ask": {"eg": "تحب الستايل ثابت (صانع المحتوى / دفتر ملاحظات / بوستر / سويس / واجهة / تراثي / حضور) ولا أعرضلك الاختيار كل مرة؟",
-                     "msa-white": "هل تريد أسلوبًا ثابتًا (صانع المحتوى أو دفتر ملاحظات أو بوستر أو سويس أو واجهة أو تراثي أو حضور) أم أعرض عليك الاختيار كل مرة؟",
-                     "en": "Keep one look (creator, notebook, poster, swiss, interface, heritage or presence), or choose each time?"}},
-    "dialect": {"path": "locale.dialect", "values": DIALECTS,
-                "ask": {"eg": "نكتب بأنهي لهجة؟", "msa-white": "بأي لهجة نكتب؟", "en": "Which dialect do we write in?"}},
-    "digits": {"path": "locale.digits", "values": ("western", "arabic-indic"),
-               "ask": {"eg": "الأرقام 1 2 3 ولا ١ ٢ ٣؟", "msa-white": "هل تفضّل الأرقام 1 2 3 أم ١ ٢ ٣؟", "en": "Western digits (1 2 3) or Arabic-Indic (١ ٢ ٣)?"}},
-    "cover-kind": {"path": "ext.coverKind", "values": ("video", "still", "ask"),
-                   "ask": {"eg": "الغلاف يتحرك (فيديو) ولا صورة ثابتة؟", "msa-white": "هل يكون الغلاف متحركًا (فيديو) أم صورة ثابتة؟",
-                           "en": "A moving cover (video) or a still one?"}},
-    "logo": {"path": "ext.logoChoice", "values": ("show", "hide", "ask"),
-             "ask": {"eg": "اللوجو يظهر على السلايدات؟", "msa-white": "هل يظهر الشعار على الشرائح؟", "en": "Show the logo on the slides?"}},
-    "cta-kind": {"path": "ext.ctaKind", "values": ("save", "send", "question", "keyword-dm", "follow", "ask"),
-                 "ask": {"eg": "الدعوة في آخر سلايد دايمًا إيه: حفظ، إرسال، سؤال، كلمة في الكومنت ولا متابعة؟",
-                         "msa-white": "ما الدعوة الثابتة في آخر شريحة: حفظ أو إرسال أو سؤال أو كلمة في التعليق أو متابعة؟",
-                         "en": "What should the last slide always ask: save, send, a question, a comment keyword or follow?"}},
-    "first-comment": {"path": "ext.firstComment", "values": ("write", "skip", "ask"),
-                      "ask": {"eg": "أكتبلك أول كومنت مع كل بوست؟", "msa-white": "هل أكتب لك أول تعليق مع كل منشور؟", "en": "Write a first comment with every post?"}},
-    "publish-route": {"path": "ext.publishRoute", "alsoAnswered": ("ext.publish",), "values": (), "host": "Claude Code",
-                      "ask": {"eg": "بتنشر إزاي؟ بإيدك ولا بأداة متوصّلة؟", "msa-white": "كيف تنشر؟ بنفسك أم بأداة متصلة؟",
-                              "en": "How do you publish: by hand or through a connected tool?"}},
+             "default": "ask", "ask": _five(
+                 "تختار صانع المحتوى، دفتر ملاحظات، بوستر، سويس، واجهة، تراثي، حضور ولا نختار كل مرة؟",
+                 "تبي صانع المحتوى، دفتر ملاحظات، بوستر، سويس، واجهة، تراثي، حضور أو نختار كل مرة؟",
+                 "بدك صانع المحتوى، دفتر ملاحظات، بوستر، سويس، واجهة، تراثي، حضور ولا منختار كل مرة؟",
+                 "هل تختار صانع المحتوى، دفتر ملاحظات، بوستر، سويس، واجهة، تراثي، حضور أم نختار في كل مرة؟",
+                 "Keep one look (creator, notebook, poster, swiss, interface, heritage or presence), or choose each time?")},
 }
+
+CLOSING = _five(
+    "دلوقتي تقدر تعمل كاروسيل من رسالة واحدة.\nولو حابب، قول «وريني أغلفة» أو «بالفريق كله».\nالنشر بأمر منك محتاج Claude Code على الكمبيوتر. وللتغيير قول «غيّر طريقة النشر» أو «غيّر هويتي».",
+    "الحين تقدر تسوي كاروسيل برسالة وحدة.\nوتقدر تقول «ورّني أغلفة» أو «بالفريق كله».\nالنشر بأمرك يحتاج Claude Code على الكمبيوتر. للتغيير قل «غيّر طريقة النشر» أو «غيّر هويتي».",
+    "هلّق فيك تعمل كاروسيل برسالة وحدة.\nوفيك تقول «فرجيني أغلفة» أو «بالفريق كله».\nالنشر بأمرك بدّه Claude Code عالكمبيوتر. للتغيير قول «غيّر طريقة النشر» أو «غيّر هويتي».",
+    "يمكنك الآن إعداد كاروسيل برسالة واحدة.\nجرّب «أرني أغلفة» أو «بالفريق كله».\nالنشر بأمرك يتطلب Claude Code على الكمبيوتر. للتغيير قل «غيّر طريقة النشر» أو «غيّر هويتي».",
+    "You can now make a carousel with one message.\nTry “show me covers” or “with the whole team”.\nPublishing by command needs Claude Code on a computer. Say “change how I publish” or “change my look” anytime.")
 
 
 def opening_status(brand):
-    """{id: saved value or None} for every opening question; the route is answered by either of its two homes."""
+    """Read the old and new answers without putting the identity's artwork in the reply."""
+    ext = brand.get("ext") or {}
     out = {}
     for qid, q in OPENING_QUESTIONS.items():
-        value = None
-        for path in (q["path"],) + tuple(q.get("alsoAnswered", ())):
-            try:
-                found = get_path(brand, path)
-            except Fail:
-                found = None
-            if found not in (None, "", {}):
-                value = found
-                break
-        out[qid] = value
+        section, key = q["path"].split(".")
+        out[qid] = (brand.get(section) or {}).get(key) or None
+    # A summary needs the choice only. Profile names and limits belong in the checked route command.
+    out["publish-route"] = (routes.read(brand) or {}).get("kind")
+    if ext.get("identity"):
+        out["fixed-look"] = ext.get("identityChoice") or "kit"
+    elif ext.get("savedLook") or (out["look"] and out["look"] != "ask"):
+        out["fixed-look"] = out["fixed-look"] or out["look"] or "kit"
     return out
 
 
-def cmd_questions(args):
-    """Which opening questions this brand has not answered yet (ask only those, and never what the creator's message already says)."""
-    brand = load_brand(args, args.slug)
+def _opening_language(brand):
+    locale = brand.get("locale") or {}
+    ui = locale.get("uiDialect") or locale.get("dialect")
+    return ui if ui in DIALECTS else "eg"
+
+
+def _pending(brand, host):
     status = opening_status(brand)
-    ui = (brand.get("locale") or {}).get("uiDialect") or (brand.get("locale") or {}).get("dialect") or "eg"
-    lang = ui if ui in ("eg", "en") else "msa-white"
+    lang = _opening_language(brand)
     pending = []
-    lines = []
+    visual_done = ((brand.get("onboarding") or {}).get("sections") or {}).get("visual") in ("done", "skipped")
     for qid, q in OPENING_QUESTIONS.items():
-        if status[qid] is not None:
+        if qid == "look" or status[qid] is not None or ("host" in q and host != "code"):
             continue
-        entry = {"id": qid, "path": q["path"], "values": list(q["values"]), "ask": q["ask"][lang]}
-        label = qid
+        if qid == "logo" and visual_done and not (brand.get("visual") or {}).get("logo"):
+            continue
+        entry = {"id": qid, "path": q["path"], "values": list(q["values"]), "default": q["default"], "ask": q["ask"][lang]}
         if "host" in q:
             entry["host"] = q["host"]
-            label += " (%s %s)" % (q["host"], "only" if lang == "en" else "فقط")
         pending.append(entry)
-        lines.append("%s — %s" % (label, entry["ask"]))
-    answered = {qid: v for qid, v in status.items() if v is not None}
-    text = "\n".join(lines) or "كل أسئلة البداية متجاوبة"
-    emit(args, {"ok": True, "slug": args.slug, "ask": pending, "answered": answered}, text)
+    return pending, {qid: v for qid, v in status.items() if v is not None}
+
+
+def _stamp_opening(args, brand, *, defaults=False):
+    """One locked write for a skip or the one-time upgrade notice."""
+    stamp = now_iso()
+    ext = brand.setdefault("ext", {})
+    seen = ext.setdefault("seen", {})
+    changed = "2.1" not in seen
+    seen.setdefault("2.1", stamp)
+    if defaults:
+        for qid, value in opening_status(brand).items():
+            if qid == "look" or value is not None:
+                continue
+            q = OPENING_QUESTIONS[qid]
+            if qid == "publish-route":
+                routes.apply(brand, routes.build(q["default"], now=stamp))
+            else:
+                set_path(brand, q["path"], q["default"])
+            changed = True
+    if changed:
+        brand["updatedAt"] = stamp
+        check_or_fail(brand)
+        save_brand(args, brand)
+
+
+def cmd_questions(args):
+    """List unanswered choices. With --defaults, save the missing answers together and print the onboarding close."""
+    brand = load_brand(args, args.slug)
+    lang = _opening_language(brand)
+    if args.defaults:
+        _stamp_opening(args, brand, defaults=True)
+    pending, answered = _pending(brand, args.host)
+    lines = []
+    for q in pending:
+        label = q["id"]
+        if "host" in q:
+            label += " (%s %s)" % (q["host"], "only" if lang == "en" else "فقط")
+        lines.append("%s — %s" % (label, q["ask"]))
+    text = CLOSING[lang] if args.defaults else "\n".join(lines) or ("All choices saved." if lang == "en" else "كل الاختيارات محفوظة.")
+    emit(args, {"ok": True, "slug": args.slug, "ask": pending, "answered": answered, "closing": CLOSING[lang]}, text)
+    return EXIT_OK
+
+
+def cmd_whats_new(args):
+    """Show the 2.1 changes once, with the first two missing choices. They are optional and never delay the post; the others keep their defaults."""
+    brand = load_brand(args, args.slug)
+    if "2.1" in ((brand.get("ext") or {}).get("seen") or {}):
+        return EXIT_OK
+    pending = _pending(brand, args.host)[0][:2]
+    text = "\n".join([CLOSING[_opening_language(brand)], *(q["ask"] for q in pending)])
+    _stamp_opening(args, brand)
+    emit(args, {"ok": True, "slug": args.slug, "ask": pending, "text": text}, text)
     return EXIT_OK
 
 
@@ -1446,7 +1524,9 @@ def build_parser():
     add("backfill-hooks", cmd_backfill_hooks, slug)
     add("learn-hooks", cmd_learn_hooks, slug, (("--file",), {"required": True}))
     add("memory", cmd_memory, slug)
-    add("questions", cmd_questions, slug)
+    host = (("--host",), {"choices": ("code", "app", "cowork"), "default": "code", "help": "only Claude Code offers publishing by command"})
+    add("questions", cmd_questions, slug, host, (("--defaults",), {"action": "store_true", "help": "save every missing default"}))
+    add("whats-new", cmd_whats_new, slug, host)
     add("answer", cmd_answer, slug, (("--id",), {"required": True, "choices": tuple(OPENING_QUESTIONS), "help": "the opening question answered"}),
         (("--value",), {"required": True}))
     add("look-save", cmd_look_save, slug, (("--file",), {"required": True, "help": "the brief the creator approved"}),
@@ -1469,7 +1549,7 @@ def build_parser():
 def main(argv=None):
     args = build_parser().parse_args(argv)
     if args.cmd in ("get", "set", "save-section", "resume", "validate", "migrate", "capsule", "snapshot-hash",
-                    "approve", "remember", "memory", "questions", "answer", "record-hook", "backfill-hooks", "learn-hooks",
+                    "approve", "remember", "memory", "questions", "whats-new", "answer", "record-hook", "backfill-hooks", "learn-hooks",
                     "pose-add", "pose-list", "pose-remove", "pose-frequency", "look-save", "look-show", "look-clear") and not args.slug:
         sys.stderr.write("cs-error: E_USAGE: %s needs --slug\n" % args.cmd)
         return EXIT_USAGE
@@ -1478,7 +1558,7 @@ def main(argv=None):
             args.dir = paths.post_workspace(args.spec)  # resolve once, before locking the brand we will update
         writes_existing = ("set", "save-section", "migrate", "approve", "remember", "answer", "record-hook", "backfill-hooks", "learn-hooks",
                            "pose-add", "pose-remove", "pose-frequency", "look-save", "look-clear")
-        if args.cmd in writes_existing:
+        if args.cmd in writes_existing or args.cmd == "whats-new" or (args.cmd == "questions" and args.defaults):
             with brand_lock(existing_brand_path(args, args.slug)):
                 rc = args.func(args)
         else:

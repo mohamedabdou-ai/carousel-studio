@@ -19,4 +19,4 @@ How files reach the service, what a failed step allows you to retry, plan limits
 5. Offer the per-file alt texts for the creator to add in the app.
 
 ## Never
-Call the tool before the yes, for any purpose; send a key through chat; add a platform the creator did not name; reuse an old upload for a new kit.
+Send files, stage a draft or validate a post before «انشر» on its card. Never take a password, code or key, add an unnamed platform or reuse an old upload. Setup may list accounts read-only as described in `connect.md`.

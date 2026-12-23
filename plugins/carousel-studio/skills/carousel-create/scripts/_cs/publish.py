@@ -743,8 +743,14 @@ def build_handoff(post_dir, spec: dict, brand, *, now=None, first_comment=None, 
             previous = None
     if first_comment and routes.looks_secret(first_comment, words=False):
         raise CSError("E_USAGE", "the first comment looks like a key or a token. The plugin never carries a secret: keep it in the tool's own settings")
+    chosen = route_for_handoff(brand)
+    browser = (chosen or {}).get("kind") == "browser"
+    destinations = platforms or (["instagram"] if browser else (chosen or {}).get("platforms")) or ["instagram"]
+    if browser and (len(destinations) != 1 or destinations[0] not in ("instagram", "tiktok")):
+        raise CSError("E_USAGE", "a browser card is for one post: name Instagram or TikTok")
     alt = load_alt(post_dir)
-    video = bool(manifest.get("video"))
+    # In photo mode send the checked poster in place of the video, including on the card and in live comparisons.
+    video = bool(manifest.get("video")) and not (browser and destinations[0] == "tiktok")
     caption = (pp["kit"] / "caption.txt").read_text(encoding="utf-8").rstrip("\n")
     if pp["publish"].exists():
         shutil.rmtree(pp["publish"])
@@ -771,14 +777,13 @@ def build_handoff(post_dir, spec: dict, brand, *, now=None, first_comment=None, 
     carried = (previous or {}).get("schedule") if previous and (previous.get("kit") or {}).get("designFingerprint") == manifest["fingerprints"]["design"] else None
     schedule = _schedule(schedule_at, timezone_name, now) if schedule_at else (carried or {"mode": "now"})
     comment = first_comment if first_comment is not None else ((previous or {}).get("firstComment") or {}).get("text")
-    chosen = route_for_handoff(brand)
     derived = derived_content(spec, brand, alt, caption, chosen)
     handoff = {
         "handoffVersion": HANDOFF_VERSION,
         "post": {"id": spec.get("id"), "format": spec.get("format") or "carousel", "dialect": (spec.get("locale") or {}).get("dialect"), "revision": spec.get("rev")},
         "kit": {"revision": manifest["revision"], "scriptFingerprint": manifest["fingerprints"]["script"], "designFingerprint": manifest["fingerprints"]["design"],
                 "exportedAt": manifest["exportedAt"], "verdict": "green"},
-        "platforms": [{"name": p, "kind": "single" if spec.get("format") == "single" else "carousel"} for p in (platforms or (chosen or {}).get("platforms") or ["instagram"])],
+        "platforms": [{"name": p, "kind": "single" if spec.get("format") == "single" else "carousel"} for p in destinations],
         "primaryVariant": primary,
         "files": lists[primary],
         "alternates": {v: rows for v, rows in lists.items() if v != primary},
@@ -808,13 +813,9 @@ TEXT_FILES = ("caption.txt", "alt-text.txt", "alt-text-post.txt")
 
 def route_for_handoff(brand):
     """The saved route, filtered on every read: a value an older tool put there that looks like a secret never reaches the card or the handoff."""
-    saved = routes.read(brand)
+    saved = routes.read(brand, checked=True)
     if not saved:
         return None
-    if isinstance((brand.get("ext") or {}).get("publishRoute"), dict):
-        problems = routes.check(saved)
-        if problems:
-            raise CSError("E_USAGE", "the saved route cannot be used (%s): save it again with publish_kit.py route --set" % problems[0])
     return {k: saved[k] for k in routes.KEYS if k in saved and k != "savedAt"}
 
 
@@ -890,11 +891,15 @@ def handoff_differs(post_dir, spec: dict, brand, handoff: dict) -> str | None:
     """The name of the first thing the handoff shows that no longer matches its source (the brand's route and handle, the final alt text, the post's
     caption), or None."""
     try:
+        route = route_for_handoff(brand)
+    except CSError:
+        return "route"
+    try:
         alt = load_alt(post_dir)
         caption = (post_paths(post_dir)["kit"] / "caption.txt").read_text(encoding="utf-8").rstrip("\n")
-        now = derived_content(spec, brand, alt, caption, route_for_handoff(brand))
+        now = derived_content(spec, brand, alt, caption, route)
     except (CSError, OSError, ValueError, KeyError):
-        return "route" if not brand else "alt text"
+        return "alt text"
     labels = {"route": "route", "account": "account", "altText": "alt text", "caption": "caption", "hashtags": "hashtags", "commentKeyword": "comment keyword",
               "aiLabel": "AI label", "claimsSetAside": "claims"}
     for key, label in labels.items():
@@ -908,6 +913,8 @@ def route_line(route, dialect):
         return say("labels", "routeManual", dialect)
     if route["kind"] == "manual":
         return say("labels", "routeManual", dialect)
+    if route["kind"] == "browser":
+        return say("labels", "routeBrowser", dialect, profile=route["profile"])
     if not route.get("tool"):
         return say("labels", "routeToolUnnamed", dialect)           # a 1.2.0 brand: the creator said "tool" and never named it
     if route.get("profile"):

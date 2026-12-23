@@ -332,7 +332,7 @@ Branch only · 1 yes (colours and fonts exist) · 2 no (use the starter). *Why:*
 - msa-white: لا توجد أداة صور متصلة الآن، فسأكمل بأقرب وضعية لديك.
 - en: No image tool is connected, so I'll continue with your nearest pose.
 
-#### VI-17 · a personal look from posts you like (optional, asked once)
+#### VI-17 · inspiration from other creators (only on request, asked once)
 `ext.savedLook` (saved by `brand_io.py look-save` after the creator approves the trait sheet) · yes or later. *Why:* a few posts you like can become a style of your own; only measurable traits are taken, never words, logos or pictures.
 - eg: عايز ستايل مخصوص ليك؟ ابعتلي 3 بوستات أو أكتر عجبوك من صنّاع مختلفين (اتنين على الأقل)، وأنا باخد منهم الألوان والخطوط والإيقاع بس، من غير كلام ولا لوجو ولا صور. أو قول «بعدين».
 - gulf: تبي ستايل خاص فيك؟ أرسل لي 3 بوستات أو أكثر عجبتك من صنّاع مختلفين (اثنين على الأقل)، وأنا آخذ منها الألوان والخطوط والإيقاع بس، بدون كلام ولا شعار ولا صور. أو قل «بعدين».
@@ -372,13 +372,13 @@ Input for `palette.py --mood`; not stored. *Why:* it picks the palette family; y
 - msa-white: بماذا تشعر أن علامتك أقرب؟ 1. جريئة 2. هادئة 3. دافئة 4. باردة 5. ترابية 6. مرحة 7. فاخرة. وإن كان لديك لون تحبه فاذكره.
 - en: Which mood fits your brand? 1. Bold 2. Calm 3. Warm 4. Cool 5. Earthy 6. Playful 7. Luxury. Tell me a colour you love if there is one.
 
-#### VI-10 · pick the look
+#### VI-10 · browse the seven looks only on request
 `visual.presetId`, `visual.presetAlternates` · a number on the choice board. *Why:* you see your own hook in each look before choosing.
-- eg: اختار الشكل اللي عجبك من الصفحة: رقم من 1 لـ6. والتاني والتالت هيبقوا بدايل.
-- gulf: اختر الشكل اللي عجبك من الصفحة: رقم من 1 إلى 6. والثاني والثالث يكونون بدايل.
-- levant: اختار الشكل اللي عجبك من الصفحة: رقم من 1 لـ6. والتاني والتالت رح يكونوا بدايل.
-- msa-white: اختر الشكل الذي أعجبك من الصفحة: رقمًا من 1 إلى 6. ويكون الثاني والثالث بديلين.
-- en: Pick the look you like on the page: a number from 1 to 6. The next two become your alternates.
+- eg: اختار الشكل اللي عجبك من الصفحة: رقم من 1 لـ7. والتاني والتالت هيبقوا بدايل.
+- gulf: اختر الشكل اللي عجبك من الصفحة: رقم من 1 إلى 7. والثاني والثالث يكونون بدايل.
+- levant: اختار الشكل اللي عجبك من الصفحة: رقم من 1 لـ7. والتاني والتالت رح يكونوا بدايل.
+- msa-white: اختر الشكل الذي أعجبك من الصفحة: رقمًا من 1 إلى 7. ويكون الثاني والثالث بديلين.
+- en: Pick the look you like on the page: a number from 1 to 7. The next two become your alternates.
 
 #### VI-11 · locks
 `visual.locks[]` · up to 20 token paths. *Why:* a locked item survives occasion overlays and per-post changes.
@@ -455,3 +455,19 @@ Consent to read the results of past posts, to fill `hooks.familyPriors`. *Why:* 
 - levant: إذا حدا كتب الكلمة المطلوبة بالتعليقات، عندك رد تلقائي يبعتله الملف؟
 - msa-white: إذا كتب أحدهم الكلمة المطلوبة في تعليق، هل يصله الملف في رد تلقائي؟
 - en: If someone comments with the keyword, does an automatic reply send them the file?
+
+## Step 7 · Standing answers
+
+Use `brand_io.py questions --slug S --format json` as the five-dialect question bank for this group. Follow `sections.md` §4.7 for pairing and host selection. Use the exact `ask` strings. Keep ids and defaults out of chat.
+
+| Choice | What to save when they answer | On «عدّي» |
+|---|---|---|
+| `fixed-look` | `kit` now, `posts` from their own posts, `later`. Follow `identity.md`. | `later` |
+| `publish-route` | browser, service, by hand, in that order. Save with `publish_kit.py route`. Omit in the app and Cowork. | `manual` |
+| `cover-kind` | `video` or `still` | `video` |
+| `dialect`, `digits` | reuse the language and number style already given | existing dialect, `western` |
+| `logo` | `show` or `hide`, only visibility | show if present |
+| `cta-kind` | `topic`, `save`, `send`, `question`, `keyword-dm` or `follow` | `topic` |
+| `first-comment` | `write` or `skip` | `skip` |
+
+A direct request for a shipped look still uses `look`. Keep an existing choice. Reuse all visual answers. Never repeat the publishing notice outside the route question.

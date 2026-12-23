@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Carousel Studio publish handoff",
-  "description": "publish/handoff.json: everything an assistant driving a publishing tool needs for one post, and nothing more. Closed on purpose: there is no field that could carry a key, a token or a password, and the route holds only the tool's name and the creator's profile name there. Written by _cs/publish.py from a current, sound kit; the pre-publish card is built from this file.",
+  "description": "publish/handoff.json holds the checked files and words for one post. A browser route names the account shown on the platform. Only a publishing service can have a tool name or staging. No credentials.",
   "x-sharedDefs": [],
   "type": "object",
   "additionalProperties": false,
@@ -273,11 +273,20 @@
         "null"
       ],
       "additionalProperties": false,
+      "required": ["kind"],
+      "anyOf": [
+        {"properties": {"kind": {"enum": ["manual", "tool"]}}},
+        {
+          "required": ["profile"],
+          "properties": {"kind": {"const": "browser"}, "tool": false, "staging": false}
+        }
+      ],
       "properties": {
         "kind": {
           "enum": [
             "manual",
-            "tool"
+            "tool",
+            "browser"
           ]
         },
         "tool": {
