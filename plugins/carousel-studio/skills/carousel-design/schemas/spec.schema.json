@@ -2999,6 +2999,11 @@
             },
             "locked": {
               "type": "boolean"
+            },
+            "from": {
+              "type": "string",
+              "pattern": "^[a-z0-9-]{1,40}:[0-9a-f]{16}$",
+              "description": "Written by identity.py: the template and the fingerprint of the page it made. A page changed by hand no longer matches and is left alone."
             }
           },
           "required": [

@@ -27,6 +27,8 @@ from . import CSError, canon, free, icons, paths, text
 KINDS = ("step", "number", "versus", "list", "tiles", "check", "quote", "statement", "bars", "menu", "prices", "shot", "photo", "timeline", "chat", "poster", "closing")
 CTA_ICONS = {"save": "bookmark", "send": "send", "question": "message-circle", "keyword-dm": "message-circle", "follow": "user-plus"}
 TONES = {"@cycle": ("field", "s1", "invert"), "@checker": ("field", None, None, "s1", None, "field"), "@first": ("field", None, "s1", None)}  # None = a plain card
+OTHER = {"tiles": ("list",), "timeline": ("list",), "check": ("list",), "list": ("tiles", "timeline"), "bars": ("menu",), "photo": ("shot",), "shot": ("photo",),
+         "number": ("step",), "step": ("statement",), "statement": ("step",)}  # kinds that may carry a slide none of its own templates can
 WIDE = 1.15  # width over height from which a picture counts as a wide one
 COPY = ("title", "headline", "body", "sub", "kicker", "bridge", "attribution", "number", "ord")  # the fields a page must show when the slide has them
 _VOID = ("br",)
@@ -332,14 +334,124 @@ def misfit(template: dict, slide: dict, ctx: dict) -> str | None:
     return None
 
 
-def choose(slide: dict, templates: list, ctx: dict, previous: str | None = None, used: dict | None = None) -> tuple:
-    """``(template, reasons)``: the one that fits, is not the page before it again, and was used least. The same input always gives the same answer."""
-    kind, used, reasons, fits = kind_of(slide), used or {}, {}, []
-    for order, t in enumerate(templates):
-        if t["kind"] == kind:
-            why = misfit(t, slide, ctx)
-            if why:
-                reasons[t["id"]] = why
-            else:
-                fits.append((t.get("shape", t["id"]) == previous, used.get(t["id"], 0), order, t))
-    return (min(fits, key=lambda f: f[:3])[3] if fits else None), reasons
+def choose(slide: dict, templates: list, ctx: dict, previous: str | None = None, used: dict | None = None, avoid=()) -> tuple:
+    """``(template, reasons)``: the one that fits, is not the page before it again, and was used least. The same input always gives the same answer.
+
+    ``templates`` are the identity's own; when none of them fits, the shipped ones of the same kind are tried, then the kinds in ``OTHER``."""
+    used, reasons, own = used or {}, {}, [t["id"] for t in templates]
+    pool = list(templates) + [t for t in shipped()["templates"] if t["id"] not in own]
+    for kind in (kind_of(slide),) + OTHER.get(kind_of(slide), ()):
+        for mine in (True, False):
+            fits = []
+            for order, t in enumerate(pool):
+                if t["kind"] != kind or (t["id"] in own) != mine or t["id"] in avoid:
+                    continue
+                why = misfit(t, slide, ctx)
+                if why:
+                    reasons[t["id"]] = why
+                else:
+                    fits.append((t.get("shape", t["id"]) == previous, used.get(t["id"], 0), order, t))
+            if fits:
+                return min(fits, key=lambda f: f[:3])[3], reasons
+    return None, reasons
+
+
+# ---- a whole post -------------------------------------------------------------------------------------------------------
+
+def look_hash(identity: dict) -> str:
+    """What the identity looks like, without the post history, the product logos and the approval."""
+    return canon.hash16({k: identity.get(k) for k in ("tokens", "chrome", "cover", "closing", "templates")})
+
+
+def snapshot(identity: dict, product: dict | None = None) -> dict:
+    """``style.identity``: the frozen copy one post carries (CONTRACT 6.4b)."""
+    snap = {"id": identity["id"], "rev": identity["rev"], "hash": look_hash(identity)}
+    snap.update({k: copy.deepcopy(identity[k]) for k in ("tokens", "chrome", "cover")})
+    if product:
+        snap["product"] = {k: product[k] for k in ("name", "assetId", "show", "ground") if product.get(k)}
+    return snap
+
+
+def _stamp(template_id: str, made: dict) -> str:
+    return "%s:%s" % (template_id, canon.fnv1a64(made["html"] + "\n" + made["css"]))
+
+
+def by_hand(slide: dict) -> bool:
+    """A page somebody designed or changed after ``compile_post`` made it."""
+    page = slide.get("free")
+    if not page or not page.get("html"):
+        return False
+    made_by = str(page.get("from") or "")
+    return made_by != _stamp(made_by.split(":")[0], {"html": page["html"], "css": page.get("css") or ""})
+
+
+def compile_post(spec: dict, identity: dict, *, product: dict | None = None, assets=(), avoid: dict | None = None) -> tuple:
+    """``(spec, report)``: a copy of the post in the creator's identity. No word of the copy changes.
+
+    It writes ``style.identity`` and, for every page but the cover, ``free`` from the template that fits. It leaves alone the page marked
+    ``visual.signature`` and every page a hand touched. ``product`` is one entry of the identity's ``products`` or None; ``assets`` are the identity's own
+    pictures as asset rows; ``avoid`` names templates a page may not take (``{"s03": ["step-b"]}``), for a page whose words did not fit once drawn.
+    """
+    out = copy.deepcopy(spec)
+    style, locale = out.setdefault("style", {}), out.get("locale") or {}
+    if not str(style.get("presetId") or "").startswith("identity@"):
+        style["overrides"] = {}
+    style.update(presetId="identity@1.0", identity=snapshot(identity, product))
+    if style.get("visualMode") in (None, "off"):
+        style["visualMode"] = "manual"
+    fresh = {a["id"]: a for a in assets}
+    out["assets"] = [fresh.pop(a.get("id"), a) for a in out.get("assets") or []] + list(fresh.values())
+    cover, base = identity["cover"], shipped()["base"]
+    ctx = {"dialect": locale.get("dialect") or "eg", "digits": locale.get("digits") or "western", "base": base, "photo": cover.get("photo"), "photoKind": cover.get("photoKind"),
+           "assets": {a.get("id"): a for a in out["assets"]}}
+    ctx["dir"] = "ltr" if ctx["dialect"] == "en" else "rtl"
+    used = {}
+    for row in (identity.get("recent") or [])[-2:]:
+        if row.get("postId") != out.get("id"):
+            for i in row.get("templates") or []:
+                used[i] = used.get(i, 0) + 1
+    report = {"slides": [], "left": [], "kept": [], "guessed": [], "signature": None, "templates": []}
+    previous = None
+    for slide in out["slides"]:
+        visual = slide.get("visual") or {}
+        named = (visual.get("anchor") or {}).get("icon") or (visual.get("anchor") or {}).get("object")
+        art = {} if named else topic_art(slide, ctx["dialect"])
+        if slide.get("type") == "cover":
+            if art and not named:
+                slide["visual"] = dict(visual, anchor=dict({"kind": "icon"}, **{k[5:]: v for k, v in art.items()}))
+                report["guessed"].append({"id": slide["id"], "icon": next(iter(art.values()))})
+            previous = "full"
+            continue
+        if visual.get("signature"):
+            report["signature"], previous = slide["id"], None
+            continue
+        if by_hand(slide):
+            report["kept"].append(slide["id"])
+            previous = None
+            continue
+        own = [t for t in identity.get("templates") or [] if t["id"] == identity.get("closing")] if slide.get("type") == "cta" else []
+        t, why = choose(slide, own or identity.get("templates") or [], ctx, previous, used, (avoid or {}).get(slide["id"], ()))
+        if not t:
+            slide.pop("free", None)
+            report["left"].append({"id": slide["id"], "kind": kind_of(slide), "why": why})
+            previous = None
+            continue
+        made = expand(t, slide, ctx)
+        wrong = free.check_slide(dict(slide, free={"html": made["html"], "css": made["css"]}))[0]
+        if wrong:
+            raise CSError("E_TEMPLATE", "template %s on %s: %s" % (t["id"], slide["id"], wrong[0]))
+        slide["free"] = {"html": made["html"], "css": made["css"], "from": _stamp(t["id"], made)}
+        visual = {k: v for k, v in visual.items() if k != "tone"}
+        if t.get("tone"):
+            visual["tone"] = t["tone"]
+        if visual:
+            slide["visual"] = visual
+        else:
+            slide.pop("visual", None)
+        used[t["id"]] = used.get(t["id"], 0) + 3  # a second look in the same post counts more than one in an earlier post
+        previous = t.get("shape", t["id"])
+        report["slides"].append({"id": slide["id"], "kind": t["kind"], "template": t["id"]})
+        report["templates"].append(t["id"])
+        if art and ("@topic" in t["html"]):
+            report["guessed"].append({"id": slide["id"], "icon": next(iter(art.values()))})
+    return out, report
