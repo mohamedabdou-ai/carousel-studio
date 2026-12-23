@@ -486,6 +486,7 @@ class OpeningQuestionTests(unittest.TestCase):
     cli = BrandIoTests.cli
     brand = BrandIoTests.brand
     new = BrandIoTests.new
+    write = BrandIoTests.write
 
     def asked(self):
         code, out, err = self.cli("questions", "--slug", "demo-brand", "--format", "json")
@@ -496,7 +497,9 @@ class OpeningQuestionTests(unittest.TestCase):
         self.new()
         first = self.asked()
         ids = [q["id"] for q in first["ask"]]
-        for qid in ("look", "cover-kind", "logo", "cta-kind", "first-comment", "publish-route"):
+        self.assertEqual(ids[:2], ["fixed-look", "publish-route"])
+        self.assertNotIn("look", ids)
+        for qid in ("fixed-look", "cover-kind", "logo", "cta-kind", "first-comment", "publish-route"):
             self.assertIn(qid, ids)
         self.assertEqual(set(first["answered"]), {"dialect", "digits"}, "a brand always has its dialect and digits")
         for qid, value in (("look", "notebook"), ("cover-kind", "video"), ("logo", "hide"), ("cta-kind", "save"), ("first-comment", "ask")):
@@ -508,6 +511,123 @@ class OpeningQuestionTests(unittest.TestCase):
         ext = self.brand()["ext"]
         self.assertEqual((ext["styleChoice"], ext["coverKind"], ext["logoChoice"], ext["ctaKind"], ext["firstComment"]),
                          ("notebook", "video", "hide", "save", "ask"))
+
+    def test_skip_saves_only_missing_choices_and_skips_the_old_look_menu(self):
+        self.new()
+        self.assertEqual(self.cli("answer", "--slug", "demo-brand", "--id", "cover-kind", "--value", "still")[0], 0)
+        brand = self.brand()
+        del brand["locale"]["digits"]
+        brand["visual"] = {"logo": {"mirror": "never", "assetId": "demo-logo"}}
+        self.write("brands/demo-brand/brand.json", brand)
+        code, out, err = self.cli("questions", "--defaults", "--slug", "demo-brand", "--format", "json")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(json.loads(out)["ask"], [])
+        self.assertEqual(self.asked()["ask"], [])
+        b = self.brand()
+        self.assertEqual(b["locale"]["digits"], "western")
+        ext = b["ext"]
+        self.assertEqual([ext[k] for k in ("identityChoice", "coverKind", "logoChoice", "ctaKind", "firstComment", "publish")],
+                         ["later", "still", "show", "topic", "skip", "manual"])
+        self.assertNotIn("styleChoice", ext)
+        self.assertEqual(ext["publishRoute"]["kind"], "manual")
+        self.assertEqual(self.cli("questions", "--defaults", "--slug", "demo-brand")[0], 0)
+        self.assertEqual(self.brand(), b)
+        self.assertEqual(self.cli("whats-new", "--slug", "demo-brand"), (0, "", ""))
+
+    def test_identity_and_legacy_choices_survive_defaults_and_one_sentence_changes_a_choice(self):
+        for key, value in (("identity", {"name": "Paper"}), ("styleChoice", "swiss"), ("savedLook", {"name": "Paper"})):
+            slug = "demo-" + key.lower()
+            brand = self.new(slug)
+            brand["ext"] = {key: value, "publish": "tool", "firstComment": "write"}
+            self.write("brands/" + slug + "/brand.json", brand)
+            code, out, err = self.cli("questions", "--slug", slug, "--format", "json")
+            self.assertEqual(code, 0, err)
+            self.assertEqual([q["id"] for q in json.loads(out)["ask"]], ["cover-kind", "logo", "cta-kind"])
+            code, _, err = self.cli("questions", "--slug", slug, "--defaults")
+            self.assertEqual(code, 0, err)
+            ext = self.brand(slug)["ext"]
+            self.assertNotIn("identityChoice", ext)
+            self.assertEqual((ext["firstComment"], ext["coverKind"], ext["publish"]), ("write", "video", "tool"))
+            self.assertEqual(ext[key], value)
+        self.new()
+        for answer in ("kit", "posts", "later"):
+            code, _, err = self.cli("answer", "--slug", "demo-brand", "--id", "fixed-look", "--value", answer)
+            self.assertEqual(code, 0, err)
+            self.assertEqual(self.brand()["ext"]["identityChoice"], answer)
+            self.assertNotIn("fixed-look", [q["id"] for q in self.asked()["ask"]])
+
+    def test_whats_new_prints_only_missing_choices_once_preserving_v20_routes_and_seen(self):
+        for kind in ("manual", "tool"):
+            slug = "demo-" + kind
+            brand = self.new(slug)
+            brand["ext"] = {"publish": kind, "seen": {"2.0": "earlier"}, "coverKind": "video"}
+            self.write("brands/" + slug + "/brand.json", brand)
+            code, out, err = self.cli("whats-new", "--slug", slug)
+            self.assertEqual(code, 0, err)
+            self.assertIn("وريني أغلفة", out)
+            self.assertIn("بالفريق كله", out)
+            self.assertIn("شكلك الثابت", out.splitlines()[3])
+            self.assertNotIn("Instagram", out)
+            self.assertNotIn("الغلاف", out)
+            self.assertNotIn("fixed-look", out)
+            self.assertEqual(len(out.splitlines()), 5, "three lines of news and two questions at most")
+            self.assertTrue(self.brand(slug)["ext"]["seen"]["2.1"])
+            self.assertEqual(self.brand(slug)["ext"]["seen"]["2.0"], "earlier")
+            self.assertEqual(self.cli("whats-new", "--slug", slug, "--format", "json"), (0, "", ""))
+            self.assertEqual(self.brand(slug)["ext"]["publish"], kind)
+
+    def test_app_and_cowork_never_ask_the_route_and_keep_the_saved_browser(self):
+        for host in ("app", "cowork"):
+            slug = "demo-" + host
+            self.new(slug)
+            args = ["--host", host, "--slug", slug]
+            code, out, err = self.cli("questions", *args, "--format", "json")
+            self.assertEqual(code, 0, err)
+            self.assertNotIn("publish-route", [q["id"] for q in json.loads(out)["ask"]])
+            self.assertNotIn("Instagram", self.cli("whats-new", *args)[1])
+            saved = {"kind": "browser", "profile": "paper.notes", "platforms": ["instagram"]}
+            self.assertEqual(self.cli("set", "--slug", slug, "--path", "ext.publishRoute", "--json", json.dumps(saved))[0], 0)
+            code, out, err = self.cli("questions", *args, "--defaults")
+            self.assertEqual(code, 0, err)
+            self.assertEqual(len(out.splitlines()), 3)
+            self.assertIn("Claude Code", out)
+            self.assertEqual(self.brand(slug)["ext"]["publishRoute"], saved)
+
+    def test_empty_visual_section_never_prompts_for_a_missing_logo_or_leaks_route_details(self):
+        brand = self.new()
+        brand["onboarding"]["sections"]["visual"] = "skipped"
+        brand["ext"] = {"publish": "browser", "publishRoute": {"kind": "browser", "profile": "token=abc123"}}
+        self.write("brands/demo-brand/brand.json", brand)
+        output = self.asked()
+        self.assertNotIn("abc123", json.dumps(output))
+        self.assertNotIn("logo", [q["id"] for q in output["ask"]])
+
+    def test_questions_defaults_and_closing_in_each_ui_dialect(self):
+        support.prepare("carousel-design")
+        self.addCleanup(support.cleanup)
+        from _cs import lint
+        brand_io = support.load_module(SCRIPT, "brand_io_dialects")
+        choices = brand_io.OPENING_QUESTIONS
+        self.assertEqual(choices["publish-route"]["values"], ("browser", "tool", "manual"))
+        self.assertEqual(choices["fixed-look"]["values"], ("kit", "posts", "later"))
+        for qid, item in choices.items():
+            self.assertIn(item["default"], item["values"], qid)
+            self.assertEqual(set(item["ask"]), set(brand_io.DIALECTS))
+            for d, question in item["ask"].items():
+                self.assertEqual(lint.lint_text(question, dialect=d), [], (qid, d))
+        for d in brand_io.DIALECTS:
+            slug = "demo-" + d
+            self.new(slug, "--ui-dialect", d)
+            code, out, err = self.cli("questions", "--slug", slug, "--format", "json")
+            self.assertEqual(code, 0, err)
+            pending = json.loads(out)["ask"]
+            self.assertEqual(pending[0]["ask"], choices["fixed-look"]["ask"][d])
+            self.assertEqual(pending[1]["ask"], choices["publish-route"]["ask"][d])
+            self.assertIn("Instagram", pending[1]["ask"])
+            code, out, err = self.cli("questions", "--slug", slug, "--defaults")
+            self.assertEqual(code, 0, err)
+            self.assertEqual(len(out.splitlines()), 3)
+            self.assertEqual(lint.lint_text(out, dialect=d), [], d)
 
     def test_one_sentence_changes_an_answer_and_a_bad_value_is_refused(self):
         self.new()

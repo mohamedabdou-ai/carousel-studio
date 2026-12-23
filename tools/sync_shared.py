@@ -118,10 +118,10 @@ MANIFEST: dict[str, tuple[Entry, ...]] = {
         Entry("scripts", ("preset_lint.py",), "scripts"),
         *(Entry("styles/" + base, ("preset.json",), "styles/" + base) for base in ("creator", "notebook", "poster", "swiss", "interface", "heritage")),
         Entry("fonts", ("registry.json", "coverage.json"), "fonts"),
-        Entry("data", ("locale-defaults.json", "glossary.json", "approval-inputs.json"), "data"),
+        Entry("data", ("locale-defaults.json", "glossary.json", "approval-inputs.json", "publish-card.json"), "data"),
         _FREE_DESIGN,
         Entry("scripts", ("validate.py",), "scripts"),
-        _cs("__init__", "paths", "schema", "canon", "text", "color", "free", "hook_history", "approval", "looks"),
+        _cs("__init__", "paths", "schema", "canon", "text", "color", "free", "hook_history", "approval", "looks", "route"),
     ),
     "arabic-proofread": (
         Entry("data", ("qa-rules.json", "glossary.json"), "data"),

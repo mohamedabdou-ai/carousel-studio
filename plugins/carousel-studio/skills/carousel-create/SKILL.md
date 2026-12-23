@@ -24,7 +24,7 @@ For ready-script, save/parse `<post>/script.md` verbatim; `references/ready-scri
 
 **Reading budget, every mode.** Read a reference once per post. Never open a script's source, a schema, a test fixture or the engine (`runtime/`, `src/`): `--help` and the script's own messages say what you need. Specialists read their own briefs.
 
-**Ask once.** Run `brand_io.py questions --slug S` for missing look, dialect, digits, cover kind, logo, CTA, first comment and publishing route (Claude Code only). Skip the route elsewhere. Ask what remains together, using answers already given. Save with `brand_io.py answer` or, for the route, `publish_kit.py route --set`. One sentence changes an answer.
+**Ask once.** Use onboarding answers. Run `brand_io.py whats-new --slug S` once for older brands. Relay it and continue with `brand_io.py questions --defaults --slug S` silently. Pass `--host app` or `--host cowork` there.
 
 **Budget and the creator's words.** Run `scripts/team_budget.py … dispatch <role>` before every Agent call and `… round <name>` before every pass. Exit 3 means stop adding work: ship what passes, tell the creator in one line what was left out and why, and end the report with `… report` (ceilings: `references/rounds.md` §0a). Anything the creator says while agents work goes in with `spec_edit.py note`; the block `dispatch` prints (his words, the budget line) opens every brief (§0b).
 
@@ -63,7 +63,7 @@ Briefs: `references/team/<agent>.md`; charter: `references/team/charter.md`. The
 - **Dispatch and pen.** `rounds.md` section 1 supplies absolute post/brand/script/rule paths, exact write permissions and the design/review/fix pass. Exactly one spec writer; the director queues changes until the specialist's card returns, then uses `spec_edit.py`. Pull Studio edits with `extract_spec.py` before any write after a checkpoint.
 
 ## Modes and checkpoints
-Guided stops at pitch, script with hook/style lock, then reviewed design. Team fast shows three fitted covers (one shock) and the style sheet at A, reviewed Studio Design at B. Ready keeps the creator’s hook and locks style before art. A standing `brand.ext.styleChoice` skips only the style question. Other defaults guide the choice. After approval, record memory and `hooks.history`. In the Claude app and Cowork the creator posts the Studio kit by hand. In Claude Code, ask once and save `brand.ext.publishRoute`. Never infer platform or permission.
+Guided stops at pitch, script with hook/style lock, then reviewed design. Team fast shows three fitted covers (one shock) and the style sheet at A, reviewed Studio Design at B. Ready keeps the creator’s hook and locks style before art. A standing `brand.ext.styleChoice` skips only the style question. Other defaults guide the choice. After approval, record memory and `hooks.history`. App and Cowork post by hand. Claude Code uses the saved browser, service or manual route. Scripts publish nothing. Require «انشر» on this exact card. Never handle passwords, codes or keys.
 
 **From the creator's own Reel or post** («من الريل ده», a transcript of their video): no pitch directions or new angle. Keep their hook/order, prepare `<post>/script.md`, then ready-script from step 2. Add missing material only with approval. Offer a closing line once; never penalise a creator-kept ending.
 

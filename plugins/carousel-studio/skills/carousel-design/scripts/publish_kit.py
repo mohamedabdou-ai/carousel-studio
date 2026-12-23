@@ -7,9 +7,9 @@ prepare the publish/ handoff, show the pre-publish card, record the post after p
   publish_kit.py status  --post DIR [--brand FILE]
   publish_kit.py alt-brief --post DIR | alt --post DIR --file alt.json
   publish_kit.py handoff --post DIR --brand FILE [--first-comment TEXT] [--at ISO --timezone ZONE]
-  publish_kit.py card    --post DIR --brand FILE [--dialect eg|gulf|levant|msa-white|en]
+  publish_kit.py card    --post DIR --brand FILE [--dialect eg|gulf|levant|msa-white|en] [--for-approval | --same CODE]
   publish_kit.py after   --post DIR --brand FILE --url ADDRESS --date YYYY-MM-DD [--live FILE]
-  publish_kit.py route   --brand FILE (--show | --clear | --set --kind manual|tool [--tool NAME] [--profile NAME] [--platforms instagram] [--staging yes|no] [--never TEXT]...)
+  publish_kit.py route   --brand FILE (--show | --clear | --set --kind manual|tool|browser [--tool NAME] [--profile NAME] [--platforms instagram] [--staging yes|no] [--never TEXT]...)
   publish_kit.py route-question [--dialect D] | validate-handoff --post DIR
 
 Nothing here publishes, contacts a publishing tool or makes a network request. It prepares files and words, and refuses when something
@@ -68,15 +68,18 @@ def build_parser():
     p.add_argument("--first-comment", help="handoff: the first comment, if the creator wants one")
     p.add_argument("--at", help="handoff: a scheduled time with its offset, 2026-12-06T20:30:00+02:00")
     p.add_argument("--timezone", help="handoff: the time zone's name, Africa/Cairo")
-    p.add_argument("--platform", action="append", help="handoff: a platform the creator named (default: the route's, else Instagram)")
+    p.add_argument("--platform", action="append", help="handoff: a platform the creator named (browser defaults to Instagram, other routes use the saved platforms)")
     p.add_argument("--url", help="after: the live post's address")
     p.add_argument("--date", help="after: the day it went live, YYYY-MM-DD")
     p.add_argument("--show", action="store_true", help="route: print the saved route")
     p.add_argument("--clear", action="store_true", help="route: forget the saved route")
     p.add_argument("--set", action="store_true", help="route: save a route")
-    p.add_argument("--kind", choices=routes.KINDS, help="route: manual files or a connected tool")
+    card = p.add_mutually_exclusive_group()
+    card.add_argument("--for-approval", action="store_true", help="card: prepare the delivery card before approval")
+    card.add_argument("--same", metavar="CODE", help="card: verify the exact delivery card after approval")
+    p.add_argument("--kind", choices=routes.KINDS, help="route: by hand, through a publishing service or from the creator's browser")
     p.add_argument("--tool", help="route: the tool's name, as the creator calls it")
-    p.add_argument("--profile", help="route: the creator's profile name in that tool, exactly as the tool lists it")
+    p.add_argument("--profile", help="route: for browser, the account name shown on the platform, with or without @. For a service, the exact listed profile")
     p.add_argument("--platforms", help="route: comma separated, Instagram only unless the creator named others")
     p.add_argument("--staging", choices=("yes", "no"), help="route: prepare a draft first, not live")
     p.add_argument("--never", action="append", help="route: something the assistant must never do (repeat, at most five)")
@@ -158,7 +161,7 @@ def _route_locked(args, brand_file):
     brand = load(brand_file, "the brand")
     dialect = publish.dialect_of(None, brand, args.dialect)
     if args.show or not (args.set or args.clear):
-        route = routes.read(brand)
+        route = routes.read(brand, checked=True)
         out(args, {"route": route}, json.dumps(route, ensure_ascii=False) if route else publish.say("labels", "none", dialect))
         return EXIT["ok"]
     if args.clear:
@@ -166,7 +169,7 @@ def _route_locked(args, brand_file):
         message = publish.say("route", "cleared", dialect)
     else:
         if not args.kind:
-            raise CSError("E_USAGE", "--set needs --kind manual or --kind tool", {"exit": EXIT["usage"]})
+            raise CSError("E_USAGE", "--set needs --kind manual, tool or browser", {"exit": EXIT["usage"]})
         route = routes.build(args.kind, args.tool, args.profile, [p for p in (args.platforms or "").split(",") if p.strip()] or None,
                              None if args.staging is None else args.staging == "yes", args.never, publish.now_iso())
         routes.apply(brand, route)
@@ -183,6 +186,7 @@ def _route_locked(args, brand_file):
 def main(argv=None):
     paths.ensure_utf8_stdio()
     args = build_parser().parse_args(argv)
+    dialect = args.dialect or "eg"
     guard = contextlib.ExitStack()   # the post's one lock for the commands that write its files (the export's render holds it itself)
     try:
         # Node's timer takes a signed 32-bit delay in milliseconds.
@@ -192,8 +196,9 @@ def main(argv=None):
                 raise ValueError
         except ValueError:
             raise CSError("E_USAGE", "--timeout must be a whole number of seconds from 1 to 2147483") from None
+        if (args.for_approval or args.same is not None) and args.command != "card":
+            raise CSError("E_USAGE", "--for-approval and --same belong to card")
         if args.command == "route-question":
-            dialect = args.dialect or "eg"
             out(args, {"question": publish.say("route", "question", dialect)}, publish.say("route", "question", dialect))
             return EXIT["ok"]
         if args.command == "route":
@@ -203,7 +208,7 @@ def main(argv=None):
         post = Path(args.post).resolve()
         spec_file = Path(args.spec).resolve() if args.spec else post / "spec.json"
         paths.refuse_foreign_link(Path(args.spec) if args.spec else post / "spec.json", "the spec")
-        if args.command in ("seal", "alt", "handoff", "after"):
+        if args.command in ("seal", "alt", "handoff", "after") or args.for_approval or args.same is not None:
             guard.enter_context(paths.post_lock(spec_file, wait=3.0))
         spec = load(spec_file, "the spec")
         if not isinstance(spec, dict):
@@ -214,6 +219,8 @@ def main(argv=None):
             return EXIT["ok"] if not problems else EXIT["data"]
         brand_file = resolve_brand(args, spec, post)
         brand = load(brand_file, "the brand")
+        if not isinstance(brand, dict):
+            raise CSError("E_SCHEMA", "the brand must be a JSON object")
         if args.command == "alt-brief":
             brief = publish.alt_brief(post, spec, brand)
             out(args, brief, json.dumps(brief, ensure_ascii=False, indent=2))
@@ -281,7 +288,7 @@ def main(argv=None):
                 "publish/handoff.json: %d files in posting order" % len(handoff["files"]))
             return EXIT["ok"]
         if args.command == "card":
-            result = publish_card.card(post, spec, brand, dialect)
+            result = publish_card.card(post, spec, brand, dialect, for_approval=args.for_approval, same=args.same)
             out(args, result, result["text"])
             return EXIT["ok"] if result["ok"] else EXIT["block"]
         if args.command == "validate-handoff":
@@ -301,13 +308,17 @@ def main(argv=None):
                     paths.write_json(brand_file, brand)
             out(args, result, result["line"])
             return EXIT["ok"]
-    except CSError as exc:
+    except (CSError, OSError) as exc:
+        if args.command == "card" and args.same is not None:
+            result = publish_card.new_card_required(dialect)
+            out(args, result, result["text"])
+            return EXIT["block"]
+        if isinstance(exc, OSError):
+            return fail("E_WRITE", str(exc), EXIT["nowrite"])
         code = (exc.detail or {}).get("exit") if isinstance(exc.detail, dict) else None
         if code is None:
             code = {"E_USAGE": EXIT["usage"], "E_SCHEMA": EXIT["data"], "E_CONFLICT": EXIT["block"]}.get(exc.code, EXIT["internal"])
         return fail(exc.code, str(exc), code)
-    except OSError as exc:
-        return fail("E_WRITE", str(exc), EXIT["nowrite"])
     finally:
         guard.close()
     return EXIT["usage"]

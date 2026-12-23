@@ -4,8 +4,7 @@ The Brand Book is the last thing the onboarding produces and the document the us
 is one tab of Brand Home (`CS.ui.brandBook.mount(root, brand, { sampleHook })`, built by
 carousel-design from `brand.json`); this file says what it contains, which field feeds each block,
 how gaps are shown, and how approval works. The page, its PDF and the copied brand card carry no
-credit or name of the maker; the single thank-you line is chat text after approval
-(`sections.md` section 6).
+credit or name of the maker. After approval use the three-line close in `sections.md` section 6.
 
 ## 1. Blocks
 | # | Block | Fed by | When data is missing |
@@ -31,14 +30,14 @@ Labels and the «ناقص» marks follow `locale.uiDialect`.
 A block with no data shows «ناقص» and one button that goes back to that section. `brand_io.py
 resume` returns `gaps` (sections not `done`) for the page to read; a skipped section is a gap, a
 `todo` section is a gap. A Brand Book with gaps can still be approved; the gaps stay marked, and
-the section returns just in time (voice before the first caption, visual before the first design).
+return to skipped voice before the first caption. For a deferred look, propose one from the creator’s colours and field.
 
 ## 3. Approval
 1. The user reviews the page and asks for changes in chat or on the page; changes go through `brand_io.py set` or `save-section`, then the page is rebuilt and republished at the same address.
 2. «اعتمد» (button or chat) runs `python brand_io.py approve --slug S`: the first approval sets `approvedAt` and `onboarding.bookApprovedAt` and keeps `version` at 1; a later approval raises `version` by one. `onboarding.current` becomes `close`.
 3. Rebuild and republish Brand Home so the embedded `brand.json` carries the stamp.
-4. Print the capsule: `python brand_io.py capsule --slug S` (at most 1,500 bytes) and ask the user to keep it as the Project file («انسخ كارت البراند»). The page offers the same copy button.
-5. Offer the credit-free PDF of the Brand Book (`toPrintableHtml()`), then the thank-you line (once) and the first-carousel offer.
+4. Keep the capsule available on the page through «انسخ كارت البراند» or `python brand_io.py capsule --slug S` (at most 1,500 bytes).
+5. Keep the PDF available on the page (`toPrintableHtml()`). End chat with the three-line `closing` from step 7.
 
 Approval is explicit. Never approve on the user's behalf, and never stamp a brand that fails
 `brand_io.py validate`.

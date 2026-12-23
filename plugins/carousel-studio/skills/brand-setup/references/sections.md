@@ -1,6 +1,6 @@
 # Onboarding screens: welcome, the six sections, the close
 
-This is the chat script of the onboarding. `question-bank.md` holds every question in five
+This is the chat script of the onboarding. `question-bank.md` and `brand_io.py questions` supply the questions in five
 dialects, `reference-analysis.md` and `voice-fingerprint.md` hold the analysis, `brand-book.md` the
 close. Strings below are the exact text to send in the user's dialect (`eg`, `gulf`, `levant`,
 `msa-white`, `en`); `{...}` are slots. Digits in plugin text are Western. Gulf and Levantine
@@ -12,7 +12,7 @@ wording is beta until a native reviewer has passed it.
 - **«عندي حاجة جاهزة»** anywhere: accept pasted text, captions or screenshots, analyse them, pre-fill the section's answers and ask one confirmation question («صح كده؟ 1 أيوه 2 عدّل»).
 - **Visual choices appear on a page** (Brand Home choice board), never as a long chat list. In plain chat give at most 4 numbered options with a name and hex codes.
 - **Short messages.** No more than 6 lines. Arabic lines never start or end with a Latin word: wrap handles and tool names inside Arabic words or parentheses.
-- **Skipped sections come back when needed.** Voice before the first caption, visual before the first design. The Brand Book marks any gap «ناقص».
+- **Skipped sections come back when needed.** Voice before the first caption. For a deferred look use the creator’s colours and field without another interview. The Brand Book marks any gap «ناقص».
 - **Stay in the dialect** the user picked at the start. After a dialect change (`brand_io.py set --path locale.dialect`), re-run the fingerprint check on the next captions; digits and the swipe cue do not change with it.
 
 ## 2. Progress line and common replies
@@ -116,15 +116,15 @@ The `fingerprint` object is exactly the output of `fingerprint.py --format json`
 
 ### 4.4 Visual identity (section 4)
 
-When the active catalog includes `presence` (every 2.0 build does), offer the creator photos once, in one message made of `VI-12`, `VI-13` and `VI-14` of the question bank in the creator's dialect. Skip this offer on a 1.2 catalog, which has no `presence`. The creator can skip the whole offer or send what they already have. The two ways to a clean cut-out are a transparent picture they already own or a connected tool that can remove a background (with their permission); without either, the photo appears in a frame. Never require a tool.
+When the active catalog includes `presence` (every 2.0 build does), offer creator photos once using `VI-12`, `VI-13` and `VI-14` of the question bank in their dialect. Combine the instructions, with no more than two questions per message. Skip anything already supplied. Skip this offer on a 1.2 catalog, which has no `presence`. The creator can skip the whole offer or send what they already have. The two ways to a clean cut-out are a transparent picture they already own or a connected tool that can remove a background (with their permission); without either, the photo appears in a frame. Never require a tool.
 
-**A personal look (optional).** After the visual answers are saved, offer once, with `VI-17`, a style of the creator's own built from posts they like. Follow `personal-look.md`; «بعدين» ends the offer. Nothing about it is saved to `references[]`.
+**Use what they have.** Keep their logo, photos and colours for step 7. Their own past posts belong in `identity.md`. Only use `VI-17` and `personal-look.md` for inspiration from someone else’s work when the creator asks. Never require another look decision here.
 
 Map each supplied gesture to `arms-crossed`, `presenting`, `pointing`, `thinking` or `talking`. Use `avatar` for the small footer portrait. Save each local file with `brand_io.py pose-add` and the choice with `pose-frequency`. Check `pose-list` before asking again. Use the framed original if a cutout tool is absent or the creator prefers the original.
 
 **A missing pose can be made, never required.** After the photos are saved, if a pose the creator would want is missing (`pose-list` against the five meanings) and an image tool is connected, ask `VI-15` once per missing pose, naming that pose in the creator's words. If no tool is connected say `VI-16` and go on. On a yes, hand the visual artist the prompt card (`visual-prompts/references/pose-prompts.md`); show the creator each result and keep it only when the creator says it is them; save it with `pose-add --pose NAME --file RESULT --generated --creator-confirmed` (the second flag only after the creator said it is them) and the same `--face` rectangle logic as an uploaded photo. Each generation needs its own yes, nothing is made in the background, and the brand records the pose as `generated` so the Studio and the posting guide ask for Instagram's AI label. The art director offers each missing pose once per post when QA reports `D6.presenter-missing` or `D6.presenter-choice`.
 - **Goal:** colours, fonts, logo, photos, and the references the look is learned from.
-- **Messages:** `VI-01` + `VI-02` · by branch: with a brand kit `VI-03` + `VI-04`, without one `VI-09` and then the choice board (`identity-starter.md`) · `VI-05` · `VI-06` + `VI-07` (`reference-analysis.md`) · `VI-08` + `VI-11` · and last `VI-10`, the preset pick on the board once the references are analysed.
+- **Messages:** `VI-01` + `VI-02`, then `VI-03` + `VI-04` if they have colours and type, otherwise `VI-09`. Next `VI-05`, `VI-06` + `VI-07`, `VI-08` + `VI-11` only as needed. Skip `VI-10` unless they explicitly ask to browse the seven looks. A supplied or declined asset is settled.
 - **Logo:** the user adds it in Brand Home; the page stores the asset and builds the data URI of at most 60 KB. In plain chat ask the user to attach it and record `visual.logo.mirror: "never"`.
 - **Fonts:** registry ids only (`visual.fonts.display|body|latin`). A font the user uploads is recorded under `visual.fonts.userFonts` as an asset id and stays local; say once that it will not travel inside the exported kit.
 - **Save file:**
@@ -163,39 +163,39 @@ When `ext.commentAutoReply` is absent, ask once whether a comment keyword trigge
 { "tools": { "detectedAt": "2026-10-22T10:00:00Z", "caps": { "image.generate": ["server:tool"] }, "consent": "ask-each-post" } }
 ```
 
+### 4.7 Standing answers (step 7)
+
+Make this one short group after the six sections. Read `brand_io.py questions --slug S --format json`, adding `--host app` in the Claude app or `--host cowork` in Cowork. Send only the `ask` text of each still unknown entry, in order, at most two questions per message. Use the answers already in their message first. A numbered reply follows the order shown. «عدّي» skips the rest. «بعدين» on the first question means later for the look.
+
+- **First pair.** Ask about «شكلك الثابت» and, only in Claude Code on a computer, the publishing route. The route entry is the exact `publish_kit.py route-question --dialect D` text. Show it once here. Never repeat the notice on cards, at delivery or on later posts. Save with `brand_io.py answer --slug S --id fixed-look --value V` using `kit`, `posts` or `later`. Use `identity.md` for the first two. Later means the first post gets a proposal from their colours and field. «ثبّت الشكل ده» keeps it. Respect a look they already fixed. «عايز ستايل بوستر» still works.
+- For browser reuse the confirmed platform handle or ask for the displayed account name only. Run `publish_kit.py route --brand FILE --set --kind browser --profile NAME`. For service follow carousel-design’s `routes/connect.md`. For manual use `publish_kit.py route --brand FILE --set --kind manual`. The scripts publish nothing. No password, code or key passes through the assistant. No post leaves without «انشر» on its exact card.
+- **Remaining pairs.** Cover and logo visibility, then ending and first comment, only when unanswered. A logo question concerns visibility only. Never ask for the logo, photos or colours again. Use the saved dialect and digits. Save each answer with `brand_io.py answer --slug S --id ID --value V`. A single sentence changes one preference at any time.
+- **Finish or skip.** Run `brand_io.py questions --defaults --slug S --format json` with the same host. It leaves existing answers intact. Keep its `closing` for after approval. Defaults are later, by hand, moving cover, Western digits, show an available logo, choose the ending by topic and no automatic first comment. A standing request to write a comment still applies. Only the exact comment shown on the card may be posted.
+
 ## 5. Just-in-time returns
 | When | eg | gulf | levant | msa-white | en |
 |---|---|---|---|---|---|
 | a caption is requested but voice was skipped | عشان أكتب بصوتك محتاج 3 كابشنات قديمة ليك. تبعتهم؟ ولا أكمّل بصوت عام وأرجعله بعدين؟ | عشان أكتب بصوتك أحتاج 3 كابشنات قديمة لك. ترسلها؟ ولا أكمل بصوت عام وأرجع له بعدين؟ | كرمال أكتب بصوتك بحتاج 3 كابشنات قديمة إلك. بتبعتهم؟ ولا بكمّل بصوت عام وبرجع له بعدين؟ | لأكتب بصوتك أحتاج إلى 3 كابشنات قديمة لك. هل ترسلها؟ أم أتابع بصوت عام وأعود إليه لاحقًا؟ | To write in your voice I need 3 of your past captions. Send them, or shall I use a neutral voice for now? |
-| a design is requested but visual was skipped | قبل التصميم محتاج لون وخط. عندك هوية جاهزة ولا أقترحلك؟ | قبل التصميم أحتاج لون وخط. عندك هوية جاهزة ولا أقترح لك؟ | قبل التصميم بحتاج لون وخط. عندك هوية جاهزة ولا بقترح عليك؟ | قبل التصميم أحتاج إلى لون وخط. هل لديك هوية جاهزة أم أقترح عليك؟ | Before designing I need a colour and a font. Do you have a brand kit, or shall I suggest one? |
 
-## 6. Close (after step 6, or when the user says «خلصنا»)
+For a skipped visual section, use the field and available colours. Show the result in the first carousel without another question. The creator can say «ثبّت الشكل ده».
+
+## 6. Close (after step 7, including a skip)
 1. **Brand Book ready** (page link; contents in `brand-book.md`):
 
 | eg | gulf | levant | msa-white | en |
 |---|---|---|---|---|
 | كتاب البراند جاهز. افتحه وراجعه وقول لي لو في حاجة تتعدّل، ولما يعجبك دوس «اعتمد». | كتاب البراند جاهز. افتحه وراجعه وقل لي وش تبي يتعدّل، وإذا عجبك اضغط «اعتمد». | كتاب البراند جاهز. افتحه وراجعه وخبرني شو بدك يتعدّل، ولما يعجبك اضغط «اعتمد». | كتاب البراند جاهز. افتحه وراجعه وأخبرني بما تريد تعديله، وحين يناسبك اضغط «اعتمد». | Your Brand Book is ready. Open it, tell me what to change, and tap "Approve" when it is right. |
 
-2. **Approval** (the user taps «اعتمد» or says «اعتمد»): run `brand_io.py approve --slug S`, rebuild
-   and republish Brand Home, print `brand_io.py capsule --slug S` in a code block with the
-   instruction to save it as a Project file («حطه في ملفات المشروع»), and keep the Brand Home link.
-3. **Thank-you line, once, here and nowhere else** (not on pauses, not on skipped runs, not on later edits):
+2. **Approval.** On «اعتمد» run `brand_io.py approve --slug S` and update Brand Home at the same link. Keep the capsule with the handoff, available through `brand_io.py capsule --slug S`. The Studio’s About area carries the thank-you. If they pause, send only the paused line in section 2.
+3. **Last message.** Send exactly `closing` from step 7, three lines at most. No extra offer or pitch. Egyptian example on all hosts:
 
-| eg | gulf | levant | msa-white | en |
-|---|---|---|---|---|
-| الأداة دي مجانية — كلمة شكر أو ذكر بتفرق معانا. | الأداة هذي مجانية — كلمة شكر أو ذكر تفرق معنا. | الأداة هاي مجانية — كلمة شكر أو ذكر بتفرق معنا. | الأداة مجانية — كلمة شكر أو ذكر تفرق معنا. | This tool is free. A thank-you or a mention means a lot to us. |
-
-The five lines are the `about.thanks` strings of the Studio (the Studio’s language controls.
-
-4. **First carousel offer** with 3 angles already prepared (call `content-angles` with the brand and the niche):
-
-| eg | gulf | levant | msa-white | en |
-|---|---|---|---|---|
-| جاهز نعمل أول كاروسيل؟ جهّزتلك 3 زوايا، قول لي رقم. | جاهز نسوي أول كاروسيل؟ جهّزت لك 3 زوايا، قل لي رقم. | جاهز نعمل أول كاروسيل؟ جهّزتلك 3 زوايا، خبرني بالرقم. | هل نبدأ بأول كاروسيل؟ جهّزت لك 3 زوايا، اختر رقمًا. | Ready for your first carousel? I have 3 angles lined up; pick a number. |
-
-If the user stops before approving, send nothing of items 3 and 4: only the paused line from section 2.
+> دلوقتي تقدر تعمل كاروسيل من رسالة واحدة.
+> ولو حابب، قول «وريني أغلفة» أو «بالفريق كله».
+> النشر بأمر منك محتاج Claude Code على الكمبيوتر. وللتغيير قول «غيّر طريقة النشر» أو «غيّر هويتي».
 
 ## 7. After onboarding
+- **Older brand.** Run `brand_io.py whats-new --slug S` with the same host. Relay only its nonempty message, which asks at most two missing choices. Never wait for an answer. Continue the current request in this turn with silent defaults. A 2.0 route counts as answered. Update Brand Home so the seen stamp survives.
+- **One sentence.** «غيّر طريقة النشر» reopens just the route in Claude Code. «غيّر هويتي» uses `identity.md`. Save only what changed. No new onboarding.
 - **Edit one section:** «عدّل الصوت», `/brand edit`: open that section's questions with the saved answers shown, save with `save-section`, and offer to re-approve (`approve` raises `version` once a Brand Book was approved before).
 - **New brand or client:** `brand_io.py new` with a new slug; it starts at step 0 but skips the welcome. **Switch:** `brand_io.py use --slug S` (and, in the Claude app, the Project of that brand).
 - **Change the dialect of a brand:** `set --path locale.dialect` plus `uiDialect` and `register`; ask whether to keep the existing fingerprint. For one post only, the per-post override (`--dialect`) is used instead and the brand is untouched.

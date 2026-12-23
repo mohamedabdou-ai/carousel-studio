@@ -1,7 +1,11 @@
 """Integrity of the writing skills' documents and data (B7): SKILL.md contract, references, priors, tips."""
 import json
 import re
+import subprocess
+import sys
 import unittest
+
+from pending_commands import PENDING_COMMANDS
 
 import b7_support as support
 
@@ -41,6 +45,96 @@ def frontmatter(text):
     m = re.match(r"^---\n(.*?)\n---\n", text, re.S)
     assert m, "no frontmatter"
     return m.group(1)
+
+
+class PublishingGuides(unittest.TestCase):
+    guides = {"carousel-design/references/routes/browser.md": 6000,
+              "carousel-design/references/routes/connect.md": 4000,
+              "brand-setup/references/identity.md": 8000}
+
+    def test_recipes_are_small_and_the_stops_are_explicit(self):
+        for name, budget in self.guides.items():
+            self.assertLessEqual(len(read(name).encode("utf-8")), budget)
+        browser, connect, identity = map(read, self.guides)
+        for phrase in ("Claude Code", "Claude in Chrome", "«انشر»", "profile", "both names", "unusual activity", "for the day",
+                       "publish/3x4/", "Original", "Escape", "Accessibility", "AI label", "suggestions", "Share once", "TikTok Studio",
+                       "90", "poster", "publish_kit.py after", "profile first", "draft open", "manual.md"):
+            self.assertIn(phrase, browser)
+        never = browser.split("## Never", 1)[1].lower()
+        for word in ("password", "code", "phone number", "human", "twice", "queue", "loop", "likes", "comments", "follows",
+                     "messages", "first comment", "card"):
+            self.assertIn(word, never)
+        self.assertNotRegex(browser, r"querySelector|xpath=|getByRole|input\[|https?://")
+        for phrase in ("local files", "video", "order", "alt text", "10", "TikTok", "Business", "Creator", "connected-tool.md",
+                       "Upload-Post", "publish_kit.py route", "--profile"):
+            self.assertIn(phrase, connect)
+        for phrase in ("اعمل هويتي", "الشكل ده شكلي", "ده شكل بوستاتي", "شكلك الثابت", "personal-look.md", "Brand Home",
+                       "--via post", "--via page", "--record identity-render.json", "build_studio.py --view design"):
+            self.assertIn(phrase, identity)
+
+    def test_recipe_commands_and_flags_exist_or_are_owned_by_the_identity_job(self):
+        # Every example is a complete inline command. Only an absent script may use the pending manifest.
+        seen = set()
+        for name in self.guides:
+            for line in re.findall(r"`([^`\n]+\.(?:py|mjs)(?: [^`\n]+)?)`", read(name)):
+                match = re.fullmatch(r"(?:python |node )?(?:[\w<>/-]+/)?([\w-]+\.(?:py|mjs))(.*)", line)
+                self.assertIsNotNone(match, line)
+                script, tail = match.groups()
+                words = tail.strip().split()
+                cmd = []
+                if words and re.fullmatch(r"[a-z-]+", words[0]) and not words[0].startswith("-"):
+                    cmd = words[:2] if words[0] == "product" else words[:1]
+                key = " ".join([script, *cmd])
+                seen.add(key)
+                flags = set(re.findall(r"--[a-z][a-z0-9-]*", tail))
+                path = support.SKILLS / ("brand-setup" if script == "brand_io.py" else "carousel-design") / "scripts" / script
+                if not path.is_file():
+                    self.assertIn(key, PENDING_COMMANDS, line)
+                    owner, documented = PENDING_COMMANDS[key]
+                    self.assertTrue(owner)
+                    self.assertFalse(flags - set(documented.split()), line)
+                    continue
+                executable = sys.executable if script.endswith(".py") else "node"
+                result = subprocess.run([executable, str(path), *cmd, "--help"], capture_output=True, text=True, encoding="utf-8", timeout=45)
+                self.assertEqual(result.returncode, 0, (line, result.stderr))
+                if cmd:
+                    self.assertIn(cmd[-1], result.stdout, line)
+                self.assertFalse(flags - set(re.findall(r"--[a-z][a-z0-9-]*", result.stdout)), line)
+        required = {"identity.py " + sub for sub in ("propose", "draft", "check", "save", "show", "clear", "product add",
+                                                      "product list", "product remove", "from-post", "demo")}
+        self.assertFalse((required | {"identity_sheet.mjs", "build_studio.py", "publish_kit.py route", "publish_kit.py after"}) - seen)
+
+    def test_no_extra_look_prompt_or_pitch_after_the_three_line_close(self):
+        for name in ("SKILL.md", "references/sections.md", "references/brand-book.md", "references/personal-look.md"):
+            text = read("brand-setup/" + name)
+            self.assertNotRegex(text, r"(?i)thank-you line .*first-carousel offer|top 3 presets with 2 palettes|offer it once\*\*, after the visual")
+        self.assertIn("ثبّت الشكل ده", read("brand-setup/references/sections.md"))
+
+    def test_guides_agree_on_onboarding_routes_and_exact_card_permission(self):
+        design = support.SKILLS / "carousel-design"
+        create = support.SKILLS / "carousel-create"
+        root = support.REPO
+        docs = [design / "SKILL.md", create / "SKILL.md", root / "PRIVACY.md", root / "docs/CONTRACT.md",
+                *(support.SKILLS.parent / "commands").glob("*.md"), support.SKILLS / "product-ad/references/product-source.md",
+                design / "references/posting-guide.md", design / "references/publish-flow.md",
+                *(design / "references/routes").glob("*.md"), *(root / "team").rglob("*.md"),
+                *(create / "references" / (name + ".md") for name in ("rounds", "flow", "chat-display", "ready-script", "brand-lookup"))]
+        obsolete = re.compile(r"the plugin (itself )?publishes nothing|you never drive the page|ask (?:once )?(?:about manual posting|the publishing preference|how to publish)|"
+                              r"manual/tool|ask once how, remember|ask once about manual files|nothing here publishes|after (?:design )?approval[^\n.]{0,100}ask once|publishing route after approval|the publishing choice\b|"
+                              r"after the first design approval[^\n.]*ask|manual\|tool(?!\|browser)|a connected publishing tool only after", re.I)
+        for file in docs:
+            text = file.read_text(encoding="utf-8")
+            if file.name == "CONTRACT.md":
+                text = text.split("### 8.10 ", 1)[1].split("\n---", 1)[0]
+            self.assertIsNone(obsolete.search(text), file)
+        flow = read("carousel-design/references/publish-flow.md")
+        for word in ("routes/browser.md", "routes/connect.md", "routes/manual.md", "«انشر»", "--for-approval", "--same", "onboarding",
+                     "scripts publish nothing", "password", "code", "key"):
+            self.assertIn(word, flow)
+        self.assertIn("whats-new", read("carousel-create/SKILL.md"))
+        self.assertIn("questions --defaults", read("brand-setup/SKILL.md"))
+        self.assertIn("browser", (root / "PRIVACY.md").read_text(encoding="utf-8"))
+        self.assertIn("متصفحك", (root / "PRIVACY.md").read_text(encoding="utf-8"))
 
 
 class SkillFiles(unittest.TestCase):

@@ -661,6 +661,57 @@ class Card(unittest.TestCase):
 
 
 class Route(unittest.TestCase):
+    def test_browser_account_is_required_closed_and_never_a_credential(self):
+        from _cs import CSError
+        self.assertEqual(routes.KINDS, ("manual", "tool", "browser"))
+        route = routes.build("browser", profile="@paper.notes", never=["no stories"], now=NOW)
+        self.assertEqual(route, {"kind": "browser", "profile": "paper.notes", "platforms": ["instagram"],
+                                 "never": ["no stories"], "savedAt": NOW})
+        self.assertEqual(routes.check(route), [])
+        for field in ("tool", "staging", "url", "password", "cookie", "session", "phone"):
+            self.assertTrue(routes.check(dict(route, **{field: None})), field)
+        for profile in (None, "", "@", "@@two", "https://example.org", "sk-abcdefghijklmnop1234", "sessionid=abcd", 42):
+            with self.assertRaises(CSError, msg=profile):
+                routes.build("browser", profile=profile)
+        for kwargs in ({"tool": "test"}, {"staging": False}, {"never": ["cookie=abcd"]}, {"never": ["token=abc123"]}):
+            with self.assertRaises(CSError, msg=kwargs):
+                routes.build("browser", profile="paper.notes", **kwargs)
+        self.assertTrue(routes.check(dict(route, savedAt="token=abc123")))
+        self.assertTrue(routes.check(dict(route, never="sk-abcdefghijklmnop1234")))
+
+    def test_plain_string_wins_and_v20_does_not_mistake_browser_for_a_tool(self):
+        brand = {}
+        browser = routes.build("browser", profile="paper.notes")
+        routes.apply(brand, browser)
+        self.assertEqual(brand["ext"]["publish"], "browser")
+        self.assertEqual(routes.read(brand), browser)
+        old = subprocess.run(["git", "show", "v2.0.0:" + (DESIGN / "_cs/route.py").relative_to(REPO).as_posix()],
+                             cwd=REPO, capture_output=True, encoding="utf-8")
+        if old.returncode == 0:
+            module = {"__name__": "_cs.route_v20", "__package__": "_cs"}
+            exec(compile(old.stdout, "v2.0.0/route.py", "exec"), module)
+            self.assertIsNone(module["read"](brand))
+        for kind in ("tool", "manual"):
+            brand["ext"]["publish"] = kind
+            self.assertEqual(routes.read(brand), {"kind": kind, "platforms": ["instagram"]})
+        routes.apply(brand, None)
+        self.assertIsNone(routes.read(brand))
+
+    def test_browser_handoff_requires_profile_and_excludes_service_fields(self):
+        post = Post(self)
+        routes.apply(post.brand, routes.build("browser", profile="@paper.notes", now=NOW))
+        post.green()
+        h = publish.build_handoff(post.dir, post.spec, post.brand, now=NOW)
+        self.assertEqual(schema.validate_named("handoff", h), [])
+        self.assertEqual(h["route"], {"kind": "browser", "profile": "paper.notes", "platforms": ["instagram"]})
+        for bad in ({"kind": "browser"}, dict(h["route"], tool="secret"), dict(h["route"], staging=False),
+                    dict(h["route"], cookie="never")):
+            self.assertTrue(schema.validate_named("handoff", dict(h, route=bad)), bad)
+        for dialect in publish.DIALECTS:
+            text = publish_card.card(post.dir, post.spec, post.brand, dialect)["text"]
+            self.assertIn("@paper.notes", text)
+            self.assertIn("browser" if dialect == "en" else "متصفح", text)
+
     def test_a_route_holds_only_its_closed_keys_and_mirrors_the_old_preference(self):
         brand = {"slug": "x"}
         route = routes.build("tool", "Meta Business Suite", "My page", ["instagram"], False, ["no publishing before I say so"], NOW)
@@ -713,6 +764,23 @@ class Route(unittest.TestCase):
 
 
 class SinglePostAndPlatforms(unittest.TestCase):
+    def test_browser_tiktok_uses_the_checked_poster_and_only_when_named(self):
+        post = Post(self, motion=True)
+        routes.apply(post.brand, routes.build("browser", profile="paper.notes", platforms=["instagram", "tiktok"]))
+        post.green(video=True)
+        ig = publish.build_handoff(post.dir, post.spec, post.brand)
+        self.assertEqual([p["name"] for p in ig["platforms"]], ["instagram"])
+        self.assertEqual(ig["files"][0]["kind"], "video")
+        tik = publish.build_handoff(post.dir, post.spec, post.brand, platforms=["tiktok"])
+        self.assertEqual(tik["files"][0]["path"], "3x4/01-cover.png")
+        self.assertEqual([row["kind"] for row in tik["files"]], ["image"] * 8)
+        self.assertFalse(list((post.dir / "publish").rglob("*.mp4")))
+        self.assertTrue(publish_card.card(post.dir, post.spec, post.brand, "eg", for_approval=True)["ok"])
+        for named in (["instagram", "tiktok"], ["facebook"]):
+            with self.assertRaises(publish.CSError):
+                publish.build_handoff(post.dir, post.spec, post.brand, platforms=named)
+            self.assertEqual(publish.load_handoff(post.dir), tik)
+
     def test_a_single_post_goes_through_seal_alt_handoff_and_card(self):
         post = Post(self, spec="spec.eg.single.json")
         self.assertEqual(post.spec["format"], "single")
@@ -823,6 +891,155 @@ class Cli(unittest.TestCase):
         brand = post.dir / "brand.json"
         brand.write_text(json.dumps(post.brand, ensure_ascii=False), encoding="utf-8")
         return brand
+
+    def test_a_malformed_saved_browser_preference_never_echoes_credentials(self):
+        post = Post(self)
+        for bad in ({"profile": "token=abc123"}, {"profile": "handle", "cookie": "abc123"}, {"profile": "handle", "never": ["sessionid=abc123"]}):
+            post.brand["ext"] = {"publish": "browser", "publishRoute": {"kind": "browser", **bad}}
+            brand = self.files(post)
+            done = self.run_cli("route", "--brand", brand, "--show", "--format", "json", ok=(64,))
+            self.assertNotIn("abc123", done.stdout + done.stderr)
+
+    def test_browser_card_before_and_after_real_approval(self):
+        post = Post(self, motion=True)
+        post.spec["approvals"] = {"angle": approval.stamp(post.spec, "angle", NOW, "chat")}
+        self.check_delivery_approval(post)
+
+    def test_non_guided_delivery_has_no_prior_approvals_at_all(self):
+        post = Post(self, motion=True)
+        post.spec.update(mode="fast", approvals={})
+        self.check_delivery_approval(post)
+
+    def check_delivery_approval(self, post):
+        post.green(video=True)
+        brand = self.files(post)
+        self.run_cli("route", "--brand", brand, "--set", "--kind", "browser", "--profile", "@paper.notes")
+        self.assertEqual(json.loads(brand.read_text(encoding="utf-8"))["ext"]["publish"], "browser")
+        args = ["--post", post.dir, "--brand", brand, "--dialect", "eg"]
+        self.run_cli("handoff", *args)
+        self.run_cli("card", *args, ok=(2,))
+        path = post.dir / "publish/card.json"
+        self.assertFalse(path.exists())
+        preview = json.loads(self.run_cli("card", *args, "--for-approval", "--format", "json").stdout)
+        self.assertRegex(preview["code"], r"^[a-zA-Z0-9]{8,16}$")
+        self.assertIn("«انشر»", preview["text"].splitlines()[-1])
+        record = json.loads(path.read_text(encoding="utf-8"))
+        self.assertEqual(set(record), {"text", "code", "at"})
+        self.assertEqual((record["text"], record["code"]), (preview["text"], preview["code"]))
+        self.assertIsNotNone(datetime.fromisoformat(record["at"]).tzinfo)
+        self.assertEqual(len(self.run_cli("card", *args, "--same", preview["code"], ok=(2,)).stdout.splitlines()), 1)
+        editor = support.SKILLS / "carousel-create/scripts/spec_edit.py"
+        for stage in ("script", "design"):
+            done = subprocess.run([sys.executable, str(editor), "--spec", str(post.dir / "spec.json"), "--brand", str(brand),
+                                   "approve", stage], capture_output=True, text=True, encoding="utf-8", env=self.ENV)
+            self.assertEqual(done.returncode, 0, (done.stdout, done.stderr))
+        self.run_cli("card", *args, "--same", preview["code"])
+        self.run_cli("card", *args, "--same", "wrong", ok=(2,))
+        self.run_cli("card", *args, "--same", preview["code"], "--for-approval", ok=(2,))
+        path.write_text("{}", encoding="utf-8")
+        self.run_cli("card", *args, "--same", preview["code"], ok=(2,))
+
+    def test_same_rejects_word_account_route_schedule_and_hidden_handoff_changes(self):
+        post = Post(self)
+        post.green()
+        publish.build_handoff(post.dir, post.spec, post.brand, now=NOW)
+        args = ["card", "--post", post.dir, "--brand", self.files(post)]
+        preview = json.loads(self.run_cli(*args, "--for-approval", "--format", "json").stdout)
+        self.assertEqual(self.run_cli(*args, "--for-approval").stdout.strip(), preview["text"])
+        saved = json.loads((post.dir / "publish/card.json").read_text(encoding="utf-8"))
+        manifest = post.dir / "kit/kit-manifest.json"
+        current = manifest.read_bytes()
+        for name, key, val in (("publish/handoff.json", "schedule", {"mode": "scheduled", "at": "2032-01-01T18:00:00Z", "timezone": "UTC"}),
+                               ("publish/handoff.json", "schedule", {"mode": "scheduled"}),
+                               ("publish/handoff.json", "firstComment", {"text": "changed"}),
+                               ("publish/handoff.json", "builtAt", "2026-12-06T10:00:00Z"),
+                               ("publish/card.json", "text", "changed"),
+                               ("brand.json", "ext", {"publish": "tool"}),
+                               ("brand.json", "handle", "other.name"),
+                               ("spec.json", "slides", [dict(post.spec["slides"][0], headline="changed"), *post.spec["slides"][1:]])):
+            with self.subTest(key=key):
+                path = post.dir / name
+                # A stale kit stays stale on disk. Isolate the independent changes so each refusal must stand on its own.
+                manifest.write_bytes(current)
+                before = path.read_bytes()
+                data = json.loads(before)
+                data[key] = val
+                path.write_text(json.dumps(data), encoding="utf-8")
+                try:
+                    denied = self.run_cli(*args, "--same", saved["code"], ok=(2,))
+                    self.assertEqual(len(denied.stdout.splitlines()), 1)
+                    self.assertNotIn("«انشر»", denied.stdout)
+                finally:
+                    path.write_bytes(before)
+        manifest.write_bytes(current)
+        self.run_cli(*args, "--same", saved["code"])
+        (post.dir / "publish/card.json").unlink()
+        self.run_cli(*args, "--same", saved["code"], ok=(2,))
+
+    def test_same_needs_a_new_card_even_when_the_post_or_brand_is_unreadable(self):
+        post = Post(self)
+        post.green()
+        publish.build_handoff(post.dir, post.spec, post.brand)
+        brand = self.files(post)
+        args = ["card", "--post", post.dir, "--brand", brand, "--dialect", "eg"]
+        preview = json.loads(self.run_cli(*args, "--for-approval", "--format", "json").stdout)
+        for path in (brand, post.dir / "spec.json"):
+            original = path.read_bytes()
+            path.unlink()
+            denied = self.run_cli(*args, "--same", preview["code"], ok=(2,))
+            self.assertEqual(len(denied.stdout.splitlines()), 1)
+            self.assertIn("كارت جديد", denied.stdout)
+            self.assertEqual(denied.stderr, "")
+            path.write_bytes(original)
+
+    def test_preview_bypasses_only_missing_or_stale_approvals(self):
+        post = Post(self)
+        post.spec["approvals"]["design"]["fingerprint"] = "0" * 16
+        post.spec["approvals"].pop("script")
+        args = ["card", "--post", post.dir, "--brand", self.files(post), "--for-approval", "--format", "json"]
+        def blocked(reason):
+            data = json.loads(self.run_cli(*args, ok=(2,)).stdout)
+            self.assertEqual([r["code"] for r in data["refusals"]], [reason])
+            self.assertNotIn("code", data)
+        blocked("kit-missing")
+        post.seal()
+        blocked("kit-pending")
+        post.alt()
+        blocked("handoff-missing")
+        publish.build_handoff(post.dir, post.spec, post.brand)
+        self.run_cli(*args)
+        (post.dir / "publish/caption.txt").write_text("edited", encoding="utf-8")
+        blocked("handoff-changed")
+        post.spec["slides"][5]["body"] += " زادت المبيعات 83% بعدها."
+        claims.seed(post.spec)
+        self.files(post)
+        post.green()
+        publish.build_handoff(post.dir, post.spec, post.brand)
+        blocked("claim-blocking")
+
+    def test_dialect_questions_and_approval_cards_pass_arabic_lint(self):
+        from _cs import lint
+        post = Post(self, spec="spec.en.8slides.json")
+        routes.apply(post.brand, routes.build("browser", profile="paper.notes"))
+        post.green()
+        publish.build_handoff(post.dir, post.spec, post.brand)
+        brand = self.files(post)
+        questions = set()
+        for d in publish.DIALECTS:
+            q = self.run_cli("route-question", "--dialect", d).stdout.strip()
+            questions.add(q)
+            lines = q.splitlines()
+            self.assertEqual(len(lines), 5)
+            self.assertIn("browser" if d == "en" else "متصفح", lines[1])
+            self.assertIn("Instagram", lines[2])
+            self.assertIn("service" if d == "en" else "خدمة", lines[3])
+            self.assertIn("hand" if d == "en" else "ب", lines[4])
+            text = self.run_cli("card", "--post", post.dir, "--brand", brand, "--for-approval", "--dialect", d).stdout
+            self.assertIn("«انشر»", text.splitlines()[-1])
+            self.assertNotIn(lines[2], text)
+            for string in (q, text):
+                self.assertEqual(lint.lint_text(string, dialect=d), [], d)
+        self.assertEqual(len(questions), 5)
 
     def test_bad_draft_alt_returns_a_data_error_naming_the_field(self):
         post = Post(self)
@@ -941,9 +1158,9 @@ class Cli(unittest.TestCase):
 
     def test_the_route_question_is_read_in_the_creators_dialect(self):
         eg = self.run_cli("route-question", "--dialect", "eg").stdout
-        self.assertIn("هتنشر ازاي", eg)
+        self.assertIn("هتنشر إزاي", eg)
         self.assertIn("«انشر»", eg)
-        self.assertNotIn("هتنشر ازاي", self.run_cli("route-question", "--dialect", "en").stdout)
+        self.assertNotIn("هتنشر إزاي", self.run_cli("route-question", "--dialect", "en").stdout)
 
 
 class FixRound1(unittest.TestCase):

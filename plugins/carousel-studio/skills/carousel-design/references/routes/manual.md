@@ -20,4 +20,4 @@ The creator posts in Instagram on their own phone. Use the files from the latest
 For a Claude Code handoff, ask for the post's address and run `publish_kit.py after`. Give `--live` only what the creator actually showed you: with no live details the line says it could not compare.
 
 ## Never
-Offer to post for the creator, drive the app with computer control, or open a login screen. If something is unclear on the screen, say what you see and let the creator decide.
+On this manual route, the creator signs in and presses Share. Never request a password, code or key, operate their account, change the saved route or send a second copy. If they choose their connected browser later, follow `browser.md` in Claude Code after «انشر» on a fresh card. If taking over from a stopped browser draft, resume at the unfinished step and check the profile first if a send may have happened.

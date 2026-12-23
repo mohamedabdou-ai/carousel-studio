@@ -2,13 +2,15 @@
 everything on it is compared with its source again. Every refusal is a plain sentence for the creator with its next step."""
 from __future__ import annotations
 
+import hashlib
+import json
 from datetime import datetime
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from . import CSError, claims, qa
+from . import CSError, claims, paths, qa
 from .text import format_number
 from .publish import (approval_problems, blocking_claims, count_chars, explain, handoff_differs, handoff_problem, kit_state, load_handoff, recheck_kit, route_line, say,
-                      _mb, _num, _digits)
+                      _mb, _num, _digits, now_iso, post_paths)
 
 CARD_CAPTION_SHOWN = 900          # characters of the caption the card shows before it says it is cut
 CARD_ALT_SHOWN = 200
@@ -16,7 +18,10 @@ PLATFORM_NAMES = {"instagram": "Instagram", "facebook": "Facebook", "threads": "
                   "x": "X", "pinterest": "Pinterest", "bluesky": "Bluesky"}
 
 
-def refusals(post_dir, spec: dict, brand, dialect: str, now=None) -> list[dict]:
+_UNREAD = object()
+
+
+def refusals(post_dir, spec: dict, brand, dialect: str, now=None, *, for_approval=False, handoff=_UNREAD) -> list[dict]:
     """Every reason the card cannot be shown, each as ``{code, message, step}``: the message is for the creator, the step for the assistant."""
     out = []
 
@@ -24,6 +29,8 @@ def refusals(post_dir, spec: dict, brand, dialect: str, now=None) -> list[dict]:
         out.append({"code": code, "message": say("refusals", code, dialect, **values), "step": step})
 
     for code in approval_problems(spec, brand, post_dir):
+        if for_approval and code in ("approval-script-missing", "approval-script-stale", "approval-design-missing", "approval-design-stale"):
+            continue
         kind = code.split("-")[1]
         add(code, "spec_edit.py --spec <post>/spec.json --brand <brand> approve %s (after the creator says so in chat)" % kind)
     blocking = blocking_claims(spec, brand)
@@ -44,7 +51,8 @@ def refusals(post_dir, spec: dict, brand, dialect: str, now=None) -> list[dict]:
         if again:
             add("kit-red", "fix what the manifest lists, then publish_kit.py export", why=("; " if dialect == "en" else "؛ ").join(explain(c, dialect, spec) for c in again))
             return out
-        handoff = load_handoff(post_dir)
+        if handoff is _UNREAD:
+            handoff = load_handoff(post_dir)
         problem = handoff_problem(post_dir, handoff, state["manifest"])
         if problem:
             code, values = problem
@@ -56,7 +64,7 @@ def refusals(post_dir, spec: dict, brand, dialect: str, now=None) -> list[dict]:
     return out
 
 
-def render_card(handoff: dict, dialect: str, spec=None) -> dict:
+def render_card(handoff: dict, dialect: str, spec=None, *, for_approval=False) -> dict:
     """The card, built from the handoff and current claim decisions. One message, compact: the slide list and the per-file alt text are counts, rows with nothing
     to show are left out, the caption is shown in full unless it passes CARD_CAPTION_SHOWN characters, and then the cut is marked and the full
     count given. Nothing on it is an internal code: no revision number, no hash."""
@@ -80,7 +88,7 @@ def render_card(handoff: dict, dialect: str, spec=None) -> dict:
     lines_of = body.split("\n")
     if tags and lines_of and lines_of[-1].split() == list(tags):
         body = "\n".join(lines_of[:-1]).rstrip()                   # the hashtags have their own line below
-    cut = count_chars(body) > CARD_CAPTION_SHOWN
+    cut = not for_approval and count_chars(body) > CARD_CAPTION_SHOWN
     if cut:
         body = body[:CARD_CAPTION_SHOWN].rsplit(" ", 1)[0].rstrip() + "\n" + L("captionCut", shown=num(CARD_CAPTION_SHOWN), chars=num(caption["chars"]))
     total = sum(f["bytes"] for f in files)
@@ -139,19 +147,58 @@ def render_card(handoff: dict, dialect: str, spec=None) -> dict:
     never = (route or {}).get("never") or []
     if never:
         tail.append(L("never", list=("؛ " if arabic else "; ").join(never)))        # his own words, under his own label
-    lines += [""] + tail + [L("askManual") if (not route or route["kind"] == "manual") else L("ask")]
+    ask = "approve" if for_approval else "ask"
+    if not route or route["kind"] == "manual":
+        ask += "Manual"
+    elif for_approval and route.get("staging"):
+        ask = "approveDraft"
+    lines += [""] + tail + [L(ask)]
     return {"text": "\n".join(lines), "captionChars": caption["chars"], "truncated": cut}
 
 
-def card(post_dir, spec: dict, brand, dialect: str, now=None) -> dict:
-    """``{ok, text, refusals}``. Refuses (``ok`` false, no card text) when an approval is missing or stale, the kit is stale or red,
-    a claim is still blocking, or the publish files are not exactly what the kit holds."""
-    found = refusals(post_dir, spec, brand, dialect, now)
-    if found:
-        return {"ok": False, "text": "\n".join("• " + r["message"] for r in found), "refusals": found}
+def _card_code(handoff, text, at):
+    # Includes both checked fingerprints, the complete posting order, account, route and schedule.
+    # Approving bumps the live spec revision, which is deliberately not an input.
+    payload = json.dumps([handoff, text, at], ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()[:12]
+
+
+def new_card_required(dialect, found=None):
+    line = say("labels", "newCard", dialect)
+    return {"ok": False, "text": line, "refusals": found or [{"code": "card-changed", "message": line, "step": "publish_kit.py card --for-approval"}]}
+
+
+def card(post_dir, spec: dict, brand, dialect: str, now=None, *, for_approval=False, same=None) -> dict:
+    """Regular cards require both approvals. Only the delivery preview may precede them.
+    A matching code checks a local snapshot, never the creator's permission."""
     handoff = load_handoff(post_dir)
-    built = render_card(handoff, dialect, spec)
-    return {"ok": True, "text": built["text"], "refusals": [], "truncated": built["truncated"], "captionChars": built["captionChars"],
-            "exportedAt": handoff["kit"]["exportedAt"]}
-
-
+    found = refusals(post_dir, spec, brand, dialect, now, for_approval=for_approval and same is None, handoff=handoff)
+    if found:
+        if same is not None:
+            return new_card_required(dialect, found)
+        return {"ok": False, "text": "\n".join("• " + r["message"] for r in found), "refusals": found}
+    delivery = for_approval or same is not None
+    if delivery:
+        file = post_paths(post_dir)["publish"] / "card.json"
+        paths.confine(file, post_dir, "the delivery card")
+    if same is not None:
+        # Compare the handoff before formatting it. A partially edited time or comment must never become a send.
+        try:
+            saved = paths.read_json(file, strict_keys=True)
+        except (ValueError, OSError):
+            return new_card_required(dialect)
+        if (not isinstance(saved, dict) or set(saved) != {"code", "text", "at"}
+                or not all(isinstance(v, str) for v in saved.values())
+                or same != saved["code"] or same != _card_code(handoff, saved["text"], saved["at"])):
+            return new_card_required(dialect)
+    built = render_card(handoff, dialect, spec, for_approval=delivery)
+    result = {"ok": True, **built, "refusals": [], "exportedAt": handoff["kit"]["exportedAt"]}
+    if same is not None:
+        if saved["text"] != built["text"]:
+            return new_card_required(dialect)
+        result["code"] = same
+    elif for_approval:
+        at = now or now_iso()
+        result["code"] = _card_code(handoff, built["text"], at)
+        paths.write_json(file, {"code": result["code"], "text": built["text"], "at": at})
+    return result
