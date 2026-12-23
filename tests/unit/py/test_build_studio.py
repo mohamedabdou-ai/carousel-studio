@@ -12,9 +12,11 @@ import io
 import json
 import re
 import shutil
+import struct
 import sys
 import tempfile
 import unittest
+import zlib
 from pathlib import Path
 
 HERE = str(Path(__file__).resolve().parent)
@@ -271,6 +273,28 @@ class TestBuild(BuilderCase):
     def test_font_face_declares_display_block_and_data_uri(self):
         page = self.build("--view", "design").page
         self.assertRegex(page, r'@font-face\{font-family:"Alexandria";font-style:normal;font-weight:100 900;font-display:block;src:url\(data:font/ttf;base64,')
+
+    def test_a_real_font_travels_as_woff_with_its_own_tables(self):
+        """WOFF 1.0 needs no code of ours to open, and every table inside is the file's own bytes (OFL FAQ 2.2.1: not a modified font)."""
+        fonts = SKILL / "fonts"
+        registry = json.loads((fonts / "registry.json").read_text(encoding="utf-8"))
+        for family in registry["families"]:
+            item = family["files"][0]
+            css = BUILDER.font_face_css({**family, "files": [item]}, fonts, True)
+            woff = base64.b64decode(re.search(r'src:url\(data:font/woff;base64,([A-Za-z0-9+/=]+)\) format\("woff"\)', css)[1])
+            ttf = (fonts / item["file"]).read_bytes()
+            sig, flavor, length, count, _, total = struct.unpack(">4s4sLHHL", woff[:20])
+            self.assertEqual((sig, flavor, length, count), (b"wOFF", ttf[:4], len(woff), struct.unpack(">H", ttf[4:6])[0]))
+            size_of = 12 + 16 * count
+            for i in range(count):
+                tag, at, packed, size, checksum = struct.unpack(">4sLLLL", woff[44 + 20 * i:64 + 20 * i])
+                same_tag, same_sum, offset, same_size = struct.unpack(">4sLLL", ttf[12 + 16 * i:28 + 16 * i])
+                data = woff[at:at + packed]
+                self.assertEqual((tag, checksum, size, at % 4), (same_tag, same_sum, same_size, 0))
+                self.assertEqual(data if packed == size else zlib.decompress(data), ttf[offset:offset + size], tag)
+                size_of += size + -size % 4
+            self.assertEqual(total, size_of)
+            self.assertLess(len(woff), len(ttf) * 0.8, family["id"])
 
     def test_brand_home_page(self):
         run = self.build("--brand-home", "--plan", str(self.plan_path), spec=False, out="home.html")

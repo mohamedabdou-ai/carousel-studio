@@ -167,13 +167,13 @@ class ShippedPresetTests(unittest.TestCase):
         self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
         data = json.loads(res.stdout)
         self.assertTrue(data["ok"])
-        self.assertEqual(sorted(data["results"]), ["creator", "heritage", "interface", "notebook", "poster", "presence", "swiss"])
+        self.assertEqual(sorted(data["results"]), ["creator", "heritage", "identity", "interface", "notebook", "poster", "presence", "swiss"])
         self.assertEqual((data["errors"], data["warnings"]), (0, 0))
 
     def test_text_output_summarises(self) -> None:
         res = run_cli("--all", "--no-strict")
         self.assertEqual(res.returncode, 0)
-        self.assertIn("7 preset(s): 0 error(s), 0 warning(s)", res.stdout)
+        self.assertIn("8 preset(s): 0 error(s), 0 warning(s)", res.stdout)
 
     def test_the_default_mode_is_strict_only_once_every_shipped_preset_is_rebuilt(self) -> None:
         """The one test that reads the default: the lint of the whole set, with no flag, is clean in whichever mode STRICT_DEFAULT names, and the flip waits for the six."""
@@ -237,7 +237,7 @@ class PresetSetTests(unittest.TestCase):
 
     def test_the_shipped_set_is_the_v1_set(self) -> None:
         index = json.loads((SKILL / "styles" / "index.json").read_text(encoding="utf-8"))
-        self.assertEqual({d.name for d in (SKILL / "styles").iterdir() if d.is_dir()}, set(pl.V1_PRESETS) | set(pl.GATED_PRESETS))
+        self.assertEqual({d.name for d in (SKILL / "styles").iterdir() if d.is_dir()}, set(pl.V1_PRESETS) | set(pl.GATED_PRESETS) | {p["id"] for p in index["internal"]})
         self.assertEqual([f for f in pl.lint_preset_set(SKILL / "styles", index) if f["sev"] == "ERROR"], [])
 
 

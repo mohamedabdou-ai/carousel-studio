@@ -28,6 +28,25 @@ const MORE = clone(VISUAL);
 MORE.slides = [VISUAL.slides[0], ...VISUAL.ext.visualExamples, VISUAL.slides.at(-1)].map((s, i) => ({ ...s, n: i + 1 }));
 // The creator's own choice for the person on a slide (Presence, 2.0): pose, side and show together are a valid choice.
 MORE.slides[1] = { ...MORE.slides[1], visual: { ...MORE.slides[1].visual, person: { pose: "pointing", side: "left", show: true } } };
+MORE.slides[1].visual.signature = true;
+/** The same post in a creator's own identity: every setting of style.identity, and a page a template made. */
+const IDENTITY = clone(VISUAL);
+{
+  const font = (family, wght) => ({ family, wght, lh: 1.4 });
+  IDENTITY.style = { ...IDENTITY.style, presetId: "identity@1.0", identity: {
+    id: "raihan", rev: 2, hash: "0123456789abcdef",
+    tokens: {
+      roles: { bg: "#FBF4F4", surface: "#FFFFFF", ink: "#2A1218", inkMuted: "#6B4A50", accent: "#D7263D", accent2: "#F2B8B5" },
+      type: { display: font("el-messiri", 700), heading: font("el-messiri", 700), body: font("ibm-plex-sans-arabic", 500), latin: font("ibm-plex-sans", 600),
+        scale: { hero: [128, 176], title: [80, 108], body: [46, 60] } },
+      art: { radius: 0, outline: 5, shadow: "hard", fill: "tint" }
+    },
+    chrome: { arrangement: "bar", ground: "bg", own: "logo+name", name: "محمصة ريحان", logo: "bean", handle: "footer", counter: "fraction" },
+    cover: { variant: "id-stage", photo: "cup", photoKind: "person", face: { x: 0.3, y: 0.1, w: 0.4, h: 0.3 } },
+    product: { name: "Aroma", assetId: "aroma", show: "logo+name", ground: "light" }
+  } };
+  IDENTITY.slides[1].free = { html: '<div class="f-root"><h2 class="f-t" data-field="title"></h2></div>', css: ".f-t{margin:0}", locked: false, from: "step-a:0123456789abcdef" };
+}
 const NEGATIVE = clone(VISUAL);
 NEGATIVE.slides = NEGATIVE.slides.filter((s) => !["s02", "s13"].includes(s.id)).concat(VISUAL.ext.visualExamples.filter((s) => s.id !== "s11")).map((s, i) => ({ ...s, n: i + 1 }));
 const SPEC = readJson("docs/examples/spec.example.json");
@@ -45,7 +64,8 @@ function withFrozen(spec) {
     sizes: { "s03.title": 68, "s03.number": 520, "s03.art.0": 640 },
     visual: {
       marks: { s02: [{ id: "underline-brush", target: "s02.headline", x: 112.5, y: 408, w: 301, h: 24 }] },
-      anchors: { s03: { w: 852, h: 560.5 } }
+      anchors: { s03: { w: 852, h: 560.5 } },
+      type: { s03: [7, 10] }
     }
   };
   return s;
@@ -119,6 +139,7 @@ function uncovered(kind, docs, prefixes) {
 
 test("the documents validate: the full visual example, the approved variant, the old examples, the old fixtures and the shipped presets", () => {
   valid("spec", VISUAL, "spec.visual.example.json");
+  valid("spec", IDENTITY, "a post in a saved identity");
   valid("spec", withFrozen(VISUAL), "the approved deck (frozen.visual, a 640 px size)");
   valid("spec", SPEC, "spec.example.json");
   valid("preset", PRESET, "preset.example.json with art and tones");
@@ -131,14 +152,14 @@ test("the documents validate: the full visual example, the approved variant, the
   fixtures.forEach((f) => valid(f.startsWith("spec.") ? "spec" : "brand", readJson(`tests/fixtures/${f}`), f));
   valid("spec", readJson("tools/examples/showcase.spec.json"), "the showcase deck");
   const styles = readdirSync(join(ROOT, "plugins/carousel-studio/skills/carousel-design/styles"), { withFileTypes: true }).filter((e) => e.isDirectory());
-  assert.equal(styles.length, 7);
+  assert.equal(styles.length, 8, "the seven looks and the internal identity");
   styles.forEach((e) => valid("preset", readJson(`plugins/carousel-studio/skills/carousel-design/styles/${e.name}/preset.json`), e.name));
 });
 
 test("every new field is used by the examples (spec 5.2: visual, items, demo, media, style, remix, frozen.visual; preset art and tones; brand visual.art)", () => {
   const specNew = [".slides[].visual", ".slides[].items", ".slides[].demo", ".slides[].media.frame", ".slides[].media.zoom", ".slides[].media.backdropAssetId",
-    ".style.visualMode", ".style.planV", ".style.world", ".style.motif", ".style.rail", ".style.thread", ".style.panorama", ".remix", ".frozen.visual"];
-  eq(uncovered("spec", [VISUAL, MORE, withFrozen(VISUAL), SPEC], specNew), [], "spec");
+    ".style.visualMode", ".style.planV", ".style.world", ".style.motif", ".style.rail", ".style.thread", ".style.panorama", ".style.identity", ".slides[].free", ".remix", ".frozen.visual"];
+  eq(uncovered("spec", [VISUAL, MORE, IDENTITY, withFrozen(VISUAL), SPEC], specNew), [], "spec");
   eq(uncovered("preset", [PRESET, notebookLike()], [".art", ".tones", ".type.scale.numeral"]), [], "preset");
   eq(uncovered("brand", [brandWithArt()], [".visual.art"]), [], "brand");
   // the walker is not vacuous: it does see an unused field

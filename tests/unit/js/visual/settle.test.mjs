@@ -81,9 +81,10 @@ before(async () => {
 });
 after(async () => { if (release) release(); await done; });
 
-test("settle.js stays inside 4 KiB, follows the build rules, and registers CS.visual.settle", async () => {
+test("settle.js stays inside 5 KiB, follows the build rules, and registers CS.visual.settle", async () => {
   const src = fs.readFileSync(path.join(REPO, "src/visual/settle.js"), "utf8");
-  assert.ok(Buffer.byteLength(src, "utf8") <= 4096, "settle.js is " + Buffer.byteLength(src, "utf8") + " B");
+  // 4 KiB until 2.1: a mark on an accent, dark or light panel picks a colour that shows there (+0.6 KiB)
+  assert.ok(Buffer.byteLength(src, "utf8") <= 5120, "settle.js is " + Buffer.byteLength(src, "utf8") + " B");
   for (const bad of [/Math\.random/, /\bDate\b/, /performance\./, /\bfetch\b/, /XMLHttpRequest/, /letter-spacing/, /opacity/, /italic/, /analytics/i, /offsetLeft/, /offsetTop/, /offsetWidth/, /offsetHeight/, /clientWidth/, /clientHeight/, /scrollWidth/, /scrollHeight/, /innerText/, /getBBox/]) assert.ok(!bad.test(src), "forbidden: " + bad);
   assert.equal(await ev(() => typeof CS.visual.settle + typeof CS.visual.settle.rects), "functionfunction");
   assert.deepEqual(art.errors, []);

@@ -441,7 +441,7 @@ One global namespace, `window.CS`, with sub-modules **`CS.core`, `CS.qa`, `CS.pa
   CS.util: { uid(prefix?:string): string; clamp(n,a,b): number; sleep(ms): Promise<void>; raf2(): Promise<void> /* two animation frames */;
              isWebKit(): boolean; isTouch(): boolean; el(tag, attrs?, ...children): HTMLElement }
   ```
-- **Fonts** are `@font-face` rules with `src: url(data:font/ttf;base64,…)` embedded by `build_studio.py` in `<style id="cs-fonts">`. Family name in CSS = `registry.families[].family`. `font-display: block`.
+- **Fonts** are `@font-face` rules with `src: url(data:font/woff;base64,…)` embedded by `build_studio.py` in `<style id="cs-fonts">` (a lossless container around the shipped file, 8.4). Family name in CSS = `registry.families[].family`. `font-display: block`.
 
 ### 4.1 Shared types
 ```ts
@@ -1085,7 +1085,7 @@ A creator's own look is a shipped look plus settings the resolver already accept
 - A brand with a personal look loads in 1.2.0: the look lives inside `ext`.
 
 ### 6.5 Fonts (B11) — formats read by B1, B2, B4, B5, B6
-Fonts are **unmodified upstream OFL files** with their `OFL.txt` (never subset, renamed or re-encoded; IBM Plex reserves the name "Plex"). Folder `fonts/<id>/` holds the TTFs and `OFL.txt`. Files and folders are exempt from the 256 KiB rule. v1 families (ids are final; presets refer to them):
+Fonts are **unmodified upstream OFL files** with their `OFL.txt` (never subset, renamed or re-encoded; IBM Plex reserves the name "Plex"). Folder `fonts/<id>/` holds the TTFs and `OFL.txt`; a built page carries the same tables inside a WOFF container (8.4). Files and folders are exempt from the 256 KiB rule. v1 families (ids are final; presets refer to them):
 | id | CSS family | Scripts | Used by |
 |---|---|---|---|
 | `ibm-plex-sans-arabic` | IBM Plex Sans Arabic | arabic | swiss (display/heading) |
@@ -1312,14 +1312,12 @@ home: <Brand Home URL or ->
 | `<script type="application/json" id="cs-rules">` | `{qaRules, copy, ortho, dialects:{eg,gulf,levant,"msa-white",en}, platform, locale}` |
 | `<script type="application/json" id="cs-schemas">` | `{brand, spec, preset, occasion, hook, plan, "qa-report"}` |
 | `<script type="application/json" id="cs-fonts-meta">` | `{registry, coverage}` restricted to embedded families |
-| `<style id="cs-fonts">` | `@font-face` rules, base64 TTFs (unmodified) |
+| `<style id="cs-fonts">` | `@font-face` rules. Each font file travels in a WOFF 1.0 container: every table keeps its own bytes and is only compressed, with no added metadata, which the OFL FAQ (2.2.1) counts as the unmodified font |
 | `<script type="application/json" id="cs-ui-strings">` | Merged `ui-strings.json`, `ui-strings-visual.json` and `ui-strings-studio.json` (about.* removed when `creditFree`) |
 | `<style id="cs-studio-css">` | `studio.css` |
 | `<script type="text/plain" id="cs-hf-template">` | `templates/cover.hf.html` with every `</` stored as `<\/` (markers `<!--CS:FONTS-->` … are filled, and the escape undone, by `CS.motion.hf.composition`) |
 | `<script id="cs-chunk-<name>">` ×14 | the runtime chunks in load order (`name` = `core approval qa paint motion hf mp4 export ui brandbook art visual qa-visual visual-ui`); the `id` lets `CS.motion.hf.runtimeSource()` and `CS.ui.serializeSource()` read the chunk text |
 | `<script>` | one boot script after the chunks: `CS.core.boot().then(function (d) { CS.ui.mountStudio(document.getElementById("cs-app"), d); })` (Brand Home: `mountBrandHome`) |
-**Storage and boot.** The table describes the mounted DOM. The public page keeps `cs-spec`, `cs-brand`, `cs-config` and `cs-free-design` readable directly. Large builds store static runtime chunks and large shared dictionaries in base64 DEFLATE blocks with `data-cs-packed`. Packed styles contain the same encoding in a CSS comment. `cs-font-files` holds the CSS with each original font file compressed before base64. The boot script uses the browser’s native `DecompressionStream` to restore the original files and execute the chunks in order before `core.boot`. No dependency or network request is involved. The serializer reuses the packed originals and removes About strings when making a credit-free source.
-
 **Brand allow-list.** Post views, hosted saves and the kit source use the same projection. `schemaVersion, slug, kind, rev, version, name, handle, homeUrl, approvedAt` identify the public display. Locale carries dialect, subvariety, UI dialect, register, digits, countries, app language, swipe cue and Latin terms. The schema-required `id` is the constant `public-brand` and all six onboarding sections say `todo`. `identity.otherNames` serves the export credit check. `voice.allow` serves proofreading and autofix. Visual fields are the six palette roles, display/body/Latin fonts and user font IDs, logo, locks, art constraints/preferences/motif/chart axis/support colours/numerals and preset ID. Presence keeps its version, frequency, used avatar and selected pose bindings, face bounds and generated flag. A required unused cutout edge has a non-resolving neutral ID. Only `ext.savedLook` is included, with name, preset ID, allowed look overrides and the legacy palette accent used by Presence. No profile extensions pass through by default.
 
 **Repeat checks.** The closed history schema requires a date and post ID and disallows a keyword. `cs-config.history` therefore holds only `{family, cta?, keyword?}`, newest last. Remove the current post before taking the longer of the platform family and CTA windows (both two). The page can warn about an earlier keyword without naming another post. Local checks with the full brand handle auto-reply setup and cover similarity. The page has no cover history and records no similarity result. Rewrite requests sample the current post.

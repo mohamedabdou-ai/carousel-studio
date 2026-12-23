@@ -8,14 +8,14 @@ import json
 from pathlib import Path
 import subprocess
 
-from _cs import approval, canon, looks
+from . import approval, canon, looks
 
 # Post extensions the runtime reads. In particular, ext.standing is an onboarding copy made by script_to_spec.
 POST_EXT = ("source", "scriptImport", "claimsPresented", "reviewPending", "assetChecks", "coverSymbol",
             "ctaChoice", "cs", "knownNotes", "teamLog")
 PNG_LIMIT = 300_000
 WEBP = "data:image/webp;base64,"
-HELPER = Path(__file__).with_name("studio_images.mjs")
+HELPER = Path(__file__).resolve().parents[1] / "studio_images.mjs"
 
 
 def fields(obj, names):

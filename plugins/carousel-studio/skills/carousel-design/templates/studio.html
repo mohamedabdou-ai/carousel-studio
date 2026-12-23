@@ -37,52 +37,8 @@
     }
     try { console.error("[carousel-studio] boot failed", e); } catch (x) { /* no console */ }
   }
-  // The compressed nodes are immutable builder resources. Spec, brand and config always stay ordinary JSON.
-  async function inflate(s) {
-    var bytes = Uint8Array.from(atob(s), c => c.charCodeAt(0));
-    return new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream("deflate")));
-  }
-  async function unpack(n) {
-    var kind = n.dataset.csPacked, raw = n.textContent;
-    if (kind === "fonts") {
-      var parts = raw.split(/(;base64,)([A-Za-z0-9+/=]+)/);
-      for (var i = 2; i < parts.length; i += 3) {
-        var data = new Uint8Array(await (await inflate(parts[i])).arrayBuffer()), bin = "";
-        for (var j = 0; j < data.length; j += 32768) bin += String.fromCharCode.apply(null, data.subarray(j, j + 32768));
-        parts[i] = btoa(bin);
-      }
-      return parts.join("");
-    }
-    return (await inflate(kind === "css" ? raw.slice(2, -2) : raw)).text();
-  }
-  async function start() {
-    var nodes = Array.from(document.querySelectorAll("script[data-cs-packed],style[data-cs-packed]"));
-    var contents = await Promise.all(nodes.map(unpack));
-    nodes.forEach(function (n, i) {
-      var kind = n.dataset.csPacked;
-      if (kind === "fonts") {
-        var faces = document.getElementById("cs-fonts");
-        faces.csPacked = faces.outerHTML + n.outerHTML;
-        faces.textContent = contents[i];
-        n.remove();
-        return;
-      }
-      if (kind === "css") {
-        n.csPacked = n.outerHTML;
-        n.removeAttribute("data-cs-packed");
-        n.textContent = contents[i];
-        return;
-      }
-      var element = document.createElement("script");
-      element.id = n.id;
-      if (kind !== "js") element.type = "application/json";
-      element.csPacked = n.outerHTML;
-      element.textContent = contents[i];
-      n.replaceWith(element);
-    });
-    var d = await CS.core.boot();
-    CS.ui.mountStudio(document.getElementById("cs-app"), d);
-  }
-  start().catch(fail);
+  try {
+    CS.core.boot().then(function (d) { CS.ui.mountStudio(document.getElementById("cs-app"), d); }).catch(fail);
+  } catch (e) { fail(e); }
 })();
 </script>

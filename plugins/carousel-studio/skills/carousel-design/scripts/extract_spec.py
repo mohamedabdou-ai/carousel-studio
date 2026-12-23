@@ -93,7 +93,7 @@ def restore_post(doc, config, target):
     """Restore omitted data only into its original local post. A standalone import remains portable."""
     if config.get("brandEmbed") != "public" or not target.is_file():
         return doc
-    from studio_page import POST_EXT, asset_prefix, design_assets
+    from _cs.studio_page import POST_EXT, asset_prefix, design_assets
     from _cs import canon
     original = read_json(target)
     if not isinstance(original, dict) or original.get("id") != doc.get("id"):

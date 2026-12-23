@@ -862,6 +862,8 @@ class ShippedSheet(unittest.TestCase):
     def test_a_preset_override_keeps_the_marks_apart(self) -> None:
         """Each decor.css is read with the cascade: whatever it overrides, the two colours are resolved for its preset in all three tones."""
         for decor in sorted(STYLES.glob("*/decor.css")):
+            if decor.parent.name == "identity":
+                continue  # no colours of its own: each creator's come with the post (style.identity)
             self.assertEqual(mark_findings(decor.read_text(encoding="utf-8"), self.css, (decor.parent.name,)), [], decor.parent.name)
 
 

@@ -214,7 +214,7 @@ def check_manifest(root: Path, version: str) -> list[str]:
         "presets": names(plugin / "skills" / "carousel-design" / "styles", folders=True),
     }
     for key, found in on_disk.items():
-        listed = sorted(manifest.get(key) or [])
+        listed = sorted((manifest.get(key) or []) + (manifest.get("internalPresets") or [] if key == "presets" else []))
         if listed != found:
             missing, extra = sorted(set(listed) - set(found)), sorted(set(found) - set(listed))
             problems.append("v1-manifest.json %s differ from the tree: %s%s" % (

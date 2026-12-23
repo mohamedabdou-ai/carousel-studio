@@ -22,6 +22,7 @@ import html
 import json
 import os
 import re
+import struct
 import subprocess
 import sys
 import tempfile
@@ -31,7 +32,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from studio_page import asset_ids, embed_brand, project_spec, repeat_history
+from _cs.studio_page import asset_ids, embed_brand, project_spec, repeat_history
 
 try:  # _cs belongs to the validation package; the builder must still start without it
     from _cs import paths as _cs_paths  # type: ignore
@@ -303,6 +304,25 @@ def wanted_fonts(mode: str, spec, brand, presets, order) -> list[str]:
     return ids
 
 
+def woff(sfnt: bytes) -> bytes:
+    """A WOFF 1.0 container around a font. Every table keeps its bytes and is only compressed, so the browser restores the original file by itself
+    (OFL FAQ 2.2.1 counts such a file as the unmodified font). Raises struct.error for bytes that are not a font."""
+    if sfnt[:4] not in (b"\x00\x01\x00\x00", b"OTTO", b"true"):
+        raise struct.error("not a TrueType or OpenType file")
+    count = struct.unpack(">H", sfnt[4:6])[0]
+    rows = [struct.unpack(">4sLLL", sfnt[12 + 16 * i:28 + 16 * i]) for i in range(count)]   # tag, checksum, offset, length
+    body, entries, at = [], [], 44 + 20 * count
+    for tag, checksum, offset, length in rows:
+        raw = sfnt[offset:offset + length]
+        data = min(raw, zlib.compress(raw, 9), key=len)   # equal lengths mean "stored" in WOFF, so a tie keeps the raw table
+        entries.append(struct.pack(">4sLLLL", tag, at, len(data), length, checksum))
+        body.append(data + bytes(-len(data) % 4))
+        at += len(body[-1])
+    total = 12 + 16 * count + sum(length + -length % 4 for _, _, _, length in rows)
+    head = struct.pack(">4s4sLHHLHHLLLLL", b"wOFF", sfnt[:4], at, count, 0, total, 1, 0, 0, 0, 0, 0, 0)
+    return head + b"".join(entries) + b"".join(body)
+
+
 def font_face_css(family: dict, fonts_dir: Path, check_hash: bool) -> str:
     rules = []
     for item in family.get("files", []):
@@ -315,7 +335,12 @@ def font_face_css(family: dict, fonts_dir: Path, check_hash: bool) -> str:
         digest = item.get("sha256")
         if check_hash and digest and hashlib.sha256(data).hexdigest() != digest.lower():
             raise BuildError("E_FONT_MISSING", f"{item['file']} does not match its registry sha256 (fonts must stay unmodified)", EX_INVALID)
-        mime, fmt = FONT_MIME.get(path.suffix.lower(), ("font/ttf", "truetype"))
+        mime, fmt = FONT_MIME.get(path.suffix.lower(), FONT_MIME[".ttf"])
+        if fmt in ("truetype", "opentype"):
+            try:
+                data, (mime, fmt) = woff(data), FONT_MIME[".woff"]
+            except struct.error:                       # an unusual file travels as it is; the browser decides
+                pass
         wght = item.get("wght", 400)
         weight = f"{wght[0]} {wght[1]}" if isinstance(wght, (list, tuple)) and len(wght) == 2 else str(wght if not isinstance(wght, (list, tuple)) else wght[0])
         style = item.get("style", "normal")
@@ -466,34 +491,6 @@ def append_primitives(archetypes: str, css: str | None) -> str:
     return archetypes[:end] + ("" if body.endswith("\n") else "\n") + css + archetypes[end:]
 
 
-def packed(text):
-    """A lossless transport only. Even fonts are restored to their exact upstream bytes before boot."""
-    return base64.b64encode(zlib.compress(text, 8)).decode("ascii")
-
-
-def pack_css(match):
-    return f'<style {match[1]} data-cs-packed="css">/*{packed(match[2].encode("utf-8"))}*/</style>'
-
-
-def pack_resources(blocks, chunks, fonts_css):
-    """Compress static resources separately. User JSON is always plain and never runs through the code loader."""
-    def resource(name, kind, data):
-        return f'<script type="application/octet-stream" id="{name}" data-cs-packed="{kind}">{data}</script>'
-
-    # Compress the original binary, before base64. The CSS around the payloads stays verbatim.
-    fonts = re.sub(r"(?<=;base64,)[A-Za-z0-9+/=]+", lambda m: packed(base64.b64decode(m[0])), fonts_css)
-    result = [resource("cs-font-files", "fonts", fonts)]
-    for block in blocks:
-        m = re.fullmatch(r'<script type="application/json" id="(cs-[a-z-]+)">(.*)</script>', block, re.S)
-        if m and m[1] not in ("cs-config", "cs-spec", "cs-brand", "cs-free-design") and len(block) > 4096:
-            block = resource(m[1], "json", packed(m[2].encode("utf-8")))
-        elif block.startswith("<style "):
-            block = re.sub(r'<style ([^>]+)>(.*?)</style>', pack_css, block, count=1, flags=re.S)
-        result.append(block)
-    scripts = [resource("cs-chunk-" + name, "js", packed(code.encode("utf-8"))) for name, code in chunks]
-    return result, scripts, len(fonts), sum(len(s) for s in scripts)
-
-
 def build_page(args) -> tuple[str, dict]:
     root = Path(args.skill_root).resolve() if args.skill_root else Path(__file__).resolve().parent.parent
     home = bool(args.brand_home)
@@ -611,12 +608,6 @@ def build_page(args) -> tuple[str, dict]:
 
     font_bytes = len(fonts_css.encode("utf-8"))
     code_bytes = sum(len(code.encode("utf-8")) for _, code in chunks)
-    if not home and code_bytes > MIB and "data-cs-packed" in template:
-        blocks, scripts, font_bytes, code_bytes = pack_resources(blocks, chunks, fonts_css)
-        fonts_css = ""
-        template = template.replace('<style id="cs-studio-css"><!--CS:STUDIO_CSS--></style>',
-            '<style id="cs-studio-css" data-cs-packed="css">/*<!--CS:STUDIO_CSS-->*/</style>')
-        studio_css = packed(studio_css.encode("utf-8"))
 
     page = fill_template(template, strings_doc["strings"], dialect, (brand or {}).get("name", ""))
     for marker, value in (

@@ -53,7 +53,9 @@ BASELINE = {"spec": 31_360, "preset": 13_960, "brand": 33_459, "qa-report": 8_76
 # 2.0 screenshots on how-to slides: the shot record on an asset (original fingerprint, steps, callouts, the placement, the bytes fingerprint of the
 # prepared picture) takes the spec from 58,537 B to 68,575 B in the canonical layout (+10,038 B); round 2 adds layout.fit, the width the frame has in each
 # installed look (+531 B, 69,106 B in all); with the per-slide pose choice of Presence part 3 the merged file is 70,130 B; budget = measured size + 1,000 B.
-BUDGET = {"spec": 71_130, "preset": 26_000, "brand": 39_237}
+# 2.1: `style.identity` (the frozen copy of a creator's saved identity: colours, fonts, corners, the fixed marks, the cover and the product),
+# `slide.visual.signature`, `slide.free.from` and `frozen.visual.type` take the spec from 71,050 B to 81,189 B; budget = measured size + 1,000 B.
+BUDGET = {"spec": 82_190, "preset": 26_000, "brand": 39_237}
 # On-disk ceilings, rounded up to the next 50 bytes above what the fix round measured. They are not budgets; they only make growth visible. Raising one is a
 # decision to record. qa-report is not on the card: 8,850 became 9,350 for the optional top-level `stats` (the executed-gate counts, wave 2b), then 9,400 when the lead let a
 # gate count 0 (minimum 1 became 0) and the schema description said why (round 3). The spec went 47,950 -> 48,650 for slide.free, the free design lane
@@ -67,7 +69,7 @@ BUDGET = {"spec": 71_130, "preset": 26_000, "brand": 39_237}
 # The cover-motion work adds three recipe ids and `cover.motion.proposal` (the motion designer's proposal and reason, +920 B): with every 2.0 feature
 # merged the file is 71,050 B, inside the budget of 71,130 B that was set before it landed (80 B left: the next field needs a recorded decision).
 # Budget = measured size + 1,000 B when it was set; the ceiling sits just above the real size, so each later growth has to be written here.
-DISK_CEILING = {"spec": 71_100, "preset": 26_500, "brand": BUDGET["brand"], "qa-report": 10_000}  # qa-report: 9_400 until the report listed the notes the team accepted (one optional property, `known`); preset: 24_500 until a look could declare its chrome rows (`chromeRows`, 25,448 B), then 25_500 until it could declare an accent lead grid card (`art.gridLead`, 25,534 B measured), still under the 26 KB budget
+DISK_CEILING = {"spec": 81_200, "preset": 26_500, "brand": BUDGET["brand"], "qa-report": 10_000}  # qa-report: 9_400 until the report listed the notes the team accepted (one optional property, `known`); preset: 24_500 until a look could declare its chrome rows (`chromeRows`, 25,448 B), then 25_500 until it could declare an accent lead grid card (`art.gridLead`, 25,534 B measured), still under the 26 KB budget
 TASHKEEL = re.compile("[\u064b-\u065f\u0670]")  # U+064B..U+065F and the dagger alef: the marks GR-7 forbids in authored copy (U+0640 is the lint's)
 ARABIC = re.compile("[\u0600-\u06ff]")
 ENV = {**os.environ, "PYTHONIOENCODING": "utf-8", "PYTHONUTF8": "1"}
@@ -253,7 +255,7 @@ class SchemaDefsTests(unittest.TestCase):
             self.assertEqual(verdict(path.name.split(".")[0], load(path)), [], path.name)
         self.assertEqual(verdict("spec", load(REPO / "tools" / "examples" / "showcase.spec.json")), [])
         presets = sorted((DESIGN / "styles").glob("*/preset.json"))
-        self.assertEqual(len(presets), 7)   # swiss, creator, notebook, poster, interface, heritage, presence
+        self.assertEqual(len(presets), 8)   # swiss, creator, notebook, poster, interface, heritage, presence, and the internal identity
         for path in presets:
             self.assertEqual(verdict("preset", load(path)), [], path.parent.name)
 
@@ -518,8 +520,8 @@ class SchemaDefsTests(unittest.TestCase):
             self.assertLess(len((EXAMPLES / name).read_bytes()), 20_000, name)
 
     def test_the_amended_budget_holds_on_disk(self) -> None:
-        """Spec <= 71.1 KB (59.5 KB before the screenshot record and the pose choice; 52 KB until 1.2.0 added the clip cover and the logo slot, 54 KB until 2.0), preset <= 26 KB, brand within the card's +2 KB, measured on the file as it is written."""
-        self.assertEqual(BUDGET, {"spec": 71_130, "preset": 26_000, "brand": 39_237})
+        """Spec <= 82.2 KB (71.1 KB until 2.1 added the saved identity; 59.5 KB before the screenshot record and the pose choice; 52 KB until 1.2.0 added the clip cover and the logo slot, 54 KB until 2.0), preset <= 26 KB, brand within the card's +2 KB, measured on the file as it is written."""
+        self.assertEqual(BUDGET, {"spec": 82_190, "preset": 26_000, "brand": 39_237})
         for kind, limit in BUDGET.items():
             size = self.measured(kind)[0]
             self.assertLessEqual(size, limit, f"{kind}: {size} bytes on disk, limit {limit}")

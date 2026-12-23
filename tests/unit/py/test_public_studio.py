@@ -152,7 +152,7 @@ class PublicPage(unittest.TestCase):
                                                        "Future", "Standing", "Palette", "Override", "Note")])
         self.assertEqual(set(info["bytesByPart"]), {"fonts", "code", "pictures", "data"})
         self.assertEqual(sum(info["bytesByPart"].values()), len(html.encode()))
-        self.assertLess(len(html.encode()), 6 * 1024**2)
+        self.assertLess(len(html.encode()), 6.25 * 1024**2, "a post without pictures; code and data stay readable text on the page")
         self.restore(html)
 
     def restore(self, html):

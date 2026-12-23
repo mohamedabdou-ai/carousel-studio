@@ -215,7 +215,7 @@ class ListingAndManifestTests(unittest.TestCase):
         # the tree the manifest describes: folders and files named like the real ones
         manifest = json.loads((REPO / "v1-manifest.json").read_text(encoding="utf-8"))
         for key, folder, suffix in (("skills", "skills", None), ("commands", "commands", ".md"), ("agents", "agents", ".md"), ("presets", "skills/carousel-design/styles", None)):
-            for name in manifest[key]:
+            for name in manifest[key] + (manifest["internalPresets"] if key == "presets" else []):
                 if suffix:
                     (plugin / folder).mkdir(parents=True, exist_ok=True)
                     (plugin / folder / (name + suffix)).write_text("x", encoding="utf-8")
