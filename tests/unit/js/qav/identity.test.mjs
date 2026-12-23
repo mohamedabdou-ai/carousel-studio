@@ -54,6 +54,16 @@ test('the creator\'s identity', async t => {
       assert.equal(new Set(rows.third.slice(1)).size, 1, 'the approved steps decide the sizes');
     });
 
+    await t.test('the page count in Arabic-Indic digits is drawn with the Arabic font', async () => {
+      const { brand, spec } = looks[0], rows = await page.evaluate(async ({ spec, brand }) => {
+        const some = structuredClone({ ...spec, locale: { ...spec.locale, digits: 'arabic-indic' }, slides: spec.slides.slice(0, 2) });
+        some.style.identity.chrome.counter = 'fraction';
+        const deck = await CS.core.render.deck(some, brand, { mode: 'export', useFrozen: false });
+        try { return Array.from(await CS.qa.runRendered({ spec: some, deck }, { gates: ['D5', 'D6'] })).filter(f => /glyph-missing|families/.test(f.rule)).map(f => f.rule + ' ' + f.msg.en); } finally { deck.dispose(); }
+      }, { spec, brand });
+      assert.deepEqual(rows, []);
+    });
+
     await t.test('the lines of a cover open where their letters would touch, once', async () => {
       const rows = await page.evaluate(async looks => {
         const rows = [];
