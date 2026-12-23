@@ -38,6 +38,7 @@ All notable changes to Carousel Studio (كاروسيل ستوديو) are recorde
 - The closing slide prints one call to action in all seven looks.
 - A circled word stays readable on its own chip, and the marked words of a cover leave with their tails whole when it moves.
 - Brackets, slashes and version names keep their place inside an Arabic sentence.
+- A numbered step on a hand-designed slide no longer blocks a post that uses Arabic-Indic digits (١٢٣).
 - A headline that fills the width is no longer reported as cut.
 - `remember` writes to the brand you point at when two workspaces hold a brand of the same name.
 
