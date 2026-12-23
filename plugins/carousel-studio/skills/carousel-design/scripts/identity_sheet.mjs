@@ -8,6 +8,7 @@ import { spawnSync } from "node:child_process";
 import { parseArgs } from "node:util";
 import { loadPlanner } from "./plan.mjs";
 import { buildStudioPage, launchChromium, openStudio } from "./cover_video.mjs";
+import { broke } from "./usage.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url)), root = path.dirname(here);
 const read = f => JSON.parse(fs.readFileSync(f,"utf8").replace(/^\uFEFF/,""));
@@ -193,6 +194,7 @@ async function main() {
     console.log(json ? JSON.stringify(data) : (texts[lang]||texts.eg)[data.ok?0:1]);
     if (!data.ok) process.exitCode=2;
   } catch (e) {
+    if (!e.problem) broke(e);
     const message=e.problem?.message || (texts[lang]||texts.eg)[2];
     console.log(json ? JSON.stringify(e.problem || {ok:false,message,detail:e.message}) : message);
     process.exitCode=2;

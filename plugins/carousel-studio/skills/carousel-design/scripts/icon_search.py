@@ -31,6 +31,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 try:
+    from _cs import usage  # noqa: E402  first: it also sees a failure to load the rest
     from _cs import CSError, icons, paths  # noqa: E402
 except ImportError as exc:  # the shared package is synced next to the scripts; say so plainly
     sys.stderr.write("cs-error: E_DEP_LOAD: the shared _cs package (with icons.py) is missing next to this script: %s\n" % exc)
@@ -141,4 +142,4 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(usage.run(main))

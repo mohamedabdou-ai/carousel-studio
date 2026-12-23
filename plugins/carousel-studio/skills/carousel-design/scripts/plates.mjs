@@ -22,6 +22,7 @@ import { readPlanSource, savePlanSpec } from "./plan.mjs";
 import { validateManifest, refCap, makeAsset, attachPlate, plateFindings } from "./plates-lib.mjs";
 import { measureSlots, fitImage, preparePose } from "./plates-browser.mjs";
 import { runShot, shotText, USAGE as SHOT_USAGE } from "./shots.mjs";
+import { seen } from "./usage.mjs";
 
 const SK = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const COMMANDS = ["slots", "fit", "embed", "apply", "restyle", "check", "pose"];
@@ -369,7 +370,7 @@ if (process.argv[1] && pathToFileURL(path.resolve(process.argv[1])).href === imp
   const text = argv.indexOf("--format") >= 0 && argv[argv.indexOf("--format") + 1] === "text";
   runPlates(argv).then(({ code, result, help }) => { process.stdout.write(help ? help + "\n" : (text ? textResult(result) : JSON.stringify(result)) + "\n"); process.exitCode = code; }).catch(e => {
     const code = e.exit || (e.code === "ENOENT" ? EXIT.NOINPUT : EXIT.INTERNAL);
-    process.stderr.write(`cs-error: ${e.code || "E_INTERNAL"}: ${e.message}\n`);
+    process.stderr.write(`cs-error: ${seen(e).code || "E_INTERNAL"}: ${e.message}\n`);
     if (!text) process.stdout.write(JSON.stringify({ ok: false, error: { code: e.code || "E_INTERNAL", message: e.message } }) + "\n");
     process.exitCode = code;
   });

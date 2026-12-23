@@ -34,6 +34,7 @@ import { pathToFileURL, fileURLToPath } from "node:url";
 import { EXIT, LaneError, buildStudioPage, haveTool, launchChromium, openStudio, presenterInputs, renderCoverVideo, attachCoverClip, attachExportProgress, HYPERFRAMES_VERSION, insideFile } from "./cover_video.mjs";
 import { planSpec, savePlanSpec, readPlanSource, loadPlanner } from "./plan.mjs";
 import { drawContact } from "./render_contact.mjs";
+import { seen } from "./usage.mjs";
 
 const CHUNK = 4 * 1024 * 1024;
 const ALL_FORMATS = ["png", "jpeg", "pdf", "zip", "source", "qa"];
@@ -459,7 +460,7 @@ export { parseArgs, validate, coverCandidates, checkCoverControls, coverLab, pre
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   main(process.argv.slice(2)).then((c) => { process.exitCode = c; }, (e) => {
-    process.stderr.write(`cs-error: ${e.code || "E_INTERNAL"}: ${e.message}\n${e.code === "E_USAGE" && e.exit === EXIT.USAGE ? USAGE + "\n" : ""}`);
+    process.stderr.write(`cs-error: ${seen(e).code || "E_INTERNAL"}: ${e.message}\n${e.code === "E_USAGE" && e.exit === EXIT.USAGE ? USAGE + "\n" : ""}`);
     process.exitCode = e.exit || EXIT.INTERNAL;
   });
 }

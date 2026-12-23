@@ -10,6 +10,7 @@ from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _cs import usage  # noqa: E402  first: it also sees a failure to load the rest
 from _cs import CSError, claims, paths, publish, qa, text  # noqa: E402
 
 paths.ensure_utf8_stdio()
@@ -254,4 +255,4 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(usage.run(main))

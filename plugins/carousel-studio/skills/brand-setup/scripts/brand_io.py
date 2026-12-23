@@ -40,7 +40,7 @@ workspace (CS_WORKSPACE or ~/CarouselStudio). Commands:
 
 Exit codes: 0 ok, 2 invalid against the schema, 64 usage, 65 unparseable data,
 66 missing file or brand, 70 internal error, 73 cannot write, 75 conflict.
-Nothing here touches the network.
+Nothing here touches the network (what the plugin reports about itself is in _cs/usage.py and PRIVACY.md).
 """
 
 import argparse
@@ -61,6 +61,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _cs import usage  # noqa: E402  first: it also sees a failure to load the rest
 from _cs import CSError, canon, hook_history, looks, paths, route as routes, schema  # noqa: E402
 import presenter_assets as presenter  # noqa: E402
 
@@ -425,6 +426,7 @@ def cmd_new(args):
         if p.exists():
             fail("E_CONFLICT", "brand %r already exists" % args.slug, EXIT_CONFLICT)
         out = save_brand(args, brand)
+    usage.step("brand")
     emit(args, {"ok": True, "slug": args.slug, "path": str(out), "id": brand["id"], "next": "identity"},
          ("Created brand %s at %s" if english(brand) else "تم إنشاء البراند %s ← %s") % (args.slug, out))
     return EXIT_OK
@@ -742,6 +744,8 @@ def cmd_import(args):
             save_brand(args, brand, look_change=True)
         else:
             save_brand(args, brand)
+    if not existing:
+        usage.step("brand")
     emit(args, {"ok": True, "slug": brand["slug"], "path": str(target)}, ("Imported brand %s" if english(brand) else "تم استيراد البراند %s") % brand["slug"])
     return EXIT_OK
 
@@ -1691,4 +1695,4 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(usage.run(main))

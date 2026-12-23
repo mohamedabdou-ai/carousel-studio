@@ -9,6 +9,8 @@ from datetime import date
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
+from _cs import usage  # first: it also sees a failure to load the rest
+
 
 SCHEMA = json.loads((Path(__file__).resolve().parents[1] / "data" / "items.schema.json").read_text(encoding="utf-8"))
 DEFS = SCHEMA["$defs"]
@@ -209,4 +211,4 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(usage.run(main))

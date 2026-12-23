@@ -30,6 +30,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
+from _cs import usage  # noqa: E402  first: it also sees a failure to load the rest
 from _cs import CSError, paths, publish, publish_after, publish_card, route as routes, schema  # noqa: E402
 
 EXIT = {"ok": 0, "fix": 1, "block": 2, "usage": 64, "data": 65, "noinput": 66, "internal": 70, "nowrite": 73}
@@ -97,6 +98,12 @@ def out(args, data, text):
 
 
 STATE_EXIT = {"current": EXIT["ok"], "pending": EXIT["fix"], "red": EXIT["block"], "stale": EXIT["block"], "missing": EXIT["block"]}
+
+
+def exported(spec, state):
+    """The kit is on disk and nothing in it stops the post: the creator got as far as an export."""
+    if state["state"] in ("current", "pending"):
+        usage.step("export", style=(spec.get("style") or {}).get("presetId") or "own")
 
 
 def report_state(args, state, spec, brand, dialect, extra=None):
@@ -262,7 +269,9 @@ def main(argv=None):
             extra = {"export": {"ok": summary.get("ok"), "exitCode": summary.get("exitCode")}, "legacyArchived": sealed.get("legacyArchived", [])}
             if extra["legacyArchived"]:
                 extra["notes"] = [publish.say("export", "legacy", dialect, n=publish._num(len(extra["legacyArchived"]), spec))]
-            return report_state(args, publish.kit_state(post, spec, brand), spec, brand, dialect, extra)
+            state = publish.kit_state(post, spec, brand)
+            exported(spec, state)
+            return report_state(args, state, spec, brand, dialect, extra)
         if args.command == "seal":
             if not args.source:
                 raise CSError("E_USAGE", "seal needs --from <the folder the export wrote>", {"exit": EXIT["usage"]})
@@ -281,7 +290,9 @@ def main(argv=None):
             extra = {"legacyArchived": sealed.get("legacyArchived", [])}
             if extra["legacyArchived"]:
                 extra["notes"] = [publish.say("export", "legacy", dialect, n=publish._num(len(extra["legacyArchived"]), spec))]
-            return report_state(args, publish.kit_state(post, spec, brand), spec, brand, dialect, extra)
+            state = publish.kit_state(post, spec, brand)
+            exported(spec, state)
+            return report_state(args, state, spec, brand, dialect, extra)
         if args.command == "status":
             return report_state(args, publish.kit_state(post, spec, brand), spec, brand, dialect)
         if args.command == "alt":
@@ -322,6 +333,7 @@ def main(argv=None):
                     if problems:
                         raise CSError("E_SCHEMA", "the brand no longer matches its schema: %s" % problems[0]["message"], {"exit": EXIT["data"]})
                     paths.write_json(brand_file, brand)
+            usage.step("published")
             out(args, result, result["line"])
             return EXIT["ok"]
     except (CSError, OSError, ValueError, KeyError, TypeError) as exc:
@@ -349,4 +361,4 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(usage.run(main))

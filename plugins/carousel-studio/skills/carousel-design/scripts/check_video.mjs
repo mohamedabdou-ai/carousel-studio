@@ -18,6 +18,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { seen } from "./usage.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const EXIT = { OK: 0, FIX: 1, BLOCK: 2, USAGE: 64, DATA: 65, NOINPUT: 66, INTERNAL: 70 };
@@ -368,7 +369,7 @@ function main(argv) {
     process.stdout.write((opts.format === "json" ? JSON.stringify(r) : printText(r)) + "\n");
     return r.exitCode;
   } catch (e) {
-    process.stderr.write(`cs-error: ${e.code || "E_INTERNAL"}: ${e.message}\n`);
+    process.stderr.write(`cs-error: ${seen(e).code || "E_INTERNAL"}: ${e.message}\n`);
     return e.code === "E_NOINPUT" ? EXIT.NOINPUT : ["E_USAGE", "E_SCHEMA"].includes(e.code) ? EXIT.DATA : EXIT.INTERNAL;
   }
 }

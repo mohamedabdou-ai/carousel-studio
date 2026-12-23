@@ -14,6 +14,7 @@ from pathlib import Path
 import re
 import sys
 
+from _cs import usage as stats  # first: it also sees a failure to load the rest
 import hook_features as hooks
 from team_budget import CREATOR_HEADING, CREATOR_ID, read_notes, read_record as budget_record
 import script_to_spec as lane
@@ -859,4 +860,4 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(stats.run(main))

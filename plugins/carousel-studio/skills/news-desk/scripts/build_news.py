@@ -12,6 +12,7 @@ from pathlib import Path
 from string import Template
 from tempfile import NamedTemporaryFile
 
+from _cs import usage  # first: it also sees a failure to load the rest
 from validate_items import parse_day, read_json, report_error, validate_items
 
 
@@ -212,4 +213,4 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(usage.run(main))

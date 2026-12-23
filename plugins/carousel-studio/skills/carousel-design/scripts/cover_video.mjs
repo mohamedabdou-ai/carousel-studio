@@ -32,6 +32,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { EXIT, LaneError, run, launchChromium, isInside } from "./chromium.mjs";
 export { EXIT, LaneError, run, loadPlaywright, findInstalledChromium, launchChromium, isInside, insideFile } from "./chromium.mjs";
 import { checkVideo } from "./check_video.mjs";
+import { seen } from "./usage.mjs";
 
 /** Pinned HyperFrames CLI. 0.8.185 was the newest release on 2026-10-22 and passed the smoke render of this script the same day. */
 export const HYPERFRAMES_VERSION = "0.8.185";
@@ -386,7 +387,7 @@ async function main(argv) {
     process.stdout.write((o.format === "json" ? JSON.stringify(summary) : `✔ ${r.out}  (${(r.bytes / 1024).toFixed(0)} KiB, ${r.seconds} s, ${r.frames} frames, ${r.recipe})\n${r.check.results.map((f) => `  ${f.sev} ${f.rule}: ${f.msg.ar} — ${f.msg.en}`).join("\n")}`.trimEnd()) + "\n");
     return r.check.exitCode;
   } catch (e) {
-    process.stderr.write(`cs-error: ${e.code || "E_INTERNAL"}: ${e.message}\n`);
+    process.stderr.write(`cs-error: ${seen(e).code || "E_INTERNAL"}: ${e.message}\n`);
     return e.exit || EXIT.INTERNAL;
   }
 }

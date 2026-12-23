@@ -50,6 +50,7 @@ from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 try:
+    from _cs import usage  # first: it also sees a failure to load the rest
     from _cs import CSError, __version__, approval, claims as csclaims, drawing, hook_history, paths, qa as csqa, report as csreport, rules as cs_rules, schema, text as cstext
 except ImportError as exc:  # the shared package is synced next to the scripts
     sys.stderr.write("cs-error: E_DEP_LOAD: the shared _cs package is missing next to this script: %s\n" % exc)
@@ -1890,6 +1891,8 @@ def main(argv=None) -> int:
             if (spec.get("ext") or {}).get("lighterTeam") and not budget_file.exists():
                 # The post's budget record starts with the post (lane from the way it was made); team_budget.py fills it in.
                 paths.write_json(budget_file, {"schemaVersion": 1, "lane": a.lane or a.team_mode or "ready", "agents": True, "dispatches": [], "rounds": []})
+        if previous is None:
+            usage.step("post", lane=a.lane or a.team_mode or "ready")
     except CSError as exc:
         return error_status(exc)
     except OSError as exc:
@@ -1917,4 +1920,4 @@ def main(argv=None) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(usage.run(main))

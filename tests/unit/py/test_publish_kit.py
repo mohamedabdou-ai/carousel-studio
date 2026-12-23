@@ -1549,8 +1549,10 @@ class FixRound1(unittest.TestCase):
                     (post.dir / "spec.json").write_text(json.dumps(changed, ensure_ascii=False), encoding="utf-8")
                 return subprocess.CompletedProcess(cmd, 0, json.dumps({"ok": True, "exitCode": 0, "files": [{"path": w} for w in written], "video": {"requested": False}}) + "\n", "")
             return run
-        orig_run, orig_which = publish_kit.subprocess.run, publish_kit.shutil.which
+        orig_run, orig_which, orig_step = publish_kit.subprocess.run, publish_kit.shutil.which, publish_kit.usage.step
         publish_kit.shutil.which = lambda name: "node"
+        steps = []
+        publish_kit.usage.step = lambda name, lane=None, style=None: steps.append((name, style))
         try:
             publish_kit.subprocess.run = stub(False)
             code = publish_kit.main(["export", "--post", str(post.dir), "--brand", str(brand), "--video", "none", "--formats", "png,jpeg,qa", "--dialect", "eg", "--timeout", "7"])
@@ -1566,9 +1568,10 @@ class FixRound1(unittest.TestCase):
             publish_kit.subprocess.run = stub(True)
             code = publish_kit.main(["export", "--post", str(post.dir), "--brand", str(brand), "--video", "none", "--formats", "png,jpeg,qa"])
             self.assertEqual(code, 2, "a post that changed during the export is refused")
+            self.assertEqual(steps, [("export", post.spec["style"]["presetId"])] * 2, "only an export that can be posted is counted")
             self.assertFalse((post.dir / ".kit-staging").exists())
         finally:
-            publish_kit.subprocess.run, publish_kit.shutil.which = orig_run, orig_which
+            publish_kit.subprocess.run, publish_kit.shutil.which, publish_kit.usage.step = orig_run, orig_which, orig_step
 
     def test_seal_from_takes_only_a_folder_inside_the_posts_own_folder(self):
         post = Post(self)

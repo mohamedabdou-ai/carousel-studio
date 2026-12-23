@@ -7,6 +7,7 @@ import vm from "node:vm";
 import { isDeepStrictEqual } from "node:util";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { EXIT, LaneError } from "./cover_video.mjs";
+import { seen } from "./usage.mjs";
 
 const SK = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const USAGE = "usage: node plan.mjs --spec FILE [--brand FILE] [--preset ID] [--replan] [--save-plan] [--format json|text]";
@@ -183,5 +184,5 @@ async function main(argv) {
   ].join("\n") + "\n");
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main(process.argv.slice(2)).catch((e) => {
-  process.stderr.write(`cs-error: ${e.code || "E_INTERNAL"}: ${e.message}\n`); process.exitCode = e.exit || EXIT.INTERNAL;
+  process.stderr.write(`cs-error: ${seen(e).code || "E_INTERNAL"}: ${e.message}\n`); process.exitCode = e.exit || EXIT.INTERNAL;
 });

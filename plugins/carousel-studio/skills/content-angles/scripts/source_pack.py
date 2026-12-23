@@ -46,6 +46,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 try:
+    from _cs import usage  # first: it also sees a failure to load the rest
     from _cs import paths
     from _cs import text as cstext
 except ImportError as exc:      # the shared package is synced next to the scripts; say so plainly
@@ -583,4 +584,4 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(usage.run(main))

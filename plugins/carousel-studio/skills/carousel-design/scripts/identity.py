@@ -18,6 +18,7 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True
 # ruff: noqa: E402  # Disable bytecode before loading the bundled helpers.
+from _cs import usage  # first: it also sees a failure to load the rest
 from _cs import CSError, approval, canon, identity as I, paths, publish, schema, studio_page, text
 from _cs.identity_art import Refusal, embedded, picture, proposals, roles, unpack_picture, write_picture
 from _cs.identity_templates import REQUIRED, check_settings, own_templates, proofs, recover
@@ -1063,4 +1064,4 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(usage.run(main))

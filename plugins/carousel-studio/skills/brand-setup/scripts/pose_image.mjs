@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { EXIT, LaneError, launchChromium } from "./chromium.mjs";
+import { broke } from "./usage.mjs";
 
 // A plain resize keeps the supplied ground (or avatar transparency). A large cutout
 // can opt into two alpha ramps so the same pixels work in Studio and static export.
@@ -94,4 +95,4 @@ async function main(args) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href)
-  main(process.argv.slice(2)).catch(error => { process.stderr.write(String(error.message) + "\n"); process.exitCode = error.exit || EXIT.INTERNAL; });
+  main(process.argv.slice(2)).catch(error => { broke(error); process.stderr.write(String(error.message) + "\n"); process.exitCode = error.exit || EXIT.INTERNAL; });

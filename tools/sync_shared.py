@@ -104,16 +104,16 @@ MANIFEST: dict[str, tuple[Entry, ...]] = {
         Entry("data/art", (), "data/art", managed=True),
         # scripts/art_direct.py is not shipped in 2.0.
         Entry("scripts", ("icon_search.py",), "scripts", optional=True),
-        _cs("__init__", "paths", "schema", "canon", "text", "free", "hook_history", "approval", "route", "publish", "claims", "qa", "rules", "lint",
+        _cs("__init__", "usage", "paths", "schema", "canon", "text", "free", "hook_history", "approval", "route", "publish", "claims", "qa", "rules", "lint",
             "report", "icons", "drawing"),
     ),
     "content-angles": (
         _FREE_DESIGN,
-        _cs("__init__", "paths", "text"),
+        _cs("__init__", "usage", "paths", "text"),
     ),
     "brand-setup": (
         Entry("schemas", ("brand.schema.json", "hook.schema.json", "identity.schema.json"), "data/schemas", managed=True),
-        Entry("scripts", ("chromium.mjs", "pose_image.mjs", "presenter_assets.py"), "scripts"),
+        Entry("scripts", ("chromium.mjs", "usage.mjs", "pose_image.mjs", "presenter_assets.py"), "scripts"),
         # the personal look is linted at the point it is saved (brand_io.py look-save): the lint, the six base presets' tokens and the font registry it reads
         Entry("scripts", ("preset_lint.py",), "scripts"),
         *(Entry("styles/" + base, ("preset.json",), "styles/" + base) for base in ("creator", "notebook", "poster", "swiss", "interface", "heritage")),
@@ -121,21 +121,24 @@ MANIFEST: dict[str, tuple[Entry, ...]] = {
         Entry("data", ("locale-defaults.json", "glossary.json", "publish-card.json"), "data"),
         _FREE_DESIGN,
         Entry("scripts", ("validate.py",), "scripts"),
-        _cs("__init__", "paths", "schema", "canon", "text", "color", "free", "hook_history", "looks", "route"),
+        _cs("__init__", "usage", "paths", "schema", "canon", "text", "color", "free", "hook_history", "looks", "route"),
     ),
     "arabic-proofread": (
         Entry("data", ("qa-rules.json", "glossary.json"), "data"),
         _FREE_DESIGN,
         Entry("data/rules", ("copy.json", "ortho.json"), "data/rules", managed=True),
         _DIALECTS,
-        _cs("__init__", "paths", "text", "rules", "lint"),
+        _cs("__init__", "usage", "paths", "text", "rules", "lint"),
     ),
     "content-plan": (
         Entry("schemas", ("plan.schema.json",), "data/schemas", managed=True),
         Entry("data", ("platform-instagram.json", "locale-defaults.json"), "data"),
         _FREE_DESIGN,
         Entry("scripts", ("validate.py",), "scripts"),
-        _cs("__init__", "paths", "schema", "canon", "text", "free"),
+        _cs("__init__", "usage", "paths", "schema", "canon", "text", "free"),
+    ),
+    "news-desk": (
+        _cs("__init__", "usage"),
     ),
     "visual-prompts": (),
 }

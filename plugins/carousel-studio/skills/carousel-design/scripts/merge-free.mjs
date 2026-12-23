@@ -5,6 +5,7 @@ import path from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import {spawnSync} from 'node:child_process';
 import {loadPlanner, withPostLock} from './plan.mjs';
+import {seen} from './usage.mjs';
 
 export const BASE = '.f-root{height:100%;display:flex;flex-direction:column;gap:32px;padding-block-end:32px}.f-title{margin:0;font-family:var(--cs-font-display);font-size:var(--cs-fs-title)}.f-body{margin:0;font-size:var(--cs-fs-body);line-height:1.5}.f-bridge{margin:0;line-height:1.5;font-size:var(--cs-fs-small);font-weight:700;color:var(--cs-ink)}';
 const USAGE = 'usage: node merge-free.mjs --spec FILE [--free-dir DIR] --slides s02 [s03 ...]';
@@ -153,6 +154,7 @@ export function main(argv = process.argv.slice(2)) {
   } catch (error) {
     const code = error.exitCode || 70;
     const name = {2: 'E_SCHEMA', 64: 'E_USAGE', 65: 'E_DATA', 66: 'E_NO_INPUT', 73: 'E_WRITE', 75: 'E_CONFLICT'}[code] || 'E_INTERNAL';
+    seen(error);
     console.error(`cs-error: ${name}: ${error.message}`);
     return code;
   }

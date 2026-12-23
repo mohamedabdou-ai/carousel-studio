@@ -25,6 +25,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
 import { EXIT, LaneError, buildStudioPage, launchChromium, openStudio } from "./cover_video.mjs";
+import { seen } from "./usage.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SKILL = path.resolve(HERE, "..");
@@ -259,7 +260,7 @@ export async function main(argv) {
 
 if (import.meta.url === `file://${process.argv[1].replace(/\\/g, "/")}` || process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   main(process.argv.slice(2)).then((code) => { process.exitCode = code; }, (e) => {
-    process.stderr.write(`cs-error: ${e.code || "E_INTERNAL"}: ${e.message}\n`);
+    process.stderr.write(`cs-error: ${seen(e).code || "E_INTERNAL"}: ${e.message}\n`);
     process.exitCode = e.exit ?? EXIT.INTERNAL;
   });
 }

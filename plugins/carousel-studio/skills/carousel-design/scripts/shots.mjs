@@ -24,6 +24,7 @@ import { readPlanSource, savePlanSpec } from "./plan.mjs";
 import { BASE } from "./merge-free.mjs";
 import { refCap } from "./plates-lib.mjs";
 import * as L from "./shots-lib.mjs";
+import { seen } from "./usage.mjs";
 
 const SK = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const COMMANDS = ["list", "register", "crop", "remove", "cover", "scale", "callout", "place", "replace", "check"];
@@ -721,7 +722,7 @@ if (process.argv[1] && pathToFileURL(path.resolve(process.argv[1])).href === imp
   if (argv.includes("--help") || argv.includes("-h")) process.stdout.write(USAGE + String.fromCharCode(10));
   else runShot(argv).then(({ code, result }) => { process.stdout.write((text ? shotText(result) : JSON.stringify(result)) + "\n"); process.exitCode = code; }).catch(e => {
     const code = e.exit || (e.code === "ENOENT" ? EXIT.NOINPUT : EXIT.INTERNAL);
-    process.stderr.write(`cs-error: ${e.code || "E_INTERNAL"}: ${e.message}\n`);
+    process.stderr.write(`cs-error: ${seen(e).code || "E_INTERNAL"}: ${e.message}\n`);
     if (!text) process.stdout.write(JSON.stringify({ ok: false, error: { code: e.code || "E_INTERNAL", message: e.message } }) + "\n");
     process.exitCode = code;
   });

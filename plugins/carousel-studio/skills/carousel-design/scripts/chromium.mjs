@@ -5,11 +5,12 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
+import { seen } from "./usage.mjs";
 
 export const EXIT = { OK: 0, FIX: 1, BLOCK: 2, USAGE: 64, DATA: 65, NOINPUT: 66, INTERNAL: 70, NOWRITE: 73 };
 
 export class LaneError extends Error {
-  constructor(code, message, exit = EXIT.INTERNAL) { super(message); this.code = code; this.exit = exit; }
+  constructor(code, message, exit = EXIT.INTERNAL) { super(message); this.code = code; this.exit = exit; seen(this); }
 }
 
 export function run(cmd, args, opts = {}) {

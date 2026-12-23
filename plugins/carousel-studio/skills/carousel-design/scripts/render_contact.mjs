@@ -5,6 +5,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { launchChromium, LaneError, EXIT } from "./cover_video.mjs";
 import { loadSketch, readPlanJson as readSketchSpec } from "./plan.mjs";
+import { seen } from "./usage.mjs";
 const escape = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 export function contactHTML(renders, plan) {
@@ -129,5 +130,5 @@ async function main(args) {
   process.stdout.write(o.format === "json" ? JSON.stringify(result) + "\n" : `${result.path}: ${result.slides} slides at 130 px\n`);
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main(process.argv.slice(2)).catch((e) => {
-  process.stderr.write(`cs-error: ${e.code || "E_INTERNAL"}: ${e.message}\n`); process.exitCode = e.exit || EXIT.INTERNAL;
+  process.stderr.write(`cs-error: ${seen(e).code || "E_INTERNAL"}: ${e.message}\n`); process.exitCode = e.exit || EXIT.INTERNAL;
 });

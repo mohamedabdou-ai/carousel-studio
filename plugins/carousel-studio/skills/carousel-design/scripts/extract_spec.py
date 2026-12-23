@@ -27,7 +27,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-try:  # _cs belongs to the validation package; this script still works without it
+from _cs import usage  # first: it also sees a failure to load the rest
+
+try:  # the rest of _cs belongs to the validation package; this script still works without it
     from _cs import paths as _cs_paths  # type: ignore
 
     _cs_paths.ensure_utf8_stdio()
@@ -393,4 +395,4 @@ def main(argv=None) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(usage.run(main))

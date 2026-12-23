@@ -32,6 +32,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+from _cs import usage  # first: it also sees a failure to load the rest
 from _cs.studio_page import asset_ids, embed_brand, project_spec, repeat_history
 
 try:  # _cs belongs to the validation package; the builder must still start without it
@@ -741,7 +742,7 @@ def main(argv=None) -> int:
         print(f"cs-error: {exc.code}: {exc}", file=sys.stderr)
         return exc.exit_code
     except Exception as exc:  # pragma: no cover - defensive
-        print(f"cs-error: E_USAGE: unexpected failure: {exc!r}", file=sys.stderr)
+        print(f"cs-error: E_INTERNAL: unexpected failure: {exc!r}", file=sys.stderr)
         return EX_INTERNAL
     for message in info["warnings"]:
         print(f"cs-warning: {message}", file=sys.stderr)
@@ -757,4 +758,4 @@ def main(argv=None) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(usage.run(main))
