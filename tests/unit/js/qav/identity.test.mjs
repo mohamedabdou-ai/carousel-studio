@@ -1,0 +1,88 @@
+// The creator's identity on real pixels (CONTRACT 6.4b): every page template that ships, with its fewest and its most words, in three invented looks.
+import assert from 'node:assert/strict';
+import path from 'node:path';
+import test from 'node:test';
+import { spawnSync } from 'node:child_process';
+import { ROOT, withFreeStudio } from '../../../visual/free-harness.mjs';
+
+const made = spawnSync(process.env.PYTHON || 'python', ['-B', '-X', 'utf8', path.join(ROOT, 'tests/fixtures/identity/pages.py')], { encoding: 'utf8', maxBuffer: 1 << 26 });
+
+// Contrast reads every pixel and takes most of a minute for one look, so it runs on the pages with the most words of the look with tinted fills on a dark ground.
+const SHAPE = ['D1', 'D2', 'D3', 'D5', 'D6', 'D7', 'D9', 'D10', 'D11', 'T1'];
+async function faults({ name, brand, spec, ids }, gates, only = '') {
+  const rows = [];
+  await withFreeStudio(async ({ page }) => {
+    const all = spec.slides.slice(1).map((s, i) => [s, ids[i]]).filter(p => p[1].endsWith(only));
+    for (let k = 0; k < all.length; k += 12) {
+      const part = all.slice(k, k + 12), found = await page.evaluate(async ({ spec, brand, slides, gates }) => {
+        const some = { ...spec, slides: [spec.slides[0], ...slides] };
+        const deck = await CS.core.render.deck(some, brand, { mode: 'export', useFrozen: false, slideIds: slides.map(s => s.id) });
+        try {
+          return Array.from(await CS.qa.runRendered({ spec: some, deck }, { gates })).filter(f => f.sev === 'BLOCK' || f.sev === 'FIX').map(f => [f.slide, f.sev, f.rule, f.el, f.msg.en]);
+        } finally { deck.dispose(); }
+      }, { spec, brand, slides: part.map(p => p[0]), gates });
+      for (const f of found) rows.push([name, part.find(p => p[0].id === f[0])?.[1], ...f].join(' '));
+    }
+  }, { internal: true });
+  return rows;
+}
+
+test('the creator\'s identity', async t => {
+  assert.equal(made.status, 0, made.stderr);
+  const looks = JSON.parse(made.stdout);
+  for (const look of looks) await t.test(look.name + ': every template carries its fewest and its most words', async () => assert.deepEqual(await faults(look, SHAPE), []));
+  await t.test('every template can be read on tinted fills', async () => assert.deepEqual(await faults(looks[2], ['D4'], ':most'), []));
+
+  await withFreeStudio(async ({ page }) => {
+    await t.test('an approved page keeps its two type steps, whatever would fit here', async () => {
+      const { brand, spec } = looks[1], pick = spec.slides.filter(s => /menu-a:|step-b:/.test(looks[1].ids[Number(s.id.slice(1)) - 20] || ''));
+      const rows = await page.evaluate(async ({ spec, brand, pick }) => {
+        const some = { ...spec, slides: [spec.slides[0], ...pick] }, at = [0, ...pick.map((_, i) => i + 1)], sizes = r => r.el.querySelector('.cs-free')?.style.cssText || '';
+        const draw = async o => { const out = []; for (const i of at) out.push(await CS.core.render.slide(some, brand, i, { mode: 'export', ...o })); return out; };
+        const fresh = await draw({ useFrozen: false }), first = fresh.map(sizes);
+        some.frozen = CS.core.freeze.capture(fresh, some, CS.core.resolve.post(some, brand));
+        const same = await draw({}), second = same.map(sizes), steps = structuredClone(some.frozen.visual.type);
+        for (const id of Object.keys(some.frozen.visual.type)) some.frozen.visual.type[id] = [2, 2];
+        const other = await draw({}), third = other.map(sizes);
+        [...fresh, ...same, ...other].forEach(r => r.el.remove());
+        return { first, second, third, steps };
+      }, { spec, brand, pick });
+      assert.equal(pick.length, 4);
+      assert.deepEqual(Object.keys(rows.steps), pick.map(s => s.id));
+      assert.deepEqual(rows.second, rows.first);
+      assert.equal(new Set(rows.first.slice(1)).size > 1, true, 'pages with few and with many words take different sizes');
+      assert.equal(new Set(rows.third.slice(1)).size, 1, 'the approved steps decide the sizes');
+    });
+
+    await t.test('the lines of a cover open where their letters would touch, once', async () => {
+      const rows = await page.evaluate(async looks => {
+        const rows = [];
+        for (const { name, brand, spec } of looks) {
+          const { el } = await CS.core.render.slide(spec, brand, 0, { mode: 'export', useFrozen: false }), h = el.querySelector('[data-slot="headline"]');
+          const settled = !CS.identity.open(el), drawn = parseFloat(getComputedStyle(h).lineHeight) / parseFloat(getComputedStyle(h).fontSize);
+          h.style.lineHeight = '0.8'; h.style.marginBlockEnd = '0px';
+          const opened = CS.identity.open(el);
+          rows.push({ name, settled, opened, needs: parseFloat(h.style.lineHeight), drawn });
+          el.remove();
+        }
+        return rows;
+      }, looks);
+      for (const r of rows) assert.ok(r.settled && r.opened && r.needs > 0.8 && r.drawn >= r.needs - 0.02, JSON.stringify(r));
+    });
+
+    await t.test('a cut-out stands whole in the framed cover, a filled picture fills it', async () => {
+      const { brand, spec } = looks[2];
+      const rows = await page.evaluate(async ({ spec, brand }) => {
+        const rows = {};
+        for (const photo of ['cut', 'scene']) {
+          spec.style.identity.cover.photo = photo;
+          const { el } = await CS.core.render.slide(spec, brand, 0, { mode: 'export', useFrozen: false }), box = el.querySelector('.cs-id-photo');
+          rows[photo] = [box.dataset.cut || '', getComputedStyle(box.querySelector('img')).objectFit];
+          el.remove();
+        }
+        return rows;
+      }, { spec, brand });
+      assert.deepEqual(rows, { cut: ['1', 'contain'], scene: ['', 'cover'] });
+    });
+  }, { internal: true });
+});

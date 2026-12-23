@@ -9,9 +9,12 @@ import { launchChromium, openStudio } from '../../plugins/carousel-studio/skills
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 export const SK = path.join(ROOT, 'plugins/carousel-studio/skills/carousel-design');
-export const PRIVATE = path.join(os.tmpdir(), 'cs-r3/free');
+// One folder per process: test files run side by side, and each builds its own copy of the runtime.
+export const PRIVATE = path.join(os.tmpdir(), 'cs-r3', 'free-' + process.pid);
+process.on('exit', () => fs.rmSync(PRIVATE, { recursive: true, force: true }));
 const read = p => fs.readFileSync(p, 'utf8'), json = p => JSON.parse(read(p));
-export function buildFreeStudio() {
+/** `internal`: also carry the looks of styles/index.json that no gallery lists (the creator's identity). */
+export function buildFreeStudio({ internal = false } = {}) {
   execFileSync(process.execPath, [path.join(ROOT, 'tools/build.mjs'), '--out', PRIVATE], { windowsHide: true });
   const { CS } = loadPlanner({ runtimeDir: PRIVATE });
   const registry = json(path.join(SK, 'fonts/registry.json'));
@@ -19,7 +22,7 @@ export function buildFreeStudio() {
     const weight = Array.isArray(file.wght) ? file.wght.join(' ') : file.wght;
     return `@font-face{font-family:"${f.family}";font-style:${file.style || 'normal'};font-weight:${weight};src:url(data:font/woff2;base64,${fs.readFileSync(path.join(SK, 'fonts', file.file)).toString('base64')})${file.unicodeRange ? ';unicode-range:' + file.unicodeRange : ''}}`;
   })).join('\n');
-  const presetIds = json(path.join(SK, 'styles/index.json')).presets.map(p => p.id);
+  const styles = json(path.join(SK, 'styles/index.json')), presetIds = [...styles.presets, ...(internal ? styles.internal : [])].map(p => p.id);
   const schemas = Object.fromEntries(['brand', 'spec', 'preset', 'occasion', 'hook', 'plan', 'qa-report'].map(k => [k, json(path.join(SK, 'schemas', k + '.schema.json'))]));
   const strings = json(path.join(SK, 'runtime/ui-strings.json'));
   Object.assign(strings.strings, json(path.join(SK, 'runtime/ui-strings-visual.json')).strings);
@@ -45,8 +48,8 @@ export function buildFreeStudio() {
   return file;
 }
 
-export async function withFreeStudio(fn) {
-  const file = buildFreeStudio(), browser = await launchChromium();
+export async function withFreeStudio(fn, opts) {
+  const file = buildFreeStudio(opts), browser = await launchChromium();
   let studio;
   try { studio = await openStudio({ browser, studioFile: file, timeout: 30000 }); return await fn(studio); }
   finally { if (studio) await studio.close(); await browser.close(); }

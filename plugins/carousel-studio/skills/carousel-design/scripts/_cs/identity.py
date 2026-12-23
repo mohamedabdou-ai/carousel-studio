@@ -12,6 +12,10 @@ A template is the free lane's HTML and CSS (``data/free-design.json``) plus a fe
 * ``data-icon="@topic"`` ``@row`` ``@cta`` ``@next`` (``data-or`` names a fallback), ``data-picture="@media"`` ``@photo`` ``@art`` (either one).
 * ``data-tone="@cycle"`` ``@checker`` ``@first``: a tone by position; ``@bar``: the longest bar stands out. ``@index`` as the only text: the point's
   number, drawn by the sheet and not typed as copy. ``data-each="lines"`` repeats for the lines of a talk and ``data-from="@who"`` names the speaker.
+* ``data-size="@rows"`` ``@cells`` ``@lead``: the size of a drawing, smaller when the page has many points or long ones.
+
+``limits`` are the most letters and spaces a field may have (``title body row side line``), measured with the longest words in three looks that are as far
+apart as an identity may be; ``limits.at`` lowers them from a number of points on (``{"5": {"row": 28}}``).
 
 Nothing here writes copy: a template that would leave one of the slide's fields out, or show it twice, does not fit that slide.
 """
@@ -27,8 +31,8 @@ from . import CSError, canon, free, icons, paths, text
 KINDS = ("step", "number", "versus", "list", "tiles", "check", "quote", "statement", "bars", "menu", "prices", "shot", "photo", "timeline", "chat", "poster", "closing")
 CTA_ICONS = {"save": "bookmark", "send": "send", "question": "message-circle", "keyword-dm": "message-circle", "follow": "user-plus"}
 TONES = {"@cycle": ("field", "s1", "invert"), "@checker": ("field", None, None, "s1", None, "field"), "@first": ("field", None, "s1", None)}  # None = a plain card
-OTHER = {"tiles": ("list",), "timeline": ("list",), "check": ("list",), "list": ("tiles", "timeline"), "bars": ("menu",), "photo": ("shot",), "shot": ("photo",),
-         "number": ("step",), "step": ("statement",), "statement": ("step",)}  # kinds that may carry a slide none of its own templates can
+OTHER = {"tiles": ("list",), "timeline": ("list",), "check": ("list",), "list": ("tiles", "timeline"), "bars": ("menu",), "photo": ("shot",),
+         "number": ("step",), "step": ("statement",), "statement": ("step",)}  # kinds that may carry a slide none of its own templates can; a screenshot is never cropped like a photo
 WIDE = 1.15  # width over height from which a picture counts as a wide one
 COPY = ("title", "headline", "body", "sub", "kicker", "bridge", "attribution", "number", "ord")  # the fields a page must show when the slide has them
 _VOID = ("br",)
@@ -108,16 +112,21 @@ def _full(v) -> bool:
     return v not in (None, "", [], {}) and str(v).strip() != ""
 
 
+def _length(v) -> int:
+    """How many letters and spaces a reader sees: what decides whether words fit, long ones and short ones alike."""
+    return len(text.strip_markup(str(v if v is not None else "")))
+
+
 def rows_of(slide: dict) -> list:
     """The slide's points as ``[{"title": path, "text": path, "value": path, "icon": name}]``."""
     out = []
     for n, item in enumerate(slide.get("items") or []):
         row = {k: "items.%d.%s" % (n, k) for k in ("title", "text", "value") if _full(item.get(k))}
-        out.append(dict(row, icon=item.get("icon"), words=text.word_count(" ".join(str(item.get(k) or "") for k in ("title", "text")))))
+        out.append(dict(row, icon=item.get("icon"), size=_length(" ".join(str(item.get(k)) for k in ("title", "text") if item.get(k)))))
     if not out:
         named = (slide.get("visual") or {}).get("rowIcons") or []
         for n, line in enumerate(slide.get("bullets") or []):
-            out.append({"title": "bullets.%d" % n, "icon": named[n] if n < len(named) else None, "words": text.word_count(line)})
+            out.append({"title": "bullets.%d" % n, "icon": named[n] if n < len(named) else None, "size": _length(line)})
     return out
 
 
@@ -250,6 +259,9 @@ def expand(template: dict, slide: dict, ctx: dict) -> dict:
                 return
             del a["data-icon"]
             a.update(art)
+        if a.get("data-size", "").startswith("@"):  # a page with many points draws them smaller; the lead of a mosaic is the big one
+            many, wordy = len(s.rows) > 4, any(r["size"] > 25 for r in s.rows)
+            a["data-size"] = {"@rows": "md" if many else "lg", "@cells": "sm" if many else "md" if wordy else "lg", "@lead": "md" if index else "xl"}[a["data-size"]]
         if a.get("data-picture", "").startswith("@"):
             asset = {"@media": s.media, "@photo": ctx.get("photo"), "@art": s.media or ctx.get("photo")}.get(a["data-picture"])
             if not asset:
@@ -312,23 +324,33 @@ def shown(slide: dict) -> set:
     return want | ({"cta.text"} if _full((slide.get("cta") or {}).get("text")) else set())
 
 
+def limits_at(template: dict, rows: int) -> dict:
+    """The most letters each field may have on this page: ``limits``, and what ``at`` changes from a number of points on."""
+    out = {k: v for k, v in (template.get("limits") or {}).items() if k != "at"}
+    for n, less in sorted((template.get("limits") or {}).get("at", {}).items()):
+        if rows >= int(n):
+            out.update(less)
+    return out
+
+
 def misfit(template: dict, slide: dict, ctx: dict) -> str | None:
     """Why this template cannot carry this slide, or None."""
-    s, limits, rep = _Slide(slide, ctx), template.get("limits") or {}, template.get("repeat")
+    s, rep = _Slide(slide, ctx), template.get("repeat")
+    limits = limits_at(template, len(s.rows))
     for need in template.get("needs") or []:
         if not s.has(need):
             return "needs " + need
     if rep and not rep["min"] <= len(s.rows) <= rep["max"]:
         return "%d points" % len(s.rows)
-    count = lambda ref: text.word_count(str(free.field_value(slide, s.path(ref)) or "")) if s.path(ref) else 0
-    for ref in ("title", "body"):
-        if count("@" + ref) > limits.get(ref, 99):
-            return "%s: %d words" % (ref, count("@" + ref))
-    if any(r["words"] > limits.get("row", 99) for r in s.rows):
-        return "a long point"
-    if any(text.word_count(x.get("text") or "") > limits.get("side", 99) for x in slide.get("sides") or []):
-        return "a long side"
-    got, want = expand(template, slide, ctx)["fields"], shown(slide)
+    sizes = [(ref, _length(free.field_value(slide, s.path("@" + ref)))) for ref in ("title", "body") if s.path("@" + ref)]
+    sizes += [("row", r["size"]) for r in s.rows] + [("side", _length(x.get("text"))) for x in slide.get("sides") or []] + [("line", _length(x.get("text"))) for x in s.lines]
+    for ref, size in sizes:
+        if size > limits.get(ref, 999):
+            return "%s: %d letters, at most %d here" % (ref, size, limits[ref])
+    made, want = expand(template, slide, ctx), shown(slide)
+    if s.media and 'data-picture="%s"' % s.media not in made["html"]:
+        return "no place for the picture"
+    got = made["fields"]
     if set(got) != want or len(got) != len(set(got)):
         return "fields: " + " ".join(sorted(want.symmetric_difference(got)) or ["twice"])
     return None

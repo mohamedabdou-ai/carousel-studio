@@ -6,7 +6,8 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { loadPlanner, planSpec } from '../../../../plugins/carousel-studio/skills/carousel-design/scripts/plan.mjs';
 
-const runtimeDir = path.join(os.tmpdir(), 'cs-r3/free');
+const runtimeDir = path.join(os.tmpdir(), 'cs-r3', 'free-unit-' + process.pid);
+process.on('exit', () => fs.rmSync(runtimeDir, { recursive: true, force: true }));
 execFileSync(process.execPath, ['tools/build.mjs', '--out', runtimeDir], { windowsHide: true });
 const { CS } = loadPlanner({ runtimeDir }), F = CS.visual.free;
 const plain = v => JSON.parse(JSON.stringify(v));

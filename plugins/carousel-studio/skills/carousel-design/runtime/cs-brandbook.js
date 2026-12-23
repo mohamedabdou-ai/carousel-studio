@@ -108,11 +108,15 @@ function sameOverrides(have, want) {
   return Object.keys(want).every(function (k) { return have && have[k] === want[k]; });
 }
 
+/** A post in the creator's saved identity: its pages, sizes and fonts belong to that look alone, so the page offers no other one. */
+function isIdentity(spec) { return presetBase(spec.style && spec.style.presetId) === "identity"; }
+
 /** Every look for the Style tab, in display order: the personal look first, then the shipped looks. */
 function lookEntries(input) {
   var spec = input.spec, brand = input.brand || null;
   var base = presetBase(spec.style && spec.style.presetId);
   var have = {};
+  if (isIdentity(spec)) { brand = null; input = Object.assign({}, input, { presets: input.presets.filter(function (p) { return p.id === base; }) }); }
   input.presets.forEach(function (p) { have[p.id] = true; });
   var personal = personalLookOf(brand, function (id) { return !!have[id]; });
   var ready = presenterReady(spec, brand);
@@ -139,6 +143,7 @@ function lookPreviewSpec(spec, entry, brand) {
   if (spec.style.occasionId) style.occasionId = spec.style.occasionId;
   if (spec.style.metaLabel) style.metaLabel = spec.style.metaLabel;
   if (entry.kind === "personal" && Object.keys(entry.overrides).length) style.overrides = entry.overrides;
+  if (entry.presetId === "identity") style.identity = spec.style.identity;
   return specWithLook(spec, style, brand);
 }
 
@@ -215,7 +220,8 @@ function LooksSection(ctx) {
   var grid = h("div", { class: "ui-presets ui-looks" + (entries.length === 3 ? " ui-looks--3" : "") });
   entries.forEach(function (e) { grid.appendChild(lookCard(ctx, e)); });
   var body = [grid];
-  var occ = occasionSwitches(ctx);
+  var own = isIdentity(ctx.spec), occ = own ? null : occasionSwitches(ctx);
+  if (own) body.push(h("p", { class: "ui-note" }, icon("info"), h("span", { html: bidi(t("look.identity.note")) })));
   if (occ) body.push(occ);
   return U.sec(t("style.presets"), null, body, "ui-preset-gallery");
 }
@@ -768,7 +774,7 @@ function quickChoices(ctx, tool) {
         out.push({ key: "cover:" + c.id, kind: "cover", id: c.id, label: t("covers.n", { n: out.length + 1 }), pressed: c.role === "chosen", cand: c, run: function () { chooseCover(ctx, c.id); } });
       });
     }
-    var preset = ctx.preset(), variants = (preset && preset.variants && preset.variants[s.type]) || [];
+    var preset = ctx.preset(), variants = (!s.free && preset && preset.variants && preset.variants[s.type]) || [];
     if (variants.length > 1) variants.forEach(function (v) {
       out.push({ key: "variant:" + v, kind: "chip", icon: "layout-grid", label: t("variant." + v), pressed: (s.variant || variants[0]) === v, run: function () { ctx.setSlide(s.id, { variant: v === variants[0] ? undefined : v }, { origin: "variant" }); } });
     });

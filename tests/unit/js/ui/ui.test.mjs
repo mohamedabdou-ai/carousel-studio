@@ -1078,6 +1078,14 @@ test("choosing a look replaces only what the personal look wrote and keeps the c
   assert.deepEqual(plain, { presetId: "swiss@1.2" }, "no empty overrides object is left behind");
 });
 
+test("looks: a post in the saved identity offers that look alone, and its preview carries the identity", () => {
+  const spec = specWith("identity", { identity: { id: "raihan", rev: 2 } });
+  const list = E.lookEntries({ presets: [...sevenPresets(), preset("identity")], spec, brand: personalBrand() });
+  assert.deepEqual(strip(list.map((e) => [e.id, e.current])), [["identity", true]]);
+  assert.deepEqual(strip(E.lookPreviewSpec(spec, list[0], null).style.identity), { id: "raihan", rev: 2 });
+  assert.equal(E.lookEntries({ presets: sevenPresets(), spec: specWith("poster"), brand: null }).length, 7, "every other post keeps the seven looks");
+});
+
 test("a look preview shows the creator's own cover in that look, the personal one with its values", () => {
   const spec = specWith("creator", { overrides: { "roles.accent": "#111111" }, metaLabel: "م" });
   const [personal, creator] = E.lookEntries({ presets: sevenPresets(), spec, brand: personalBrand() });
@@ -1758,4 +1766,17 @@ test("without cs-export.js the book fails with E_DEP_LOAD instead of an unstyled
     assert.throws(run, (e) => e.code === "E_DEP_LOAD" && /cs-export\.js/.test(e.message));
   }
   assert.equal(mounted.length, 0, "no empty style element is left behind");
+});
+
+test("every shape a look offers for a slide has a name in the five dialects", () => {
+  const names = ["ui-strings", "ui-strings-visual", "ui-strings-studio"].map((n) => JSON.parse(fs.readFileSync(path.join(skill, "runtime", n + ".json"), "utf8")).strings);
+  const missing = [];
+  for (const id of fs.readdirSync(path.join(skill, "styles"), { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name)) {
+    const { variants } = JSON.parse(fs.readFileSync(path.join(skill, "styles", id, "preset.json"), "utf8"));
+    for (const v of new Set(Object.values(variants).flat())) {
+      const row = names.map((s) => s["variant." + v]).find(Boolean);
+      if (!row || !["eg", "gulf", "levant", "msa-white", "en"].every((d) => row[d])) missing.push(id + ": " + v);
+    }
+  }
+  assert.deepEqual(missing, []);
 });

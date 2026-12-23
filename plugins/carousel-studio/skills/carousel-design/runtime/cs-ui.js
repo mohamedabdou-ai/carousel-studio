@@ -3040,6 +3040,7 @@ function StyleTab(ctx) {
     clear(el);
     appendTo(el, CS.ui._.looksSection ? CS.ui._.looksSection(ctx) : null);
     var current = ctx.preset();
+    if (current && current.id === "identity") return;   // a saved look keeps its colours, fonts and marks; the looks section says how it is changed
     var options = h("details", { class: "ui-details ui-style-options", open: open },
       h("summary", {}, t("style.options")),
       current && current.description ? h("p", { class: "ui-preset-desc", html: bidi(msgOf(current.description)) }) : null);
@@ -3203,7 +3204,7 @@ function SlideTab(ctx) {
   function variantsSection(s) {
     var preset = ctx.preset();
     var list = (preset && preset.variants && preset.variants[s.type]) || [];
-    if (list.length < 2) return null;
+    if (s.free || list.length < 2) return null;   // a page designed by hand has one shape
     var cur = s.variant || list[0];
     var row = h("div", { class: "ui-chips ui-chips--pick" }, list.map(function (v) {
       return h("button", { type: "button", class: "ui-chip-btn", "aria-pressed": String(cur === v), onclick: function () { ctx.setSlide(s.id, { variant: v === list[0] ? undefined : v }, { origin: "variant" }); } }, t("variant." + v));

@@ -649,7 +649,7 @@
                 "items": {
                   "type": "integer",
                   "minimum": 0,
-                  "maximum": 10
+                  "maximum": 14
                 },
                 "minItems": 2,
                 "maxItems": 2

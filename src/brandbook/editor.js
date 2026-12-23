@@ -105,7 +105,7 @@ function quickChoices(ctx, tool) {
         out.push({ key: "cover:" + c.id, kind: "cover", id: c.id, label: t("covers.n", { n: out.length + 1 }), pressed: c.role === "chosen", cand: c, run: function () { chooseCover(ctx, c.id); } });
       });
     }
-    var preset = ctx.preset(), variants = (preset && preset.variants && preset.variants[s.type]) || [];
+    var preset = ctx.preset(), variants = (!s.free && preset && preset.variants && preset.variants[s.type]) || [];
     if (variants.length > 1) variants.forEach(function (v) {
       out.push({ key: "variant:" + v, kind: "chip", icon: "layout-grid", label: t("variant." + v), pressed: (s.variant || variants[0]) === v, run: function () { ctx.setSlide(s.id, { variant: v === variants[0] ? undefined : v }, { origin: "variant" }); } });
     });

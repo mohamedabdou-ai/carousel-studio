@@ -1924,9 +1924,10 @@ CS.core.format = function format(template, params) {
 
   var OVERLAY_KEYS = { "roles.accent2": "roles.accent2", "background.texture": "decor.texture", "decor.motif": "decor.motif" };
 
-  /** Applies the overlay of an occasion pack; false when the pack does not allow this preset (then it is as if no occasion were set). */
+  /** Applies the overlay of an occasion pack; false when the pack does not allow this preset (then it is as if no occasion were set). A creator's own identity
+   *  stays the same all year: the occasion is in the words and the drawing, never in its colours or its rows. */
   function applyOccasion(st, occ) {
-    if (!occ || !occ.overlay) return false;
+    if (!occ || !occ.overlay || st.identity) return false;
     var ov = occ.overlay, allowedPresets = ov.presetsAllowed || [];
     if (allowedPresets.length && allowedPresets.indexOf(st.presetId) < 0) return false;
     (ov.allowedKeys || []).forEach(function (key) {

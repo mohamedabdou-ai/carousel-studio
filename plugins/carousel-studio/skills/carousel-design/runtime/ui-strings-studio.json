@@ -1050,6 +1050,13 @@
    "msa-white": "للآراء الجريئة والقوائم",
    "en": "Bold opinions and lists"
   },
+  "look.identity.note": {
+   "eg": "ده شكلك الثابت. عايز البوست ده بشكل تاني؟ اكتب لـClaude: «خلّي البوست ده بستايل بوستر».",
+   "gulf": "هذا شكلك الثابت. تبغى هالبوست بشكل ثاني؟ اكتب لـClaude: «خلّ هالبوست بستايل بوستر».",
+   "levant": "هيدا شكلك الثابت. بدك هالبوست بشكل تاني؟ اكتب لـClaude: «خلّي هالبوست بستايل بوستر».",
+   "msa-white": "هذا شكلك الثابت. تريد هذا المنشور بشكل آخر؟ اكتب إلى Claude: «اجعل هذا المنشور بنمط بوستر».",
+   "en": "This is your fixed look. Want this post in another one? Tell Claude: “put this post in the Poster look”."
+  },
   "look.needs.photo": {
    "eg": "محتاج صورتك في البراند. ضيفها من إعداد البراند في Claude.",
    "gulf": "يحتاج صورتك في البراند. أضفها من إعداد البراند في Claude.",
@@ -1916,6 +1923,90 @@
    "levant": "استبعدها الفريق: {reason}",
    "msa-white": "استبعدها الفريق: {reason}",
    "en": "Set aside by the team: {reason}"
+  },
+  "variant.action": {
+   "eg": "زرار",
+   "gulf": "زر",
+   "levant": "زر",
+   "msa-white": "زر",
+   "en": "Button"
+  },
+  "variant.before-after": {
+   "eg": "قبل وبعد",
+   "gulf": "قبل وبعد",
+   "levant": "قبل وبعد",
+   "msa-white": "قبل وبعد",
+   "en": "Before and after"
+  },
+  "variant.chart": {
+   "eg": "رسم بياني",
+   "gulf": "رسم بياني",
+   "levant": "رسم بياني",
+   "msa-white": "رسم بياني",
+   "en": "Chart"
+  },
+  "variant.icon": {
+   "eg": "أيقونة",
+   "gulf": "أيقونة",
+   "levant": "أيقونة",
+   "msa-white": "أيقونة",
+   "en": "Icon"
+  },
+  "variant.id-band": {
+   "eg": "خلفية ملوّنة",
+   "gulf": "خلفية ملوّنة",
+   "levant": "خلفية ملوّنة",
+   "msa-white": "خلفية ملوّنة",
+   "en": "Colour ground"
+  },
+  "variant.id-frame": {
+   "eg": "صورة في إطار",
+   "gulf": "صورة في إطار",
+   "levant": "صورة بإطار",
+   "msa-white": "صورة في إطار",
+   "en": "Framed picture"
+  },
+  "variant.id-stage": {
+   "eg": "نصّه ملوّن",
+   "gulf": "نصفه ملوّن",
+   "levant": "نصّه ملوّن",
+   "msa-white": "نصفه ملوّن",
+   "en": "Half colour"
+  },
+  "variant.numeral": {
+   "eg": "رقم كبير",
+   "gulf": "رقم كبير",
+   "levant": "رقم كبير",
+   "msa-white": "رقم كبير",
+   "en": "Large numeral"
+  },
+  "variant.presenter": {
+   "eg": "بصورتك",
+   "gulf": "بصورتك",
+   "levant": "بصورتك",
+   "msa-white": "بصورتك",
+   "en": "Your photo"
+  },
+  "variant.statement": {
+   "eg": "جملة كبيرة",
+   "gulf": "جملة كبيرة",
+   "levant": "جملة كبيرة",
+   "msa-white": "جملة كبيرة",
+   "en": "Big statement"
+  },
+  "variant.table": {
+   "eg": "جدول",
+   "gulf": "جدول",
+   "levant": "جدول",
+   "msa-white": "جدول",
+   "en": "Table"
+  },
+  "variant.track": {
+   "eg": "مسار خطوات",
+   "gulf": "مسار خطوات",
+   "levant": "مسار خطوات",
+   "msa-white": "مسار خطوات",
+   "en": "Step track"
   }
  }
 }

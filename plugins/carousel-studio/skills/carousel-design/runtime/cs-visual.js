@@ -1882,7 +1882,7 @@ CS.visual._.register("settle",settle)})();
     Object.keys(tokens.tones).forEach(function (k) { var t = tokens.tones[k]; t.em = emphasis(t); t.emLine = t.em === t.ink ? t.accent2 : "transparent"; });
     c["--cs-tone-s1-bg"] = tokens.tones.s1.bg; c["--cs-tone-s1-ink"] = tokens.tones.s1.ink;
     c["--cs-id-em"] = tokens.tones.base.em; c["--cs-id-em-line"] = tokens.tones.base.emLine;
-    var top = sizes(tokens.type.scale, 1, 1); Object.keys(top).forEach(function (k) { c["--cs-id-" + k] = top[k]; });
+    var top = sizes(tokens.type.scale, STEPS, STEPS); Object.keys(top).forEach(function (k) { c["--cs-id-" + k] = top[k]; });
     c["--cs-header-pad-x"] = tokens.chromeRows.header.x + "px";
     c["--cs-id-mark-bg"] = ground;
     c["--cs-id-mark-ink"] = [r.ink, r.bg].filter(function (x) { return C.color.contrast(x, ground) >= 4.5; })[0] || C.color.onColor(ground);
@@ -2003,7 +2003,7 @@ CS.visual._.register("settle",settle)})();
     // The figure and its unit are two parts, so a template can set the figure bigger.
     root.querySelectorAll('.cs-free [data-field="number"]').forEach(function (n) {
       var v = cx.slide.number || {}, u = v.unit == null ? "" : String(v.unit);
-      n.innerHTML = '<span class="cs-fig-v">' + C.compose.html(String(v.value), cx) + "</span>" + (u ? ' <span class="cs-fig-u">' + C.compose.html(u, cx) + "</span>" : "");
+      n.innerHTML = '<span class="cs-fig-v" data-run="number">' + C.compose.html(String(v.value), cx) + "</span>" + (u ? ' <span class="cs-fig-u">' + C.compose.html(u, cx) + "</span>" : "");
     });
     // A connector of one or two letters keeps its neighbour: no line of a template ends on it, and none is left alone on the last line.
     if (!cx.isEdit) root.querySelectorAll(".cs-free .w").forEach(function (w) {
@@ -2016,18 +2016,55 @@ CS.visual._.register("settle",settle)})();
 
   /* ---- the type of a free slide ---- */
 
-  /* A template writes its type in the --cs-id-* sizes. k = 1 is the top of the identity's own ranges and 0 the bottom, which is never under the size floors. */
+  /* A template writes its type in the --cs-id-* sizes, in 14 steps: 14 is the top of the identity's own ranges and 4 the bottom. A page with many words goes on under
+   * the ranges, down to the smallest type a phone reads (0), and its blocks move closer together (gap between them, pad inside a row, tight between a point and its text). */
+  var STEPS = 14, LOW = 4;
   function sizes(sc, k, q) {
-    function at(a, b, x) { return Math.round(a + (b - a) * (x == null ? k : x)) + "px"; }
-    return { hero: at(sc.title[0], Math.max(sc.title[1], sc.hero[1])), title: at(sc.title[0], sc.title[1]), h: at(Math.max(44, sc.body[0] * 1.1), Math.max(sc.body[1], sc.title[1] * 0.82)), body: at(sc.body[0], sc.body[1]), num: at(150, 400, Math.min(q, 0.35 + k * 0.65)) };
+    function at(a, b, floor, x) { x = ((x == null ? k : x) - LOW) / (STEPS - LOW); return Math.round(x < 0 ? a + (a - Math.min(a, floor)) * x * (STEPS - LOW) / LOW : a + (b - a) * x) + "px"; }
+    return { hero: at(sc.title[0], Math.max(sc.title[1], sc.hero[1]), 56), title: at(sc.title[0], sc.title[1], 56), h: at(Math.max(44, sc.body[0] * 1.1), Math.max(sc.body[1], sc.title[1] * 0.82), 42),
+      body: at(sc.body[0], sc.body[1], 42), num: at(150, 400, 110, Math.min(q, 0.35 * STEPS + k * 0.65)), gap: at(36, 36, 22), pad: at(20, 24, 17), tight: at(16, 16, 4) };
   }
-  function spills(free, onlyNumbers) {
-    var z = free.getBoundingClientRect(), s = z.width / free.offsetWidth || 1;
+  /* Every text that stands in a painted box and grows with the steps, with the reach of its letters from the top of the line's own box, in parts of the type size: the tails
+   * of an Arabic face hang lower than a tight line is high, so a box with room for the lines may still be touched (D2.text-padding, which leaves small tags out). */
+  var pen, SPARE = 14.5;
+  function painted(n) {
+    var cs = getComputedStyle(n);
+    return cs.backgroundImage !== "none" || !/^(transparent|rgba\(.*, 0\))$/.test(cs.backgroundColor) || parseFloat(cs.borderTopWidth) + parseFloat(cs.borderBottomWidth) > 0;
+  }
+  function px(n) { return parseFloat(getComputedStyle(n).fontSize); }
+  function boxed(free, low, high) {
+    var g = canvas(), out = [];
+    free.querySelectorAll('[data-fit="css"]').forEach(function (n) {
+      var cs = getComputedStyle(n), box = n, m, all = document.createRange();
+      while (box !== free && !painted(box)) box = box.parentElement;
+      if (box === free || /^(small|micro|chip|tool)$/.test(n.dataset.role) || n.dataset.field === "number" || !n.textContent.trim()) return;
+      g.font = cs.fontWeight + " 64px " + cs.fontFamily; m = g.measureText(n.textContent); all.selectNodeContents(n);
+      out.push({ n: n, box: box, all: all, up: (m.fontBoundingBoxAscent - m.actualBoundingBoxAscent) / 64, down: (m.fontBoundingBoxAscent + m.actualBoundingBoxDescent) / 64 });
+    });
+    low(); out.forEach(function (t) { t.low = px(t.n); });
+    high(); return out.filter(function (t) { return px(t.n) > t.low; });
+  }
+  function touches(t, s) {
+    var z = px(t.n) * s, b = t.box.getBoundingClientRect();
+    return Array.prototype.some.call(t.all.getClientRects(), function (r) { return r.width > 1 && (r.top + t.up * z - b.top < SPARE * s || b.bottom - r.top - t.down * z < SPARE * s); });
+  }
+  function canvas() { return pen || (pen = document.createElement("canvas").getContext("2d", { willReadFrequently: true })); }
+
+  /* The most lines the main text of a slide may run over (D6.lines), by type. */
+  var LINES = { cta: [3, "title", "body"], rehook: [4, "headline", "sub"], poster: [3, "headline"], other: [6, "body"] };
+  function spills(free, texts) {
+    var z = free.getBoundingClientRect(), s = z.width / free.offsetWidth || 1, most = LINES[free.closest(".cs-slide")?.dataset.type] || LINES.other, sum = 0;
+    if (texts) most.slice(1).forEach(function (f) {
+      var n = free.querySelector('[data-field="' + f + '"]'), cs = n && getComputedStyle(n);
+      if (n) sum += Math.round((n.getBoundingClientRect().height / s - parseFloat(cs.paddingBlockStart) - parseFloat(cs.paddingBlockEnd)) / parseFloat(cs.lineHeight));
+    });
+    if (sum > most[0] || (texts && texts.some(function (t) { return touches(t, s); }))) return true;
     return Array.prototype.some.call(free.querySelectorAll("*"), function (n) {
       if (n.closest("svg,style") || n.parentElement.closest("[data-fit]")) return false;
+      if (n.matches("[data-icon],[data-object]") && n.parentElement.childElementCount === 1) return false; // a drawing alone in its tile may lean out of it
       var text = n.dataset.fit === "css";
       if (text && n.scrollWidth > n.clientWidth + 1 && n.clientWidth) return true;
-      if (onlyNumbers) return false;
+      if (!texts) return false;
       // The words stay inside the padding of the block that holds them, not only inside its edge.
       var cs = getComputedStyle(n), ps = getComputedStyle(n.parentElement), r = n.getBoundingClientRect(), p = n.parentElement.getBoundingClientRect(), e = 1.5 * s;
       if (cs.position === "absolute" || cs.display === "inline") return false;
@@ -2042,18 +2079,32 @@ CS.visual._.register("settle",settle)})();
   }
   /* Two lines of large type never touch: where a tail (\u064A \u062C \u0642) comes down on a tall letter (\u0643 \u0623 \u0644) of the next line, the text opens by what is missing. It is read
    * from the glyphs, column by column at 64 px to the em, once the words have their lines. An approved post has the same fonts and sizes, so it opens the same way. */
-  var pen;
   function ink(line, left, z, w) {
-    var g = pen || (pen = document.createElement("canvas").getContext("2d", { willReadFrequently: true })), h = 96, up = [], down = [], d, x, y;
+    var g = canvas(), h = 96, up = [], down = [], d, x, y;
     g.canvas.width = w; g.canvas.height = 2 * h; g.textAlign = "left";
-    line.forEach(function (n) {
-      var c = getComputedStyle(n);
+    line.forEach(function (word) {
+      var c = getComputedStyle(word.host);
       g.font = c.fontWeight + " 64px " + c.fontFamily; g.direction = c.direction;
-      g.fillText(n.textContent, (n.getBoundingClientRect().left - left) * z, h);
+      g.fillText(word.text, (word.left - left) * z, h);
     });
     d = g.getImageData(0, 0, w, 2 * h).data;
     for (x = 0; x < w; x++) for (up[x] = down[x] = -h, y = 0; y < 2 * h; y++) if (d[(y * w + x) * 4 + 3] > 127) { up[x] = Math.max(up[x], h - y); down[x] = y + 1 - h; }
     return { up: up, down: down };
+  }
+  /* The words of a text with their places, in reading order; the page being edited has no word marks, so they are read from the text itself. */
+  function wordsOf(n) {
+    var walk = document.createTreeWalker(n, 4), range = document.createRange(), out = [], node, m, r, find = /[^\s\u00A0]+/g;
+    while ((node = walk.nextNode())) while ((m = find.exec(node.data))) {
+      range.setStart(node, m.index); range.setEnd(node, m.index + m[0].length); r = range.getBoundingClientRect();
+      if (r.width) out.push({ text: m[0], host: node.parentElement, left: r.left, right: r.right, mid: r.top + r.height / 2 });
+    }
+    return out;
+  }
+  /* How much of the text column the widest line of a text takes. */
+  function across(n) {
+    var lines = {}, s = n.getBoundingClientRect().width / n.offsetWidth || 1;
+    wordsOf(n).forEach(function (w) { var k = Math.round(w.mid / s / 24), l = lines[k] || (lines[k] = [w.left, w.right]); l[0] = Math.min(l[0], w.left); l[1] = Math.max(l[1], w.right); });
+    return Math.max.apply(null, [0].concat(Object.keys(lines).map(function (k) { return (lines[k][1] - lines[k][0]) / s; }))) / ROWS.bar.body.w;
   }
   /* A picture with a clear edge is a cut-out: a frame shows it whole and does not crop it. */
   function cutout(img) {
@@ -2068,9 +2119,8 @@ CS.visual._.register("settle",settle)})();
     var moved = false;
     el.querySelectorAll('.cs-content [data-slot="headline"], .cs-free h2, .cs-free h3').forEach(function (n) {
       var cs = getComputedStyle(n), px = parseFloat(cs.fontSize), box = n.getBoundingClientRect(), z = 64 / px * (n.offsetWidth / box.width), w = Math.ceil(box.width * z), lines = [], last, need = 0;
-      n.querySelectorAll(".w").forEach(function (word) {
-        var r = word.getBoundingClientRect(), mid = (r.top + r.height / 2) * z;
-        if (!lines.length || mid - last > 32) { lines.push([]); last = mid; }
+      wordsOf(n).forEach(function (word) {
+        if (!lines.length || word.mid * z - last > 32) { lines.push([]); last = word.mid * z; }
         lines[lines.length - 1].push(word);
       });
       if (!lines.length || !(w > 0 && w < 4000)) return;
@@ -2093,13 +2143,19 @@ CS.visual._.register("settle",settle)})();
   /* The chosen steps go into the approved layout (frozen.visual.type), so another machine's font metrics never pick another size for an approved post. */
   function fit(el, tokens, frozen) {
     if (el.dataset.variant === "id-frame") el.querySelectorAll(".cs-id-photo > img").forEach(function (i) { if (cutout(i)) i.parentElement.dataset.cut = "1"; });
-    var free = el.querySelector(".cs-free"), n = 10, q = n, k = n, sc = tokens.type.scale, id = el.getAttribute("data-cs-slide"), was = frozen && C.freeze.visual.get(id, frozen).type;
+    var free = el.querySelector(".cs-free"), q = STEPS, k = STEPS, sc = tokens.type.scale, id = el.getAttribute("data-cs-slide"), was = frozen && C.freeze.visual.get(id, frozen).type;
     if (!free || !/--cs-id-/.test(free.querySelector("style")?.textContent || "")) return;
-    function set() { var z = sizes(sc, k / n, q / n); Object.keys(z).forEach(function (x) { free.style.setProperty("--cs-id-" + x, z[x]); }); }
+    function set() { var z = sizes(sc, k, q); Object.keys(z).forEach(function (x) { free.style.setProperty("--cs-id-" + x, z[x]); }); }
     if (was) { k = was[0]; q = was[1]; set(); open(el); return; }
-    for (set(); q > 0 && spills(free, true); set()) q--;
-    for (; k > 0 && spills(free); set()) k--;
-    if (open(el)) for (; k > 0 && spills(free); set()) k--;
+    for (set(); q > 0 && spills(free); set()) q--;
+    var texts = boxed(free, function () { k = 0; set(); }, function () { k = STEPS; set(); }), poster = free.querySelector('[data-field="headline"]'), best;
+    for (; k > 0 && spills(free, texts); set()) k--;
+    if (open(el)) for (; k > 0 && spills(free, texts); set()) k--;
+    // A poster's headline runs across the page (D6.headline-width): a smaller step that gives it fewer, wider lines is taken; when none does, the size stays.
+    if (poster && el.dataset.type === "poster" && across(poster) < 0.66) {
+      for (best = k; k > 0 && across(poster) < 0.66; set()) k--;
+      if (across(poster) < 0.66 || spills(free, texts)) { k = best; set(); }
+    }
     C.freeze.visual.set(id, { type: [k, q] });
   }
 
