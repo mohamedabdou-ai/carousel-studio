@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/readme/hero.png" alt="Carousel Studio: write your idea in your dialect, get an Arabic carousel ready to post" width="100%">
+  <img src="docs/readme/hero.png" alt="Carousel Studio: write your idea in your dialect, get an Arabic carousel ready to post. Illustration: one message asks for a carousel about bitter coffee, and beside it are the slides of a sample post about it" width="100%">
 </p>
 
 <h1 align="center">Carousel Studio</h1>

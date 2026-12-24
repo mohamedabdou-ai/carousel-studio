@@ -1,20 +1,17 @@
 <div dir="rtl" lang="ar">
 
 <p align="center">
-  <img src="docs/readme/hero.png" alt="كاروسيل ستوديو: اكتب فكرتك بلهجتك، واستلم كاروسيل عربي جاهز للنشر" width="100%">
+  <img src="docs/readme/hero.png" alt="كاروسيل ستوديو: اكتب فكرتك بلهجتك، واستلم كاروسيل عربي جاهز للنشر. مثال توضيحي: رسالة تطلب كاروسيل عن مرارة القهوة، وبجانبها سلايدات بوست تجريبي عنها" width="100%">
 </p>
 
 <h1 align="center">كاروسيل ستوديو</h1>
 
 <p align="center"><b>فريق كتابة وتصميم كامل داخل Claude، يتكلم لهجتك، ولا يكسر حرفًا عربيًا واحدًا.</b></p>
 
-<p align="center">
-  <a href="#start"><img src="docs/readme/btn-start.png" alt="ثبّتها مجانًا من إعدادات Claude" width="400"></a>
-</p>
-
-<p align="center">
-  <a href="https://store.pyraai.cloud/product/reel-studio/"><img src="docs/readme/btn-book.png" alt="احجز ساعة استشارة أونلاين مع محمد عبده" width="420"></a>
-  <a href="https://github.com/mohamedabdou-ai/carousel-studio"><img src="docs/readme/btn-star.png" alt="ضع نجمة للمشروع على GitHub" width="330"></a>
+<p align="center" dir="rtl">
+  <a href="#start"><img src="docs/readme/btn-start.png" alt="ثبّتها مجانًا من إعدادات Claude" width="300"></a>
+  <a href="https://store.pyraai.cloud/product/reel-studio/"><img src="docs/readme/btn-book.png" alt="احجز ساعة استشارة أونلاين مع محمد عبده" width="292"></a>
+  <a href="https://github.com/mohamedabdou-ai/carousel-studio"><img src="docs/readme/btn-star.png" alt="ضع نجمة للمشروع على GitHub" width="224"></a>
 </p>
 
 <p align="center">
@@ -24,11 +21,11 @@
 <h3 align="center">تابع صانع الاستوديو</h3>
 
 <p align="center">
-  <a href="https://www.instagram.com/mohamed.abdou90"><img src="docs/readme/follow-instagram.png" alt="تابع محمد عبده على Instagram" width="160"></a>
-  <a href="https://www.tiktok.com/@mohamedabdou.ai"><img src="docs/readme/follow-tiktok.png" alt="تابع محمد عبده على TikTok" width="160"></a>
-  <a href="https://www.youtube.com/@mohamedabdou-ai"><img src="docs/readme/follow-youtube.png" alt="تابع محمد عبده على YouTube" width="160"></a>
-  <a href="https://www.linkedin.com/in/mohamed-abdou90"><img src="docs/readme/follow-linkedin.png" alt="تابع محمد عبده على LinkedIn" width="160"></a>
-  <a href="https://www.facebook.com/mohamedabdou.ai.90"><img src="docs/readme/follow-facebook.png" alt="تابع محمد عبده على Facebook" width="160"></a>
+  <a href="https://www.instagram.com/mohamed.abdou90"><img src="docs/readme/follow-instagram.png" alt="تابع محمد عبده على Instagram" width="152"></a>
+  <a href="https://www.tiktok.com/@mohamedabdou.ai"><img src="docs/readme/follow-tiktok.png" alt="تابع محمد عبده على TikTok" width="152"></a>
+  <a href="https://www.youtube.com/@mohamedabdou-ai"><img src="docs/readme/follow-youtube.png" alt="تابع محمد عبده على YouTube" width="152"></a>
+  <a href="https://www.linkedin.com/in/mohamed-abdou90"><img src="docs/readme/follow-linkedin.png" alt="تابع محمد عبده على LinkedIn" width="152"></a>
+  <a href="https://www.facebook.com/mohamedabdou.ai.90"><img src="docs/readme/follow-facebook.png" alt="تابع محمد عبده على Facebook" width="152"></a>
 </p>
 
 <p align="center">
@@ -133,20 +130,14 @@
 
 لا تكتب لأداة، بل تكلّم فريقًا. اضغط على أي بطاقة لتصل إلى تفاصيلها.
 
-<table>
-  <tr>
-    <td width="50%"><a href="#team"><img src="docs/readme/card-team.png" alt="فريق إبداعي كامل يعمل لحسابك: مدير إبداعي يقود ثمانية أدوار" width="100%"></a></td>
-    <td width="50%"><a href="#dialects"><img src="docs/readme/card-dialect.png" alt="بلهجتك أنت: مصري وخليجي وشامي وعربي أبيض وإنجليزي" width="100%"></a></td>
-  </tr>
-  <tr>
-    <td width="50%"><a href="#arabic"><img src="docs/readme/card-arabic.png" alt="عربي سليم في كل سلايد: حروف متصلة وأرقام في مكانها" width="100%"></a></td>
-    <td width="50%"><a href="#cover"><img src="docs/readme/card-cover.png" alt="غلاف يتحرك فيوقف التمرير: فيديو 6 ثوانٍ يدور بلا قفزة" width="100%"></a></td>
-  </tr>
-  <tr>
-    <td width="50%"><a href="#checks"><img src="docs/readme/card-qa.png" alt="يُفحص قبل النشر لا بعده: كل سلايد يُقاس قبل التصدير" width="100%"></a></td>
-    <td width="50%"><a href="#kit"><img src="docs/readme/card-kit.png" alt="حزمة نشر كاملة في ملف واحد" width="100%"></a></td>
-  </tr>
-</table>
+<p align="center" dir="rtl">
+  <a href="#team"><img src="docs/readme/card-team.png" alt="فريق إبداعي كامل يعمل لحسابك: مدير إبداعي يقود ثمانية أدوار" width="410"></a>
+  <a href="#dialects"><img src="docs/readme/card-dialect.png" alt="بلهجتك أنت: مصري وخليجي وشامي وعربي أبيض وإنجليزي" width="410"></a>
+  <a href="#arabic"><img src="docs/readme/card-arabic.png" alt="عربي سليم في كل سلايد: حروف متصلة وأرقام في مكانها" width="410"></a>
+  <a href="#cover"><img src="docs/readme/card-cover.png" alt="غلاف يتحرك فيوقف التمرير: فيديو 6 ثوانٍ يدور بلا قفزة" width="410"></a>
+  <a href="#checks"><img src="docs/readme/card-qa.png" alt="يُفحص قبل النشر لا بعده: كل سلايد يُقاس قبل التصدير" width="410"></a>
+  <a href="#kit"><img src="docs/readme/card-kit.png" alt="حزمة نشر كاملة في ملف واحد" width="410"></a>
+</p>
 
 | الميزة | ماذا تعني لك |
 | --- | --- |
@@ -442,17 +433,17 @@ mohamedabdou-ai/carousel-studio
 
 <h2 align="center">صنعه محمد عبده، للمحتوى العربي</h2>
 
-<p align="center">
-  <a href="https://store.pyraai.cloud/product/reel-studio/"><img src="docs/readme/btn-book.png" alt="احجز ساعة استشارة أونلاين مع محمد عبده" width="420"></a>
-  <a href="https://github.com/mohamedabdou-ai/carousel-studio"><img src="docs/readme/btn-star.png" alt="ضع نجمة للمشروع على GitHub" width="330"></a>
+<p align="center" dir="rtl">
+  <a href="https://store.pyraai.cloud/product/reel-studio/"><img src="docs/readme/btn-book.png" alt="احجز ساعة استشارة أونلاين مع محمد عبده" width="292"></a>
+  <a href="https://github.com/mohamedabdou-ai/carousel-studio"><img src="docs/readme/btn-star.png" alt="ضع نجمة للمشروع على GitHub" width="224"></a>
 </p>
 
 <p align="center">
-  <a href="https://www.instagram.com/mohamed.abdou90"><img src="docs/readme/follow-instagram.png" alt="تابع محمد عبده على Instagram" width="160"></a>
-  <a href="https://www.tiktok.com/@mohamedabdou.ai"><img src="docs/readme/follow-tiktok.png" alt="تابع محمد عبده على TikTok" width="160"></a>
-  <a href="https://www.youtube.com/@mohamedabdou-ai"><img src="docs/readme/follow-youtube.png" alt="تابع محمد عبده على YouTube" width="160"></a>
-  <a href="https://www.linkedin.com/in/mohamed-abdou90"><img src="docs/readme/follow-linkedin.png" alt="تابع محمد عبده على LinkedIn" width="160"></a>
-  <a href="https://www.facebook.com/mohamedabdou.ai.90"><img src="docs/readme/follow-facebook.png" alt="تابع محمد عبده على Facebook" width="160"></a>
+  <a href="https://www.instagram.com/mohamed.abdou90"><img src="docs/readme/follow-instagram.png" alt="تابع محمد عبده على Instagram" width="152"></a>
+  <a href="https://www.tiktok.com/@mohamedabdou.ai"><img src="docs/readme/follow-tiktok.png" alt="تابع محمد عبده على TikTok" width="152"></a>
+  <a href="https://www.youtube.com/@mohamedabdou-ai"><img src="docs/readme/follow-youtube.png" alt="تابع محمد عبده على YouTube" width="152"></a>
+  <a href="https://www.linkedin.com/in/mohamed-abdou90"><img src="docs/readme/follow-linkedin.png" alt="تابع محمد عبده على LinkedIn" width="152"></a>
+  <a href="https://www.facebook.com/mohamedabdou.ai.90"><img src="docs/readme/follow-facebook.png" alt="تابع محمد عبده على Facebook" width="152"></a>
 </p>
 
 <p align="center">الأداة مجانية، وكلمة شكر أو ذكر لصاحبها تفرق كثيرًا.<br><a href="https://store.pyraai.cloud">متجر محمد عبده</a></p>
