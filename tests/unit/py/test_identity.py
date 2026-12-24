@@ -19,6 +19,12 @@ import b7_support as support
 ROOT = Path(__file__).resolve().parents[3]
 SK = ROOT / "plugins/carousel-studio/skills/carousel-design"
 SCRIPT = SK / "scripts/identity.py"
+# A few tests measure a real page. The CI's Python job has no browser library, so its browser job runs this file too, with
+# CS_REQUIRE_BROWSER=1: there a missing library is a failure and never a silent skip.
+NEEDS_BROWSER = unittest.skipUnless(
+    (ROOT / "node_modules/playwright-core").is_dir() or os.environ.get("CS_REQUIRE_BROWSER"),
+    "needs playwright-core (npm ci) and a browser; the CI's browser job runs it",
+)
 
 
 def setUpModule():
@@ -652,6 +658,7 @@ class Identity(unittest.TestCase):
         self.assertIn("margin-block-start:2px", recovered["templates"][0]["css"])
         self.assertTrue(tool.own_templates(recovered))
 
+    @NEEDS_BROWSER
     def test_from_post_and_proofs(self):
         self.cli("from-post", "--spec", self.post, "--out", self.out)
         self.propose()
@@ -835,6 +842,7 @@ class Identity(unittest.TestCase):
         with self.assertRaises(build.BuildError):
             build.build_page(args)
 
+    @NEEDS_BROWSER
     def test_large_product_is_made_portable_before_save(self):
         self.propose()
         self.preview_and_save()
@@ -888,6 +896,7 @@ class Identity(unittest.TestCase):
         sl["media"] = {"slot": "photo", "assetId": "new"}
         self.assertIn('data-picture="new"', I.expand(template, sl, {})["html"])
 
+    @NEEDS_BROWSER
     def test_extracted_proof_fails_closed_for_one_page_only(self):
         spec = read(self.post)
         spec["slides"][1] = {"type": "step", "id": "s02", "n": 2, "title": "Mint", "free": {

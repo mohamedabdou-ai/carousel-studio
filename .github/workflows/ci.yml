@@ -141,6 +141,13 @@ jobs:
         run: |
           node tests/mobile-e2e/studio-smoke.mjs
           node tests/mobile-e2e/studio-smoke.mjs --real-engine
+      # The Python job has no browser: the look tests that measure a real page run here.
+      - name: A look of your own, measured on real pages
+        if: ${{ !cancelled() && steps.chromium.outcome == 'success' }}
+        env:
+          CS_REQUIRE_BROWSER: "1"
+          PYTHONUTF8: "1"
+        run: python -m unittest discover -s tests/unit/py -p "test_identity.py"
       - name: Every preset and variant passes the rendered gates
         if: ${{ !cancelled() && steps.chromium.outcome == 'success' }}
         run: node tests/mobile-e2e/preset-matrix.mjs --variants
