@@ -126,6 +126,14 @@ class Page(PageCase):
         self.assertEqual(("was" in two, two["changed"]), (False, True), "the picture they saw is not on this computer any more")
         self.assertEqual(len(self.asked[0][1]), 2, "only the new pictures are prepared again")
 
+    def test_a_slide_that_left_is_shown_as_it_was(self):
+        first = self.data(self.built(self.post()), "cs-week")["posts"][0]["slides"][1]["pic"]
+        post = self.post(gone=[{"id": "s02", "n": 2, "was": first, "note": "احذفه", "secret": "x"}, {"id": "s03", "n": 3, "was": "0123456789abcdef"}])
+        post["slides"].pop()
+        page = self.built(post)
+        self.assertEqual(self.data(page, "cs-week")["posts"][0]["gone"], [{"id": "s02", "n": 2, "was": first, "note": "احذفه"}, {"id": "s03", "n": 3}])
+        self.assertIn(first, self.data(page, "cs-week-pictures"))
+
     def test_a_slide_that_did_not_change_is_not_called_new(self):
         first = self.data(self.built(self.post()), "cs-week")["posts"][0]["slides"][0]["pic"]
         post = self.post()

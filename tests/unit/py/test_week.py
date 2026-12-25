@@ -603,8 +603,11 @@ class Making(Posts):
         self.assertIn("02.png", problem)
         self.assertNotIn("01-cover.png", problem)
         self.assertIn("alt.json", problem)
+        self.assertNotIn("«فتحت:»", problem)
         seal()
         self.assertEqual(self.call("check", "--day", "sun")[0], 0)
+        (pictures / "03.png").write_bytes(b"a slide more")
+        self.assertIn("add 03.png to its «فتحت:» line", self.call("check", "--day", "sun")[1]["posts"][0]["problems"][0])
 
     def test_neighbours_do_not_wear_the_same_cover(self):
         self.built()
@@ -718,10 +721,31 @@ class Making(Posts):
         spec = self.spec(1)
         self.assertEqual((spec["slides"][2]["body"], spec["hook"]["cover"]), ("إنت تعبان؟", "قول لي يومَك أقولك بنك"))
         self.assertEqual([s["title"] for s in self.plan()["slots"] if s.get("specId")][1], "قول لي يومَك أقولك بنك", "the plan keeps the headline as it is written now")
-        self.assertEqual({w[1] for w in self.calls("ortho_lint")}, {str(self.folders[1] / "spec.json")}, "only a post that changed is checked again")
         for n in range(4):
             row = self.spec(n)["ext"]["teamLog"][0]
             self.assertEqual((row["k"], row["t"][:4]), ("editor", "PASS"))
+
+    def test_a_word_the_last_check_would_stop_at_comes_back_before_the_pictures(self):
+        self.built()
+        doubt = {"issues": [{"rule": "ORTH.taa", "sev": "FIX", "confidence": 0.65, "original": "صوره", "fix": "صورة", "el": "captionPack.body"}]}
+        self.answers["ortho_lint"] = lambda words: (1, doubt, "") if str(self.folders[2]) in words[1] else (0, {"issues": []}, "")
+        code, got, _ = self.words()
+        self.assertEqual((code, [bool(p.get("problems")) for p in got["posts"]]), (1, [False, False, True, False]))
+        self.assertIn("«صوره»", got["posts"][2]["problems"][0])
+        self.assertIn("other words", got["posts"][2]["problems"][0])
+        self.assertFalse((self.spec(2).get("ext") or {}).get("teamLog"), "no PASS is written over it")
+
+    def test_a_correction_inside_a_sourced_sentence_asks_for_its_source_before_the_pictures(self):
+        self.built()
+        spec = self.spec(1)
+        spec["slides"][2]["body"] = "قال الخبير انه جرّبها"
+        self.put(self.folders[1] / "spec.json", spec)
+        rows = {"qa": {"results": [{"sev": "FIX", "rule": "SRC1.team-claim", "msg": {"en": "nobody checked it"}}, {"sev": "FIX", "rule": "C2.cta-words", "msg": {"en": "long"}}]}}
+        self.answers["validate"] = lambda words: (1, rows, "")
+        fix = {"field": "s03.body", "from": "قال الخبير انه جرّبها", "to": "قال الخبير إنه جرّبها", "why": "همزة"}
+        code, got, _ = self.words(**{self.slots[1]: {"verdict": "VETO", "fixes": [fix]}})
+        self.assertEqual([len(p.get("problems", [])) for p in got["posts"]], [0, 1, 0, 0], "words that did not change were checked when they were written")
+        self.assertIn("SRC1.team-claim", got["posts"][1]["problems"][0])
 
     def test_what_the_editor_could_not_settle_comes_back(self):
         self.built()
@@ -836,6 +860,15 @@ class Answers(Posts):
         alt = json.loads((week.R.DESIGN / "data" / "publish-card.json").read_text(encoding="utf-8"))["labels"]["altReady"]["eg"]
         self.put(folder / "publish" / "card.json", {"code": "c-" + folder.name, "at": "2026-12-25T10:00:00Z", "text":
                  f"الحساب: @raihan.coffee\nالكابشن (20 حرف):\n{caption}\nالهاشتاجات (2): {self.TAGS}\nأول كومنت: «أهلًا»\n{alt}\nقول «انشر»"})
+
+    def reshape(self, n, order):
+        """The slides of a post in another order, or fewer of them: every picture has another number on it."""
+        spec = self.spec(n)
+        spec["slides"] = [dict(spec["slides"][at], n=place) for place, at in enumerate(order, 1)]
+        self.put(self.folders[n] / "spec.json", spec)
+        for file in (self.folders[n] / "kit" / "3x4").glob("*.png"):
+            file.unlink()
+        self.ship(self.folders[n], {s["id"]: f"{s['n']} of {len(order)}" for s in spec["slides"]})
 
     def page(self, words):
         self.put(Path(words[words.index("--out") + 1]), {"a page": "here"})
@@ -984,7 +1017,7 @@ class Showing(Answers):
         sunday, tuesday = self.drawn()["posts"][:2]
         self.assertTrue(sunday["ok"])
         slides = {s["id"]: s for s in tuesday["slides"]}
-        self.assertEqual((slides["s03"]["was"], slides["s03"]["note"], slides["s04"]["note"]), (dict(before)["s03"], "كبّر الرقم", ""))
+        self.assertEqual((slides["s03"]["was"], slides["s03"]["note"], slides["s04"]["note"]), ({row[0]: row[1] for row in before}["s03"], "كبّر الرقم", ""))
         self.assertNotIn("was", slides["s05"])
         self.assertEqual((tuesday["caption"]["was"], tuesday["caption"]["note"]), ("كلام الكابشن\nوآخر سطر\n" + self.TAGS, "شيل آخر سطر"))
         self.approvals.clear()
@@ -994,6 +1027,38 @@ class Showing(Answers):
         code, got, _ = self.answer(self.pasted("ok", "ok", "ok", "ok", number=2))
         self.assertEqual((code, got["next"]), (0, "publish"))
         self.assertIn("انشر بوست الأحد 27", got["say"])
+
+    def test_a_slide_that_left_is_gone_from_the_page_and_a_new_number_is_no_change(self):
+        self.show()
+        self.answer(self.pasted("ok", "edit", "?", "?", notes="- سلايد 3: احذف السلايد ده\n- سلايد 5: كبّر الكلام"))
+        before = json.loads((self.folder / "page.json").read_text(encoding="utf-8"))["rounds"][0]["posts"][self.slots[1]]["slides"]
+        self.reshape(1, [n for n, _ in enumerate(before) if n != 2])
+        got = self.show()
+        self.assertEqual((got["posts"][1]["changed"], [u["where"] for u in got["undone"]]), (["s03"], ["s05"]))
+        post = self.drawn()["posts"][1]
+        self.assertEqual(post["gone"], [{"id": "s03", "n": 3, "was": before[2][1], "note": "احذف السلايد ده"}])
+        self.assertEqual([s["id"] for s in post["slides"] if s.keys() & {"was", "fresh", "changed"}], [])
+
+    def test_a_slide_that_moved_is_shown_where_its_note_asked_for_it(self):
+        self.show()
+        self.answer(self.pasted("ok", "edit", "?", "?", notes="- سلايد 5: خليه بعد الغلاف"))
+        self.reshape(1, [0, 4, 1, 2, 3, *range(5, len(self.spec(1)["slides"]))])
+        got = self.show()
+        self.assertEqual((got["posts"][1]["changed"], got.get("undone")), (["s05"], None))
+        self.assertEqual([(s["id"], s["note"]) for s in self.drawn()["posts"][1]["slides"] if s.get("was")], [("s05", "خليه بعد الغلاف")])
+
+    def test_a_slide_that_joined_gets_a_page_of_the_look(self):
+        spec = self.spec(1)
+        for s in spec["slides"][1:]:
+            s["free"] = {"html": "x", "from": "list-a:0"}
+        spec["slides"].insert(3, {"id": "s09", "n": 4, "type": "item", "title": "سلايد زيادة"})
+        self.show()
+        self.put(self.folders[1] / "spec.json", spec)
+        kit = self.answers["publish_kit"]
+        self.answers["publish_kit"] = lambda words: (1, {"state": "pending"}, "") if words[0] == "export" else kit(words)
+        self.answers["identity"] = {"pages": []}
+        self.call("export", "--day", "tue")
+        self.assertEqual([w[w.index("--refit") + 1:] for w in self.calls("identity", "compile")], [["s09"]])
 
     def test_a_look_made_for_the_week_is_offered_once(self):
         spec = self.spec(0)

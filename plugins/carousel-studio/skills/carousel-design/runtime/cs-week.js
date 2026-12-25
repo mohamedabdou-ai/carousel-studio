@@ -687,10 +687,10 @@ function replyText(week, answers) {
 
 /** What is new in a post since the creator last saw it; null when nothing is. */
 function changesOf(post) {
-  var slides = [];
+  var slides = [], gone = post.gone || [];
   post.slides.forEach(function (s, i) { if (s.was || s.fresh || s.changed) slides.push({ slide: s, n: i + 1 }); });
   var caption = !!(post.caption && typeof post.caption.was === "string");
-  return slides.length || caption ? { slides: slides, caption: caption } : null;
+  return slides.length || gone.length || caption ? { slides: slides, gone: gone, caption: caption } : null;
 }
 
 /** The new text in pieces [text, isNew], word by word, so the page can show what the change touched. */
@@ -930,17 +930,22 @@ function mountWeek(app, data) {
   function bubble(words) { return words ? text("p", "wk-asked", words) : text("p", "wk-with", t("week.with")); }
   function drawChange(post) {
     var what = changesOf(post), total = post.slides.length, changed = what.slides.map(function (c) { return c.slide.id; });
-    postHead(post, what.slides.length === 1 ? t("week.slide-of", { n: what.slides[0].n, total: total }) : what.slides.length ? t("week.changed", { n: what.slides.length }) : "");
+    var many = what.slides.length + what.gone.length;
+    postHead(post, many > 1 ? t("week.changed", { n: many }) : what.slides.length ? t("week.slide-of", { n: what.slides[0].n, total: total }) : "");
     var same = post.slides.filter(function (s) { return changed.indexOf(s.id) < 0; });
     main.append(h("div", { class: "wk-new" },
       what.slides.map(function (c) {
         return h("section", { class: "wk-pair" },
           h("div", { class: "wk-was" }, bubble(c.slide.note), c.slide.was ? [h("h2", null, t("week.was")), slideOf(post, c.slide, "", true)] : null),
-          h("div", { class: "wk-now" }, h("h2", { html: bidi(t(c.slide.fresh ? "week.new" : "week.now") + (what.slides.length > 1 ? " · " + t("week.slide", { n: c.n }) : "")) }), slideOf(post, c.slide, c.slide.alt)));
+          h("div", { class: "wk-now" }, h("h2", { html: bidi(t(c.slide.fresh ? "week.new" : "week.now") + (many > 1 ? " · " + t("week.slide", { n: c.n }) : "")) }), slideOf(post, c.slide, c.slide.alt)));
+      }),
+      what.gone.map(function (s) {
+        return h("section", { class: "wk-pair" }, s.was ? h("div", { class: "wk-was" }, slideOf(post, s, "", true)) : null,
+          h("div", { class: "wk-gone" }, bubble(s.note), h("h2", { html: bidi(t("week.gone", { n: s.n })) })));
       }),
       what.caption ? h("section", { class: "wk-retold" }, bubble(post.caption.note), h("h2", null, t("week.caption.now")),
         h("p", { class: "wk-caption" }, newWords(post.caption.was, post.caption.text).map(function (p) { return h(p[1] ? "mark" : "span", { html: bidi(p[0]) }); }))) : null,
-      what.slides.length && same.length ? h("section", { class: "wk-same" }, h("h2", null, icon("check"), h("span", null, t("week.rest"))), h("ul", null, same.map(function (s) {
+      many && same.length ? h("section", { class: "wk-same" }, h("h2", null, icon("check"), h("span", null, t("week.rest"))), h("ul", null, same.map(function (s) {
         var i = post.slides.indexOf(s);
         return h("li", null, h("button", { type: "button", "aria-label": t("week.slide", { n: i + 1 }), onclick: function () { openPost(post.slot, i); } }, slideOf(post, s, "")));
       }))) : null));

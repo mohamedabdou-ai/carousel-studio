@@ -870,6 +870,31 @@ def new_record(spec: dict) -> dict:
     return {"schemaVersion": 1, "specId": spec["id"], "slideIds": [s["id"] for s in spec["slides"]], "fill": {}, "edits": []}
 
 
+def follow_slides(record: dict, ids: list[str]) -> None:
+    """The record of a post that has other slides now: what it keeps about a slide stays with that slide, and goes when the slide does."""
+    old, fill, kept = record.get("slideIds") or [], record["fill"], []
+    here = lambda rows: {sid: value for sid, value in rows.items() if sid in ids}
+    lined_up = lambda pack: {**pack, **{f: [dict(zip(old, pack[f])).get(sid, "") for sid in ids] for f in ("perSlide", "alt") if isinstance(pack.get(f), list)}}
+    if isinstance(fill.get("bridges"), list):
+        fill["bridges"] = dict(zip(old[1:-1], fill["bridges"]))
+    for field in ("bridges", "edits", "emphasis"):
+        if isinstance(fill.get(field), dict):
+            fill[field] = here(fill[field])
+    fill.update(lined_up(fill))
+    fill["keep"] = [k for k in fill.get("keep", []) if not isinstance(k, str) or "@" not in k or k.partition("@")[2] in ids]
+    for edit in record["edits"]:
+        named, pack = edit.get("slides"), (edit.get("post") or {}).get("captionPack")
+        if named is not None:
+            edit = {**edit, "slides": here(named) if isinstance(named, dict) else [sid for sid in named if sid in ids]}
+        if pack:
+            edit = {**edit, "post": {**edit["post"], "captionPack": lined_up(pack)}}
+        if (edit["kind"] in ("source", "attest") and not edit["slides"]) or (edit["kind"] in ("caption", "keep") and edit.get("slide") and edit["slide"] not in ids):
+            continue
+        kept.append(edit)
+    record.update(edits=kept, slideIds=ids)
+    record.pop("fillState", None)
+
+
 def read_record(spec_path: Path, spec: dict) -> dict:
     p = record_path(spec_path)
     if not p.exists():
@@ -891,18 +916,7 @@ def read_record(spec_path: Path, spec: dict) -> dict:
                        set(e.get("slides", {})) <= {old_ids[0]}) for e in record["edits"]))
     if record.get("specId") == spec["id"] and (not record["edits"] or team_growth):
         if old_ids != ids:
-            fill = record["fill"]
-            if isinstance(fill.get("bridges"), list):
-                fill["bridges"] = dict(zip(old_ids[1:-1], fill["bridges"]))
-            for field in ("bridges", "edits", "emphasis"):
-                if isinstance(fill.get(field), dict):
-                    fill[field] = {sid: value for sid, value in fill[field].items() if sid in ids}
-            for field in ("perSlide", "alt"):
-                if isinstance(fill.get(field), list):
-                    by_id = dict(zip(old_ids, fill[field]))
-                    fill[field] = [by_id.get(sid, "") for sid in ids]
-            fill["keep"] = [k for k in fill.get("keep", []) if not isinstance(k, str) or "@" not in k or k.partition("@")[2] in ids]
-            record.pop("fillState", None)
+            follow_slides(record, ids)
         record["slideIds"] = ids
     if record.get("specId") != spec["id"] or record.get("slideIds") != [s["id"] for s in spec["slides"]]:
         raise CSError("E_CONFLICT", "the saved edits belong to a different post or slide structure; use script_to_spec.py --discard-edits or spec_edit.py reset-record to back them up and start a new record")

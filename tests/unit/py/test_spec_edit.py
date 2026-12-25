@@ -832,6 +832,17 @@ class TeamEditTests(unittest.TestCase):
     def board(self):
         return (self.post / "board.md").read_text(encoding="utf-8")
 
+    def change(self, data):
+        file = self.root / f"change-{len(list(self.root.glob('change-*')))}.json"
+        file.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8", newline="\n")
+        return str(file)
+
+    def fill_for(self, count):
+        file = self.root / "again.json"
+        file.write_text(json.dumps({"caption": {"keywordLine": "تنظيم مواعيد الورشة كلها"}}, ensure_ascii=False), encoding="utf-8", newline="\n")
+        self.assertEqual(len(self.read()["slides"]), count)
+        return file
+
     def test_a_creator_note_is_saved_word_for_word_and_read_back(self):
         words = "خلّي الألوان أهدى والعنوان أكبر شوية\nوارجع للنسخة الأولى من السلايد الثالث"
         before_spec = self.spec.read_bytes()
@@ -966,6 +977,51 @@ class TeamEditTests(unittest.TestCase):
         send({"s02": {"items": long}})
         line = self.read()["captionPack"]["perSlide"][1]
         self.assertTrue(line.startswith("حضّر دول. حاجة طويلة") and len(line) <= 100, line)
+
+    def slides(self):
+        return [(s["id"], s["n"], s.get("bridge")) for s in self.read()["slides"]]
+
+    def test_a_slide_that_leaves_takes_only_what_was_its_own(self):
+        self.edit("text", "s03", "--field", "title", "النتيجة الثانية")
+        self.edit("text", "s02", "--field", "title", "نتيجة الورشة الأولى")
+        self.edit("apply", "--file", self.change({"post": {"captionPack": {"perSlide": ["موعد واضح", "نتيجة", "تقرير", "احفظ القائمة"]}}}))
+        self.edit("alt", "s04", "صفحة 4: احفظ القائمة")
+        self.edit("apply", "--file", self.change({"post": {"assets": [{"id": "draw-s02", "kind": "svg", "ref": "data:image/svg+xml;base64,PHN2Zy8+", "alt": "رسم", "aiGenerated": False}]},
+                                                  "slides": {"s02": {"media": {"slot": "icon", "assetId": "draw-s02"}}}}))
+        self.assertEqual(self.slides(), [("s01", 1, None), ("s02", 2, "التفاصيل التالية"), ("s03", 3, "وبعد القياس"), ("s04", 4, None)])
+        self.edit("slide", "drop", "s02")
+        self.assertEqual(self.slides(), [("s01", 1, None), ("s03", 2, "وبعد القياس"), ("s04", 3, None)])
+        spec, descriptions = self.read(), ["غلاف: موعد واضح، خطوة صغيرة", "تقرير الورشة", "صفحة\u00a03: احفظ القائمة"]
+        self.assertEqual(spec["captionPack"]["alt"], descriptions)
+        self.assertEqual(spec["captionPack"]["perSlide"], ["موعد واضح", "تقرير", "احفظ القائمة"])
+        self.assertEqual([a["id"] for a in spec.get("assets") or []], [])
+        self.assertFalse([c for c in spec["claims"] if c["where"].startswith("s02.")])
+        for again in (("text", "s03", "--field", "body", "التغيير 19% فقط."), ("caption", "--field", "firstLine", "عنوان «موعد واضح» للورشة")):
+            self.edit(*again)       # the record speaks of three slides now
+        self.parse("--spec", str(self.spec), "--fill", str(self.fill_for(3)))
+        self.assertEqual(self.slides(), [("s01", 1, None), ("s03", 2, "وبعد القياس"), ("s04", 3, None)])
+        self.assertEqual((self.read()["slides"][1]["title"], self.read()["captionPack"]["alt"]), ("النتيجة الثانية", descriptions))
+
+    def test_the_line_that_leads_to_a_slide_stays_in_front_of_it(self):
+        put = self.change({"title": "قبل القياس", "body": "راجع الجدول أول الأسبوع.", "bridge": "وبعد المراجعة؟"})
+        note = self.edit("slide", "add", "--after", "s02", "--file", put).stdout
+        self.assertEqual(self.slides(), [("s01", 1, None), ("s02", 2, "التفاصيل التالية"), ("s05", 3, "وبعد المراجعة؟"), ("s03", 4, "وبعد القياس"), ("s04", 5, None)])
+        self.assertIn("s02 leads on with «التفاصيل التالية» now", note, "the new slide brought its own line, so the one before it is only read again")
+        self.assertEqual(self.read()["slides"][2]["type"], "item")
+        self.assertEqual(self.read()["captionPack"]["perSlide"], ["موعد واضح", "نتيجة", "قبل القياس", "تقرير", "احفظ القائمة"])
+        self.edit("text", "s02", "--field", "bridge", "إزاي تراجعه؟")
+        self.assertIn("s03 has no line to the next slide", self.edit("slide", "move", "s03", "--after", "1").stdout)
+        self.assertEqual(self.slides(), [("s01", 1, None), ("s03", 2, None), ("s02", 3, "إزاي تراجعه؟"), ("s05", 4, "وبعد القياس"), ("s04", 5, None)])
+        self.edit("slide", "drop", "s05")
+        self.edit("slide", "add", "--after", "s02", "--file", self.change({"title": "من غير جملة بعده"}))
+        self.assertEqual(self.slides()[2:], [("s02", 3, None), ("s06", 4, "وبعد القياس"), ("s04", 5, None)], "an id is never given twice")
+
+    def test_the_cover_and_the_closing_slide_keep_their_places(self):
+        before, put = self.spec.read_bytes(), self.change({"title": "قبل القياس"})
+        for words in (("drop", "s01"), ("move", "s04", "--after", "s01"), ("move", "s02", "--after", "s04"), ("move", "s02", "--after", "s02"), ("add", "--after", "s04", "--file", put),
+                      ("add", "--file", put), ("drop",), ("drop", "s09"), ("move", "s02"), ("add", "--after", "s02", "--file", self.change({"id": "s09"}))):
+            self.assertIn("cs-error: E_USAGE", self.edit("slide", *words, status=64).stderr, words)
+        self.assertEqual(self.spec.read_bytes(), before)
 
     def test_a_correction_keeps_the_empty_line_between_two_paragraphs(self):
         spec = self.read()

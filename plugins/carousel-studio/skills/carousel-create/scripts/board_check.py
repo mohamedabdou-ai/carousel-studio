@@ -881,12 +881,15 @@ def check_opened(text, count, where, rep, only_ship=True, folder=None, must_exis
 
 
 def seal_verdict(path):
-    """Rewrite the «فتحت:» line of a verdict file with each listed render's hash, so a later reader can tell which renders were read."""
+    """Rewrite the «فتحت:» line of a verdict file with each listed render's hash, so a later reader can tell which renders were read. A name whose
+    render is gone, with its slide, leaves the line."""
     p = Path(path)
     text = p.read_text(encoding="utf-8-sig")
     renders = render_files(p.parent)
+    gone = lambda name: any(renders) and name not in renders and SLIDE_FILE.search(name)
     def fix(match):
-        body = LISTED.sub(lambda m: "%s:%s" % (m.group(1), file_seal(renders[m.group(1)])) if m.group(1) in renders else m.group(0), match.group(1))
+        body = re.sub(r"[ \t]*[,،]?[ \t]*" + LISTED.pattern, lambda m: "" if gone(m.group(1)) else m.group(0), match.group(1), flags=re.I).lstrip(" \t,،")
+        body = LISTED.sub(lambda m: "%s:%s" % (m.group(1), file_seal(renders[m.group(1)])) if m.group(1) in renders else m.group(0), body)
         return match.group(0).replace(match.group(1), body)
     sealed = OPENED.sub(fix, text, count=1)
     p.write_text(sealed, encoding="utf-8", newline="\n")

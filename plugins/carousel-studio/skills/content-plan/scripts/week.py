@@ -891,13 +891,15 @@ def valid(week: Week, slot: dict) -> tuple[list[str], list[str]]:
     return stops + (said(found, "BLOCK") or ([] if out else [why or f"validate.py ended with {code}"])), said(found, "FIX")
 
 
-def lint(week: Week, slot: dict) -> list[str]:
-    """Spelling, punctuation and direction, before anybody reads the words or draws them. A rule that only suspects a word leaves it to the editor («صوره» may be his pictures)."""
+def lint(week: Week, slot: dict, read: bool = False) -> list[str]:
+    """Spelling, punctuation and direction, before anybody reads the words or draws them. A rule that only suspects a word leaves it to the editor
+    («صوره» may be his pictures). Once they have ``read`` it, it needs other words: the last check of a finished post stops at it."""
     found = []
     for name, more in (("ortho_lint", ("--brand", week.file)), ("bidi_lint", ())):
         code, out, why = week.tool("arabic-proofread", name, "--spec", week.post(slot) / "spec.json", *more)
-        rows_ = [f"{i.get('slide') or 'caption'}.{i.get('el')}: «{i.get('original')}» → «{i.get('fix')}» ({i.get('rule')})"
-                 for i in out.get("issues") or [] if i.get("sev") in ("BLOCK", "FIX") and i.get("confidence", 1) > 0.65]
+        sure = lambda i: i.get("confidence", 1) > 0.65
+        rows_ = [f"{i.get('slide') or 'caption'}.{i.get('el')}: «{i.get('original')}» → «{i.get('fix')}» ({i.get('rule')})" + ("" if sure(i) else "; if it is right as it is, say it in other words")
+                 for i in out.get("issues") or [] if i.get("sev") in ("BLOCK", "FIX") and (read or sure(i))]
         found += rows_ or ([why or f"{name}.py ended with {code}"] if code and not out else [])
     return found
 
@@ -963,7 +965,9 @@ def correct(week: Week, slot: dict, answer) -> tuple[list[str], list[str]]:
             slot["title"] = flat(next(s for s in post["slides"] if s.get("type") == "cover")["headline"])
             left += keep_hook(week, slot, post)
         slot["status"] = "scripted"     # pictures made before this show the old words
-        left += lint(week, slot)
+        stops, worth = valid(week, slot)
+        left += stops + [row + " Its source again: spec_edit.py claim list, then claim source" for row in worth if " SRC1." in row]
+    left += lint(week, slot, read=True)
     if not left:
         said_ = f"PASS: read every word, corrected {len(ready)}" if week.lang == "en" else f"PASS: قرأ كل الكلمات وصحّح {len(ready)}"
         code, _, why = week.tool("carousel-create", "spec_edit", "log", "editor", said_, "--spec", week.post(slot) / "spec.json", "--brand", week.file)
@@ -1063,18 +1067,21 @@ def cmd_brief(week: Week, args) -> tuple[int, dict]:
 
 
 def refit(week: Week, slots: list[dict]) -> list[list[str]]:
-    """The words of a post changed after the look was put on it: a point more, another figure. Its pages that no longer hold them are made again, with the
-    ones the creator wrote a note about; the rest of the post stays as it is."""
-    pages = {s["id"]: [x["id"] for x in paths.read_json(week.post(s) / "spec.json")["slides"] if (x.get("free") or {}).get("from")] for s in slots}
+    """The words of a post changed after the look was put on it: a point more, another figure, a slide more. Its pages that no longer hold them are made
+    again, with the ones the creator wrote a note about; the rest of the post stays as it is."""
+    inner = {s["id"]: [x for x in paths.read_json(week.post(s) / "spec.json")["slides"] if x.get("type") != "cover"] for s in slots}
+    pages = {name: [x["id"] for x in slides if (x.get("free") or {}).get("from")] for name, slides in inner.items()}
     look = the_look(week, None) if any(pages.values()) else []
     review = R.Review(week, week.need_record())
 
     def one(slot: dict) -> list[str]:
         if not look or not pages[slot["id"]]:
             return []
-        notes = review.shown(slot).get("notes") or {}
+        shown = review.shown(slot)
+        notes, known = shown.get("notes") or {}, [row[0] for row in shown.get("slides") or []]
+        added = [x["id"] for x in inner[slot["id"]] if known and x["id"] not in known and not x.get("free")]
         code, out, why = week.tool("carousel-design", "identity", "compile", "--spec", week.post(slot) / "spec.json", *look, "--refit",
-                                   *(i for i in pages[slot["id"]] if i in notes))
+                                   *(i for i in pages[slot["id"]] if i in notes), *added)
         if code:
             return ["the look: " + str(out.get("detail") or out.get("message") or why)]
         return [f"{p['id']}: no page of the look holds these words. Shorten them, or design the slide by hand" for p in out.get("pages") or [] if p.get("status") == "needs-design"]
@@ -1147,7 +1154,10 @@ def described(week: Week, slot: dict, kit) -> list[str]:
     post = week.post(slot)
     words, manifest, new = post / "alt.json", post / "kit" / "kit-manifest.json", unseen(post)
     if new:
-        return [f"{', '.join(new)} changed: open each one, correct its words in alt.json, then board_check.py --seal review-one.md"]
+        listed = (post / "review-one.md").read_text(encoding="utf-8-sig")
+        more = [name for name in new if name not in listed]
+        return [f"{', '.join(new)} changed: open each one, correct its words in alt.json, " + (f"add {', '.join(more)} to its «فتحت:» line, " if more else "")
+                + "then board_check.py --seal review-one.md"]
     state, why = kit("status")[1], ""
     fresh = new == [] or not manifest.is_file() or words.is_file() and words.stat().st_mtime_ns >= manifest.stat().st_mtime_ns
     if state.get("state") == "pending" and words.is_file() and fresh:

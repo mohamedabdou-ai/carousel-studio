@@ -36,7 +36,7 @@ After the slide number, a role word alone («الغلاف», «الخاتمة»)
 
 ## Change a finished spec
 
-Use `python scripts/spec_edit.py --spec <post>/spec.json --brand brand.json COMMAND`. Never patch `spec.json` with Python heredocs, JSON substitutions or other ad-hoc code. `show` is read-only; content/design changes increment `rev`, invalidate the frozen design, validate the schema before writing and print open BLOCK and FIX counts. Use `--format json` for one JSON object and `--expect-rev N` when acting on a previously read revision. Exit 75 on a revision conflict means re-read and retry. For an intentional new slide structure, use `script_to_spec.py --script script.md --out POST --discard-edits` or `spec_edit.py --spec POST/spec.json reset-record`: each backs up `spec.edits.json` as `spec.edits.json.bak` and starts a new record. `reset-record` leaves the spec unchanged; it does not replay the discarded intent. An existing backup is never overwritten: move it aside after reviewing it before another reset. The shared lock is `spec.json.lock`; inspect an abandoned lock before removing it.
+Use `python scripts/spec_edit.py --spec <post>/spec.json --brand brand.json COMMAND`. Never patch `spec.json` with Python heredocs, JSON substitutions or other ad-hoc code. `show` is read-only; content/design changes increment `rev`, invalidate the frozen design, validate the schema before writing and print open BLOCK and FIX counts. Use `--format json` for one JSON object and `--expect-rev N` when acting on a previously read revision. Exit 75 on a revision conflict means re-read and retry. One slide out, in or elsewhere is `slide`; for a whole new structure, use `script_to_spec.py --script script.md --out POST --discard-edits` or `spec_edit.py --spec POST/spec.json reset-record`: each backs up `spec.edits.json` as `spec.edits.json.bak` and starts a new record. `reset-record` leaves the spec unchanged; it does not replay the discarded intent. An existing backup is never overwritten: move it aside after reviewing it before another reset. The shared lock is `spec.json.lock`; inspect an abandoned lock before removing it.
 
 ```text
 show
@@ -53,11 +53,16 @@ caption --field hashtags "#تنظيم" "#عمل"
 cta --kind save --title "ارجع إلى الخطوات" --text "احفظ القائمة."
 cta --kind keyword-dm --title "دليل الخطوات" --text "اكتب «جدول» وهيوصلك ملف مواعيد الورشة." --keyword "جدول" --description "ملف مواعيد الورشة" --delivery instant
 cta --keep --reason "المنشئ اختار النهاية كما هي"
+slide drop s03
+slide move s05 --after s02
+slide add --after s02 --file slide.json
 override post roles.accent=#2468AC
 override s02 type.scale.body=48
 keep C2.body-words@s06
 apply --file approved-design.json
 ```
+
+`slide` keeps the cover first and the closing slide last, never reuses an id, and every line that leads on stays in front of the slide it leads to: read the ones its notes name. A new slide's file holds `title`, `body` and `bridge`; give it its page as any slide, then its caption and alt text.
 
 `text` accepts `title`, `body` or `bridge`; `alt` and per-slide captions accept a stable id or position. `caption` also accepts `keywordLine`, `body`, `cta`, and `asset` with `--keyword`, `--delivery` and optional `--description`. A cover edit updates the hook and exact cover quotes in captions, per-slide captions and alt text; unrelated descriptions stay. Override values are scalars only; an unknown key reports the valid engine token paths. Sources use `location` for the label (the schema has no `label` field). No reference is fetched. A caption has no `sourceIds` field: attach references to slides.
 
@@ -67,7 +72,7 @@ For approved picture assets, motion, free designs or a Studio URL, `apply --file
 
 Keep `script.md`, `fill.json` and **`spec.edits.json`** with the post. The edit record is written by the commands; do not hand-edit it. Old fill files require no conversion. On the first rebuild of an older spec, existing sources, creator assets/media, cover lines, captions and design fields are captured in the record. Later rebuilds also capture Studio design choices not already owned by a recorded edit. Managed `plate-*` assets and their media/check records stay in `plates/plates.json`; run `plates.mjs apply` after rebuilding so an old JPEG cannot overwrite a restyled picture.
 
-Every run applies, in order: parsed script (or the current spec for step 2), the retained legacy fill, deliberate edits in their recorded order, then attestation of the unchanged figures. Saved Studio caption and bridge changes update the retained fill before a new partial fill is merged. Changed incoming fields win; unchanged values in a reused fill do not undo the Studio save. Use `spec_edit.py` for an intentional return to an older value. It binds numbers, validates the schema, re-runs QA and applies only permitted copy overrides before replacing the files atomically. Deliberate edits win over an older fill file. The record is written before the spec so a run interrupted between replacements can recover by replay. A fill-only record follows stable slide ids when the structure changes, dropping missing per-slide keys and leaving new captions/alt text to fill. A structure change with deliberate edits is a conflict; review the old intent and use the backup/reset commands above to start again. Setting a CTA clears an earlier `cta --keep` decision and its no-CTA overrides. New content or design edits require design review again.
+Every run applies, in order: parsed script (or the current spec for step 2), the retained legacy fill, deliberate edits in their recorded order, then attestation of the unchanged figures. Saved Studio caption and bridge changes update the retained fill before a new partial fill is merged, and words changed in the Studio after an edit stay as the creator left them. Changed incoming fields win; unchanged values in a reused fill do not undo the Studio save. Use `spec_edit.py` for an intentional return to an older value. It binds numbers, validates the schema, re-runs QA and applies only permitted copy overrides before replacing the files atomically. Deliberate edits win over an older fill file. The record is written before the spec so a run interrupted between replacements can recover by replay. A fill-only record follows stable slide ids when the structure changes, dropping missing per-slide keys and leaving new captions/alt text to fill. A structure changed other than by `slide` is a conflict with deliberate edits; review the old intent and use the backup/reset commands above to start again. Setting a CTA clears an earlier `cta --keep` decision and its no-CTA overrides. New content or design edits require design review again.
 
 ## In chat
 A ready script skips the sketch before design (rounds.md Round 4, step 0) unless the creator asks for it; the Studio's Preview still offers it in the mode «اسكتش» while no design exists.

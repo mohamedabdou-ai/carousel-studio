@@ -145,23 +145,28 @@ def packed(obj) -> str:
     return json.dumps(obj, ensure_ascii=False, sort_keys=True)
 
 
+def made_of(week, spec: dict) -> list[str]:
+    """Everything each slide is drawn from, but its place in the post: when a slide leaves, the others only get another number."""
+    around = packed([{k: spec.get(k) for k in ("style", "canvas", "locale", "format")}, {k: week.brand.get(k) for k in ("handle", "name", "visual")}])
+    assets = {packed(a["id"]): [a["id"], digest(str(a.get("ref")).encode()), a.get("mirror")] for a in spec.get("assets") or []}
+
+    def one(n: int, slide: dict) -> str:
+        own = packed([{k: v for k, v in slide.items() if k not in ("n", "ord")}, None if n else spec.get("cover")]) + around
+        return digest((own + packed([row for name, row in assets.items() if name in own])).encode())
+
+    return [one(n, s) for n, s in enumerate(spec["slides"])]
+
+
 def look_live(week, slot: dict) -> dict:
     """The same for a post its page draws itself: a slide is known by everything it is drawn from, and there is no card."""
     file = week.post(slot) / "spec.json"
     spec = paths.read_json(file)
     slides, pack = spec["slides"], spec.get("captionPack") or {}
-    around = packed([{k: spec.get(k) for k in ("style", "canvas", "locale", "format")}, {k: week.brand.get(k) for k in ("handle", "name", "visual")}])
-    assets = {packed(a["id"]): [a["id"], digest(str(a.get("ref")).encode()), a.get("mirror")] for a in spec.get("assets") or []}
-
-    def made_of(n: int, slide: dict) -> str:
-        own = packed([slide, None if n else spec.get("cover")]) + around
-        return digest((own + packed([row for name, row in assets.items() if name in own])).encode())
-
-    seen = [[s["id"], made_of(n, s)] for n, s in enumerate(slides)]
+    seen = [[s["id"], made] for s, made in zip(slides, made_of(week, spec))]
     head = "\n".join(filter(None, (pack.get("firstLine"), pack.get("keywordLine"))))
     caption = "\n\n".join(filter(None, (head, pack.get("body"), pack.get("cta"), " ".join(pack.get("hashtags") or []))))
     alt = pack.get("alt") or []
-    return {"id": slot["specId"], "v": digest(packed([seen, caption]).encode()), "slides": seen, "caption": caption, "live": str(file),
+    return {"id": slot["specId"], "v": digest(packed([seen, caption]).encode()), "slides": [[*row, row[1]] for row in seen], "caption": caption, "live": str(file),
             "page": {"title": title_of(slot, slides), "check": (spec.get("ext") or {}).get("openNotes") or [], "caption": {"text": caption},
                      "slides": [{"id": s["id"], "alt": alt[n] if n < len(alt) else ""} for n, s in enumerate(slides)]}}
 
@@ -187,7 +192,8 @@ def look(week, slot: dict) -> dict:
     film = next((post / "publish" / f["path"] for f in handoff["files"][:1] if f["kind"] == "video"), None)
     seen = [[s["id"], digest(p.read_bytes())] for s, p in zip(slides, pictures)]
     alt = (handoff.get("altText") or {}).get("perFile") or [""] * len(slides)
-    return {"id": slot["specId"], "v": digest(json.dumps([seen, card["text"]], ensure_ascii=False).encode()), "slides": seen, "caption": caption,
+    return {"id": slot["specId"], "v": digest(json.dumps([seen, card["text"]], ensure_ascii=False).encode()), "caption": caption,
+            "slides": [[*row, made] for row, made in zip(seen, made_of(week, spec))],
             "code": card["code"], "card": card["text"], "manual": ((handoff.get("route") or {}).get("kind") or "manual") == "manual",
             "page": {"title": title_of(slot, slides),
                      "check": (spec.get("ext") or {}).get("openNotes") or [],
@@ -258,16 +264,30 @@ class Review:
 
 
 # ------------------------------------------------------------------ the page
+def before_each(slides: list, others) -> dict:
+    """The slide in front of each one, among those that are in both posts."""
+    both = [row[0] for row in slides if row[0] in others]
+    return dict(zip(both, [None, *both]))
+
+
 def compare(row: dict, now: dict, old: dict) -> tuple[list[str], dict[str, str]]:
     """Mark on the page what is new since the creator answered, each with the note that asked for it. Returns what changed and the notes left over."""
     notes, new = dict(old.get("notes") or {}), []
     if not old or old["v"] == now["v"] or bool(old.get("live")) != bool(now.get("live")):
         return [], notes
-    was = dict(map(tuple, old["slides"]))
-    for slide, (sid, name) in zip(row["slides"], now["slides"]):
-        if was.get(sid) != name:
-            slide.update({"was": was[sid]} if sid in was else {"fresh": True}, note=notes.pop(sid, ""))
-            new.append(slide)
+    was, ids = {r[0]: r[1:] for r in old["slides"]}, [r[0] for r in now["slides"]]
+    stood, stands = before_each(old["slides"], ids), before_each(now["slides"], was)
+    for slide, (sid, *made) in zip(row["slides"], now["slides"]):
+        seen = was.get(sid)
+        same = seen and (seen[0] == made[0] or list(was) != ids and seen[1:] == made[1:])     # another number on it is not a change
+        if same and (sid not in notes or stood[sid] == stands[sid]):
+            continue
+        slide.update({"fresh": True} if not seen else {"was": seen[0]} if seen[0] != made[0] else {"changed": True}, note=notes.pop(sid, ""))
+        new.append(slide)
+    gone = [{"id": sid, "n": n, "was": seen[0], "note": notes.pop(sid, "")} for n, (sid, seen) in enumerate(was.items(), 1) if sid not in ids]
+    if gone:
+        row["gone"] = gone
+    new += gone
     whole = notes.pop("post", "")
     if new and not any(s["note"] for s in new):
         new[0]["note"] = whole
@@ -413,7 +433,7 @@ def reply(week, record: dict, slots: list[dict], file: Path) -> tuple[int, dict]
     if mark and (mark[1] != record["from"] or not 0 < int(mark[2]) <= number):
         raise P.Fail("E_STALE", f"this is the answer to page {mark[2]} of the week of {mark[1]}, and the open one is page {number} of {record['from']}: show it again", 1)
     on_page = review.rounds[int(mark[2]) - 1 if mark else -1]["posts"]
-    order = {s["id"]: [sid for sid, _ in (on_page.get(s["id"]) or {}).get("slides", [])] for s in slots}
+    order = {s["id"]: [row[0] for row in (on_page.get(s["id"]) or {}).get("slides", [])] for s in slots}
     answers = read_page_reply(week, mark, cstext.render_input(text), slots, order) if mark else read_chat_reply(text, slots, order)
     pages: dict[str, str] = {}      # nothing stays on the disk where the page draws the posts: an approved one gets its own page at once
 

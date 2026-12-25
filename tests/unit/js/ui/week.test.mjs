@@ -98,6 +98,9 @@ test("what is new: the slides with another picture, a slide that was not there, 
   const got = P.changesOf(post);
   assert.deepEqual(plain(got.slides.map((c) => c.n)), [2, 6, 7]);
   assert.equal(got.caption, true);
+  const left = week().posts[1];
+  left.gone = [{ id: "s03", n: 3, note: "احذفه" }];
+  assert.deepEqual(plain(P.changesOf(left)), { slides: [], gone: [{ id: "s03", n: 3, note: "احذفه" }], caption: false });
 });
 
 test("the words a change touched are marked, and the text reads the same", () => {

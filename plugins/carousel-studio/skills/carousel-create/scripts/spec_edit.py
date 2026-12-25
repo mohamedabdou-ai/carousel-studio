@@ -162,6 +162,11 @@ def parser():
     bullets = command("bullets", "replace a slide's bullet list")
     bullets.add_argument("slide")
     bullets.add_argument("lines", nargs="+")
+    shape = command("slide", "take a slide out, move it or add one; the line that leads to a slide stays in front of it")
+    shape.add_argument("action", choices=("drop", "move", "add"))
+    shape.add_argument("slide", nargs="?", help="drop, move: a stable id or a position")
+    shape.add_argument("--after", help="move, add: the slide it comes after")
+    shape.add_argument("--file", help='add: its words, {"title": "...", "body": "...", "bridge": "its line to the next slide"}')
     teamlog = command("log", "set one line of the team log the Studio shows (spec.ext.teamLog)")
     teamlog.add_argument("key", choices=("director", "pitch", "duel", "swipe", "editor", "design"))
     teamlog.add_argument("text")
@@ -666,6 +671,85 @@ def edit_for(args, spec, brand_ext=None):
     usage("unknown command")
 
 
+LABEL = r"(\D{1,12})(\d{1,2})(\s*:\s*)"        # «صفحة 2: » before a slide's own caption
+
+
+def reshape(args, spec, record):
+    """A slide leaves, moves or joins the post. What is about a slide goes with it, and the line at the end of one slide that leads to the next
+    stays in front of the slide it leads to. ``(edits, notes)``"""
+    old, slides = spec["slides"], list(spec["slides"])
+    wanted = {"drop": ("slide",), "move": ("slide", "after"), "add": ("after", "file")}[args.action]
+    if [k for k in ("slide", "after", "file") if getattr(args, k)] != list(wanted):
+        usage("slide %s needs %s" % (args.action, " and ".join("SLIDE" if k == "slide" else "--" + k for k in wanted)))
+    one = lane.find_slide(spec, args.slide) if args.slide else None
+    after = lane.find_slide(spec, args.after) if args.after else None
+    closing = old[-1] if old[-1].get("cta") or old[-1]["type"] == "cta" else None
+    if one is old[0]:
+        usage("the cover stays; change it with: cover")
+    if after is not None and (after is one or after is closing or (one is not None and one is closing)):
+        usage("the closing slide stays last, and a slide cannot follow itself")
+    leads = {b["id"]: a.get("bridge") for a, b in zip(old[1:], old[2:])}
+    if one is not None:
+        slides.remove(one)
+    if args.action == "add":
+        fields = lane.read_json(Path(args.file))
+        allowed = set(schema.load_schema("spec")["$defs"]["slide"]["properties"]) - {"id", "n", "ord"}
+        if not isinstance(fields, dict) or not fields or set(fields) - allowed:
+            usage("slide add expects the fields of one slide: " + ", ".join(sorted(allowed)))
+        if len(old) >= lane.max_slides():
+            usage("a post holds at most %d slides: drop one first" % lane.max_slides())
+    top = max([int(s["id"][1:]) for s in old] + [((spec.get("ext") or {}).get("cs") or {}).get("slideIdMax") or 0])
+    if args.action == "add":
+        one = {"id": "s%02d" % (top + 1), "type": "item" if fields.get("title") else "story-beat", **fields}
+        top += 1
+    if args.action != "drop":
+        at = slides.index(after) + 1
+        slides.insert(at, one)
+        if args.action == "add" and one.get("bridge") and at + 1 < len(slides):
+            leads.update({slides[at + 1]["id"]: one["bridge"], one["id"]: after.get("bridge")})     # it brought its own: the line before it stays
+    spec.setdefault("ext", {}).setdefault("cs", {})["slideIdMax"] = top      # the Studio's own mark: an id is never given twice
+    was, run, counted = {s["id"]: s["n"] for s in old}, 0, any("ord" in s for s in old)
+    for n, slide in enumerate(slides, 1):
+        slide["n"], listed = n, slide["type"] in ("item", "step")
+        run += listed
+        if counted and listed:
+            slide["ord"] = run
+    spec["slides"], ids = slides, [s["id"] for s in slides]
+    lane.follow_slides(record, ids)
+
+    edits, line = [], {a["id"]: leads.get(b["id"]) for a, b in zip(slides[1:], slides[2:])}
+    moved = {s["id"]: {"bridge": line.get(s["id"])} for s in slides[1:] if s.get("bridge") != line.get(s["id"])}
+    pack = spec.get("captionPack") or {}
+    for field in ("perSlide", "alt"):
+        rows = dict(zip(was, pack.get(field) or []))
+        if not rows:
+            continue
+        label = next((m for m in (re.match(LABEL, r) for r in rows.values()) if m), None)
+        for sid in ids:
+            text, m = rows.get(sid, ""), re.match(LABEL, rows.get(sid, ""))
+            if sid not in was:
+                said = next((plain_title(one[k]) for k in ("title", "headline", "body") if one.get(k)), "")
+                text = (label[1] + cstext.convert_digits(str(one["n"]), spec["locale"]["digits"]) + label[3] if label else "") + said
+            elif m and int(m[2]) == was[sid]:
+                text = m[1] + cstext.convert_digits(str(ids.index(sid) + 1), spec["locale"]["digits"]) + m[3] + text[m.end():]
+            if text != rows.get(sid, ""):
+                edits.append({"kind": "caption", "field": field, "slide": sid, "value": text})
+        pack[field] = [rows.get(sid, "") for sid in ids]
+        if field in record["fill"]:
+            record["fill"][field] = list(pack[field])
+    gone = []
+    if args.action == "drop":       # its pictures are nobody else's
+        rest, own = json.dumps({k: v for k, v in spec.items() if k != "assets"}), json.dumps(one)
+        gone = [a["id"] for a in spec.get("assets") or [] if json.dumps(a["id"]) in own and json.dumps(a["id"]) not in rest]
+    checks = {a: None for a in gone if a in ((spec.get("ext") or {}).get("assetChecks") or {})}
+    edits.append({"kind": "fields", "slides": moved, **({"dropAssets": gone} if gone else {}), **({"post": {"ext": {"assetChecks": checks}}} if checks else {})})
+    notes = ["%s leads on with «%s» now: read it beside the slide after it" % (s["id"], line[s["id"]]) for s in slides[1:]
+             if line.get(s["id"]) and (s["id"] in moved or args.action == "add" and s is after)]
+    if any(leads.values()):
+        notes += ["%s has no line to the next slide: text %s --field bridge \"…\"" % (s["id"], s["id"]) for s in slides[1:-1] if not line.get(s["id"])]
+    return edits, notes
+
+
 READ = ("kicker", "headline", "title", "sub", "number", "body", "items", "bullets", "sides", "demo", "visual", "attribution", "cta", "bridge",
         "firstLine", "keywordLine", "hashtags", "perSlide")
 
@@ -739,17 +823,17 @@ def own_captions(old, new):
         return rows
 
     bag = lambda text: {cstext.skeleton(w) for w in text.split()} - {""}
-    row = lambda spec, field, n: (((spec.get("captionPack") or {}).get(field) or []) + [""] * (n + 1))[n]
+    row = lambda spec, field, sid: dict(zip((s["id"] for s in spec["slides"]), (spec.get("captionPack") or {}).get(field) or [])).get(sid, "")
     before, after, edits, notes = shown(old), shown(new), [], []
-    for n, slide in enumerate(new["slides"]):
+    for slide in new["slides"]:
         was, now, left = before.get(slide["id"]) or {}, after.get(slide["id"]) or {}, []
         if not was or was == now:
             continue
         for field in ("perSlide", "alt"):
-            line = row(new, field, n)
-            if not line or line != row(old, field, n):      # none, or a new one came with the words
+            line = row(new, field, slide["id"])
+            if not line or line != row(old, field, slide["id"]):      # none, or a new one came with the words
                 continue
-            label = re.match(r"(?:\D{1,12}\d{1,2}\s*:\s*)?", line)[0]       # «صفحة 2: »
+            label = re.match("(?:%s)?" % LABEL, line)[0]
             says, fresh = bag(line[len(label):]), line
             if says <= set().union(*map(bag, was.values())):
                 kinds = {path.split(".")[0] for path, text in was.items() if bag(text) <= says}
@@ -921,14 +1005,18 @@ def main(argv=None):
                 else:
                     lane.reconcile_fill(spec, record, managed)
                     lane.capture_design(spec, spec, record, managed=managed)
-                edits = fixes[0] or [edit_for(args, spec, (brand or {}).get("ext"))]
+                shaped = []
+                if args.command == "slide":
+                    edits, shaped = reshape(args, spec, record)
+                else:
+                    edits = fixes[0] or [edit_for(args, spec, (brand or {}).get("ext"))]
                 if edits[0].get("kind") == "keep-cta" or (args.command == "cta" and args.kind):
                     record["edits"] = [e for e in record["edits"] if e.get("kind") != "keep-cta"]
                 record["edits"].extend(edits)
                 notes = lane.replay_edits(spec, record, managed)
                 follow, stale = own_captions(previous, spec)
                 record["edits"].extend(follow)
-                notes += [n for e in follow for n in lane.apply_edit(spec, e)] + stale
+                notes += [n for e in follow for n in lane.apply_edit(spec, e)] + stale + shaped
                 lane.bind_all(spec)
                 lane.bump(spec, previous, brand, spec_path.parent)
                 csclaims.refresh(spec, "team", previous)

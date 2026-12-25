@@ -78,6 +78,9 @@
 .wk-was > h2 { margin-top: var(--ui-s-5); color: var(--ui-muted); font-weight: 600; }
 .wk-was .wk-pic { opacity: .62; }
 .wk-now > h2 { color: var(--ui-accent-text); }
+.wk-gone { align-self: center; }
+.wk-gone > h2 { margin-top: var(--ui-s-4); }
+.wk-gone:only-child { grid-column: 1 / -1; }
 .wk-asked { padding: var(--ui-s-3) var(--ui-s-4); border-radius: var(--ui-r-3); border-start-start-radius: var(--ui-r-0); background: var(--ui-accent-soft); color: var(--ui-accent-text); font-weight: 600; white-space: pre-wrap; overflow-wrap: anywhere; }
 .wk-with { color: var(--ui-muted); }
 .wk-retold { display: grid; gap: var(--ui-s-3); justify-items: start; }

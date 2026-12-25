@@ -225,6 +225,16 @@ class BoardTests(Post):
         self.review.write_text(self.review.read_text(encoding="utf-8").replace("03.png:", "03.png:abcd"), encoding="utf-8")
         self.check("T10")
 
+    def test_a_seal_forgets_the_picture_of_a_slide_that_left(self):
+        self.export()
+        self.opened([*self.names, "09.png"], False)
+        self.check("T10")
+        board.seal_verdict(self.review)
+        self.check(None)
+        line = self.review.read_text(encoding="utf-8")
+        self.assertNotIn("09.png", line)
+        self.assertEqual([n for n, h in board.LISTED.findall(line) if h], self.names)
+
     def test_where_no_browser_can_export_everything_else_is_still_checked(self):
         self.check("export")
         self.check(None, "--no-export")

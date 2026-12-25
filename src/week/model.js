@@ -64,10 +64,10 @@ function replyText(week, answers) {
 
 /** What is new in a post since the creator last saw it; null when nothing is. */
 function changesOf(post) {
-  var slides = [];
+  var slides = [], gone = post.gone || [];
   post.slides.forEach(function (s, i) { if (s.was || s.fresh || s.changed) slides.push({ slide: s, n: i + 1 }); });
   var caption = !!(post.caption && typeof post.caption.was === "string");
-  return slides.length || caption ? { slides: slides, caption: caption } : null;
+  return slides.length || gone.length || caption ? { slides: slides, gone: gone, caption: caption } : null;
 }
 
 /** The new text in pieces [text, isNew], word by word, so the page can show what the change touched. */
