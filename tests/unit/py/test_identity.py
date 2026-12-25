@@ -449,6 +449,19 @@ class Identity(unittest.TestCase):
         self.assertTrue(fits("نقطة قصيرة", 5))
         self.assertFalse(fits("نقطة قصيرة", 5, "عنوان طويل جدًا فيه حروف أكتر من اللي الصفحة دي تقدر تشيله"))
 
+    def test_a_request_that_cannot_break_leaves_the_narrow_card(self):
+        for words, size in (("قولي في الكومنتات", 12), ("اكتبهالي في التعليقات تحت", 16), ("احفظها لأول مشروع", 6), ("Save it for later", 5), (None, 0)):
+            self.assertEqual(tool.I._piece(words), size, words)
+        pages = {t["id"]: t for t in tool.I.shipped()["templates"]}
+        ctx = {"base": "", "digits": "western", "dialect": "eg", "dir": "rtl", "photo": "me", "photoKind": "person"}
+
+        def page(words):
+            return {"id": "s07", "n": 7, "type": "cta", "title": "مين عنده كرسي بيتهز؟", "cta": {"kind": "question", "text": words}}
+
+        self.assertIsNone(tool.I.misfit(pages["closing-b"], page("قولي في الكومنتات"), ctx))
+        self.assertIn("line", tool.I.misfit(pages["closing-b"], page("اكتبهالي في التعليقات تحت"), ctx))
+        self.assertIsNone(tool.I.misfit(pages["closing-a"], page("اكتبهالي في التعليقات تحت"), ctx))
+
     def test_product_changes_survive_a_new_look_and_edited_photo_is_rejected(self):
         self.propose("--logo", self.logo)
         original = read(self.draft)

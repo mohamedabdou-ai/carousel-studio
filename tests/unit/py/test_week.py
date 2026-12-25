@@ -615,7 +615,8 @@ class Making(Posts):
 
     def test_a_spelling_mistake_is_found_before_any_picture(self):
         wrong = {"issues": [{"rule": "ORTH.hamza", "sev": "FIX", "original": "انت", "fix": "إنت", "slide": "s03", "el": "body"},
-                            {"rule": "ORTH.x", "sev": "NOTE", "original": "a", "fix": "b", "slide": "s03", "el": "body"}]}
+                            {"rule": "ORTH.x", "sev": "NOTE", "original": "a", "fix": "b", "slide": "s03", "el": "body"},
+                            {"rule": "ORTH.taa", "sev": "FIX", "confidence": 0.65, "original": "صوره", "fix": "صورة", "el": "captionPack.body"}]}    # his pictures: the editor's to judge
         self.answers["ortho_lint"] = lambda words: (1, wrong, "") if str(self.folders[0]) in words[1] else (0, {"issues": []}, "")
         code, got, _ = self.call("build")
         self.assertEqual((code, got["posts"][0]["problems"]), (1, ["s03.body: «انت» → «إنت» (ORTH.hamza)"]))
@@ -682,8 +683,9 @@ class Making(Posts):
         self.assertEqual((code, err, len(got["briefs"])), (0, "", 1), got)
         brief = Path(got["briefs"][0]["file"]).read_text(encoding="utf-8")
         copy = (Path(got["briefs"][0]["file"]).parent / "copy.md").read_text(encoding="utf-8")
-        for words in (f"# {self.slots[0]} (الأحد 27 ديسمبر)", f"# {self.slots[3]} (الخميس 31 ديسمبر)", "s03.title: سيب الميّة / تهدى", "s03.bridge: وبعدين", OTHERS[0]["title"]):
+        for words in (f"# {self.slots[0]} (الأحد 27 ديسمبر)", f"# {self.slots[3]} (الخميس 31 ديسمبر)", "s03.title: سيب الميّة / تهدى", "s03.bridge: وبعدين"):
             self.assertIn(words, copy)
+        self.assertNotIn(OTHERS[0]["title"], copy, "a headline nobody sees is not proofread")
         files = dict(re.findall(r"(?m)^([^:\n]+) file: (.+)$", brief))
         self.assertEqual(Path(files.pop("Answer")), Path(got["briefs"][0]["file"]).parent / "words.json")
         self.assertEqual(len(files), 4, "the copy, the dialect and both rule files")

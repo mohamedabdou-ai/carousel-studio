@@ -155,6 +155,12 @@ class Semantics(unittest.TestCase):
         self.assertEqual(icons.concepts("كيكتب", "eg"), [])
         self.assertEqual(icons.concepts("ميتقراش", "eg")[0]["id"], "reading", "ma + verb + sh is read through")
 
+    def test_a_lens_is_no_lentil_soup(self) -> None:
+        icons.use()  # the shipped words
+        self.assertEqual(icons.concepts("نظّف العدسة", "gulf")[0]["id"], "photo")
+        self.assertEqual(icons.concepts("شوربة العدس", "eg")[0]["id"], "soup")
+        self.assertEqual(icons.concepts("عدسات لاصقة", "eg")[0]["id"], "glasses-eyewear")
+
     def test_coffee_beans_are_not_milk(self) -> None:
         icons.use()  # the shipped words
         self.assertEqual(icons.concepts("البن عندك فقد ريحته", "eg")[0]["id"], "coffee")

@@ -892,12 +892,12 @@ def valid(week: Week, slot: dict) -> tuple[list[str], list[str]]:
 
 
 def lint(week: Week, slot: dict) -> list[str]:
-    """Spelling, punctuation and direction, before anybody reads the words or draws them."""
+    """Spelling, punctuation and direction, before anybody reads the words or draws them. A rule that only suspects a word leaves it to the editor («صوره» may be his pictures)."""
     found = []
     for name, more in (("ortho_lint", ("--brand", week.file)), ("bidi_lint", ())):
         code, out, why = week.tool("arabic-proofread", name, "--spec", week.post(slot) / "spec.json", *more)
         rows_ = [f"{i.get('slide') or 'caption'}.{i.get('el')}: «{i.get('original')}» → «{i.get('fix')}» ({i.get('rule')})"
-                 for i in out.get("issues") or [] if i.get("sev") in ("BLOCK", "FIX")]
+                 for i in out.get("issues") or [] if i.get("sev") in ("BLOCK", "FIX") and i.get("confidence", 1) > 0.65]
         found += rows_ or ([why or f"{name}.py ended with {code}"] if code and not out else [])
     return found
 
@@ -907,15 +907,14 @@ ROLES = {"editor": "cs-arabic-editor", "art": "cs-art-director"}
 UNREAD = "nobody has proofread these words yet: week.py brief editor, then week.py words"
 
 
-def copy_page(week: Week, slots: list[dict], others: bool = True) -> str:
-    """Every word of these posts under the name of its field, and nothing else: no pictures, no design, no reasons."""
+def copy_page(week: Week, slots: list[dict]) -> str:
+    """Every word a reader of these posts meets, under the name of its field: no pictures, no design, no reasons, and no headline that was not chosen."""
     read, out = side_by_side(lambda s: week.tool("carousel-create", "spec_edit", "proof", "--spec", week.post(s) / "spec.json"), slots), []
     for slot, (code, found, why) in zip(slots, read):
         if code > 2:
             raise P.Fail("E_SCHEMA", f"{slot['id']}: {why}", 65)
         out.append(f"\n# {slot['id']} ({week.day(slot['date'])})\n")
         out += [f"{r['field']}: " + " / ".join(" ".join(part.split()) for part in r["text"].splitlines() if part.strip()) for r in found.get("fields") or []]
-        out += [f"other headline: {o['title']}" for o in slot.get("others") or []] if others else []
     return "\n".join(out).lstrip() + "\n"
 
 
@@ -1018,7 +1017,7 @@ def art_brief(week: Week, slot: dict, draw: dict[str, str], look: list, cover: d
         "Pages of the look: " + (" ".join(pages) or "none"),
         "LOOK: " + (f'{look[0]} "{look[1]}"' if look else "none"),
         "Write only inside W. The words are final:",
-        "", copy_page(week, [slot], others=False).rstrip()])
+        "", copy_page(week, [slot]).rstrip()])
 
 
 def cmd_brief(week: Week, args) -> tuple[int, dict]:

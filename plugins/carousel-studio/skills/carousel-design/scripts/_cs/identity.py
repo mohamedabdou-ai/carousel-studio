@@ -15,7 +15,8 @@ A template is the free lane's HTML and CSS (``data/free-design.json``) plus a fe
 * ``data-size="@rows"`` ``@steps`` ``@cells`` ``@lead``: the size of a drawing, smaller when the page has many points or long ones.
 
 ``limits`` are the most letters and spaces a field may have (``title body row side line``), measured with the longest words in three looks that are as far
-apart as an identity may be; ``limits.at`` lowers them from a number of points on (``{"5": {"row": 28}}``).
+apart as an identity may be; ``limits.at`` lowers them from a number of points on (``{"5": {"row": 28}}``). ``line`` is a line of a talk, and of the
+closing request the longest piece that has to stay on one line.
 
 Nothing here writes copy: a template that would leave one of the slide's fields out, or show it twice, does not fit that slide.
 """
@@ -115,6 +116,18 @@ def _full(v) -> bool:
 def _length(v) -> int:
     """How many letters and spaces a reader sees: what decides whether words fit, long ones and short ones alike."""
     return len(text.strip_markup(str(v if v is not None else "")))
+
+
+def _piece(v) -> int:
+    """The longest piece of a text that one line has to hold: the page keeps a short word with the next (``decorate`` in src/visual/identity.js)."""
+    words, most, size = text.strip_markup(str(v or "")).split(), 0, 0
+    letters = [len(re.sub("[^\u0621-\u064a]", "", w)) for w in words] + [0, 0]
+    for i, w in enumerate(words):
+        size += len(w)
+        most = max(most, size)
+        short = letters[i] < 3 or w == "\u0648\u0644\u0627" or (i + 2 == len(words) and letters[i + 1] < 4)
+        size = size + 1 if short and 0 < letters[i] < 10 and letters[i + 1] < 10 and i + 1 < len(words) else 0
+    return most
 
 
 def rows_of(slide: dict) -> list:
@@ -401,6 +414,7 @@ def misfit(template: dict, slide: dict, ctx: dict) -> str | None:
         return "%d points" % count
     sizes = [(ref, _length(free.field_value(slide, s.path("@" + ref)))) for ref in ("title", "body") if s.path("@" + ref)]
     sizes += [("row", r["size"]) for r in s.rows] + [("side", _length(x.get("text"))) for x in slide.get("sides") or []] + [("line", _length(x.get("text"))) for x in s.lines]
+    sizes.append(("line", _piece((slide.get("cta") or {}).get("text"))))
     for ref, size in sizes:
         if size > limits.get(ref, 999):
             return "%s: %d letters, at most %d here" % (ref, size, limits[ref])
