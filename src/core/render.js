@@ -61,7 +61,8 @@
 
   /** Fit (or apply the frozen layout) and, for exports, break the text into physical lines. */
   function layout(el, tokens, spec, opts, frozenOk) {
-    var mode = opts.mode || "export", report;
+    var mode = opts.mode || "export", report, own = spec.slides.find(function (s) { return s.id === el.dataset.csSlide; });
+    CS.visual?.place?.words(el, own);
     if (tokens.identity) CS.identity.fit(el, tokens, frozenOk && mode !== "edit" && spec.frozen);
     if (frozenOk && mode !== "edit") {
       core.freeze.apply(el, spec.frozen);
@@ -92,6 +93,7 @@
     if(v?.anchorSync?.(el,{frozen:frozenOk&&spec.frozen}))report=core.fit.fitSlide(el,tokens);
     if(v?.anchorFit?.(el,report,{frozen:frozenOk&&spec.frozen}))report=core.fit.fitSlide(el,tokens);
     if(!frozenOk&&mode==="export"){wrapAllLines(el);core.fit.settleLines(el,tokens,report);}
+    CS.visual?.place?.pictures(el, own);
     v?.settle?.(el,{spec:spec,tokens:tokens,before:core.compose.before(spec,frozenOk),frozen:frozenOk&&spec.frozen});
     return report;
   }

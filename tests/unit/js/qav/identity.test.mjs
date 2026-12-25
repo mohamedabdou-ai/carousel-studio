@@ -154,6 +154,41 @@ test('the creator\'s identity', { concurrency: 4 }, async t => {
       }
     });
 
+    await t.test('a part the creator moved by hand goes where they asked, what follows it follows, and the approved layout keeps it', async () => {
+      const rows = await page.evaluate(async looks => {
+        const rows = [], art = 'data:image/svg+xml;base64,' + btoa('<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300" viewBox="0 0 40 30"><rect width="40" height="30" fill="#123456"/></svg>');
+        for (const { name, brand, spec } of looks) {
+          const cover = { ...spec.slides[0], headline: 'أول رف ليك\n==من لوح واحد==', sub: 'من غير ورشة', media: { slot: 'photo', assetId: 'draw-x', calmZone: 'bottom' } };
+          const some = { ...spec, assets: [...(spec.assets || []), { id: 'draw-x', kind: 'svg', ref: art, mime: 'image/svg+xml', width: 400, height: 300, alt: 'رف' }], slides: [cover, spec.slides[1]] };
+          const draw = async (place, frozen) => {
+            const post = { ...some, slides: [place ? { ...cover, visual: { place } } : cover, spec.slides[1]], ...(frozen ? { frozen } : {}) };
+            const r = await CS.core.render.slide(post, brand, 0, { mode: 'export', useFrozen: !!frozen }), top = r.el.getBoundingClientRect();
+            const box = q => { const b = r.el.querySelector(q)?.getBoundingClientRect(); return b && [b.left - top.left, b.top - top.top, b.width, b.height].map(Math.round); };
+            const head = r.el.querySelector('[data-slot="headline"]'), lines = CS.core.fit.measureLines(head).rects.map(b => Math.round(b.y));
+            const out = { lines, sub: box('[data-slot="sub"]'), media: box('[data-slot="media"]'), size: parseFloat(head.style.fontSize), frozen: CS.core.freeze.capture([r], post, CS.core.resolve.post(post, brand)), ok: CS.core.freeze.verify({ ...post, frozen: frozen || {} }, CS.core.resolve.post(post, brand)).reasons };
+            r.el.remove();
+            return out;
+          };
+          const place = { media: { y: 40, x: -30, scale: 1.1 }, 'headline-2': { y: 26 } }, was = await draw(), now = await draw(place), again = await draw(place, now.frozen), other = await draw({ media: { y: 90 } }, now.frozen);
+          rows.push({ name, was, now, again, other });
+        }
+        return rows;
+      }, looks.slice(0, 3));
+      for (const { name, was, now, again, other } of rows) {
+        // Where the page has no room left, the title gives some of it.
+        assert.ok(now.size >= was.size * 0.9, `${name}: ${was.size} -> ${now.size}`);
+        const apart = [(was.lines[1] - was.lines[0]) * now.size / was.size, now.lines[1] - now.lines[0]];
+        assert.ok(Math.abs(apart[1] - apart[0] - 26) <= 2, `${name}: second line ${was.lines} -> ${now.lines}`);
+        if (now.size === was.size) assert.deepEqual([now.lines[0], now.sub[1]], [was.lines[0], was.sub[1] + 26], name + ': only what stands under it moves');
+        const [x, y, w, h] = was.media, [x2, y2, w2, h2] = now.media;
+        assert.ok(Math.abs(w2 / w - 1.1) < 0.02, `${name}: ${was.media} -> ${now.media}`);
+        assert.ok(Math.abs(x2 + w2 / 2 - (x + w / 2) + 30) <= 1, `${name}: sideways ${was.media} -> ${now.media}`);
+        assert.ok(y2 + h2 / 2 > y + h / 2 + 30, `${name}: down ${was.media} -> ${now.media}`);
+        assert.deepEqual([again.lines, again.sub, again.media, again.ok], [now.lines, now.sub, now.media, []], name + ': approved');
+        assert.deepEqual(other.ok, ['tokens'], name + ': a new place is a new design');
+      }
+    });
+
     await t.test('a creator\'s own look draws the topic on its cover itself, once', async () => {
       const rows = await page.evaluate(async looks => {
         const rows = [], cover = { id: 's01', n: 1, type: 'cover', headline: 'ليه عجينتك\nمش بتخمر؟', visual: { anchor: { kind: 'icon', icon: 'croissant' } } };

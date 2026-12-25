@@ -17,6 +17,11 @@
     }
     return cache[id];
   };
+  /** The slide's stored plan. A visual holding only what the creator chose by hand (the person, a part's place) is none: the planner still lays the slide out. */
+  V._.stored = function (v) {
+    var keys = Object.keys(v || {}), own = function (k) { return k === "person" || k === "place"; };
+    return v && !(keys.length && keys.every(own)) ? v : null;
+  };
   V._.reset = function reset() { cache = Object.create(null); V._.errors = {}; };
   V._.register = function register(name, member) {
     if (typeof name !== "string" || !/^[a-z][A-Za-z0-9]*$/.test(name) || name === "version") throw new Error("CS.visual: bad member " + name);

@@ -3265,8 +3265,99 @@
           },
           "minProperties": 1,
           "additionalProperties": false
+        },
+        "place": {
+          "type": "object",
+          "description": "What the creator moved or resized by hand, by the name of the part (its slot). headline-2 is the second line of the headline. Words push down what stands under them; a picture moves alone.",
+          "properties": {
+            "kicker": {
+              "$ref": "#/$defs/moved"
+            },
+            "headline": {
+              "$ref": "#/$defs/moved"
+            },
+            "headline-2": {
+              "$ref": "#/$defs/moved"
+            },
+            "headline-3": {
+              "$ref": "#/$defs/moved"
+            },
+            "sub": {
+              "$ref": "#/$defs/moved"
+            },
+            "title": {
+              "$ref": "#/$defs/moved"
+            },
+            "title-2": {
+              "$ref": "#/$defs/moved"
+            },
+            "title-3": {
+              "$ref": "#/$defs/moved"
+            },
+            "body": {
+              "$ref": "#/$defs/moved"
+            },
+            "bullets": {
+              "$ref": "#/$defs/moved"
+            },
+            "items": {
+              "$ref": "#/$defs/moved"
+            },
+            "sides": {
+              "$ref": "#/$defs/moved"
+            },
+            "number": {
+              "$ref": "#/$defs/moved"
+            },
+            "bridge": {
+              "$ref": "#/$defs/moved"
+            },
+            "cta": {
+              "$ref": "#/$defs/moved"
+            },
+            "attribution": {
+              "$ref": "#/$defs/moved"
+            },
+            "media": {
+              "$ref": "#/$defs/moved"
+            },
+            "presenter": {
+              "$ref": "#/$defs/moved"
+            },
+            "anchor": {
+              "$ref": "#/$defs/moved"
+            },
+            "logo": {
+              "$ref": "#/$defs/moved"
+            }
+          },
+          "minProperties": 1,
+          "additionalProperties": false
         }
       },
+      "additionalProperties": false
+    },
+    "moved": {
+      "type": "object",
+      "description": "x: px to the right. y: px down. On a canvas 1080 px wide; a line of a title only moves down or up. scale: pictures only (1 is the size the look gives).",
+      "properties": {
+        "x": {
+          "type": "integer",
+          "minimum": -400,
+          "maximum": 400
+        },
+        "y": {
+          "type": "integer",
+          "minimum": -400,
+          "maximum": 400
+        },
+        "scale": {
+          "type": "number",
+          "minimum": 0.4,
+          "maximum": 2
+        }
+      },
+      "minProperties": 1,
       "additionalProperties": false
     },
     "world": {

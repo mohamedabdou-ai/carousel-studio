@@ -3708,6 +3708,7 @@ CS.core.format = function format(template, params) {
     if (!all.length || total !== all.length) return null;
       slotEl.querySelectorAll('[data-mark-target]:not([data-mark-id])').forEach(function(n,i){n.dataset.markId=slotEl.getAttribute('data-slot-key')+'-m'+i;});
     var slotName = slotEl.getAttribute("data-slot") || "";
+    var drops = Object.fromEntries((slotEl.dataset.drop || "").split(" ").map(function (d) { return d.split(":"); }));     // lines the creator moved (place.js)
     var chains = all.map(function (w) { return chainOf(w, slotEl); });
     var seps = all.map(function (w, i) { return i < all.length - 1 ? separator(w, all[i + 1]) : ""; });
     var frag = document.createDocumentFragment(), out = [], at = 0;
@@ -3715,6 +3716,7 @@ CS.core.format = function format(template, params) {
       var ln = document.createElement("span");
       ln.className = "cs-ln";
       ln.setAttribute("data-m", "ln"); ln.setAttribute("data-m-i", li); ln.setAttribute("data-m-slot", slotName);
+      if (drops[li + 1]) ln.style.marginBlockStart = drops[li + 1] + "px";
       var open = [];
       for (var k = 0; k < n; k++, at++) {
         var chain = chains[at], common = 0;
@@ -3970,7 +3972,8 @@ CS.core.format = function format(template, params) {
 
   /** Fit (or apply the frozen layout) and, for exports, break the text into physical lines. */
   function layout(el, tokens, spec, opts, frozenOk) {
-    var mode = opts.mode || "export", report;
+    var mode = opts.mode || "export", report, own = spec.slides.find(function (s) { return s.id === el.dataset.csSlide; });
+    CS.visual?.place?.words(el, own);
     if (tokens.identity) CS.identity.fit(el, tokens, frozenOk && mode !== "edit" && spec.frozen);
     if (frozenOk && mode !== "edit") {
       core.freeze.apply(el, spec.frozen);
@@ -4001,6 +4004,7 @@ CS.core.format = function format(template, params) {
     if(v?.anchorSync?.(el,{frozen:frozenOk&&spec.frozen}))report=core.fit.fitSlide(el,tokens);
     if(v?.anchorFit?.(el,report,{frozen:frozenOk&&spec.frozen}))report=core.fit.fitSlide(el,tokens);
     if(!frozenOk&&mode==="export"){wrapAllLines(el);core.fit.settleLines(el,tokens,report);}
+    CS.visual?.place?.pictures(el, own);
     v?.settle?.(el,{spec:spec,tokens:tokens,before:core.compose.before(spec,frozenOk),frozen:frozenOk&&spec.frozen});
     return report;
   }

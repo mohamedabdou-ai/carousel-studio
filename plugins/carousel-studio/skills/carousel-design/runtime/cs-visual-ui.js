@@ -1102,7 +1102,7 @@ function sketchSvg(slide, model) {
 function needsSketch(spec) {
   if (!spec || !spec.approvals || !spec.approvals.script || spec.approvals.design || spec.frozen) return false;
   if (spec.style && spec.style.planV) return false;
-  return !(spec.slides || []).some(function (s) { return s && ((s.visual && !(s.visual.person && Object.keys(s.visual).length === 1)) || s.free); });   // a visual holding only the creator's person choice is not a plan
+  return !(spec.slides || []).some(function (s) { return s && ((s.visual && !/^(person|place)(,(person|place))?$/.test(Object.keys(s.visual))) || s.free); });   // a visual holding only what the creator chose by hand is not a plan
 }
 
 /* Published for the Studio's Preview (cs-brandbook.js) and for render_contact.mjs, which loads this chunk without a page. */

@@ -404,7 +404,7 @@
     var entry = ctx.R.checks['D8.tone-flat'], p = entry && entry.def.params;
     if (!p || ctx.spec.style && ctx.spec.style.visualMode === 'off') return [];
     var ss = ctx.slides.filter(function (s) { return s.type !== 'cover' && s.type !== 'poster'; });
-    if (ss.length < p.minInner || !ss.some(function (s) { return s.visual && !(s.visual.person && Object.keys(s.visual).length === 1); })) return [];
+    if (ss.length < p.minInner || !ss.some(function (s) { return CS.visual._.stored(s.visual); })) return [];
     var count = ss.filter(function (s) { return CS.visual?.free?.active(s) || s.visual && /^(field|invert)$/.test(s.visual.tone); }).length;
     if (count >= p.min) return [];
     var capped = p.rollout && p.rollout.stage === 0;
@@ -486,7 +486,7 @@
   /* ---- file: spec-gates.js ---- */
 /* Q4 spec gates. */
 (function (){
-const V=()=>CS.visual||{},T=()=>CS.core.text;const planned=v=>!!v&&!(v.person&&Object.keys(v).length===1),arr=v=>Array.isArray(v)?v:[],vis=s=>V().free?.active(s)?{}:s.visual||{},anc=s=>vis(s).anchor||{};
+const V=()=>CS.visual||{},T=()=>CS.core.text;const planned=v=>!!(V()._?.stored||Boolean)(v),arr=v=>Array.isArray(v)?v:[],vis=s=>V().free?.active(s)?{}:s.visual||{},anc=s=>vis(s).anchor||{};
 const old={cover:"top center split photo number presenter id-stage id-band id-frame",rehook:"base split big-number",item:"base ghost-number side-number media",step:"base ghost-number pill media",stat:"base bar",compare:"columns stacked versus","myth-fact":"stacked columns stamp",quote:"base mark photo","story-beat":"base panel media",checklist:"base boxes ruled media",summary:"list grid media",setup:"base cards",proof:"screenshot base",share:"base big-word",cta:"base pill keyword media",offer:"base card media",testimonial:"base photo card",poster:"top center split photo"};const free=s=>!!V().free?.active(s);const inner=s=>s.type!=="cover"&&s.type!=="poster"&&!free(s),pause=s=>!!vis(s).pause;const words=t=>T().wordCount(t||""),plain=t=>T().stripMarkup(String(t||""));const block=id=>V()._?.block?.(id),fields=s=>CS.qa._.slideFields(s);const west=t=>String(t).replace(/[٠-٩۰-۹]/g,d=>d.charCodeAt(0)-(d>="۰"?1776:1632)).replace(/٫/g,".").replace(/٬/g,",");function emit(c,out,id,s,vars,sev,el){
 const e=c.R.checks[id];if(!e||c.gates&&!c.gates.has(id)&&!c.gates.has(e.gate.id)) return;const a=e.def.appliesTo||e.gate.appliesTo||{};if(a.formats&&!a.formats.includes(c.format)||s&&a.slideTypes&&!a.slideTypes.includes(s.type)) return;const format=t=>String(t).replace(/\{([a-zA-Z0-9_]+)\}/g,(m,k)=>vars[k] ?? m);const p=e.def.params||{},next=sev||e.def.sev,r=p.rollout;const f={gate:e.gate.id,rule:id,sev:r?.stage===0?r.stage0Sev:next};if(r?.stage===0) f.prospect=next!==f.sev;if(s) f.slide=s.id;if(el) f.el=el;f.msg={ar:format(e.def.msg.ar),en:format(e.def.msg.en)};if(e.def.fix) f.fix={ar:format(e.def.fix.ar),en:format(e.def.fix.en)};f.autofixed=false;out.push(f);}
 function add(id,run){

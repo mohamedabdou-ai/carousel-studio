@@ -22,6 +22,11 @@
     }
     return cache[id];
   };
+  /** The slide's stored plan. A visual holding only what the creator chose by hand (the person, a part's place) is none: the planner still lays the slide out. */
+  V._.stored = function (v) {
+    var keys = Object.keys(v || {}), own = function (k) { return k === "person" || k === "place"; };
+    return v && !(keys.length && keys.every(own)) ? v : null;
+  };
   V._.reset = function reset() { cache = Object.create(null); V._.errors = {}; };
   V._.register = function register(name, member) {
     if (typeof name !== "string" || !/^[a-z][A-Za-z0-9]*$/.test(name) || name === "version") throw new Error("CS.visual: bad member " + name);
@@ -81,8 +86,7 @@ return/^mock:/.test(kind(c))&&n.dataset.slot==="number"?[m.value,m.unit].every(x
 function keep(c,r){if(NUM.test(kind(c))&&!c.slide.media?.assetId)["number","ord"].forEach(k=>{var n=r.querySelector('[data-slot="'+k+'"]');if(n&&(k==="number"||c.variant==="numeral"))n.dataset.anchor=1})}
 function back(c,r){c.o.reverse().forEach(o=>o.p.insertBefore(o.n,o.x?.parentNode===o.p?o.x:null));c.o=[];keep(c,r)}
 function ord(c,n){var o=n.parentNode.querySelector('[data-slot="ord"]'),a=c.v.anchor;return!!o&&c.variant==="numeral"&&a?.kind==="numeral"&&(a.value==null||W(a.value).join()===W(o.getAttribute("data-ord")).join())}
-/* A visual holding only the creator's person choice is not a stored plan: the planner still lays the slide out. */
-function sp(v){return v&&!(v.person&&Object.keys(v).length===1)?v:null}
+function sp(v){return V._.stored(v)}
 V.begin=c=>{
 var s=c.slide,t=c.tokens,p=c.spec,v=sp(s.visual);
 if(V.free?.active(s)){if(!c.opts.frozenOk)C.freeze.visual.set(c.id,null);return;}
@@ -1214,7 +1218,7 @@ V.begin(c);return(c.v.anchor&&build(c,true)?.labels?.find(x=>x.index===+m[2])?.t
     const D = V._.block("cs-art-direction"), key = JSON.stringify([spec.id, preset, brand?.visual?.art, spec.slides, spec.locale, spec.style, spec.canvas, V.caps?.(), D && (ids.get(D) || (ids.set(D, ++seq), seq))]), byId = {};
     if (last?.key === key) return last.out;
     for (const s of plan(spec, brand, preset, null).slides) byId[s.id] = s.visual;
-    last = { key, out: (spec.slides || []).map((s) => ((s.visual && !(s.visual.person && Object.keys(s.visual).length === 1)) || V.free?.active(s) ? null : byId[s.id] || null)) };
+    last = { key, out: (spec.slides || []).map((s) => (V._.stored(s.visual) || V.free?.active(s) ? null : byId[s.id] || null)) };
     return last.out;
   }
 
@@ -1700,6 +1704,67 @@ CS.visual._.register("settle",settle)})();
 
   V._.register("person", { POSES: POSES, NAMES: NAMES, name: name, pick: pick, library: library, handmade: handmade, hasHost: hasHost, cleanPerson: cleanPerson,
     gaps: gaps, check: check, applies: capable, defaultSide: defaultSide });
+})();
+
+  /* ---- file: place.js ---- */
+/* visual/place.js · what the creator asked to move or resize by hand (slide.visual.place), in px of the canvas: x to the right, y down.
+ *
+ *   {"headline-2": {y: 26}, "media": {y: 40, scale: 1.1}}
+ *
+ * A part is named by its slot; headline-2 is the second line of the headline. Words move before the fit: what stands under them moves with them, and
+ * the text gives way when there is no room. A picture moves after it, alone; it grows from its middle, a person from the ground under their feet. */
+(function () {
+  var PICTURES = ["media", "presenter", "anchor", "logo"];
+
+  /** The parts of a kind that this slide has: [{node, x, y, scale, line}]. */
+  function parts(root, slide, pictures) {
+    var place = slide?.visual?.place || {}, out = [];
+    Object.keys(place).forEach(function (name) {
+      var m = /^([a-z]+)(?:-([2-9]))?$/.exec(name), p = place[name];
+      if (!m || !p || PICTURES.includes(m[1]) !== pictures) return;
+      var node = root.querySelector('.cs-content [data-slot="' + m[1] + '"], .cs-free [data-field="' + m[1] + '"], :scope > [data-slot="' + m[1] + '"]') ||
+        (m[1] === "media" ? root.querySelector(".cs-free [data-picture]") : null);
+      if (node) out.push({ node: node, x: p.x || 0, y: p.y || 0, scale: p.scale || 1, line: +m[2] || 0 });
+    });
+    return out;
+  }
+  function px(v) { return parseFloat(v) || 0; }
+
+  function words(root, slide) {
+    parts(root, slide, false).forEach(function (p) {
+      var n = p.node, cs = getComputedStyle(n);
+      if (p.line) {
+        // fit.wrapLinesBy gives the room to the line once it is a block of its own; until then it stands after the break before the line.
+        n.dataset.drop = (n.dataset.drop ? n.dataset.drop + " " : "") + p.line + ":" + p.y;
+        var br = n.querySelectorAll("br")[p.line - 2], gap = br && document.createElement("i");
+        if (br) { gap.style.cssText = "display:block;height:0;margin-block-start:" + p.y + "px"; br.after(gap); }
+        return;
+      }
+      n.style.marginBlockStart = px(cs.marginBlockStart) + p.y + "px";
+      if (p.x) { n.style.position = "relative"; n.style.left = p.x + "px"; }
+    });
+  }
+
+  function pictures(root, slide) {
+    parts(root, slide, true).forEach(function (p) {
+      var n = p.node, s = n.style, cs = getComputedStyle(n), w = n.offsetWidth, h = n.offsetHeight, wide = (p.scale - 1) * w, tall = (p.scale - 1) * h;
+      var up = n.dataset.slot === "presenter" ? 1 : 0.5;
+      if (cs.position === "absolute") {
+        var left = n.offsetLeft, top = n.offsetTop;
+        s.inset = "auto"; s.margin = "0";
+        s.left = left + p.x - wide / 2 + "px"; s.top = top + p.y - tall * up + "px";
+      } else {
+        // The room it takes among the words stays the same.
+        s.marginBlock = px(cs.marginBlockStart) - tall * up + "px " + (px(cs.marginBlockEnd) - tall * (1 - up)) + "px";
+        s.marginInline = px(cs.marginInlineStart) - wide / 2 + "px " + (px(cs.marginInlineEnd) - wide / 2) + "px";
+        s.position = "relative"; s.left = p.x + "px"; s.top = p.y + "px"; s.flex = "none";
+      }
+      s.minWidth = s.minHeight = "0"; s.maxWidth = s.maxHeight = "none";
+      s.width = w * p.scale + "px"; s.height = h * p.scale + "px";
+    });
+  }
+
+  CS.visual.place = { words: words, pictures: pictures };
 })();
 
   /* ---- file: occasion.js ---- */

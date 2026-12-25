@@ -9,6 +9,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import b7_support as support
+
 REPO = Path(__file__).resolve().parents[3]
 SKILLS = REPO / "plugins" / "carousel-studio" / "skills"
 VALIDATE = SKILLS / "carousel-design" / "scripts" / "validate.py"
@@ -56,6 +58,21 @@ class PersonChoiceTests(unittest.TestCase):
             code, report = validate(spec)
             self.assertEqual(code, 2, bad)
             self.assertTrue(report["errors"], bad)
+
+    def test_a_part_moved_by_hand_is_named_by_its_slot_and_counts_in_the_design_alone(self):
+        for place, fine in (({"media": {"y": 48, "scale": 1.1}, "headline-2": {"y": 26}}, True), ({"photo": {"y": 48}}, False),
+                            ({"media": {"y": 900}}, False), ({"media": {}}, False), ({}, False)):
+            spec = self.base()
+            spec["slides"][0]["visual"] = {"place": place}
+            self.assertEqual(not validate(spec)[1]["errors"], fine, place)
+        support.prepare("carousel-design")
+        self.addCleanup(support.cleanup)
+        from _cs import approval
+        spec = self.base()
+        before = {kind: approval.fingerprint(spec, kind) for kind in ("script", "design")}
+        spec["slides"][0].setdefault("visual", {})["place"] = {"media": {"y": 48}}
+        self.assertEqual(before["script"], approval.fingerprint(spec, "script"))
+        self.assertNotEqual(before["design"], approval.fingerprint(spec, "design"))
 
     def test_a_pose_the_brand_lacks_is_a_note_not_an_error(self):
         spec = self.base()

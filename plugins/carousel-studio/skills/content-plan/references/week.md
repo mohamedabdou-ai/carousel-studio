@@ -83,6 +83,7 @@ They paste the text the page copied: save it as it is, `WEEK reply --file R`. Th
 
 - Words: `python C/spec_edit.py apply --spec F --brand BFILE --file CHANGE.json` with `{"slides":{"s06":{"body":"…"}}}` or `{"post":{"captionPack":{"body":"…","cta":"…"}}}`. The caption's closing line may not be empty: for «شيل آخر سطر» the line before it moves from `body` to `cta`. A point more or less needs nothing else: `WEEK export` gives that slide a page that holds it. When their words push a slide over a limit, shorten yours on the same slide.
 - «احذف السلايد ده»: `python C/spec_edit.py slide drop s03 --spec F --brand BFILE`; `slide move s05 --after s02`, or `slide add --after s02 --file SLIDE.json` with its `title`, `body` and `bridge`. Read the leading line its notes name beside the slide after it, and take the slide out of W/alt.json, or write the new one's words there.
+- A place or a size («نزّل الرسمة شوية», «ابعد السطر التاني»): the same command with `{"slides":{"s01":{"visual":{"place":{"media":{"y":48,"scale":1.1},"title-2":{"y":26}}}}}}`. Pixels of the canvas, `y` down and `x` right; «شوية» is about 48 for a picture and 26 for words. A part goes by the name of its field (`headline-2` is the second line of the headline, `presenter` the person), and `null` puts it back.
 - «كبّر الكلام»: fewer words on that slide. The type fills the room they leave.
 - A drawing, or a slide marked `free`: sections 3 to 6 of `drawings.md`, `put` again.
 - «ثبّت الشكل ده»: section 2 of brand-setup's `references/identity.md`, with the week's first post.
