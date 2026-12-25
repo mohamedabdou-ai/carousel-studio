@@ -382,6 +382,37 @@
           "pattern": "^[a-z0-9][a-z0-9-]{2,47}$",
           "description": "The occasion pack the slot's date falls in (occasions/index.json): carousel-create sets style.occasionId to it."
         },
+        "hook": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "The hook library's entry the title follows, when it follows one."
+        },
+        "others": {
+          "type": "array",
+          "maxItems": 2,
+          "description": "Two more headlines for the same topic, offered with the finished post.",
+          "items": {
+            "type": "object",
+            "properties": {
+              "title": {
+                "type": "string",
+                "maxLength": 160
+              },
+              "family": {
+                "$ref": "#/$defs/hookFamily"
+              },
+              "hook": {
+                "type": "string",
+                "maxLength": 64
+              }
+            },
+            "required": [
+              "title",
+              "family"
+            ],
+            "additionalProperties": false
+          }
+        },
         "why": {
           "type": "object",
           "description": "Where the topic came from (week.py). The creator reads it beside the topic, so it is never a guess.",

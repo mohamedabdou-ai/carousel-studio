@@ -4,11 +4,17 @@
   week.py open   --brand B [--posts N | --days sun,tue] [--from DATE]   the week, what is saved to write about, and the next step
   week.py topics --brand B --file T.json      set the topics and print the list to show the creator (exit 1: what to change first)
   week.py ok     --brand B                    the creator said yes: open one post folder per day
+  week.py build  --brand B [--style NAME]     every post's script.md and fill.json become a post in the creator's look
+  week.py export --brand B [--day sun,tue]    the pictures of the posts, side by side; one that fails does not stop the others
+  week.py check  --brand B [--day sun,tue]    is each post ready to send, and do the neighbours differ
+  week.py budget --brand B [--day sun] WORDS  the same team_budget.py command on every open post: dispatch ROLE, round fix, clock wait
   week.py mark   --brand B (--slot ID | --day sun) --status scripted|designed|exported|posted [--studio-url URL]
   week.py find   --brand B --day sun          the post of that day
 
-T.json is {"slots": {"w5-1": TOPIC, "w5-2": null, "w5-3": "spare"}, "spare": TOPIC}. A TOPIC is {"title", "why" or "idea", "intent",
-"architecture", "family", "cta"}: null drops the day, "spare" gives it the spare topic, and a day left out keeps what it has.
+T.json is {"slots": {"w5-1": TOPIC, "w5-2": null, "w5-3": "spare"}, "spare": TOPIC}. A TOPIC is {"title", "family", "hook" or "free",
+"others", "why" or "idea", "intent", "architecture", "cta"}: null drops the day, "spare" gives it the spare topic, and a day left out keeps
+what it has. "hook" is the library entry the headline follows, "free" one line on why it follows none, and "others" two more headlines for the
+same topic, each {"title", "family", "hook" or "free"}.
 "why" is {"source": "audience-faq|user|occasion|news|repurposed|claude", "text"}: the question as the brand keeps it, the creator's own idea,
 the occasion's id, or what happened; news also needs "name", "url" and "date" from the page itself. "idea" is an id from the idea bank.
 
@@ -23,9 +29,14 @@ import functools
 import importlib.util
 import io
 import json
+import os
 import re
+import subprocess
 import sys
-from datetime import date, datetime, timedelta, timezone
+import tempfile
+import time
+from concurrent.futures import ThreadPoolExecutor
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -39,7 +50,9 @@ paths.ensure_utf8_stdio()
 SKILLS = Path(__file__).resolve().parents[2]
 LANE = "one"                    # each post keeps the one-message budget; nothing here raises it
 UNFINISHED = ("angled", "scripted", "designed")
+MADE = ("scripted", "designed", "exported")
 NEWS_DAYS = 14                  # older than this is not news for a week that starts tomorrow
+EXPORT_SECONDS = 120            # one post's pictures; a second try, alone on the computer, gets three times as long
 DAYS = tuple(P.WEEKDAYS)
 
 
@@ -102,7 +115,8 @@ class Week:
         self.lang = "en" if self.dialect == "en" else "ar"
         self.digits = locale.get("digits") or "western"
         home = self.file.parents[2] if self.file.parent.parent.name == "brands" else paths.workspace_dir()
-        self.posts = home / "posts" / self.slug
+        self.home, self.posts = home, home / "posts" / self.slug
+        self.moves: dict[str, str] = {}     # specId -> status: what a long command found, written once it is over
 
     def now(self) -> datetime:
         tz = ((self.brand.get("strategy") or {}).get("bestHours") or {}).get("tz")
@@ -112,6 +126,18 @@ class Week:
             return datetime.now(ZoneInfo(tz)) if tz else datetime.now()
         except Exception:  # noqa: BLE001 - no time-zone data on this computer: its own clock is the next best
             return datetime.now()
+
+    def tool(self, skill: str, name: str, *args) -> tuple[int, dict, str]:
+        """A script of another skill, in a process of its own: its exit code, the JSON it printed and what went wrong in one line."""
+        env = {**os.environ, "CS_WORKSPACE": str(self.home), "PYTHONIOENCODING": "utf-8"}
+        run = subprocess.run([sys.executable, str(SKILLS / skill / "scripts" / (name + ".py")), *map(str, args), "--format", "json"],
+                             capture_output=True, encoding="utf-8", errors="replace", env=env)
+        try:
+            out = json.loads(run.stdout)
+        except ValueError:
+            out = {}
+        said = re.findall(r"(?m)^cs-error: E_[A-Z0-9_]+: (.+)$", run.stderr) or run.stderr.strip().splitlines()
+        return run.returncode, out if isinstance(out, dict) else {}, (said or [""])[-1]
 
     # ---- plans
     def path(self, period: str) -> Path:
@@ -311,7 +337,7 @@ def clear_past(week: Week, start: str) -> None:
 def next_step(week: Week, slots: list[dict]) -> str:
     if not slots or any(not week.has_topic(s) for s in slots):
         return "topics"
-    for status, step in (("idea", "approval"), ("angled", "write"), ("scripted", "build"), ("designed", "finish")):
+    for status, step in (("idea", "approval"), ("angled", "write"), ("scripted", "design"), ("designed", "finish")):
         if any(s["status"] == status for s in slots):
             return step
     return "publish"
@@ -396,17 +422,51 @@ def give_back(week: Week, why: dict | None, title: str = "", month: str = "") ->
     week.changed.add(month)
 
 
+def read_headline(entry: dict) -> tuple[dict, list[str]]:
+    """A headline as the plan keeps it, and what is wrong with its shape. What it says is checked by scored()."""
+    title, most = flat(entry.get("title")), cover_words()
+    kept = {"title": title, **({"hook": entry["hook"]} if entry.get("hook") else {})}
+    if not title:
+        return kept, ["needs a title: the headline that will be on the cover"]
+    words = cstext.word_count(title)
+    return kept, [f"the headline «{title}» has {words} words and a cover holds {most}"] if words > most else []
+
+
+def scored(week: Week, rows: list[tuple[str, dict]]) -> list[tuple[str, str]]:
+    """The hook checks on every new headline before the creator reads one: a gap, no figure without a source, the spelling, the house rules."""
+    if not rows:
+        return []
+    with tempfile.TemporaryDirectory() as folder:
+        file = Path(folder) / "hooks.json"
+        paths.write_json(file, [dict(row, id=f"h{n}") for n, (_, row) in enumerate(rows, 1)])
+        code, out, said = week.tool("carousel-create", "hook_features", "--batch", file, "--lane", LANE, "--brand", week.file,
+                                    "--dialect", (week.brand.get("locale") or {}).get("dialect") or "eg")
+    if len(out.get("results") or []) != len(rows):
+        raise P.Fail("E_HOOKS", "the headlines could not be checked: " + (said or f"exit {code}"), 65)
+    found = []
+    for (name, row), result in zip(rows, out["results"]):
+        wrong = [result["provenanceError"] if k == "provenance" else result["gates"][k]["reason"]["en"] for k in result["failed"]]
+        if wrong:
+            found.append((name, f"the headline «{row['cover']}»: " + " ".join(wrong)))
+    return found
+
+
 def read_topic(week: Week, entry, start: str, end: str) -> tuple[dict, list[str], object]:
     """One topic checked against what is on record: (fields, what is wrong, the bank idea it uses)."""
     if not isinstance(entry, dict):
         return {}, ["must be a topic, null or \"spare\""], None
-    problems, idea = [], None
-    title, why = flat(entry.get("title")), entry.get("why")
-    most = cover_words()
-    if not title:
-        problems.append("needs a title: the headline that will be on the cover")
-    elif cstext.word_count(title) > most:
-        problems.append(f"the title has {cstext.word_count(title)} words and a cover holds {most}")
+    (main, problems), idea, why = read_headline(entry), None, entry.get("why")
+    others = entry.get("others")
+    if not isinstance(others, list) or len(others) != 2 or not all(isinstance(o, dict) and o.get("family") for o in others):
+        problems.append("needs others: two more headlines for this topic, each with title, family and hook or free")
+        others = []
+    more = []
+    for other in others:
+        kept, wrong = read_headline(other)
+        more.append(dict(kept, family=other["family"]))
+        problems += wrong
+    if len({main["title"], *(o["title"] for o in more)}) != 1 + len(more):
+        problems.append("the three headlines must be different")
     if entry.get("idea"):
         idea = find_idea(week, entry["idea"], week.periods(start, end))
         if idea is None:
@@ -426,7 +486,19 @@ def read_topic(week: Week, entry, start: str, end: str) -> tuple[dict, list[str]
         problems += check_why(week, why, start, end, fields.get("intent"))
     elif idea or not entry.get("idea"):
         problems.append("needs why.source: one of " + ", ".join(P.SOURCES))
-    return dict(fields, title=title, why=why), problems, idea
+    return dict(fields, **main, others=more, why=why), problems, idea
+
+
+def to_score(name: str, entry: dict, fields: dict) -> list[tuple[str, dict]]:
+    """The headlines of a topic for the hook checks. The creator's own words are theirs."""
+    why, rows = fields["why"], []
+    for given in [entry, *entry["others"]]:
+        if given is entry and why["source"] == "user" and fields["title"] == why.get("text"):
+            continue
+        rows.append((name, {"cover": flat(given["title"]), "family": given.get("family") or "", "intent": fields.get("intent") or "save",
+                            "sourced": [why["text"]] if why["source"] in ("news", "user") and why.get("text") else [],
+                            **({"templateId": given["hook"]} if given.get("hook") else {"freeReason": str(given.get("free") or "")})}))
+    return rows
 
 
 def check_why(week: Week, why: dict, start: str, end: str, intent) -> list[str]:
@@ -491,7 +563,7 @@ def cmd_topics(week: Week, args) -> tuple[int, dict]:
     slots = {s["id"]: s for s in week.slots(start, end)}
     fits = platform()["cta"]["allowedByIntent"]
     problems: list[tuple[str, str]] = []
-    new = []
+    new, headlines = [], []
     for name, entry in data.get("slots", {}).items():
         slot = slots.get(name)
         if not slot:
@@ -504,11 +576,15 @@ def cmd_topics(week: Week, args) -> tuple[int, dict]:
         elif entry == "spare" and not record.get("spare"):
             problems.append((name, "there is no spare topic to use"))
         else:
-            entry = record.pop("spare") if entry == "spare" else entry
+            checked = entry == "spare"
+            entry = record.pop("spare") if checked else entry
             fields, wrong, idea = read_topic(week, entry, start, end)
             problems += [(name, w) for w in wrong]
             if wrong:
                 continue
+            headlines += [] if checked else to_score(name, entry, fields)
+            for key in ("hook", "others"):
+                slot.pop(key, None)
             if slot.get("why") and slot["why"] != fields["why"]:
                 give_back(week, slot["why"], month=start[:7])
             use_idea(week, idea)
@@ -525,6 +601,7 @@ def cmd_topics(week: Week, args) -> tuple[int, dict]:
         fields, wrong, idea = read_topic(week, data["spare"], start, end)
         problems += [("spare", w) for w in wrong]
         if not wrong:
+            headlines += to_score("spare", data["spare"], fields)
             use_idea(week, idea)
             if record.get("spare"):
                 give_back(week, record["spare"]["why"], month=start[:7])
@@ -541,6 +618,7 @@ def cmd_topics(week: Week, args) -> tuple[int, dict]:
                           + ([("spare", record["spare"]["title"])] if record.get("spare") else []))
     if not slots:
         problems.append(("week", "no day is left; open the week again with --days"))
+    problems += scored(week, headlines)
     if problems:
         return 1, {"problems": [{"slot": name, "problem": text} for name, text in problems]}
     week.save()
@@ -571,12 +649,10 @@ def new_post(week: Week, slot: dict) -> Path:
     name = next(n for i in range(1, 10000) if (n := f"post-{stamp}-{i:04d}") not in taken and not (week.posts / n).exists())
     folder = week.posts / name
     folder.mkdir(parents=True)
-    team = sibling("carousel-create", "team_budget")
     for words in (["clock", "start"], ["round", "post"]):
-        with contextlib.redirect_stdout(io.StringIO()):
-            code = team.main(["--post", str(folder), "--lane", LANE, *words])
+        code, why = on_budget(week, dict(slot, specId=name), words)
         if code:
-            raise P.Fail("E_WRITE", f"cannot start the budget of {folder}", 73)
+            raise P.Fail("E_WRITE", f"cannot start the budget of {folder}: {why}", 73)
     return folder
 
 
@@ -630,6 +706,217 @@ def cmd_find(week: Week, args) -> tuple[int, dict]:
     return 0, dict(shown(week, by_day(week, args.day)), waiting=waiting(week))
 
 
+# ------------------------------------------------------------------ the posts, made together
+def chosen(week: Week, args, statuses: tuple) -> list[dict]:
+    """The week's posts at this step, or only the days that were named."""
+    record = week.need_record()
+    found = [s for s in week.slots(record["from"], record["to"]) if s.get("specId") and s["status"] in statuses
+             and (not args.day or P.weekday_code(date.fromisoformat(s["date"])) in args.day)]
+    if not found:
+        raise P.Fail("E_NO_POST", "no post of this week is at this step; week.py open says what comes next", 1)
+    return found
+
+
+def side_by_side(work, slots: list[dict]) -> list:
+    with ThreadPoolExecutor(max_workers=len(slots)) as pool:
+        return list(pool.map(work, slots))
+
+
+def rows(week: Week, slots: list[dict], problems: list[list[str]]) -> list[dict]:
+    return [{"slot": s["id"], "day": week.day(s["date"]), "post": str(week.post(s)), "problems": p} for s, p in zip(slots, problems)]
+
+
+def said(results, *levels: str) -> list[str]:
+    """The findings of a check that still count, one line each."""
+    return [f"{r.get('slide') or 'post'} {r.get('rule') or r.get('gate')}: {(r.get('msg') or {}).get('en') or ''}"
+            for r in results or [] if r.get("sev") in levels and not r.get("overridden")]
+
+
+def outcome(posts: list[dict], **more) -> tuple[int, dict]:
+    """Exit 1 while any post lacks something. A post that lacks nothing says nothing."""
+    for row in posts:
+        if not row["problems"]:
+            row.pop("problems")
+    return int(any("problems" in row for row in posts)), dict(posts=posts, **{k: v for k, v in more.items() if v})
+
+
+def write_post(week: Week, slot: dict, style: str | None) -> list[str]:
+    """One post's words, from script.md and fill.json to its spec, with the headline the creator approved. What is wrong comes back."""
+    folder = week.post(slot)
+    spec, script, fill = (folder / name for name in ("spec.json", "script.md", "fill.json"))
+    absent = [f.name for f in (script, fill) if not f.is_file()]
+    if absent:
+        return [f"{' and '.join(absent)} not written yet"]
+    if not spec.is_file() or max(f.stat().st_mtime_ns for f in (script, fill)) > spec.stat().st_mtime_ns:
+        shape = ["--architecture", slot["architecture"]] if slot.get("architecture") else []
+        for step in (["--script", script, "--out", folder, "--team-mode", "fast", "--lane", LANE, *shape, "--intent", slot["intent"],
+                      *(["--style", style] if style else [])], ["--spec", spec, "--fill", fill]):
+            code, out, why = week.tool("carousel-create", "script_to_spec", *step, "--brand", week.file)
+            if not out:
+                return [why or f"script_to_spec.py ended with {code}"]
+    post = paths.read_json(spec)
+    cover = next((s for s in post["slides"] if s.get("type") == "cover"), {})
+    if flat(cover.get("headline")) != flat(slot["title"]):
+        return [f"s01: the creator approved «{flat(slot['title'])}» and the cover says «{flat(cover.get('headline'))}»"]
+    ref = lambda n, h, title: {"id": f"h{n}", "family": h["family"], "cover": title, **({"templateId": h["hook"]} if h.get("hook") else {})}
+    hook = dict(ref(1, slot, flat(slot["title"])), alternates=[ref(n, o, o["title"]) for n, o in enumerate(slot.get("others") or [], 2)])
+    if post.get("hook") != hook:
+        with tempfile.TemporaryDirectory() as temp:
+            paths.write_json(Path(temp) / "hook.json", {"post": {"hook": hook}})
+            code, _, why = week.tool("carousel-create", "spec_edit", "apply", "--spec", spec, "--brand", week.file, "--file", Path(temp) / "hook.json")
+        if code > 2:
+            return [why or f"spec_edit.py ended with {code}"]
+    return []
+
+
+def the_look(week: Week, style: str | None) -> list:
+    """What compiles the posts: the creator's saved look, one drafted now and kept for the whole week, or nothing for a ready look."""
+    ext, sections = week.brand.get("ext") or {}, (week.brand.get("onboarding") or {}).get("sections") or {}
+    if style or not ext.get("identity") and (ext.get("styleChoice") not in (None, "", "ask") or sections.get("visual") == "done"):
+        return []
+    if ext.get("identity"):
+        return ["--brand", week.file]
+    record = week.need_record()
+    first = next(s for s in week.slots(record["from"], record["to"]) if s.get("specId"))
+    draft = week.post(first) / "look" / "1.identity.json"
+    if not draft.is_file():
+        code, _, why = week.tool("carousel-design", "identity", "propose", "--slug", week.slug, "--count", 1, "--out", draft.parent)
+        if code:
+            raise P.Fail("E_LOOK", "no look could be drafted for this brand: " + (why or f"exit {code}"), 65)
+    return ["--file", draft]
+
+
+def dress(week: Week, slot: dict, row: dict, look: list, before: str | None) -> str | None:
+    """The look on one post. The slide somebody designs by hand is the one the script marked, else one in the middle, never where the
+    post before has its own. Returns that slide."""
+    spec = week.post(slot) / "spec.json"
+    inner = [s for s in paths.read_json(spec)["slides"] if s.get("type") not in ("cover", "cta")]
+    ids = [s["id"] for s in inner]
+    marked = [s["id"] for s in inner if (s.get("visual") or {}).get("signature")]
+    row["signature"] = (marked or [i for i in ids[1:] if i != before] or ids or [None])[0]
+    if look and ids:
+        code, out, why = week.tool("carousel-design", "identity", "compile", "--spec", spec, *look, "--signature", row["signature"])
+        if code:
+            row["problems"].append("the look: " + str(out.get("detail") or out.get("message") or why))
+        row["toDraw"] = [p["id"] for p in out.get("pages") or [] if p.get("status") == "needs-design"]
+        row["guessed"] = [f"{g['id']}: {g['icon']}" for g in out.get("guessed") or []]
+    else:
+        row["toDraw"] = [i for i in ids if i != row["signature"]]
+    return row["signature"]
+
+
+def cmd_build(week: Week, args) -> tuple[int, dict]:
+    slots = chosen(week, args, ("angled", "scripted"))
+    posts = rows(week, slots, side_by_side(lambda s: write_post(week, s, args.style), slots))
+    look, before = the_look(week, args.style), None
+    made = [(s, row) for s, row in zip(slots, posts) if (week.post(s) / "spec.json").is_file()]
+    for slot, row in made:      # one after the other: each post avoids the shapes of the two before it
+        before = dress(week, slot, row, look, before)
+    if made:
+        checks = side_by_side(lambda s: week.tool("carousel-create", "validate", "spec", week.post(s) / "spec.json", "--checkpoint", "design",
+                                                  "--lint", "--brand", week.file), [s for s, _ in made])
+        for (slot, row), (code, out, why) in zip(made, checks):
+            found = (out.get("qa") or {}).get("results")
+            row["problems"] += [f"{e.get('path', '')} {e.get('message', '')}".strip() for e in (out.get("errors") or []) + (out.get("structure") or [])]
+            row["problems"] += said(found, "BLOCK") or ([] if out else [why or f"validate.py ended with {code}"])
+            row["fix"] = said(found, "FIX")
+            if not row["problems"]:
+                week.moves[slot["specId"]] = "scripted"
+    for row in posts:
+        for key in ("guessed", "fix"):
+            if not row.get(key):
+                row.pop(key, None)
+    return outcome(posts, look=str(look[1]) if look and look[0] == "--file" else "")
+
+
+def export_one(week: Week, slot: dict, seconds: int) -> dict:
+    post = week.post(slot)
+    code, out, why = week.tool("carousel-design", "publish_kit", "export", "--post", post, "--brand", week.file, "--contact-sheet", "--timeout", seconds)
+    if not out.get("state"):
+        return {"state": "failed", "problems": [why or f"publish_kit.py ended with {code}"], "again": code not in (64, 65, 66)}
+    report = post / "kit" / "qa-report.json"
+    found = paths.read_json(report).get("results") if report.is_file() else []
+    blocked = said(found, "BLOCK") or ([r["message"] for r in out.get("reasons") or []] or [out["state"]] if out["state"] in ("red", "stale", "missing") else [])
+    fixes = said(found, "FIX")
+    return {"state": "block" if blocked else "fix" if fixes else "ready", "problems": blocked + fixes}
+
+
+def cmd_export(week: Week, args) -> tuple[int, dict]:
+    slots = chosen(week, args, MADE)
+    results = side_by_side(lambda s: export_one(week, s, EXPORT_SECONDS), slots)
+    for n, slot in enumerate(slots):
+        if results[n].pop("again", False):      # alone this time: the first try shared the computer
+            results[n] = export_one(week, slot, EXPORT_SECONDS * 3)
+            results[n].pop("again", None)
+        week.moves[slot["specId"]] = "designed" if results[n]["state"] in ("ready", "fix") else "scripted"
+    return outcome([dict(row, state=r["state"]) for row, r in zip(rows(week, slots, [r["problems"] for r in results]), results)])
+
+
+def finish(week: Week, slot: dict) -> list[str]:
+    """Everything one post needs before it is shown: its descriptions, the last check, and the card the creator will say yes to."""
+    post = week.post(slot)
+    spec, words, manifest = post / "spec.json", post / "alt.json", post / "kit" / "kit-manifest.json"
+    kit = lambda *step: week.tool("carousel-design", "publish_kit", *step, "--post", post, "--brand", week.file)
+    state, why = kit("status")[1], ""
+    if state.get("state") == "pending" and words.is_file() and (not manifest.is_file() or words.stat().st_mtime_ns >= manifest.stat().st_mtime_ns):
+        why = kit("alt", "--file", words)[2]
+        state = kit("status")[1]
+    if state.get("state") == "pending":
+        return [f"alt.json: describe the new pictures of {', '.join(state.get('needsAlt') or ['every slide'])}. {why}".strip()]
+    code, out, why = week.tool("carousel-create", "board_check", "--stage", LANE, "--spec", spec, "--brand", week.file)
+    found = [f"{f['where']}: {f['message']}" for f in out.get("findings") or []] or ([] if not code else [why or f"board_check.py ended with {code}"])
+    if found:
+        return found
+    for run in (lambda: week.tool("carousel-create", "spec_edit", "claim", "present", "--spec", spec), lambda: kit("handoff"), lambda: kit("card", "--for-approval")):
+        code, out, why = run()
+        if code:
+            return [r["message"] for r in out.get("refusals") or []] or [why or f"exit {code}"]
+    return []
+
+
+def cover_picture(week: Week, slot: dict) -> tuple[str, dict]:
+    """What the cover shows, and the creator's own cover picture if the look has one."""
+    spec = paths.read_json(week.post(slot) / "spec.json")
+    cover = next((s for s in spec["slides"] if s.get("type") == "cover"), {})
+    own = ((spec.get("style") or {}).get("identity") or {}).get("cover") or {}
+    icon = ((cover.get("visual") or {}).get("anchor") or {}).get("icon")
+    return (cover.get("media") or {}).get("assetId") or own.get("photo") or (f"icon {icon}" if icon else ""), own
+
+
+def cmd_check(week: Week, args) -> tuple[int, dict]:
+    slots = chosen(week, args, MADE)
+    posts, notes = rows(week, slots, side_by_side(lambda s: finish(week, s), slots)), []
+    record = week.need_record()
+    row_of = {row["slot"]: row for row in posts}
+    whole = [s for s in week.slots(record["from"], record["to"]) if s["status"] in (*MADE, "posted")]
+    for a, b in zip(whole, whole[1:]):
+        (shown_a, _), (shown_b, own) = cover_picture(week, a), cover_picture(week, b)
+        if shown_a and shown_a == shown_b and own.get("photoKind") != "person":
+            text = f"the cover shows the same picture as {a['date']}, the post before it"
+            if shown_b == own.get("photo"):
+                notes.append(f"{b['id']}: {text}")      # the creator's own picture: a drawing would be better, but it is theirs
+            elif b["id"] in row_of:
+                row_of[b["id"]]["problems"].append(text)
+    for slot, row in zip(slots, posts):
+        week.moves[slot["specId"]] = "exported" if not row["problems"] else "scripted" if slot["status"] == "scripted" else "designed"
+    return outcome(posts, notes=notes)
+
+
+def on_budget(week: Week, slot: dict, words: list[str]) -> tuple[int, str]:
+    """team_budget.py on one post's own record."""
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+        code = sibling("carousel-create", "team_budget").main(["--post", str(week.post(slot)), "--lane", LANE, *words])
+    return code, out.getvalue().strip()
+
+
+def cmd_budget(week: Week, args) -> tuple[int, dict]:
+    slots = chosen(week, args, (*UNFINISHED, "exported"))
+    done = [(slot["id"], *on_budget(week, slot, args.words)) for slot in slots]
+    refused = [{"slot": name, "problem": text} for name, code, text in done if code]
+    return (1, {"problems": refused}) if refused else (0, {"said": done[0][2]})
+
+
 def cmd_mark(week: Week, args) -> tuple[int, dict]:
     slot = pick(week, args)
     if not slot.get("specId"):
@@ -667,6 +954,16 @@ def parser() -> argparse.ArgumentParser:
     t.add_argument("--file", type=Path, required=True, help="the topics (see above)")
     t.set_defaults(run=cmd_topics)
     commands.add_parser("ok", parents=[common], help="the creator approved the topics").set_defaults(run=cmd_ok)
+    some = argparse.ArgumentParser(add_help=False)
+    some.add_argument("--day", type=weekdays, help="only these weekdays, e.g. sun,tue (default: the whole week)")
+    b = commands.add_parser("build", parents=[common, some], help="script.md and fill.json of every post become posts in the creator's look")
+    b.add_argument("--style", help="a ready look the creator named for this week, e.g. notebook")
+    b.set_defaults(run=cmd_build, long=True)
+    commands.add_parser("export", parents=[common, some], help="the pictures of the posts, side by side").set_defaults(run=cmd_export, long=True)
+    commands.add_parser("check", parents=[common, some], help="is each post ready to send").set_defaults(run=cmd_check, long=True)
+    u = commands.add_parser("budget", parents=[common, some], help="one team_budget.py command on every open post")
+    u.add_argument("words", nargs="+", help="its command, e.g. dispatch cs-arabic-editor")
+    u.set_defaults(run=cmd_budget)
     m = commands.add_parser("mark", parents=[common], help="move one post along")
     which = m.add_mutually_exclusive_group(required=True)
     which.add_argument("--slot", help="its id, e.g. w5-1")
@@ -680,14 +977,48 @@ def parser() -> argparse.ArgumentParser:
     return root
 
 
+@contextlib.contextmanager
+def held(brand, wait: float = 5.0):
+    """The brand's lock, after a short wait for another command that is about to finish."""
+    until = time.monotonic() + wait
+    with contextlib.ExitStack() as stack:
+        while True:
+            try:
+                stack.enter_context(paths.brand_lock(brand))
+                break
+            except CSError:
+                if time.monotonic() >= until:
+                    raise
+                time.sleep(0.1)
+        yield
+
+
+def move(week: Week, moves: dict[str, str]) -> str:
+    """What a long command found, written into the plan as it is now. Returns the next step."""
+    record = week.need_record()
+    slots = week.slots(record["from"], record["to"])
+    for slot in slots:
+        if slot.get("specId") in moves and slot["status"] != "posted":
+            slot["status"] = moves[slot["specId"]]
+            week.touch(slot)
+    week.save()
+    return next_step(week, slots)
+
+
 def main(argv=None) -> int:
     try:
         args = parser().parse_args(argv)
     except SystemExit as exc:
         return int(exc.code or 0)
     try:
-        with paths.brand_lock(args.brand):
-            code, out = args.run(Week(args.brand, args.today), args)
+        if getattr(args, "long", False):    # minutes of work: the brand is held only while the result is written
+            week = Week(args.brand, args.today)
+            code, out = args.run(week, args)
+            with held(args.brand):
+                out["next"] = move(Week(args.brand, args.today), week.moves)
+        else:
+            with held(args.brand):
+                code, out = args.run(Week(args.brand, args.today), args)
     except (P.Fail, CSError) as exc:
         code = getattr(exc, "exit_code", None) or {"E_CONFLICT": 75, "E_USAGE": 64}.get(exc.code, 65)
         sys.stderr.write(f"cs-error: {exc.code}: {exc}\n")

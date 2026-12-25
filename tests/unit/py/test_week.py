@@ -9,6 +9,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 import b7_support as support
 
@@ -36,8 +37,11 @@ REACH = {"intent": "reach", "architecture": "story", "family": "P13", "cta": "qu
 STEPS = {"intent": "save", "architecture": "steps", "family": "P14", "cta": "save"}
 
 
+OTHERS = [{"title": "كوباية الصبح ناقصها إيه؟", "family": "F18", "free": "سؤال عن عادة"}, {"title": "البن بيقولك حاجة", "family": "F19", "free": "شخصية"}]
+
+
 def topic(title, source="claude", kind=SAVE, **why):
-    return dict(kind, title=title, why=dict({"source": source}, **why))
+    return dict(kind, title=title, free="من سؤال الزباين", others=OTHERS, why=dict({"source": source}, **why))
 
 
 class WeekCase(unittest.TestCase):
@@ -47,6 +51,22 @@ class WeekCase(unittest.TestCase):
         self.root = Path(folder.name)
         self.brand = self.root / "brands" / "raihan" / "brand.json"
         self.put(self.brand, BRAND)
+        self.ran, self.answers, real = [], {"hook_features": self.good_hooks}, week.Week.tool
+
+        def tool(this, skill, name, *args):
+            """The other skills' scripts: a test says what each one answers, or "real" for the script itself."""
+            words = [str(a) for a in args]
+            self.ran.append((name, words))
+            answer = self.answers.get(name, {})
+            if answer == "real":
+                return real(this, skill, name, *args)
+            return answer(words) if callable(answer) else (0, answer, "")
+
+        self.enterContext(patch.object(week.Week, "tool", tool))
+
+    def good_hooks(self, words):
+        rows = json.loads(Path(words[words.index("--batch") + 1]).read_text(encoding="utf-8"))
+        return 0, {"results": [{"id": r["id"], "failed": []} for r in rows]}, ""
 
     def put(self, file, data):
         file.parent.mkdir(parents=True, exist_ok=True)
@@ -188,6 +208,21 @@ class Topics(WeekCase):
         self.put(self.root / "posts" / "raihan" / "post-20261201-0001" / "spec.json", spec)
         self.refused(lambda ids, g: None, "same topic")
 
+    def test_every_headline_is_checked_before_the_creator_reads_it(self):
+        self.answers["hook_features"] = "real"
+        weak = "90% من الناس بتحرق البن"
+        self.refused(lambda ids, g: g[ids[2]].update(title=weak), "without a source")
+        self.refused(lambda ids, g: g[ids[2]].update(others=[OTHERS[0], dict(OTHERS[1], title=weak)]), "without a source")
+        self.refused(lambda ids, g: g[ids[2]].pop("others"), "others")
+        self.refused(lambda ids, g: g[ids[2]].update(others=[OTHERS[0], dict(OTHERS[0])]), "different")
+        ids = self.ids()
+        good = self.good(ids)
+        good[ids[2]] = topic(weak, "user", STEPS, text=weak)
+        self.assertEqual(self.topics(good)[0], 0, "the creator's own headline stays as they wrote it")
+        slot = next(s for s in self.plan()["slots"] if s["id"] == ids[2])
+        self.assertEqual([o["title"] for o in slot["others"]], [o["title"] for o in OTHERS])
+        self.assertEqual(week.P.schema_errors(self.plan()), [])
+
     def test_unknown_names_are_refused(self):
         self.refused(lambda ids, g: g.update({"w9-9": topic("أي حاجة")}), "w9-9")
         self.refused(lambda ids, g: g[ids[0]].update(idea="i77"), "i77")
@@ -199,7 +234,7 @@ class Topics(WeekCase):
         plan["ideaBank"].append({"id": "i9", "text": "تخزين البن", "source": "user"})
         self.put(self.brand.parent / "plans" / "plan-2026-12.json", plan)
         good = self.good(ids)
-        good[ids[2]] = dict(STEPS, title="3 حاجات بتسرق ريحة البن", idea="i9")
+        good[ids[2]] = dict(STEPS, title="3 حاجات بتسرق ريحة البن", idea="i9", others=OTHERS)
         code, got, _ = self.topics(good)
         self.assertEqual(code, 0, got)
         self.assertIn("من أفكارك: تخزين البن", got["card"])
@@ -210,7 +245,7 @@ class Topics(WeekCase):
         self.assertEqual(self.topics(self.good(ids))[0], 0)
         bank = lambda: [i["text"] for i in self.plan()["ideaBank"]]
         self.assertNotIn("تخزين البن", bank())
-        self.assertEqual(self.topics({ids[2]: dict(STEPS, title="البن بيخاف من إيه؟", why={"source": "claude"})})[0], 0)
+        self.assertEqual(self.topics({ids[2]: topic("البن بيخاف من إيه؟", "claude", STEPS)})[0], 0)
         self.assertIn("تخزين البن", bank(), "its day went to another topic")
         self.assertEqual(self.topics({ids[2]: topic("3 حاجات بتسرق ريحة البن", "user", STEPS, text="ثلاث حاجات")})[0], 0)
         self.call("open", today="2026-12-30")
@@ -224,7 +259,7 @@ class Topics(WeekCase):
         self.assertEqual(code, 0, got)
         self.assertIn("4. **الخميس 31 ديسمبر:** أرابيكا ولا روبوستا في كيسك؟", got["card"])
         self.assertNotIn("احتياطي", got["card"])
-        code, got, _ = self.topics({ids[1]: None, ids[2]: dict(SEND, title="البن بيخاف من إيه؟", why={"source": "claude"})})
+        code, got, _ = self.topics({ids[1]: None, ids[2]: topic("البن بيخاف من إيه؟", "claude", SEND)})
         self.assertEqual(code, 0, got)
         self.assertEqual([s["title"] for s in self.call("open")[1]["slots"]], ["ليه قهوتك بتطلع مرة؟", "البن بيخاف من إيه؟", "أرابيكا ولا روبوستا في كيسك؟"])
         self.assertNotIn(ids[1], [s["id"] for s in self.plan()["slots"]])
@@ -265,6 +300,9 @@ class Going(WeekCase):
             self.assertEqual(self.call("mark", "--slot", i, "--status", status)[0], 0)
         got = self.call("open", today="2026-12-28")[1]
         self.assertEqual((got["week"]["from"], got["next"], len(got["slots"])), ("2026-12-26", "write", 4))
+        self.assertEqual(self.call("mark", "--slot", ids[2], "--status", "scripted")[0], 0)
+        self.assertEqual(self.call("mark", "--slot", ids[3], "--status", "scripted")[0], 0)
+        self.assertEqual(self.call("open", today="2026-12-28")[1]["next"], "design")
         for i in ids[1:]:
             self.call("mark", "--slot", i, "--status", "exported")
         got = self.call("open", today="2026-12-28")[1]
@@ -285,6 +323,194 @@ class Going(WeekCase):
         self.assertEqual((code, got["date"]), (0, "2027-01-03"))
         self.assertEqual([s["status"] for s in self.plan("2027-01")["slots"] if s["date"] == "2027-01-03"], ["posted"])
         self.assertEqual(self.call("mark", "--day", "sun", "--status", "done", today="2026-12-28")[0], 64)
+
+
+class Making(WeekCase):
+    """The posts of an approved week, made together: what one post lacks never holds the others."""
+
+    def setUp(self):
+        super().setUp()
+        self.slots = self.started()
+        self.folders = [Path(s["post"]) for s in self.call("open")[1]["slots"]]
+        self.titles = [s["title"] for s in self.plan()["slots"] if s.get("why")]
+        for f in self.folders:
+            (f / "script.md").write_text("x", encoding="utf-8")
+            self.put(f / "fill.json", {})
+        self.answers.update(script_to_spec=self.write, spec_edit=self.hook, validate={"qa": {"results": []}})
+        self.answers["identity"] = lambda words: (0, {"pages": [{"id": "s04", "status": "needs-design"}, {"id": "s02", "status": "template"}], "guessed": []}, "")
+
+    def cover(self, folder):
+        return self.titles[self.folders.index(folder)]
+
+    def write(self, words):
+        if "--script" in words:
+            folder = Path(words[words.index("--out") + 1])
+            slides = [{"id": f"s0{n}", "type": kind} for n, kind in enumerate(("cover", "rehook", "step", "step", "compare", "cta"), 1)]
+            slides[0]["headline"] = self.cover(folder)
+            self.put(folder / "spec.json", {"id": folder.name, "brand": {"slug": "raihan"}, "slides": slides})
+        return 0, {"exit": 0}, ""
+
+    def hook(self, words):
+        if "apply" in words:
+            spec = Path(words[words.index("--spec") + 1])
+            data = json.loads(spec.read_text(encoding="utf-8"))
+            data["hook"] = json.loads(Path(words[words.index("--file") + 1]).read_text(encoding="utf-8"))["post"]["hook"]
+            self.put(spec, data)
+        return 0, {}, ""
+
+    def calls(self, name, *having):
+        return [words for n, words in self.ran if n == name and set(having) <= set(words)]
+
+    def spec(self, n):
+        return json.loads((self.folders[n] / "spec.json").read_text(encoding="utf-8"))
+
+    def test_the_words_become_posts_in_the_order_of_their_days(self):
+        brand = json.loads(json.dumps(BRAND))
+        brand["ext"] = {"identity": {"id": "raihan-1", "rev": 1, "hash": "0" * 16}}
+        self.put(self.brand, brand)
+        code, got, err = self.call("build")
+        self.assertEqual((code, err, got["next"]), (0, "", "design"), got)
+        dressed = self.calls("identity", "compile")
+        self.assertEqual([Path(w[w.index("--spec") + 1]).parent for w in dressed], self.folders)
+        self.assertTrue(all("--brand" in w for w in dressed))
+        by_hand = [w[w.index("--signature") + 1] for w in dressed]
+        self.assertFalse([1 for a, b in zip(by_hand, by_hand[1:]) if a == b], "neighbours do not put the hand-made slide in the same place")
+        self.assertEqual([(p["signature"], p["toDraw"]) for p in got["posts"]], [(s, ["s04"]) for s in by_hand])
+        hook = self.spec(0)["hook"]
+        self.assertEqual((hook["cover"], hook["family"], [o["cover"] for o in hook["alternates"]]), (self.titles[0], "P11", [o["title"] for o in OTHERS]))
+        self.assertEqual(self.calls("script_to_spec", "--script")[0][-4:], ["--intent", "save", "--brand", str(self.brand)])
+        self.assertEqual({s["status"] for s in self.plan()["slots"] if s.get("specId")}, {"scripted"})
+        self.ran.clear()
+        self.assertEqual(self.call("build")[0], 0)
+        self.assertEqual(self.calls("script_to_spec"), [], "words that did not change are not imported again")
+
+    def test_a_creator_without_a_look_gets_one_look_for_the_whole_week(self):
+        def identity(words):
+            if words[0] == "propose":
+                self.put(Path(words[words.index("--out") + 1]) / "1.identity.json", {})
+            return 0, {"pages": []}, ""
+
+        self.answers["identity"] = identity
+        code, got, _ = self.call("build")
+        self.assertEqual((code, len(self.calls("identity", "propose"))), (0, 1))
+        self.assertEqual({w[w.index("--file") + 1] for w in self.calls("identity", "compile")}, {got["look"]})
+        self.call("build")
+        self.assertEqual(len(self.calls("identity", "propose")), 1, "the look the week started with stays")
+
+    def test_a_named_look_is_worn_as_it_is(self):
+        code, got, _ = self.call("build", "--style", "notebook")
+        self.assertEqual((code, self.calls("identity")), (0, []))
+        self.assertTrue(all("notebook" in w for w in self.calls("script_to_spec", "--script")))
+        self.assertEqual(got["posts"][0]["toDraw"], ["s02", "s04", "s05"], "every inner slide but the hand-made one")
+
+    def test_what_one_post_lacks_does_not_hold_the_others(self):
+        (self.folders[1] / "script.md").unlink()
+        self.titles[2] = "عنوان تاني خالص"
+        self.answers["validate"] = lambda words: (2 if str(self.folders[3]) in words[1] else 0, {"qa": {"results": [
+            {"sev": "BLOCK", "slide": "s03", "rule": "C3.words", "msg": {"en": "too long"}}] if str(self.folders[3]) in words[1] else []}}, "")
+        code, got, _ = self.call("build")
+        self.assertEqual(code, 1)
+        said = {p["slot"]: " ".join(p.get("problems", [])) for p in got["posts"]}
+        self.assertEqual(said[self.slots[0]], "")
+        for slot, words in zip(self.slots[1:], ("script.md", "3 حاجات بتسرق ريحة البن", "s03")):
+            self.assertIn(words, said[slot])
+        self.assertEqual([s["status"] for s in self.plan()["slots"] if s.get("specId")], ["scripted", "angled", "angled", "angled"])
+
+    def built(self):
+        self.assertEqual(self.call("build")[0], 0)
+        self.ran.clear()
+
+    def kit(self, folder, *rows):
+        self.put(folder / "kit" / "qa-report.json", {"results": [dict(zip(("sev", "slide", "rule"), r), msg={"en": "why"}) for r in rows]})
+
+    def test_one_export_that_fails_does_not_stop_the_others(self):
+        self.built()
+
+        def export(words):
+            folder = Path(words[words.index("--post") + 1])
+            n = self.folders.index(folder)
+            if n == 1:
+                return (70, {}, "the export did not finish") if words[words.index("--timeout") + 1] == "120" else (1, {"state": "pending"}, "")
+            if n == 2:
+                return 70, {}, "no browser"
+            self.kit(folder, *([("FIX", "s03", "D2.overflow")] if n == 3 else [("NOTE", "s03", "D9")]))
+            return 1, {"state": "pending", "needsAlt": ["s01"]}, ""
+
+        self.answers["publish_kit"] = export
+        code, got, err = self.call("export")
+        self.assertEqual((code, err), (1, ""))
+        self.assertEqual([p["state"] for p in got["posts"]], ["ready", "ready", "failed", "fix"])
+        self.assertIn("no browser", got["posts"][2]["problems"][0])
+        self.assertIn("s03 D2.overflow", got["posts"][3]["problems"][0])
+        limits = [w[w.index("--timeout") + 1] for w in self.calls("publish_kit", "export")]
+        self.assertEqual(limits, ["120"] * 4 + ["360"] * 2, "a second try comes after the others, with more time")
+        self.assertEqual([s["status"] for s in self.plan()["slots"] if s.get("specId")], ["designed", "designed", "scripted", "designed"])
+        self.assertEqual(self.call("export", "--day", "wed")[1]["posts"][0]["slot"], self.slots[2])
+
+    def ready(self, **board):
+        """The other scripts, on posts that have nothing wrong."""
+        def kit(words):
+            if words[0] == "status":
+                return (0, {"state": "current"}, "")
+            return 0, {"ok": True, "code": "c-" + Path(words[words.index("--post") + 1]).name}, ""
+
+        self.answers.update(publish_kit=kit, board_check=lambda words: (0, {"findings": board.get(Path(words[words.index("--spec") + 1]).parent.name, [])}, ""))
+
+    def test_a_clean_post_is_ready_and_the_rest_say_what_they_lack(self):
+        self.built()
+        self.ready(**{self.folders[1].name: [{"where": "review-one.md", "message": "open every slide"}]})
+        code, got, err = self.call("check")
+        self.assertEqual((code, err), (1, ""))
+        self.assertEqual([bool(p.get("problems")) for p in got["posts"]], [False, True, False, False])
+        self.assertEqual(self.calls("publish_kit", "card")[0][:2], ["card", "--for-approval"])
+        self.assertEqual([s["status"] for s in self.plan()["slots"] if s.get("specId")], ["exported", "scripted", "exported", "exported"])
+        self.assertNotIn("c-post", json.dumps(got), "the card's code is never printed")
+
+    def test_new_pictures_need_new_descriptions(self):
+        self.built()
+        self.ready()
+        states = {"now": "pending"}
+        clean = self.answers["publish_kit"]
+
+        def kit(words):
+            if words[0] == "alt":
+                states["now"] = "current"
+            return (0, {"state": states["now"], "needsAlt": ["s06"]}, "") if words[0] == "status" else clean(words)
+
+        self.answers["publish_kit"] = kit
+        got = self.call("check", "--day", "sun")[1]
+        self.assertIn("alt.json", got["posts"][0]["problems"][0])
+        self.assertIn("s06", got["posts"][0]["problems"][0])
+        self.put(self.folders[0] / "alt.json", {"slides": {"s06": "صورة"}})
+        self.assertEqual(self.call("check", "--day", "sun")[0], 0)
+
+    def test_neighbours_do_not_wear_the_same_cover(self):
+        self.built()
+        self.ready()
+        same = {"slot": "photo", "assetId": "draw-1"}
+        for n in (0, 1, 3):
+            spec = self.spec(n)
+            spec["slides"][0]["media"] = same
+            self.put(self.folders[n] / "spec.json", spec)
+        got = self.call("check")[1]
+        self.assertEqual([bool(p.get("problems")) for p in got["posts"]], [False, True, False, False], "two days apart is not a neighbour")
+        self.assertIn("cover", got["posts"][1]["problems"][0])
+        for n in (0, 1):    # the creator's own picture, on every cover of theirs
+            spec = self.spec(n)
+            spec["style"] = {"identity": {"cover": {"photo": "draw-1"}}}
+            self.put(self.folders[n] / "spec.json", spec)
+        code, got, _ = self.call("check")
+        self.assertEqual((code, len(got["notes"])), (0, 1), got)
+
+    def test_a_shared_pass_is_recorded_on_every_post(self):
+        code, got, err = self.call("budget", "dispatch", "cs-arabic-editor")
+        self.assertEqual((code, err), (0, ""), got)
+        record = lambda f: json.loads((f / "team-budget.json").read_text(encoding="utf-8"))
+        self.assertEqual([[d["role"] for d in record(f)["dispatches"]] for f in self.folders], [["cs-arabic-editor"]] * 4)
+        self.assertEqual(self.call("budget", "--day", "sun", "round", "fix")[0], 0)
+        self.assertEqual([len(record(f)["rounds"]) for f in self.folders], [2, 1, 1, 1])
+        code, got, _ = self.call("budget", "round", "fix")
+        self.assertEqual((code, [p["slot"] for p in got["problems"]]), (1, [self.slots[0]]), "the first post is at its ceiling")
 
 
 if __name__ == "__main__":
