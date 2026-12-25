@@ -1,5 +1,5 @@
 /* week/edit.js · a change is drawn and measured before anybody is told it is done. What the page may do by itself is little, and it must hold: every part is
- * still there, the text still fits, no picture covers more words than before or leaves the page, and what was asked to move did move. */
+ * still there, the export has nothing against it, no picture covers more words than before or leaves the page, and what was asked to move did move. */
 
 var SLIDE_PARTS = ["kicker", "headline", "title", "sub", "body", "bullets", "items", "sides", "number", "bridge", "cta", "attribution", "media", "presenter", "anchor", "logo"];
 var inkKept = {};
@@ -80,12 +80,12 @@ function crowded(seen) {
   return sum(lines, function (a) { return sum(lines, function (b) { return a === b ? 0 : shared(a, b) / 2; }); });
 }
 
-/** What is wrong with a slide after a change that was not wrong before it, or "". */
-function spoiled(was, now) {
+/** What is wrong with a slide after a change that was not wrong before it, or "". Other words may make the letters smaller, as far as they still fit; a move may not. */
+function spoiled(was, now, words) {
   if (Object.keys(was.parts).some(function (k) { return !/-\d$/.test(k) && !now.parts[k]; })) return "gone";
-  if (was.ok && !now.ok || Object.keys(was.sizes).some(function (k) { return now.sizes[k] < was.sizes[k] * 0.9; })) return "room";
+  if (was.ok && !now.ok || now.stops.some(function (s) { return was.stops.indexOf(s) < 0; }) || !words && Object.keys(was.sizes).some(function (k) { return now.sizes[k] < was.sizes[k] * 0.9; })) return "room";
   if (covered(now, now.ink) > covered(was, was.ink) + 900 || crowded(now) > crowded(was) + 1500) return "room";
-  if (outside(now, now.lines) > outside(was, was.lines) + 300 || Object.keys(now.ink).some(function (k) { return outside(now, now.ink[k], k) > outside(was, was.ink[k] || [], k) + 900; })) return "room";
+  if (Object.keys(now.ink).some(function (k) { return outside(now, now.ink[k], k) > outside(was, was.ink[k] || [], k) + 900; })) return "room";
   return "";
 }
 
@@ -156,7 +156,7 @@ function slideEdits(pages) {
     /** Whether a change of a slide holds: "" or what is wrong with it. */
     check: async function (slot, spec, id, change) {
       var was = (await draw(slot, spec, id)).seen;
-      return spoiled(was, (await draw(slot, withChange(spec, change), id)).seen);
+      return spoiled(was, (await draw(slot, withChange(spec, change), id)).seen, Object.keys(change.slides[id]).some(function (k) { return k !== "visual"; }));
     }
   };
 }

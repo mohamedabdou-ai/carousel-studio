@@ -79,7 +79,7 @@ The page sends their answer here as a comment on it; where it cannot, they paste
 
 Send `say`, also under their comment. «تمام» approves a post, it never publishes it, and they can take it back until it is out. «انشر» counts in the chat only.
 
-`made` are the days they changed on the page itself. The post has it now: only the export and the check below are left, and `WEEK page` approves by itself what came out as they saw it.
+`made` are the days they changed on the page itself. The post has it now, and their words stay as they wrote them: only the export and the check below are left, and `WEEK page` approves by itself what came out as they saw it.
 
 `also` is what they typed around the answer. It is their own message: a change it asks for is a second `WEEK reply`, as that JSON, which adds to the notes from the page. A day named there with notes under it is out, or was dropped since: tell them these change nothing now.
 

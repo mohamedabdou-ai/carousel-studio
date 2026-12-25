@@ -1487,6 +1487,56 @@ class Changed(Answers):
         got = self.call("find", "--day", "sun")[1]
         self.assertEqual((got["approved"], "card" in got), (True, False), "they saw this on the page")
 
+    def flaws(self, *rows):
+        """The findings of a check, of (slide, rule)."""
+        texts = {"C2.title-words": "عدد كلمات عنوان السلايد 9 والحد الأقصى 6.", "D6.lone-word": "كلمة وحيدة في آخر سطر في s03.title.0.", "C9.length": "طول الكابشن 120 حرفًا والمدى المعتاد من 300 إلى 900."}
+        return [{"sev": "FIX", "gate": rule.split(".")[0], "rule": rule, **({"slide": slide} if slide else {}), "msg": {"ar": texts.get(rule, "طويل."), "en": "too long"}} for slide, rule in rows]
+
+    def test_words_they_made_longer_are_not_made_short_again(self):
+        found = self.flaws(("s03", "C2.title-words"), ("s03", "O1.ortho"), ("s05", "C2.title-words"))
+
+        def edits(words):
+            done = self.signs(words)
+            if words[0] == "apply":
+                spec = self.spec(0)
+                spec["qa"] = {"results": found}
+                self.put(self.folders[0] / "spec.json", spec)
+            return done
+
+        self.answers["spec_edit"] = edits
+        code, got, err = self.answer(self.sent((0, "edit", self.kept(0, self.TITLE), "- سلايد 5: غيّر الرسمة"), (1, "?", None), (2, "?", None), (3, "?", None)))
+        self.assertEqual((code, err, [note["slide"] for note in got["edits"][0]["notes"]]), (0, "", ["s05"]), got)
+        self.assertEqual([words[1] for words in self.calls("spec_edit", "keep")], ["C2.title-words@s03"], "the length of what they changed, not a spelling mistake and not another slide")
+
+    def test_a_flaw_they_saw_and_approved_stops_nothing(self):
+        found = self.flaws(("s03", "D6.lone-word"), ("s03", "D6.lone-word"), (None, "C9.length"))
+
+        def export(words):
+            if words[0] != "export":
+                return self.kit_says(words) if words[0] == "status" or "--same" in words else (0, {"ok": True}, "")
+            self.put(Path(words[words.index("--post") + 1]) / "kit" / "qa-report.json", {"results": found})
+            return 1, {"state": "current"}, ""
+
+        self.answer(self.sent((0, "ok", self.kept(0, self.TITLE)), (1, "ok", None), (2, "?", None), (3, "?", None)))
+        self.answers.update(publish_kit=export, spec_edit=lambda words: (1, {"exit": 1}, "") if words[0] == "claim" else self.signs(words))       # saved, with a flaw left
+        states = lambda: {p["day"]: p["state"] for p in self.call("export")[1]["posts"]}
+        got = states()
+        self.assertEqual(list(got.values()), ["ready", "ready", "fix", "fix"], "both are approved as they are; nobody has seen the others yet")
+        self.assertNotIn("problems", self.call("check", "--day", "sun,wed")[1]["posts"][0])
+        self.assertEqual(self.spec(0)["ext"].get("openNotes"), ["سلايد 3: كلمة وحيدة في آخر سطر.", "طول الكابشن 120 حرفًا والمدى المعتاد من 300 إلى 900."])
+        self.assertNotIn("openNotes", self.spec(2)["ext"], "this one is still to be corrected")
+        spec = self.spec(0)
+        spec["ext"]["openNotes"] = ["سلايد 3 فيه كلمة لوحدها تحت", "الكابشن قصير"]
+        self.put(self.folders[0] / "spec.json", spec)
+        self.call("check", "--day", "sun")
+        self.assertEqual(self.spec(0)["ext"]["openNotes"], ["سلايد 3 فيه كلمة لوحدها تحت", "الكابشن قصير"], "a sentence that is there already stays")
+        self.put(self.folders[2] / "spec.json", {**self.spec(2), "ext": {**self.spec(2)["ext"], "openNotes": ["سلايد 5 كلامه كتير"]}})
+        self.assertEqual([p.get("approved") for p in self.show()["posts"]], [True, None])
+        self.assertEqual([p["check"] for p in self.drawn()["posts"]], [[], ["سلايد 5 كلامه كتير"]], "nothing to look at in what they approved")
+        spec["slides"][2]["title"] = "عنوان غيره"
+        self.put(self.folders[0] / "spec.json", spec)
+        self.assertEqual(list(states().values())[0], "fix", "something else than they approved")
+
     def test_when_all_is_approved_the_page_has_nothing_to_ask(self):
         self.answer(self.sent((0, "ok", self.kept(0, self.DOWN)), (1, "ok", None), (2, "ok", None), (3, "ok", None)))
         self.exported(0)

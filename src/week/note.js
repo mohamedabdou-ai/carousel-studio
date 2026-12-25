@@ -4,7 +4,7 @@
 /** `on`: {answers, live, pages, store, link() the chat can be reached from here, send(slot), changed(slot, key) something about a post looks different}. */
 function noteTaker(on) {
   var edits = on.pages ? slideEdits(on.pages) : null, answers = on.answers, trial = null, peek = "", boxes = {}, turn = Promise.resolve(), typed = 0, alone = false;
-  var jobs = {};      // what became of a note: {note, how}, how being "doing" with what stops that, or why the page did not do it, or "sent"
+  var jobs = {};      // what became of a note: {note, how}, how being "doing" with what stops that, or why the page did not do it, {why} in the words of a rule, or "sent"
 
   function can(slot) { return !!(edits && on.live.posts[slot]); }
   function done(slot) { return withChange(on.live.posts[slot].spec, changeOf(answers[slot].made)); }
@@ -23,22 +23,35 @@ function noteTaker(on) {
     if (moves === "back") return { back: true };
     return Object.assign({ slot: slot, key: key, note: note, move: moves[moves.length - 1] }, await edits.move(slot, spec, key, moves));
   }
-  /** Claude's turn: "" when it is done, or why it is not. An answer to what is not asked any more, or about a slide that was changed meanwhile, is left. */
+  /** What is against a change, {how, because: the same for Claude}, or null: a rule of the export that the post did not break before, or no room on the slide. */
+  async function against(slot, spec, key, change) {
+    function at(f) { return [f.rule, f.slide, f.el].join(" "); }
+    var was = on.pages.blocks(slot, spec).map(at), broken = on.pages.blocks(slot, withChange(spec, change)).filter(function (f) { return was.indexOf(at(f)) < 0; });
+    if (broken.length) return { how: { why: broken[0].msg }, because: broken.map(function (f) { return f.msg.en; }) };
+    return key !== "caption" && await edits.check(slot, spec, key, change) ? { how: "room", because: ["The text does not fit in its place any more, or a picture covers words or leaves the slide."] } : null;
+  }
+  /** Claude's turn: "" when it is done, or why it is not. What cannot stand goes back once with the reason. An answer to what is not asked any more, or about a
+   *  slide that was changed meanwhile, is left. */
   async function ask(slot, key, note, job) {
     var stands = function () { return JSON.stringify([written(slot, key), (lastOf(slot, key) || {}).at]); }, was = stands();
-    var spec = done(slot), sample = alone ? null : await useCap("sample"), raw, change;
+    var spec = done(slot), sample = alone ? null : await useCap("sample"), raw, change, held = null, wrong;
     if (!sample || key === "caption" && !on.words(slot)) return "chat";
     var parts = key === "caption" ? [] : await edits.parts(slot, spec, key), before = answers[slot].made.filter(function (m) { return m.key === key; }).map(function (m) { return m.note; });
-    try { raw = await sample.json(askText(spec, key, note, before, parts), { cache: false, signal: job.stop.signal }); }
-    catch (e) {
-      alone = /^(?:not_granted|sampling_disabled|not_declared|capability_disabled|capability_removed)$/.test(e && e.code);
-      return alone ? "chat" : "failed";
+    for (;;) {
+      try { raw = await sample.json(askText(spec, key, note, { earlier: before, parts: parts, limits: on.pages.limits(spec, key), held: held }), { cache: false, signal: job.stop.signal }); }
+      catch (e) {
+        alone = /^(?:not_granted|sampling_disabled|not_declared|capability_disabled|capability_removed)$/.test(e && e.code);
+        return alone ? "chat" : "failed";
+      }
+      change = readAnswer(raw, key, spec, parts.map(function (p) { return p.name; }), note);
+      if (!change) return held ? held.how : "chat";
+      wrong = await against(slot, spec, key, change);
+      if (job.stop.signal.aborted || stands() !== was) return "";
+      if (!wrong) break;
+      if (held) return wrong.how;
+      held = { answer: raw.change, because: wrong.because, how: wrong.how };
     }
-    change = readAnswer(raw, key, spec, parts.map(function (p) { return p.name; }), note);
-    if (!change) return "chat";
-    if (key !== "caption" && await edits.check(slot, spec, key, change)) return "room";
-    if (job.stop.signal.aborted || stands() !== was) return "";
-    keepMade({ slot: slot, key: key, note: note, change: change });
+    keepMade({ slot: slot, key: key, note: note, change: change, less: !!held });
     return "";
   }
   /** What came of a question, or "failed" when it takes too long or is taken back. */
@@ -118,13 +131,13 @@ function noteTaker(on) {
     box.area.readOnly = doing(id);
     if (box.go) box.go.disabled = doing(id);
     clear(box.state);
-    function say(mark, what) { box.state.append(h("p", null, mark, h("span", { html: bidi(t(what)) }))); box.state.append.apply(box.state, Array.prototype.slice.call(arguments, 2).filter(Boolean)); }
+    function say(mark, what) { box.state.append(h("p", null, mark, h("span", { html: bidi(t(what, { why: job && job.why ? msgOf(job.why) : "" })) }))); box.state.append.apply(box.state, Array.prototype.slice.call(arguments, 2).filter(Boolean)); }
     var back = act(t("week.undo"), function () { undo(slot, key); });
     if (doing(id)) say(h("span", { class: "ui-spinner" }), "week.doing");
     else if (tried(slot, key)) say(icon("circle-check"), "week.tried", back);
     else if (job === "failed") say(null, "week.not-reached", act(t("week.retry"), function () { carryOut(slot, key); }));
     else if (job === "sent") say(icon("circle-check"), "week.note.sent");
-    else if (job) say(null, job === "room" ? "week.no-room" : "week.for-claude", on.link() ? act(t("week.now-please"), function () { on.send(slot); }) : null);
+    else if (job) say(null, job.why ? "week.refused" : job === "room" ? "week.no-room" : "week.for-claude", on.link() ? act(t("week.now-please"), function () { on.send(slot); }) : null);
     else if (last) say(icon("circle-check"), last.less ? "week.done.less" : "week.done", act(t(peek === id ? "week.after" : "week.before"), function () { peek = peek === id ? "" : id; touched(slot, key); }), back);
   }
   function box(slot, key, label) {

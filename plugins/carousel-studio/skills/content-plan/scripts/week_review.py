@@ -297,6 +297,14 @@ class Review:
         return "edit" if "edit" in said else "reply" if not all(said) else "publish"
 
 
+def agreed(week, slot: dict) -> bool:
+    """Whether a post is exactly what the creator last said yes to, with what a check would rather have otherwise: they saw it and left it."""
+    review = Review.of(week, slot)
+    row = review.shown(slot) if review else {}
+    yes = row.get("yes") or (content_shown(row) if row.get("answer") == "ok" else "")
+    return bool(yes) and yes == content_now(week, slot)
+
+
 # ------------------------------------------------------------------ the page
 def before_each(slides: list, others) -> dict:
     """The slide in front of each one, among those that are in both posts."""
@@ -358,7 +366,7 @@ def page(week, record: dict, slots: list[dict], left: list[dict], standalone: bo
     number, posts, told, undone = len(review.rounds), [], [], []
     for slot, now in zip(slots, looks):
         row, ok = now["page"], kept[slot["id"]].get("answer") == "ok"
-        row.update(slot=slot["id"], v=now["v"], day=day(week, slot), when=clock(week, slot), ok=ok)
+        row.update(slot=slot["id"], v=now["v"], day=day(week, slot), when=clock(week, slot), ok=ok, check=[] if ok else row["check"])
         if "from" in kept[slot["id"]]:
             row["from"] = kept[slot["id"]]["from"]
         before = review.base(slot)
@@ -572,6 +580,10 @@ def reply(week, record: dict, slots: list[dict], file: Path, data: Path | None =
         wrong = week.edit(slot, "apply", change)[2] if change else ""
         if wrong:
             return "", wrong
+        spec = week.post(slot) / "spec.json"
+        for r in (paths.read_json(spec).get("qa") or {}).get("results") or []:      # how long their own words are is theirs to say
+            if r["sev"] == "FIX" and r["gate"] in ("C1", "C2") and r.get("slide") in change.get("slides", {}) and not r.get("overridden"):
+                week.tool("carousel-create", "spec_edit", "keep", f"{r['rule']}@{r['slide']}", "--spec", spec, "--brand", week.file)
         for key in ("made", "yes", "answer", "notes"):
             row.pop(key, None)
         row["heard"] = C.heard(said, made_there.get(slot["id"]))

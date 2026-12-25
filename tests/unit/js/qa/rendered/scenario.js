@@ -443,6 +443,16 @@
   await runCase("clipped-icon", [makeSlide("s01", "item", { extra: iconClip })], null, null, { gates: ["D2"] });
   await runCase("clipped-shape", [makeSlide("s01", "item", { free: true, extra: shapeClip })], null, null, { gates: ["D2"] });
   await runCase("unclipped-icon", [makeSlide("s01", "item", { extra: iconClip.replace('width:80px;height:80px', 'width:110px;height:110px') })], null, null, { gates: ["D2"] });
+  // A person who was moved by the creator, 71px under the edge of the slide; then so far that the face is cut; then a card's picture of them, and another one.
+  var clipOpts = { gates: ["D2"] }, moved = { visual: { place: { presenter: { y: 72 }, media: { y: 72 } } } }, onSlide = function (type, more) { return { slides: [Object.assign({ id: "s01", type: type }, more)] }; };
+  await runCase("person-moved", [personSlide("s01", "thinking", "", "top:950px")], null, onSlide("item", moved), clipOpts);
+  await runCase("person-moved-far", [personSlide("s01", "thinking", "", "top:1100px")], null, onSlide("item", moved), clipOpts);
+  await runCase("person-as-drawn", [personSlide("s01", "thinking", "", "top:950px")], null, onSlide("item"), clipOpts);
+  var inCard = function (id) { return '<div style="overflow:hidden;height:300px;width:300px"><div data-picture="' + id + '" style="position:relative;top:72px;width:300px;height:300px"><img width="100" height="100" style="width:100%;height:100%;object-fit:contain" ' +
+    "src=\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='100' height='100'%3E%3Crect width='100' height='100' fill='gray'/%3E%3C/svg%3E\"></div></div>"; };
+  var ownPerson = { style: { identity: { cover: { photo: "me", photoKind: "person" } } } };
+  await runCase("person-in-card", [makeSlide("s01", "cta", { free: true, extra: inCard("me") })], null, Object.assign(onSlide("cta", moved), ownPerson), clipOpts);
+  await runCase("drawing-in-card", [makeSlide("s01", "cta", { free: true, extra: inCard("kettle") })], null, Object.assign(onSlide("cta", moved), ownPerson), clipOpts);
   await runCase("orphan-connector", [makeSlide("s01", "cover", { headHtml: w(["عنوان", "واضح"]) + '<br>' + w(["في"]) })], null, null, { gates: ["D6"] });
   await runCase("joined-connector", [makeSlide("s01", "cover", { heroPx: 120, headHtml: w(["عنوان"]) + '<br>' + w(["في", "التصميم"]) })], null, null, { gates: ["D6"] });
   // Only one letter range paints. The isolate controls have zero ink.

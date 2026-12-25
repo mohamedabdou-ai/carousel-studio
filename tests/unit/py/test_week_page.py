@@ -206,7 +206,7 @@ class Live(PageCase):
 
     def test_the_page_carries_the_post_and_the_engine_that_draws_it(self):
         page = self.built(self.live())
-        self.assertEqual(self.chunks(page), ["core", "art", "visual", "week"])
+        self.assertEqual(self.chunks(page), ["core", "qa", "art", "visual", "week"])
         self.assertEqual((self.asked, self.data(page, "cs-week-pictures")), ([], {}), "no picture was made")
         live = self.data(page, "cs-week-live")
         self.assertEqual([s["id"] for s in live["posts"]["w5-1"]["spec"]["slides"]], [s["id"] for s in self.spec["slides"]])
@@ -226,7 +226,7 @@ class Live(PageCase):
         post = self.post(source=self.live()["spec"])
         post["slides"][0].update(file=self.picture("new one"), was=first)
         page = self.built(post, round=2)
-        self.assertEqual(self.chunks(page), ["core", "art", "visual", "week"])
+        self.assertEqual(self.chunks(page), ["core", "qa", "art", "visual", "week"])
         slides, live = self.data(page, "cs-week")["posts"][0]["slides"], self.data(page, "cs-week-live")
         self.assertEqual([slides[0]["was"], {s["pic"] for s in slides} | {first}], [first, set(self.data(page, "cs-week-pictures"))], "it shows its pictures until something changes")
         self.assertEqual((sorted(live["posts"]["w5-1"]), live["posts"]["w5-1"]["spec"]["slides"][1]["id"]), (["brand", "spec"], "s02"))

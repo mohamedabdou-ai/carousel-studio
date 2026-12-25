@@ -1127,7 +1127,7 @@ for (const [label, viewport] of [["phone", { width: 390, height: 844 }], ["deskt
     eq(await touched(), [], "the page restyles a slide of the post");
   });
   if (realEngine) await scenario(`${label}: the week: a note changes the slide while it is typed, Claude does what takes thought, one tap sends the answer`, viewport, async (page) => {
-    await page.addInitScript(() => { window.__onNote = (note) => (/سؤال/.test(note) ? { change: { title: "أداة ==الكتابة==؟" } } : /أقصر/.test(note) ? { change: { cta: "احفظ البوست." } } : { chat: true }); });
+    await page.addInitScript(() => { window.__onNote = (note, asked) => (window.__asked = asked) && (/الهامش/.test(note) ? { change: { place: { "headline-2": { x: 60 } } } } : /أطول|كلها/.test(note) ? { change: { headline: /أطول/.test(note) && /<because>.*limit is 6/.test(asked) ? "أدوات ==مجانية== لكل مصمم مبتدئ" : "أدوات ==مجانية== لكل مصمم لسه بيبدأ من البيت" } } : /سؤال/.test(note) ? { change: { title: "أداة ==الكتابة==؟" } } : /أقصر/.test(note) ? { change: { cta: "احفظ البوست." } } : { chat: true }); });
     const open = async (mock) => { await page.goto(base + "/week-live.html?mock=" + mock + "#w5-2"); await page.waitForSelector(".wk-post"); await page.waitForFunction(() => !document.querySelector(".is-loading")); };
     const slide = (n) => page.locator(".wk-strip > figure").nth(n - 1), state = (where = ".wk-ask") => page.locator(where + " .wk-state");
     const high = () => slide(1).evaluate((f) => { const a = f.querySelector(".ui-frame").getBoundingClientRect(), b = f.querySelector('[data-slot="headline"]').getBoundingClientRect(); return Math.round((b.top - a.top) / a.width * 1080); });
@@ -1157,6 +1157,25 @@ for (const [label, viewport] of [["phone", { width: 390, height: 844 }], ["deskt
     await state().getByText("بقت إزاي؟").click();
     await page.waitForSelector(".wk-strip > .is-new");
     await stands(now, "and as it is");
+    // Words that the export would refuse never stand on the slide: Claude hears the rule once, and after that they do.
+    const headline = () => slide(1).locator('[data-slot="headline"]').innerText().then((x) => x.replace(/\s+/g, " ").trim()), before = await headline();
+    await page.locator(".wk-ask textarea").fill("خلي العنوان أطول");
+    await page.keyboard.press("Enter");
+    await state().getByText("اتعدّلت على قد المكان الفاضي.").waitFor({ timeout: 8000 });
+    eq(await headline(), "أدوات مجانية لكل مصمم مبتدئ", "the answer that keeps to the rule");
+    eq(await page.evaluate(() => /<limits>(.*)<\/limits>/.exec(window.__asked)[1].match(/than [^.]*?\d+/g).map((x) => +x.match(/\d+$/)[0])), [6, 12], "how much a cover holds");
+    if (label === "phone") await page.waitForFunction(() => !document.querySelector(".is-typing"));
+    await state().getByText("رجّعها").click();
+    await page.locator(".wk-ask textarea").fill("اكتب الجملة دي كلها");
+    await page.keyboard.press("Enter");
+    await state().getByText(/عدد كلمات عنوان الغلاف.*8.*والحد الأقصى.*6.*غيّر ملاحظتك/).waitFor({ timeout: 8000 });
+    eq(await headline(), before, "nothing changed");
+    // Neither does a place that it would refuse: a line that stands at the margin already.
+    await page.locator(".wk-ask textarea").fill("خلي السطر التاني يدخل في الهامش");
+    await page.keyboard.press("Enter");
+    await state().getByText(/^مفيش مكان ليها هنا/).waitFor({ timeout: 8000 });
+    await page.locator(".wk-ask textarea").fill("");
+    if (label === "phone") await putAway(page);
     await go(4);
     await page.locator(".wk-ask textarea").fill("خلي العنوان سؤال");
     await page.keyboard.press("Enter");

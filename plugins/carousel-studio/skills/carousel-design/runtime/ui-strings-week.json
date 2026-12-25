@@ -419,6 +419,13 @@
    "msa-white": "الشريحة السابقة",
    "en": "Previous slide"
   },
+  "week.refused": {
+   "eg": "{why} غيّر ملاحظتك، أو سيبها تتبعت لـClaude مع ردّك.",
+   "gulf": "{why} غيّر ملاحظتك، أو خلّها تنرسل لـClaude مع ردّك.",
+   "levant": "{why} غيّر ملاحظتك، أو خليها تنبعت لـClaude مع ردّك.",
+   "msa-white": "{why} غيّر ملاحظتك، أو اتركها لتصل إلى Claude مع ردّك.",
+   "en": "{why} Change your note, or leave it to Claude with your answer."
+  },
   "week.reply.back": {
    "eg": "رجعت في موافقتي",
    "gulf": "تراجعت عن موافقتي",

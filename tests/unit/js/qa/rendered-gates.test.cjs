@@ -57,6 +57,11 @@ test("painted padding, sibling gaps, clipping, orphans and cover sub-lines", opt
   assert.equal(sev("clipped-icon", "D2.clipped-paint"), "BLOCK");
   assert.equal(sev("clipped-shape", "D2.clipped-paint"), "FIX", "a drawn shape cut by its frame may be a deliberate bleed");
   assert.equal(has("unclipped-icon", "D2.clipped-paint"), false);
+  assert.equal(sev("person-as-drawn", "D2.clipped-paint"), "BLOCK", "a layout never cuts the person");
+  assert.equal(has("person-moved", "D2.clipped-paint"), false, "the creator may move them past the edge, as in any photo");
+  assert.equal(sev("person-moved-far", "D2.clipped-paint"), "BLOCK", "while the face is there");
+  assert.equal(has("person-in-card", "D2.clipped-paint"), false);
+  assert.equal(sev("drawing-in-card", "D2.clipped-paint"), "BLOCK", "a drawing is cut only by mistake");
   assert.ok(has("orphan-connector", "D6.orphan-connector"));
   assert.equal(has("joined-connector", "D6.orphan-connector"), false);
   assert.equal(rules("direction-controls").some(r => /^D2\./.test(r)), false);

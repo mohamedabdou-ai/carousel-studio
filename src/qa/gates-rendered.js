@@ -531,6 +531,14 @@ function checkPresenterFace(rc, S) {
   });
 }
 
+/** The person of the post in a picture that the creator moved or resized on this slide (visual.place): {img, host}, or null. */
+function movedPerson(rc, S, img) {
+  const place = S.slide.visual?.place || {}, own = rc.spec.style?.identity?.cover, person = visiblePresenter(S), host = img.closest("[data-picture]");
+  if (person && person.img === img) return place.presenter ? person : null;
+  const id = rc.spec.cover?.presenter?.assetId || own?.photoKind === "person" && own.photo;
+  return place.media && host && id && host.dataset.picture === id ? { img, host } : null;
+}
+
 function gatePaintedLayout(rc, S) {
   if (!["D2.text-padding", "D2.block-gap", "D2.clipped-paint"].some(id => active(rc, id, S.slide))) return;
   const texts = collectTexts(S).filter(it => !it.chrome), seen = new Set();
@@ -578,7 +586,9 @@ function gatePaintedLayout(rc, S) {
     const text = texts.find(it => it.el === e);
     const glyph = text && (parseCssColor(c.webkitTextFillColor || c.color)?.a > 0 || parseFloat(c.webkitTextStrokeWidth) > 0 || c.backgroundClip === "text" || c.webkitBackgroundClip === "text");
     if (!glyph && !paintedBox(e) && !e.matches('img,video') && !(shape && (stroke || parseCssColor(c.fill)?.a > 0 && +c.fillOpacity > 0))) return;
-    const rs = glyph ? text.inkRects.length ? text.inkRects : text.rects : [S.rel(e.getBoundingClientRect())];
+    // The creator may move a person past an edge, as in any photo, while the face is there. No layout does that by itself.
+    const person = e.localName === "img" && movedPerson(rc, S, e);
+    const rs = glyph ? text.inkRects.length ? text.inkRects : text.rects : [person ? presenterFaceBox(S, person, param(rc, "D2.presenter-face").face) : S.rel(e.getBoundingClientRect())];
     const mt = stroke && e.getScreenCTM(), sw = mt ? stroke * (c.vectorEffect === "non-scaling-stroke" ? 1 : Math.max(Math.hypot(mt.a, mt.b), Math.hypot(mt.c, mt.d))) / S.scale / 2 : 0;
     for (let a = glyph ? e : e.parentElement; a; a = a.parentElement) {
       const ac = getComputedStyle(a), clipX = /^(hidden|clip|scroll|auto)$/.test(ac.overflowX), clipY = /^(hidden|clip|scroll|auto)$/.test(ac.overflowY);

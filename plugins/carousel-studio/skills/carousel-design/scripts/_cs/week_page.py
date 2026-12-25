@@ -26,7 +26,7 @@ POST = {"slot": str, "v": str, "day": str, "when": str, "title": str, "ok": bool
 SLIDE = {"id": str, "alt": str, "note": str, "fresh": bool, "changed": bool}
 GONE = {"id": str, "n": int, "note": str}
 CAPTION = {k: str for k in ("before", "text", "after", "was", "note")}
-DRAWING = ("core", "art", "visual")     # the runtime chunks that draw a slide
+ENGINE = ("core", "qa", "art", "visual")        # the runtime chunks that draw a slide and hold its words to the rules of the export
 # What the page asks its host for: to understand a note, to send the answer to the chat, and to keep it for the creator's other devices and for the
 # chat. Whoever else may open the page neither reads nor writes there.
 ASKS = {"sample": {}, "comments": {}, "db": {"rules": [{"path": "", "read": "admin", "write": "admin"}]}}
@@ -218,7 +218,7 @@ def build(B, args) -> tuple[str, dict]:
     blocks = [B.json_block("cs-config", config), B.json_block("cs-brand", {"name": str(brand.get("name") or ""), "logo": logo.result()}),
               B.json_block("cs-week", week), B.json_block("cs-week-pictures", media), B.json_block("cs-ui-strings", {"strings": strings})]
     if live:
-        chunks = [c for c in B.read_chunks(root) if c[0] in DRAWING] + chunks
+        chunks = [c for c in B.read_chunks(root) if c[0] in ENGINE] + chunks
         sheet = B.append_primitives(B.read_text(root / "templates" / "archetypes.html"), B.load_primitives(root))
         presets, decors, _ = zip(*looks.values())
         blocks += [B.json_block("cs-week-live", data), *B.engine_blocks(root, presets, decors, sheet, B.load_occasion_decors(root), B.load_rules(root), fonts_meta),

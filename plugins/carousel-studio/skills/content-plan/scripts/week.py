@@ -1217,7 +1217,7 @@ def export_one(week: Week, slot: dict, seconds: int) -> dict:
         return {"state": "failed", "problems": [why or f"publish_kit.py ended with {code}"], "again": code not in (64, 65, 66)}
     found = findings(post)
     blocked = said(found, "BLOCK") or ([r["message"] for r in out.get("reasons") or []] or [out["state"]] if out["state"] in ("red", "stale", "missing") else [])
-    fixes = said(found, "FIX")
+    fixes = [] if R.agreed(week, slot) else said(found, "FIX")
     return {"state": "block" if blocked else "fix" if fixes else "ready", "problems": blocked + fixes}
 
 
@@ -1233,9 +1233,23 @@ def cmd_export(week: Week, args) -> tuple[int, dict]:
     return outcome([dict(row, state=r["state"]) for row, r in zip(rows(week, slots, [why + r["problems"] for why, r in zip(lost, results)]), results)])
 
 
+def flaws(found: list, notes: list[str], lang: str) -> list[str]:
+    """A plain sentence for each slide and rule that an export would rather have otherwise, in the order of its report, as the last check wants them: those
+    that are there already when they fit, else the rule's own words."""
+    rows: dict = {}
+    for r in found:
+        if r.get("sev") == "FIX" and not r.get("overridden"):
+            rows.setdefault((r.get("slide") or "", r.get("rule")), r)
+    at = [int(slide[1:]) if re.fullmatch(r"s\d+", slide) else 0 for slide, _ in rows]
+    if len(notes) == len(rows) and all(not n or n in map(int, re.findall(r"\d+", note)) for n, note in zip(at, notes)):
+        return notes
+    text = lambda r: re.sub(r"\s+(?:(?:في|at|in)\s+)?\(?s\d\d(?:[\w-]|\.(?=\w))*\)?", "", r["msg"][lang])       # without the part's own name
+    return [((f"Slide {n}: " if lang == "en" else f"سلايد {n}: ") if n else "") + text(r)[:140] for n, r in zip(at, rows.values())]
+
+
 def sign_log(week: Week, slot: dict) -> list[str]:
     """The three lines the Studio shows about how this post was made: the topic the creator approved, the proofread, and what was drawn. A note about a
-    flaw goes once the export finds none."""
+    flaw goes once the export finds none, and comes by itself for one that they saw and approved."""
     spec = paths.read_json(week.post(slot) / "spec.json")
     log, en = team_log(spec), week.lang == "en"
     if "editor" not in log:
@@ -1249,7 +1263,10 @@ def sign_log(week: Week, slot: dict) -> list[str]:
             "design": ("، ", ", ")[en].join(parts) or ("The brand's look" if en else "شكل البراند")}
     want = [{"k": k, "t": t[:160]} for k, t in want.items()]
     ext, found = spec.get("ext") or {}, findings(week.post(slot))
-    change = {**({"teamLog": want} if ext.get("teamLog") != want else {}), **({"openNotes": []} if ext.get("openNotes") and found is not None and not said(found, "FIX") else {})}
+    have = notes = ext.get("openNotes") or []
+    if found is not None and (R.agreed(week, slot) or not said(found, "FIX")):
+        notes = flaws(found, have, week.lang)
+    change = {**({"teamLog": want} if ext.get("teamLog") != want else {}), **({"openNotes": notes} if notes != have else {})}
     wrong = week.edit(slot, "apply", {"post": {"ext": change}})[2] if change else ""
     return [wrong] if wrong else []
 
@@ -1298,9 +1315,9 @@ def finish(week: Week, slot: dict, live: bool) -> list[str]:
     if found:
         return found
     steps = (lambda: week.tool("carousel-create", "spec_edit", "claim", "present", "--spec", spec), lambda: kit("handoff"), lambda: kit("card", "--for-approval"))
-    for run in steps[:1] if live else steps:
+    for n, run in enumerate(steps[:1] if live else steps):
         code, out, why = run()
-        if code:
+        if code and (n or code > 1 or not out):     # spec_edit.py ends with 1 for a post it saved with a flaw, and the check above let that one pass
             return [r["message"] for r in out.get("refusals") or []] or [why or f"exit {code}"]
     return []
 
