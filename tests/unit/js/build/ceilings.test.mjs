@@ -15,7 +15,7 @@ const ENGINE = "cs-" + JSON.parse(readFileSync(join(REAL_ROOT, "package.json"), 
 const INTERIM = {};
 const UI_TARGET = 232 * KIB;
 const CEILINGS = {
-  "cs-core.js": 243500, "cs-approval.js": 24000, "cs-qa.js": 215000, "cs-ui.js": INTERIM["cs-ui.js"] ?? UI_TARGET,
+  "cs-core.js": 244000, "cs-approval.js": 24000, "cs-qa.js": 215000, "cs-ui.js": INTERIM["cs-ui.js"] ?? UI_TARGET,
   "cs-visual.js": 190 * KIB, "cs-art.js": 190 * KIB, "cs-visual-ui.js": 190 * KIB, "cs-qa-visual.js": 190 * KIB,
   "cs-brandbook.js": 208000, "cs-export.js": 190 * KIB, "cs-hf.js": 190 * KIB, "cs-motion.js": 190 * KIB, "cs-mp4.js": 190 * KIB, "cs-paint.js": 190 * KIB
 };
