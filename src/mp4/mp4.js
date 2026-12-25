@@ -465,11 +465,20 @@ function posterPlanes(canvas) {
   return { w: W, h: H, Y: Y, U: U, V: V };
 }
 
-/** I420 planes (BT.709, limited range) back to RGB, every 2x2 block taking its chroma sample as it is: no smoothing, so nothing is added to the codec's loss. */
-function rgbOfPlanes(P) {
-  var W = P.w, H = P.h, cw = W >> 1, out = new Uint8ClampedArray(W * H * 4), x, y, o = 0, c, yv, u, v;
+/**
+ * I420 planes (BT.709, limited range) back to RGB. Every 2x2 block takes its chroma sample as it is: no smoothing, so nothing is added to the codec's loss.
+ * `smooth` weighs in the nearest neighbours instead (9, 3, 3 and 1 sixteenths), as a browser does when it decodes a 4:2:0 JPEG.
+ */
+function rgbOfPlanes(P, smooth) {
+  var W = P.w, H = P.h, cw = W >> 1, ch = H >> 1, out = new Uint8ClampedArray(W * H * 4), x, y, o = 0, c, d, e, f, cx, cy, nx, ny, yv, u, v;
   for (y = 0; y < H; y++) for (x = 0; x < W; x++, o += 4) {
-    c = (y >> 1) * cw + (x >> 1); yv = (P.Y[y * W + x] - 16) * 255 / 219; u = (P.U[c] - 128) * 255 / 224; v = (P.V[c] - 128) * 255 / 224;
+    cx = x >> 1; cy = y >> 1; c = cy * cw + cx;
+    if (smooth) {
+      nx = Math.min(cw - 1, Math.max(0, x & 1 ? cx + 1 : cx - 1)); ny = Math.min(ch - 1, Math.max(0, y & 1 ? cy + 1 : cy - 1));
+      d = cy * cw + nx; e = ny * cw + cx; f = ny * cw + nx;
+      u = (9 * P.U[c] + 3 * P.U[d] + 3 * P.U[e] + P.U[f]) / 16; v = (9 * P.V[c] + 3 * P.V[d] + 3 * P.V[e] + P.V[f]) / 16;
+    } else { u = P.U[c]; v = P.V[c]; }
+    yv = (P.Y[y * W + x] - 16) * 255 / 219; u = (u - 128) * 255 / 224; v = (v - 128) * 255 / 224;
     out[o] = Math.round(yv + 1.5748 * v); out[o + 1] = Math.round(yv - 0.1873 * u - 0.4681 * v); out[o + 2] = Math.round(yv + 1.8556 * u); out[o + 3] = 255;
   }
   return out;
@@ -522,6 +531,7 @@ async function measureFile(bytes, poster, o) {
  * measureAgainstJpeg(bytes, jpeg) -> { ssim, psnr } of the file's first frame against the JPEG poster of the kit, or null when either cannot be read. This is
  * what check_video.mjs does with the 4:5 file (it compares the video with the published JPEG as it decodes, no RGB -> 4:2:0 trip of its own and a lower SSIM floor,
  * plugin.motion.posterJpegSsimMin), so the verdict about the 4:5 file is taken against that same JPEG, never against the lossless canvas it was made from.
+ * Both files keep a quarter of the colour, so both are read with it smoothed: read one smoothed and one repeated, a drawing in small saturated parts fails its own picture.
  */
 async function measureAgainstJpeg(bytes, jpeg) {
   var first = await X.mp4.clip.decodePlanes(bytes);
@@ -531,7 +541,7 @@ async function measureAgainstJpeg(bytes, jpeg) {
     if (bitmap.width !== first.w || bitmap.height !== first.h) return null;
     c = document.createElement("canvas"); c.width = first.w; c.height = first.h;
     cx = c.getContext("2d", { alpha: false, willReadFrequently: true }); cx.drawImage(bitmap, 0, 0);
-    return compareRgb(rgbOfPlanes(first), cx.getImageData(0, 0, first.w, first.h, { colorSpace: "srgb" }).data, first.w, first.h);
+    return compareRgb(rgbOfPlanes(first, true), cx.getImageData(0, 0, first.w, first.h, { colorSpace: "srgb" }).data, first.w, first.h);
   } finally { if (bitmap.close) bitmap.close(); }
 }
 

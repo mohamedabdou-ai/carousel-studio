@@ -13,12 +13,18 @@ import { checkVideo } from "../../../plugins/carousel-studio/skills/carousel-des
 
 export const showcase = () => JSON.parse(fs.readFileSync(path.join(REPO, "tools/examples/showcase.spec.json"), "utf8"));
 
-/** The showcase carousel in a look, with the cover's motion: kind "plain" (creator), "heritage" (grain texture) or "presence" (a person's photo). */
+/** The showcase carousel in a look, with the cover's motion: kind "plain" (creator), "drawing" (creator with a flat drawing in small saturated parts), "heritage" (grain texture) or "presence" (a person's photo). */
 export function coverSpec(kind, { recipe = "highlight-sweep", seconds = 6 } = {}) {
   const spec = showcase();
   delete spec.frozen;
   if (kind === "heritage") spec.style = { presetId: "heritage@1.0", metaLabel: "دليل" };
-  if (kind === "plain") spec.style = { presetId: "creator@1.0", metaLabel: "دليل" };
+  if (kind === "plain" || kind === "drawing") spec.style = { presetId: "creator@1.0", metaLabel: "دليل" };
+  if (kind === "drawing") {
+    const dots = Array.from({ length: 1120 }, (_, k) => `<circle cx="${20 + (k % 40) * 29}" cy="${20 + Math.floor(k / 40) * 38}" r="${7 + (k % 4)}" fill="${["#d1f54d", "#f4f3fc", "#141131"][k % 3]}"/>`).join("");
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1184 1092" width="1184" height="1092"><rect width="1184" height="1092" fill="#4329c7"/>${dots}</svg>`;
+    spec.assets = [...(spec.assets || []), { id: "draw-dots", kind: "svg", ref: "data:image/svg+xml;base64," + Buffer.from(svg).toString("base64"), mime: "image/svg+xml", width: 1184, height: 1092, bytes: svg.length, aiGenerated: false, tool: "drawing", mirror: "never", alt: "نقط ملونة" }];
+    spec.slides[0] = { ...spec.slides[0], media: { slot: "photo", assetId: "draw-dots", calmZone: "bottom" } };
+  }
   if (kind === "presence") {
     const presenter = presenceCatalog(showcase()).assets.find((a) => a.id === "demo-presenter");
     spec.style = { presetId: "presence@1.0", metaLabel: "Claude" };

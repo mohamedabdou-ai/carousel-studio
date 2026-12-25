@@ -38,6 +38,19 @@ test.before(async () => {
     const png = path.join(root, "source.png"); fs.writeFileSync(png, Buffer.from(source, "base64"));
     const r = cmd("ffmpeg", ["-v", "error", "-y", "-loop", "1", "-framerate", "30", "-i", png, "-t", "6", "-vf", "scale=in_range=pc:out_range=tv:out_color_matrix=bt709,format=yuv420p", "-an", "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-g", "180", "-bf", "0", "-color_range", "tv", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-movflags", "+faststart", file]);
     assert.equal(r.status, 0, r.stderr);
+    // A flat drawing in small saturated parts (a cover drawing): one still canvas, its film, and the JPEG the kit writes from the same canvas.
+    const drawing = await page.evaluate(() => {
+      const c = document.createElement("canvas"); c.width = 1080; c.height = 1350;
+      const x = c.getContext("2d", { alpha: false }); x.fillStyle = "#4329c7"; x.fillRect(0, 0, 1080, 1350);
+      for (let k = 0; k < 400; k++) {
+        x.fillStyle = ["#d1f54d", "#f4f3fc", "#141131"][k % 3]; x.beginPath();
+        x.arc(40 + (k % 25) * 41, 120 + Math.floor(k / 25) * 70, 7 + (k % 4), 0, 7); x.fill();
+      }
+      return [c.toDataURL("image/png"), c.toDataURL("image/jpeg", .92)].map(u => u.split(",")[1]);
+    });
+    fs.writeFileSync(path.join(root, "drawing.png"), Buffer.from(drawing[0], "base64")); fs.writeFileSync(path.join(root, "drawing.jpg"), Buffer.from(drawing[1], "base64"));
+    const d = cmd("ffmpeg", ["-v", "error", "-y", "-loop", "1", "-framerate", "30", "-i", path.join(root, "drawing.png"), "-t", "6", "-vf", "scale=in_range=pc:out_range=tv:out_color_matrix=bt709,format=yuv420p", "-an", "-c:v", "libx264", "-preset", "veryfast", "-crf", "14", "-g", "180", "-color_range", "tv", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-movflags", "+faststart", path.join(root, "drawing.mp4")]);
+    assert.equal(d.status, 0, d.stderr);
     const posters = await page.evaluate(async url => {
       const video = document.createElement("video"); video.muted = true;
       await new Promise((ok, fail) => { video.onloadeddata = ok; video.onerror = () => fail(new Error("Cannot decode fixture")); video.src = url; });
@@ -75,6 +88,14 @@ test("C1: the clip's own 4x5 JPEG and PNG posters pass without weakening the dec
   const wrong = path.join(root, "wrong.jpg"), r = cmd("ffmpeg", ["-v", "error", "-y", "-i", path.join(root, "poster.jpg"), "-vf", "negate", "-frames:v", "1", wrong]);
   assert.equal(r.status, 0, r.stderr);
   assert.ok(checkVideo(file, { kind: "clip", seconds: 6, poster: wrong }).results.some(f => f.rule === "V1.loop" && f.sev === "BLOCK"));
+});
+
+test("a 4:5 cover drawn in small saturated parts passes against the JPEG of its own picture", { skip: noTools }, () => {
+  // Both files keep a quarter of the colour. Read one with its colour smoothed and the other with it repeated, and the same picture seems damaged.
+  const at = (poster) => checkVideo(path.join(root, "drawing.mp4"), { seconds: 6, expect: "1080x1350", poster: path.join(root, poster) });
+  const own = at("drawing.jpg");
+  assert.ok(own.loop.frame0VsPoster.ssim >= .985, JSON.stringify(own.loop)); assert.equal(own.results.some(f => f.rule === "V1.loop"), false, JSON.stringify(own.results));
+  assert.equal(at("poster.jpg").results.some(f => f.rule === "V1.loop" && f.sev === "BLOCK"), true, "another picture still stops the export");
 });
 
 test("C9: missing and malformed spec files report input/data errors with their documented exits", { skip: noTools }, () => {

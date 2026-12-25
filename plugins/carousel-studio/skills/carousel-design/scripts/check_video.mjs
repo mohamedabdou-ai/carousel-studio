@@ -190,9 +190,11 @@ function frameStats(file, blankDelta) {
 function compareFrames(file, a, b, decodedPoster = false, jpegPoster = false) {
   // Native canvas posters interpolate 4:2:0 chroma. swscale's fast RGB path
   // repeats chroma samples instead, making coloured edges disagree with the
-  // very frame the browser decoded. Reconstruct chroma for clip posters only;
-  // luma stays at full resolution and same-encode loop comparisons are unchanged.
-  const chroma = decodedPoster ? ":flags=gauss+accurate_rnd+full_chroma_int" : "";
+  // very frame the browser decoded. Reconstruct chroma for clip posters and for
+  // a JPEG poster, whose own chroma is smoothed below: read one smoothed and one
+  // repeated, and the same drawing in small saturated parts looks damaged.
+  // Luma stays at full resolution and same-encode loop comparisons are unchanged.
+  const chroma = decodedPoster || jpegPoster ? ":flags=gauss+accurate_rnd+full_chroma_int" : "";
   const rgb = `scale=in_range=tv:out_range=pc:in_color_matrix=bt709:out_color_matrix=bt709${chroma},format=rgb24`;
   const pick = (n) => `select='eq(n,${n})',setpts=PTS-STARTPTS,${rgb}`;
   // a poster goes through the same RGB -> YUV 4:2:0 -> RGB trip as the video, so only the codec's own loss is measured

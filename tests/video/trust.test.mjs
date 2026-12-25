@@ -47,6 +47,7 @@ export default {
   tests: [
     textured("heritage (grain)", "heritage", "highlight-sweep"),
     textured("presence (a person's photo)", "presence", "highlight-sweep"),
+    textured("a flat drawing in small saturated parts", "drawing", "stamp"),
     {
       name: "the 4:5 file is measured as well as the 3:4 one, and a plain cover passes with the software encoder it always had",
       async run(t) {
