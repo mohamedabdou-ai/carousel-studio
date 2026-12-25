@@ -9,6 +9,7 @@ import io
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -151,6 +152,18 @@ class Days(WeekCase):
         got = self.call("open", "--days", "sat")[1]
         self.assertEqual([s["date"] for s in got["slots"]], ["2026-12-26", "2026-12-27", "2026-12-29", "2026-12-30", "2026-12-31"])
 
+    def test_what_open_puts_on_the_days_keeps_the_rules_of_a_week(self):
+        for n in range(0, 40, 4):
+            day = week.iso(week.date(2026, 12, 25) + week.timedelta(days=n))
+            for days in ("sun,tue,thu", "sun,mon,tue,wed,thu"):
+                shutil.rmtree(self.brand.parent / "plans", ignore_errors=True)
+                self.call("open", "--days", days, today=day)
+                plans = sorted((self.brand.parent / "plans").glob("plan-*.json"))
+                row = [s for p in plans for s in json.loads(p.read_text(encoding="utf-8"))["slots"]]
+                row = [s for s in sorted(row, key=lambda s: s["date"]) if s["date"] > day][:len(days.split(","))]
+                self.assertEqual((len(row), week.rotation(row)), (len(days.split(",")), []), (day, days))
+                self.assertNotIn("news", [s["architecture"] for s in row], "whether there is news is known only after a look")
+
     def test_occasions_of_the_week_come_from_the_calendar(self):
         names = [o["name"] for o in self.call("open")[1]["pool"]["occasions"]]
         self.assertIn("رأس السنة الميلادية", names)
@@ -206,6 +219,14 @@ class Topics(WeekCase):
 
     def test_an_occasion_outside_the_week_is_refused(self):
         self.refused(lambda ids, g: g.update({ids[3]: topic("قهوة أول يوم رمضان", "occasion", REACH, text="ramadan-2027")}), "occasion")
+
+    def test_a_headline_may_follow_any_family_of_the_library(self):
+        self.refused(lambda ids, g: g[ids[1]].update(family="P99"), "P99")
+        for family in [*(f"P{n}" for n in range(1, 17)), *(f"F{n}" for n in range(17, 24)), "S1", "S2", "S3"]:
+            ids = self.ids()
+            good = self.good(ids)
+            good[ids[1]].update(family=family)
+            self.assertNotIn("is not one of", json.dumps(self.topics(good)[1], ensure_ascii=False), family)
 
     def test_every_day_needs_a_topic(self):
         self.refused(lambda ids, g: g.pop(ids[2]), "no topic")

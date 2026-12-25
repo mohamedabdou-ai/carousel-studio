@@ -330,6 +330,35 @@ def suggested(week: Week, days: list[str], dates: list[date]) -> dict[str, dict]
     return {iso(d): found[iso(d)] for d in dates}
 
 
+def settle(week: Week, start: str, end: str) -> None:
+    """The planner rotates over a whole month and keeps a place for news. A week may take some of its days, or cross two months, and whether there is news
+    is known only after a look: each day without a topic gets a shape, a hook family and a call to action other than its neighbours', and one post is
+    worth saving."""
+    row, before, offered = week.slots(start, end), last_before(week, start), platform()["cta"]["allowedByIntent"]
+    new = [s for s in row if s["status"] == "idea" and not week.has_topic(s)]
+    if not new:
+        return
+    if len(row) > 1 and not any(s.get("intent") == "save" and s.get("architecture") in P.LIST_ARCHS for s in row):
+        next((s for s in new if not s.get("occasionId")), new[0]).update(intent="save", architecture="news")
+    for n, slot in enumerate(row):
+        if not any(slot is s for s in new):
+            continue
+        near = [s for s in (row[n - 1] if n else before, row[n + 1] if n + 1 < len(row) else None) if s]
+
+        def another(key: str, options, fits: bool) -> None:
+            taken = [s.get(key) for s in near]
+            if not fits or slot.get(key) in taken:
+                slot[key] = next((o for o in options if o not in taken), next((o for o in options if o != taken[0]), options[0]))
+
+        another("architecture", [a for a in P.ARCH_BY_INTENT[slot["intent"]] if a not in ("news", "lead-magnet")], slot.get("architecture") != "news")
+        if slot.get("family"):
+            families = P.FAMILIES_BY_ARCH[slot["architecture"]]
+            another("family", families, slot["family"] in families)
+        kinds = [c for c in P.CTA_PREFERENCE[slot["intent"]] if c in offered[slot["intent"]]]
+        another("ctaKind", kinds, slot.get("ctaKind") in offered[slot["intent"]])
+        week.touch(slot)
+
+
 def free_id(plan: dict, day: date) -> str:
     number = (P.week_start(day) - P.week_start(day.replace(day=1))).days // 7 + 1
     taken = {s["id"] for s in plan["slots"]}
@@ -350,6 +379,7 @@ def set_days(week: Week, start: str, end: str, days: list[str]) -> None:
             plan = week.plan(day[:7], create=True)
             plan["slots"] = sorted(plan["slots"] + [dict(slot, id=free_id(plan, date.fromisoformat(day)))], key=lambda s: (s["date"], s.get("time", "")))
             week.changed.add(day[:7])
+    settle(week, start, end)
 
 
 def clear_past(week: Week, start: str) -> None:
@@ -504,7 +534,7 @@ def read_topic(week: Week, entry, start: str, end: str) -> tuple[dict, list[str]
         else:
             why = why or {"source": idea[2].get("source", "user"), "text": idea[2]["text"]}
     known = {"intent": P.INTENTS, "architecture": tuple(P.FAMILIES_BY_ARCH), "cta": tuple(P.AR["cta"]),
-             "family": tuple(sorted({f for row in P.FAMILIES_BY_ARCH.values() for f in row} | {"P5", "P6"}))}
+             "family": tuple(sorted({f for row in (*P.FAMILIES_BY_ARCH.values(), *P.INTENT_FAMILIES.values()) for f in row} | {"P5", "P6"}))}
     fields = {}
     for key, allowed in known.items():
         if entry.get(key) is not None:

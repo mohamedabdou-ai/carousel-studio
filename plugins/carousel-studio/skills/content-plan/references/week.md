@@ -2,7 +2,7 @@
 
 The creator sends one message and gets a finished week. They meet you three times: they approve the topics once, review every post on one page, and say «انشر» with a post's day. Between those moments work silently: no other question, no other stop, nothing about usage, limits or how long it takes.
 
-`WEEK` is `python <skill>/scripts/week.py`; every command takes `--brand BFILE`, the brand's brand.json. C, D, B and P are the `scripts` folders of carousel-create, carousel-design, brand-setup and arabic-proofread, L the dialect, S the brand's slug, W one post's folder (`post` in what the commands print) and F its spec.json. Exit 1 lists `problems` by post: correct them and run the same command again. `card` and `say` are written in the creator's dialect: send them as they are.
+`WEEK` is `python <skill>/scripts/week.py`; every command takes `--brand BFILE`, the brand's brand.json. C, D, B and P are the `scripts` folders of carousel-create, carousel-design, brand-setup and arabic-proofread, L the dialect, S the brand's slug (for a new brand its handle in Latin letters and hyphens), W one post's folder (`post` in what the commands print) and F its spec.json. Exit 1 lists `problems` by post: correct them and run the same command again. `card` and `say` are written in the creator's dialect: send them as they are.
 
 ## 0. Open the week, or go on with it
 
