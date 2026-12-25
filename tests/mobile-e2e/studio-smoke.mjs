@@ -26,6 +26,7 @@ const only = process.argv.includes("--only") ? process.argv[process.argv.indexOf
 const out = fs.mkdtempSync(path.join(os.tmpdir(), "cs-e2e-"));
 const built = spawnSync(process.platform === "win32" ? "python" : "python3", [path.join(here, "build_fixture.py"), "--out", out, "--week", ...(realEngine ? ["--real-engine"] : [])], { encoding: "utf8" });
 if (built.status !== 0) { console.error(built.stderr || built.stdout); process.exit(1); }
+fs.writeFileSync(path.join(out, "blank.html"), "<!doctype html><title>blank</title>");
 
 const server = http.createServer((req, res) => {
   if (new URL(req.url, "http://x").pathname === "/favicon.ico") { res.writeHead(204); res.end(); return; }
@@ -63,6 +64,8 @@ async function scenario(name, viewport, fn) {
 }
 
 const ready = (page, url) => page.goto(base + url).then(() => page.evaluate(() => { sessionStorage.clear(); localStorage.clear(); })).then(() => page.goto(base + url)).then(() => page.waitForFunction(() => window.__csReady === true));
+/** Forgets what a page kept in the browser. It is left first: one that is still open writes again what it knows. */
+const forget = (page) => page.goto(base + "/blank.html").then(() => page.evaluate(() => { sessionStorage.clear(); localStorage.clear(); }));
 const spec = (page) => page.evaluate(() => CS.ui.current.getSpec());
 const eq = (a, b, what) => { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`${what}: expected ${JSON.stringify(b)}, got ${JSON.stringify(a)}`); };
 
@@ -1183,7 +1186,7 @@ for (const [label, viewport] of [["phone", { width: 390, height: 844 }], ["deskt
     eq([row.ok, row.made.map((m) => m.key), row.made[1].change], [true, ["s01", "s04", "caption"], { slides: { s04: { title: "أداة ==الكتابة==؟" } } }], "the data the chat reads");
     if (await sideways(page) > 1) throw new Error("the covers are wider than the screen");
     // The same page for somebody who may only look at it: nothing is written to its data, so the copied answer carries the change itself.
-    await page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); });
+    await forget(page);
     await page.addInitScript(() => Object.defineProperty(navigator, "clipboard", { value: { writeText: async (text) => { window.__copied = text; } } }));
     await open("week,viewer");
     await page.locator(".wk-ask textarea").fill("نزّل العنوان شوية");
@@ -1198,7 +1201,7 @@ for (const [label, viewport] of [["phone", { width: 390, height: 844 }], ["deskt
     eq([Object.keys(said), said["w5-2"].made.map((m) => [m.key, m.note, m.change]), parseInt(lines.pop().split("+")[1], 36)],
       [["w5-2"], [["s01", "نزّل العنوان شوية", { slides: { s01: { visual: { place: { headline: { y: row.made[0].change.slides.s01.visual.place.headline.y } } } } } }]], said["w5-2"].at], "the copied answer");
     // Two devices at once: what is done on the computer comes in while a note is written here, and neither takes anything from the other.
-    await page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); });
+    await forget(page);
     await open("week");
     await page.locator(".wk-ask textarea").fill("نزّل العنوان شوية");
     await page.keyboard.press("Enter");
