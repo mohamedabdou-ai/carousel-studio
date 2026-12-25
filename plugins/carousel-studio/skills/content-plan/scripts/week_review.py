@@ -373,7 +373,8 @@ def read_page_reply(week, mark, text: str, slots: list[dict], order: dict[str, l
     names.update((plain(day(week, s)), s["id"]) for s in slots)
     captions = {plain(v) for v in label["week.caption"].values()}
     numbers = {plain(v.replace("{n}", str(n))): n for v in label["week.slide"].values() for n in range(1, 21)}
-    changes, *others = ({plain(v) for v in label["week.reply." + name].values()} for name in ("edit", "ok", "back", "open"))
+    edit = {plain(v) for v in label["week.reply.edit"].values()}
+    answers = edit | {plain(v) for name in ("ok", "back", "open") for v in label["week.reply." + name].values()}
     heads = tuple(plain(v.partition("{dates}")[0]) for v in label["week.reply.head"].values())
     found = {name: {"answer": said.strip("?"), "notes": {}} for name, _, said in (pair.partition("=") for pair in mark[3].split())}
     slot, key, also = None, None, []
@@ -383,7 +384,7 @@ def read_page_reply(week, mark, text: str, slots: list[dict], order: dict[str, l
         what = plain(item[1]) if item and colon else ""
         if colon and plain(head) in names:
             slot, key = names[plain(head)], None
-            if slot not in order if plain(rest) in changes else not any(plain(rest) in said for said in others):
+            if plain(rest) not in answers or plain(rest) in edit and slot not in order:
                 also.append(line.strip())
         elif slot in order and (found.get(slot) or {}).get("answer") == "edit" and (what in captions or numbers.get(what, 99) <= len(order[slot])):
             key = "caption" if what in captions else order[slot][numbers[what] - 1]

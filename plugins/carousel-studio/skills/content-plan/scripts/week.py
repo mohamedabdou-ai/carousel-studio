@@ -520,9 +520,10 @@ def find_idea(week: Week, ref: str, main: list[str]):
 def give_back(week: Week, topic: dict, month: str, keep: bool = False) -> None:
     """A topic that lost its place, a day's or the spare's. What came out of the bank goes back to it, and so does the creator's own idea, by its
     headline when nothing else was written. A suggestion goes there only to `keep` it: the spare that no day was left for."""
-    why, title = week.why(topic), flat(topic.get("title"))
-    text = flat(why.get("text")) or title if why["source"] == "user" or keep and why["source"] == "repurposed" else title if keep and why["source"] == "claude" else ""
-    idea = why.get("idea") or {"text": text[:300], "source": why["source"], "createdAt": P.now_iso()}
+    why, text = week.why(topic), ""
+    if why["source"] == "user" or keep and why["source"] in ("claude", "repurposed"):
+        text = (why["source"] != "claude" and flat(why.get("text")) or flat(topic.get("title")))[:300]
+    idea = why.get("idea") or {"text": text, "source": why["source"], "createdAt": P.now_iso()}
     if not idea["text"] or any(flat(i["text"]) == flat(idea["text"]) for _, plan in week.every_plan() for i in plan.get("ideaBank", [])):
         return
     plan = week.plan(month)
