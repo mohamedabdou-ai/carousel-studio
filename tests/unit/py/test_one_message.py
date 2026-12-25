@@ -146,10 +146,10 @@ class BoardTests(Post):
         save(self.brand_file, self.brand)
         self.check("still cover")
 
-    def check(self, expected=None):
+    def check(self, expected=None, *more):
         save(self.file, self.spec)
         self.assertIn("one", board.STAGES)
-        rc, msg = invoke(board.main, ["--spec", self.file, "--stage", "one"])
+        rc, msg = invoke(board.main, ["--spec", self.file, "--stage", "one", *more])
         if expected:
             self.assertNotEqual(rc, 0, msg)
             self.assertIn(expected, msg)
@@ -224,6 +224,17 @@ class BoardTests(Post):
         self.opened(self.names)
         self.review.write_text(self.review.read_text(encoding="utf-8").replace("03.png:", "03.png:abcd"), encoding="utf-8")
         self.check("T10")
+
+    def test_where_no_browser_can_export_everything_else_is_still_checked(self):
+        self.check("export")
+        self.check(None, "--no-export")
+        self.spec["slides"][2]["body"] = "الربح زاد 45%"
+        self.check("45", "--no-export")
+        self.spec["slides"][2]["body"] = "جملة  فيها مسافتين"
+        self.check("ortho_lint", "--no-export")
+        self.spec["slides"][2]["body"] = "حط فيه ورق البنك"
+        self.ext["teamLog"][1]["t"] = "VETO"
+        self.check("PASS", "--no-export")
 
     def test_unrelated_number_cannot_clear_a_figure(self):
         self.spec["slides"][2]["body"] = "الربح زاد 45%"

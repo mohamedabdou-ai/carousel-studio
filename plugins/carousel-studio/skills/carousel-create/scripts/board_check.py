@@ -1082,7 +1082,7 @@ def check_one_export(folder, spec, brand, rep):
                   "including its slide number (max 3). Remove stale notes and keep rule IDs out.")
 
 
-def check_one(path, spec, rep, brand_path):
+def check_one(path, spec, rep, brand_path, export=True):
     from delivery import figures
     folder = path.parent
     if not brand_path:
@@ -1108,6 +1108,8 @@ def check_one(path, spec, rep, brand_path):
     for where, figure, source in figures(spec):
         if source is None:
             rep.error("T14", where, "source %s with claim source, record the creator's exact words, or remove the figure and say why" % figure)
+    if not export:
+        return
     check_one_export(folder, spec, brand, rep)
     review = folder / "review-one.md"
     if not review.is_file():
@@ -1117,7 +1119,7 @@ def check_one(path, spec, rep, brand_path):
 
 
 # ----------------------------------------------------------------------------- driver
-def check_board(text, stage, spec_path=None, today=None, verdicts=(), brand_path=None):
+def check_board(text, stage, spec_path=None, today=None, verdicts=(), brand_path=None, export=True):
     rep = Report()
     AT_CEILING[0] = False
     CTX["folder"] = Path(spec_path).parent if spec_path else None
@@ -1130,7 +1132,7 @@ def check_board(text, stage, spec_path=None, today=None, verdicts=(), brand_path
             rep.error("T98", "spec", "give --spec FILE for the one-message check")
         elif isinstance(spec, dict) and isinstance(spec.get("slides"), list):
             try:
-                check_one(Path(spec_path), spec, rep, brand_path)
+                check_one(Path(spec_path), spec, rep, brand_path, export)
             except (OSError, ValueError, KeyError, TypeError, AttributeError, CSError) as exc:
                 rep.error("T15", "one", "check the post files and repeat the full export if damaged (%s)" % exc)
         return rep
@@ -1198,6 +1200,7 @@ def main(argv=None):
     ap.add_argument("--stage", choices=STAGES, default="final", help="the stage the board must have reached (default: final)")
     ap.add_argument("--spec", help="spec.json: also check spec.ext.teamLog (the Studio's team log)")
     ap.add_argument("--brand", help="one: brand.json if outside the post workspace")
+    ap.add_argument("--no-export", action="store_true", help="one: the post was made where no browser can export it (the Claude app, Cowork): check the rest")
     ap.add_argument("--verdict", action="append", default=[], help="another reviewer's verdict file to check (qa-card.md and review-final.md are read on their own once the budget record shows them dispatched): a SHIP needs a «فتحت:» line covering every slide; repeat per file")
     ap.add_argument("--seal", metavar="FILE", help="add each listed render's hash to the «فتحت:» line of a verdict file, then exit")
     ap.add_argument("--today", help="the day the platform facts are judged on, YYYY-MM-DD (default: today)")
@@ -1223,7 +1226,7 @@ def main(argv=None):
     except ValueError:
         sys.stderr.write("cs-error: E_USAGE: --today is YYYY-MM-DD\n")
         return 64
-    rep = check_board(raw, args.stage, args.spec, today, args.verdict, args.brand)
+    rep = check_board(raw, args.stage, args.spec, today, args.verdict, args.brand, not args.no_export)
     errors, fixes = rep.count("error"), rep.count("fix")
     en = False
     for source in (args.brand, args.spec):

@@ -1072,6 +1072,44 @@ for (const [label, viewport] of [["phone", { width: 390, height: 844 }], ["deskt
     await page.locator(".wk-bar button").click();
     eq((await page.evaluate(() => window.__copied)).split("\n").pop(), "[2026-12-26 #2] w5-1=ok w5-2=ok", "the answer names this round");
   });
+  if (realEngine) await scenario(`${label}: the week without an export: the page draws the slides, and none of its own rules reach them`, viewport, async (page) => {
+    const drawn = () => page.waitForFunction(() => document.querySelector(".wk-pic .ui-frame-in > *") && !document.querySelector(".is-loading"));
+    /** Every element of the slides on this page has the style it would have outside of it. A slide in a button has the button's cursor, and that is right. */
+    const touched = () => page.evaluate(() => {
+      const found = new Set(), own = /^(cursor|pointer-events|(-webkit-)?user-select|list-style-type|--wk-.*)$/;
+      for (const inner of document.querySelectorAll(".wk-pic .ui-frame-in")) {
+        const alone = document.createElement("div");
+        alone.style.cssText = `position:absolute;top:0;left:0;width:${inner.offsetWidth}px;height:${inner.offsetHeight}px`;
+        alone.append(...[...inner.children].map((c) => c.cloneNode(true)));
+        document.body.append(alone);
+        const there = alone.querySelectorAll("*");
+        inner.querySelectorAll("*").forEach((el, i) => {
+          const here = getComputedStyle(el), free = getComputedStyle(there[i]);
+          for (const k of here) if (!own.test(k) && here.getPropertyValue(k) !== free.getPropertyValue(k)) found.add(`${el.tagName} ${k}: ${free.getPropertyValue(k)} became ${here.getPropertyValue(k)}`);
+        });
+        alone.remove();
+      }
+      return [...found].slice(0, 6);
+    });
+    await page.goto(base + "/week-live.html");
+    await page.waitForSelector(".wk-new");
+    await drawn();
+    const [was, now] = await page.locator(".wk-pair .wk-pic").allInnerTexts();
+    eq([was.includes("ملاحظاتك لكابشن"), now.replace(/\s+/g, " ").includes("كابشن بلهجتك")], [true, true], "the slide as it was, and as it is");
+    eq(await touched(), [], "the page restyles a slide after a change");
+    if (await sideways(page) > 1) throw new Error("the change is wider than the screen");
+    await page.goto(base + "/week-live.html#all");
+    await page.waitForSelector(".wk-card");
+    await drawn();
+    eq(await touched(), [], "the page restyles a cover");
+    eq(await page.locator('.wk-card[data-slot="w5-2"] .wk-pic').getAttribute("aria-hidden"), "true", "the button around a cover already says what it opens");
+    await page.locator('.wk-card[data-slot="w5-2"] .wk-cover').click();
+    await page.waitForSelector(".wk-post");
+    await drawn();
+    eq([await page.locator(".wk-strip .wk-pic").count(), await page.locator(".is-failed").count()], [8, 0], "every slide is drawn");
+    eq(await page.locator(".wk-strip .wk-pic").nth(3).getAttribute("aria-label"), "سلايد 4", "a drawn slide is a picture with its description");
+    eq(await touched(), [], "the page restyles a slide of the post");
+  });
 }
 
 await browser.close();

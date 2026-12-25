@@ -16,7 +16,8 @@ engine; the plan section needs CS.visual and stays out until that is real.
 --runtime DIR takes the cs-*.js chunks from DIR (a private build: node tools/build.mjs --out DIR) instead of the shipped runtime/, so a package
 can look at its own chunk in a browser without touching the shipped files.
 Writes DIR/studio.html, DIR/studio-en.html and DIR/brand-home.html (full documents) and prints the folder. --week adds DIR/week.html, the page a
-week of posts is reviewed on, and DIR/week-2.html, the same page after one slide and one caption were changed (plain coloured pictures).
+week of posts is reviewed on, and DIR/week-2.html, the same page after one slide and one caption were changed (plain coloured pictures). With
+--real-engine it also adds DIR/week-live.html: a post whose slides the page draws itself, one of them designed by hand and changed since.
 """
 from __future__ import annotations
 
@@ -127,6 +128,28 @@ def picture(file: Path, colour: tuple[int, int, int]) -> str:
     return hashlib.sha256(file.read_bytes()).hexdigest()[:16]
 
 
+BY_HAND = {"html": '<div class="f-root"><h2 class="f-title" data-field="title"></h2><ul><li data-field="body"></li></ul></div>',
+           "css": ".f-root{display:flex;flex-direction:column;gap:40px}.f-title{margin:0;font-size:96px;color:var(--cs-accent)}"}
+
+
+def build_live_week(tmp: Path, out: Path, brand: str, spec: str) -> None:
+    """The first post has pictures. The page draws the second one: its fourth slide is designed by hand, and its words are not what they were."""
+    old = json.loads(Path(spec).read_text(encoding="utf-8"))
+    old["slides"][3].update(free=BY_HAND, title="أداة ==الكتابة==")
+    now = json.loads(json.dumps(old))
+    now["slides"][3]["body"] = "كابشن بلهجتك من ملاحظاتك."
+    for name, data in (("old", old), ("now", now)):
+        (tmp / f"{name}.json").write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+    picture(tmp / "one.png", (40, 90, 120))
+    slides = [{"id": s["id"], "alt": f"سلايد {s['n']}"} for s in now["slides"]]
+    slides[3].update(was="0123456789abcdef", note="أقصر")
+    row = {"v": "v1", "when": "8:30 بالليل", "caption": {"text": "أول سطر"}}
+    posts = [{**row, "slot": "w5-1", "day": "الأحد 27", "title": "بوست بصوره", "ok": True, "slides": [{"id": "s01", "alt": "الغلاف", "file": str(tmp / "one.png")}]},
+             {**row, "slot": "w5-2", "day": "الثلاثاء 29", "title": "بوست الصفحة بترسمه", "slides": slides, "spec": str(tmp / "now.json"), "old": str(tmp / "old.json")}]
+    (tmp / "live.json").write_text(json.dumps({"week": "2026-12-26", "round": 2, "dates": "27 إلى 29 ديسمبر", "posts": posts}, ensure_ascii=False), encoding="utf-8")
+    build(SKILL, out / "week-live.html", ["--week", str(tmp / "live.json"), "--brand", brand, "--ui-dialect", "eg"])
+
+
 def build_week(tmp: Path, out: Path, brand: str) -> None:
     """Two posts of three slides, then the second round: the second slide and the caption of the second post are not what they were."""
     posts = []
@@ -173,6 +196,8 @@ def main() -> int:
         build(root, out / "brand-home.html", ["--brand-home", "--brand", options.brand, "--plan", options.plan, "--ui-dialect", options.dialect])
         if options.week:
             build_week(Path(tmp), out, options.brand)
+            if options.real_engine:
+                build_live_week(Path(tmp), out, options.brand, options.spec)
     print(out)
     return 0
 

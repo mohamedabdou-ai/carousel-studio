@@ -9,6 +9,8 @@ import io
 import json
 import os
 import re
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -721,22 +723,15 @@ class Making(Posts):
         self.assertEqual((code, [p["slot"] for p in got["problems"]]), (1, [self.slots[0]]), "the first post is at its ceiling")
 
 
-class Showing(Posts):
-    """The page a creator reviews the week on, what they answer, and the day each post goes out."""
+class Answers(Posts):
+    """A week made, and somebody to answer about it."""
 
     TAGS = "#قهوة #بن"
 
     def setUp(self):
         super().setUp()
         self.built()
-        self.read_by_editor()
-        for folder in self.folders:
-            self.ship(folder)
-        for slot in self.slots:
-            self.call("mark", "--slot", slot, "--status", "exported")
         self.approvals, self.stale = [], set()
-        self.answers.update({"build_studio": self.page, "review_sheet.mjs": {"covers": 4}, "publish_kit": self.kit_says, "spec_edit": self.signs})
-        self.ran.clear()
 
     def ship(self, folder, pictures=None, caption="كلام الكابشن\nوآخر سطر", **handoff):
         """What an export and a check leave behind, as small as it can be."""
@@ -798,6 +793,20 @@ class Showing(Posts):
         lines = [f"{day}: {names[s]}" + ("\n" + notes if s == "edit" else "") for day, s in zip(days, said)]
         marks = " ".join(f"{slot}={s}" for slot, s in zip(self.slots, said))
         return "ردّي على محتوى الأسبوع (27 إلى 31 ديسمبر):\n\n" + "\n".join(lines) + f"\n\n[2026-12-26 #{number}] {marks}"
+
+
+class Showing(Answers):
+    """The page a creator reviews the week on, what they answer, and the day each post goes out."""
+
+    def setUp(self):
+        super().setUp()
+        self.read_by_editor()
+        for folder in self.folders:
+            self.ship(folder)
+        for slot in self.slots:
+            self.call("mark", "--slot", slot, "--status", "exported")
+        self.answers.update({"build_studio": self.page, "review_sheet.mjs": {"covers": 4}, "publish_kit": self.kit_says, "spec_edit": self.signs})
+        self.ran.clear()
 
     def test_the_page_shows_what_will_go_out(self):
         self.assertEqual(self.call("open")[1]["next"], "page")
@@ -929,6 +938,121 @@ class Showing(Posts):
             self.assertEqual(week.R.dates(one, [{"date": "2026-12-29"}, {"date": "2027-01-02"}]), "29 Dec to 2 Jan" if dialect == "en" else "29 ديسمبر إلى 2 يناير")
             for hour, part in ((9, 0), (13, 1), (16, 2), (23, 3), (0, 0 if dialect == "en" else 3)):
                 self.assertTrue(week.R.clock(one, {"time": f"{hour:02}:00"}).endswith(week.R.SAY[dialect]["clock"][part]))
+
+
+class Drawn(Answers):
+    """The same week where no browser can export it (the Claude app, Cowork): the page draws the slides, and each post goes out from its own page."""
+
+    CAPTION = {"firstLine": "أول سطر", "keywordLine": "تاني سطر", "body": "الكلام كله", "cta": "احفظه", "hashtags": ["#قهوة", "#بن"], "alt": ["الغلاف", "التانية"]}
+
+    def setUp(self):
+        super().setUp()
+        self.ready()
+        for n in range(4):
+            self.change(n, captionPack=self.CAPTION, style={"presetId": "identity@1.0"}, assets=[{"id": f"draw-{i}", "ref": f"data:image/png;base64,AAA{i}"} for i in (1, 2)],
+                        s04={"media": {"slot": "photo", "assetId": "draw-1"}})
+        self.answers.update(build_studio=self.page, spec_edit=self.signs)
+        self.ran.clear()
+        self.made = self.call("check", "--host", "app")
+
+    def change(self, n, **more):
+        spec = self.spec(n)
+        slides = {s["id"]: s for s in spec["slides"]}
+        for key, value in more.items():
+            slides[key].update(value) if key in slides else spec.update({key: value})
+        self.put(self.folders[n] / "spec.json", spec)
+
+    def test_it_is_ready_without_an_export(self):
+        self.assertEqual((self.made[0], self.made[2]), (0, ""), self.made)
+        self.assertEqual({name for name, _ in self.ran} & {"publish_kit", "review_sheet.mjs"}, set(), "nothing that needs a browser")
+        self.assertEqual((len(self.calls("board_check", "--no-export")), len(self.calls("validate"))), (4, 4))
+        self.assertEqual([(s["status"], s.get("live")) for s in self.plan()["slots"] if s.get("specId")], [("exported", True)] * 4)
+        self.assertEqual(self.call("open")[1]["next"], "page")
+        self.assertEqual(self.call("check", "--day", "sun")[0], 0, "a second check needs no reminder of where it runs")
+        self.assertEqual(self.calls("publish_kit"), [])
+
+    def test_a_post_that_breaks_a_rule_is_not_shown(self):
+        self.answers["validate"] = lambda words: (1, {"qa": {"results": [{"sev": "BLOCK", "slide": "s03", "rule": "C1.empty", "msg": {"en": "no words"}}]}}, "")
+        code, got, _ = self.call("check", "--day", "sun")
+        self.assertEqual((code, "C1.empty" in got["posts"][0]["problems"][0]), (1, True))
+        self.assertNotEqual(self.plan()["slots"][0]["status"], "exported")
+
+    def test_the_page_draws_the_slides(self):
+        got = self.show()
+        self.assertEqual((got["next"], got["round"], "picture" in got), ("reply", 1, False), "no browser: no picture of the covers either")
+        for n, post in enumerate(self.drawn()["posts"]):
+            self.assertEqual(json.loads(Path(post["spec"]).read_text(encoding="utf-8")), self.spec(n))
+            self.assertEqual({k for s in post["slides"] for k in s}, {"id", "alt"})
+        self.assertEqual((post["title"], [s["alt"] for s in post["slides"]][:3]), (self.titles[3], ["الغلاف", "التانية", ""]))
+        self.assertEqual(post["caption"], {"text": "أول سطر\nتاني سطر\n\nالكلام كله\n\nاحفظه\n\n#قهوة #بن"})
+
+    def test_the_caption_reads_as_the_export_writes_it(self):
+        """The Studio, the export and this page put the parts of a caption together the same way."""
+        code = "import json,sys; sys.path.insert(0, sys.argv[1]); from _cs import paths, qa; paths.ensure_utf8_stdio(); print(json.dumps([qa.assemble_caption({'captionPack': p}) for p in json.load(sys.stdin)]))"
+        packs = [self.CAPTION, {}, {"firstLine": "أول سطر", "body": "الكلام"}, {"body": "الكلام", "hashtags": []}, {"firstLine": "سطر", "cta": "احفظه"}]
+        scripts = week.SKILLS / "carousel-create" / "scripts"
+        done = subprocess.run([sys.executable, "-c", code, str(scripts)], input=json.dumps(packs), capture_output=True, encoding="utf-8", check=True)
+        here = []
+        for pack in packs:
+            self.change(0, captionPack=pack)
+            here.append(week.R.look(week.Week(self.brand, "2026-12-25"), next(s for s in self.plan()["slots"] if s["id"] == self.slots[0]))["caption"])
+        self.assertEqual(here, json.loads(done.stdout))
+
+    def test_after_an_edit_only_what_changed_is_shown_again(self):
+        self.show()
+        self.answer(self.pasted("ok", "edit", "?", "?", notes="- سلايد 3: كبّر الرقم\n- الكابشن: شيل آخر سطر"))
+        before = self.drawn()["posts"][1]["spec"]
+        self.change(1, s03={"title": "رقم أكبر"}, captionPack=dict(self.CAPTION, cta="جرّبه"))
+        self.assertEqual(self.call("check", "--day", "tue")[0], 0)
+        got = self.show()
+        self.assertEqual((got["round"], got["posts"][1]["changed"]), (2, ["s03", "caption"]))
+        post = self.drawn()["posts"][1]
+        self.assertEqual((post["old"], [s["id"] for s in post["slides"] if s.get("was")], post["slides"][2]["note"]), (before, ["s03"], "كبّر الرقم"))
+        self.assertNotIn("رقم أكبر", Path(post["old"]).read_text(encoding="utf-8"), "the page can still draw what was there")
+        self.assertNotIn("old", self.drawn()["posts"][0])
+
+    def test_a_slide_is_new_when_what_it_is_drawn_from_is(self):
+        def changed(**more):
+            before = self.show()["round"]
+            self.change(0, **more)
+            got = self.show()
+            return got["posts"][0].get("changed") if got["round"] > before else "the same page"
+
+        every = [s["id"] for s in self.spec(0)["slides"]]
+        self.assertEqual(changed(assets=[{"id": "draw-1", "ref": "data:image/png;base64,BBBB"}, {"id": "draw-2", "ref": "data:image/png;base64,AAA2"}]), ["s04"], "its picture")
+        self.assertEqual(changed(cover={"motion": {"recipe": "calm"}}), ["s01"])
+        self.assertEqual(changed(rev=9, ext={**self.spec(0)["ext"], "openNotes": ["راجع سلايد 2"]}, approvals={"script": {}}), "the same page", "nothing anybody can see")
+        self.assertEqual(changed(style={"presetId": "creator@1.0"}), every)
+
+    def test_it_is_published_from_its_own_page(self):
+        self.show()
+        self.assertFalse(self.call("find", "--day", "sun")[1]["approved"])
+        code, got, _ = self.answer(self.pasted("ok", "ok", "ok", "ok"))
+        self.assertEqual((code, got["approved"], got["next"]), (0, self.slots, "publish"))
+        self.assertEqual({stage for name, stage in self.approvals if name == self.folders[0].name}, {"script", "design"})
+        got = self.call("find", "--day", "sun")[1]
+        self.assertEqual((got["approved"], Path(got["studio"]).name, {"card", "code", "folder"} & set(got)), (True, "studio.html", set()))
+        self.assertTrue(Path(got["studio"]).is_file())
+        self.assertIn("«التصدير»", got["say"], "the message names the Studio's own page")
+        self.change(1, s02={"headline": "كلام تاني"})
+        self.assertFalse(self.call("find", "--day", "tue")[1]["approved"], "not what they said yes to")
+        code, got, _ = self.call("mark", "--day", "sun", "--status", "posted", "--studio-url", "https://claude.ai/x")
+        self.assertEqual((code, "الباقي جاهز" in got["say"], "picture" in got), (0, True, False))
+        self.assertEqual(self.calls("publish_kit"), [])
+
+    def test_back_on_a_computer_it_has_pictures_again(self):
+        self.show()
+        kit = self.answers["publish_kit"]
+        self.answers["publish_kit"] = lambda words: (1, {"state": "pending"}, "") if words[0] == "export" else kit(words)
+        self.assertEqual(self.call("export", "--day", "sun")[0], 0)
+        self.assertEqual([(s["status"], "live" in s) for s in self.plan()["slots"] if s.get("specId")][:2], [("designed", False), ("exported", True)])
+        for n in (0, 1):
+            self.ship(self.folders[n])
+        self.assertEqual(self.call("check", "--day", "sun,tue", "--host", "code")[0], 0)
+        self.assertEqual([("live" in s) for s in self.plan()["slots"] if s.get("specId")], [False, False, True, True])
+        got = self.show()
+        self.assertEqual((got["round"], [p.get("changed") for p in got["posts"]]), (2, [None] * 4), "pictures say nothing about a post the page drew")
+        self.assertEqual([bool(p.get("spec")) for p in self.drawn()["posts"]], [False, False, True, True])
 
 
 if __name__ == "__main__":

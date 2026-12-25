@@ -5,13 +5,13 @@ function weekBlock(id) {
   return node ? JSON.parse(node.textContent) : null;
 }
 
-/** Read the page's own blocks and draw. `show(post, slide, alt)`, when given, draws a slide that has no ready picture. */
-function startWeek(app, show) {
+/** Read the page's own blocks and draw. */
+function startWeek(app) {
   var brand = weekBlock("cs-brand") || {}, config = weekBlock("cs-config") || {};
   loadUiStrings();
   setUiDigits(config.digits);
   setUiDialect(config.uiDialect);
-  mountWeek(app, { week: weekBlock("cs-week"), pictures: weekBlock("cs-week-pictures") || {}, brand: brand, show: show });
+  mountWeek(app, { week: weekBlock("cs-week"), pictures: weekBlock("cs-week-pictures") || {}, live: weekBlock("cs-week-live"), brand: brand });
 }
 
 CS.week = {

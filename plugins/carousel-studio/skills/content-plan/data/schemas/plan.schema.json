@@ -369,6 +369,10 @@
           "type": "string",
           "maxLength": 500
         },
+        "live": {
+          "type": "boolean",
+          "description": "The post was made where no browser could export it (week.py check --host): its week's page draws the slides, and its creator exports it from its own Studio page."
+        },
         "title": {
           "type": "string",
           "maxLength": 160

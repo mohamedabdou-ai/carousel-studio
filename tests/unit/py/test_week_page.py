@@ -168,6 +168,72 @@ class Page(PageCase):
             self.assertEqual(BUILDER.main(["--week", "x", "--view", "design"]), 64)
 
 
+class Live(PageCase):
+    """A post made where no browser can export it: the page carries what the engine needs, and draws the slides itself."""
+
+    DRAWING = "data:image/png;base64," + base64.b64encode(PNG + b"a drawing").decode()
+
+    def setUp(self):
+        super().setUp()
+        example = lambda name: json.loads((REPO / "docs" / "examples" / name).read_text(encoding="utf-8"))
+        self.put("brands/raihan/brand.json", dict(example("brand.example.json"), name="محمصة ريحان", strategy={"goal": "SECRET-GOAL"}, audience={"persona": "SECRET-PERSONA"}))
+        self.spec = example("spec.example.json")
+        self.spec["assets"] = [{"id": "draw-1", "kind": "image", "mime": "image/png", "ref": self.DRAWING}]
+        self.spec["slides"][0]["media"] = {"slot": "photo", "assetId": "draw-1"}
+
+    def live(self, slot="w5-1", spec=None, **more):
+        file = self.put(f"posts/{slot}/spec.json", spec or self.spec)
+        return {"slot": slot, "v": "v1", "day": "الأحد 27", "title": "6 أدوات ببلاش", "caption": {"text": "كلام"}, "spec": str(file),
+                "slides": [{"id": s["id"], "alt": f"وصف {s['id']}"} for s in self.spec["slides"]], **more}
+
+    def chunks(self, page):
+        return re.findall(r'<script id="cs-chunk-([a-z-]+)">', page)
+
+    def test_the_page_carries_the_post_and_the_engine_that_draws_it(self):
+        page = self.built(self.live())
+        self.assertEqual(self.chunks(page), ["core", "art", "visual", "week"])
+        self.assertEqual((self.asked, self.data(page, "cs-week-pictures")), ([], {}), "no picture was made")
+        live = self.data(page, "cs-week-live")
+        self.assertEqual([s["id"] for s in live["posts"]["w5-1"]["spec"]["slides"]], [s["id"] for s in self.spec["slides"]])
+        self.assertEqual([p["id"] for p in self.data(page, "cs-presets")], ["swiss"], "only the look it wears")
+        self.assertNotIn("SECRET", page, "the brand as a Studio page carries it")
+        self.assertNotIn(self.root.name, page, "no path of this computer")
+        week = self.data(page, "cs-week")["posts"][0]
+        self.assertEqual((week["slides"][0], "spec" in week), ({"id": "s01", "alt": "وصف s01"}, False))
+        self.assertNotRegex(page, r"(?i)(src|href)=[\"']https?:")
+
+    def test_a_page_of_pictures_carries_no_engine(self):
+        page = self.built(self.post())
+        self.assertEqual((self.chunks(page), [b for b in ("cs-week-live", "cs-presets", "cs-rules") if f'id="{b}"' in page]), (["week"], []))
+
+    def test_a_week_may_have_both(self):
+        page = self.built(self.live(), self.post(slot="w5-2"))
+        self.assertEqual(list(self.data(page, "cs-week-live")["posts"]), ["w5-1"])
+        self.assertEqual(len(self.data(page, "cs-week-pictures")), 2)
+
+    def test_what_was_there_is_drawn_too_and_a_picture_is_kept_once(self):
+        old = self.put("week/pages/w5-1-v1.json", self.spec)
+        now = json.loads(json.dumps(self.spec))
+        now["slides"][3]["body"] = "كلام أقصر"
+        post = self.live(spec=now, old=str(old))
+        post["slides"][3].update(was="0123456789abcdef", note="أقصر")
+        page = self.built(post, self.live("w5-2"), round=2)
+        live, row = self.data(page, "cs-week-live"), self.data(page, "cs-week")["posts"][0]["slides"][3]
+        self.assertEqual((row["was"], row["note"]), ("old", "أقصر"))
+        self.assertEqual([live["posts"]["w5-1"][k]["slides"][3]["body"] for k in ("old", "spec")], [self.spec["slides"][3]["body"], "كلام أقصر"])
+        self.assertEqual((list(live["pictures"].values()), len(live["brands"]), page.count(self.DRAWING)), ([self.DRAWING], 1, 1))
+        self.assertEqual({a["ref"] for p in live["posts"].values() for s in (p["spec"], p.get("old")) if s for a in s["assets"]}, set(live["pictures"]))
+        old.unlink()
+        self.assertEqual(self.data(self.built(post, round=2), "cs-week")["posts"][0]["slides"][3].get("changed"), True, "what they saw is not on this computer any more")
+
+    def test_a_post_that_cannot_be_drawn_is_refused(self):
+        gone = self.live()
+        Path(gone["spec"]).unlink()
+        self.assertNotEqual(self.build(self.week(gone))[0], 0)
+        code, _, err = self.build(self.week(self.live(spec=dict(self.spec, style={"presetId": "nolook@1.0"}))))
+        self.assertEqual((code == 0, "nolook" in err), (False, True), err)
+
+
 class Words(unittest.TestCase):
     """The page speaks the creator's dialect, under the rules of every other word of the Studio."""
 

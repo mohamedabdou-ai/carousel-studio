@@ -8,6 +8,7 @@
     "../ui/strings.js",
     "../ui/overlay.js",
     "model.js",
+    "live.js",
     "view.js",
     "index.js"
   ]

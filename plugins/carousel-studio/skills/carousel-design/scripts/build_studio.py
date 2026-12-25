@@ -516,6 +516,17 @@ def append_primitives(archetypes: str, css: str | None) -> str:
     return archetypes[:end] + ("" if body.endswith("\n") else "\n") + css + archetypes[end:]
 
 
+def engine_blocks(root: Path, presets, decors, sheet: str, occasion_decors, rules: dict, fonts_meta: dict, schemas: dict | None = None) -> list[str]:
+    """What the engine reads to draw slides: the looks and their sheets, the slide shapes, the occasions, the rules and the fonts' records."""
+    blocks = [json_block("cs-presets", presets)]
+    blocks += [f'<style data-cs-decor="{preset_id}">{css}</style>' for preset_id, css in decors]
+    # An occasion pack's ornament. It is a decor sheet for the saved page (kept by the serialiser) and a host slide sheet for the painter
+    # (paint/css.js reads style[data-cs-slide-css]); every rule in it is scoped to data-occasion, so a slide without the pack is untouched.
+    blocks += [f'<style data-cs-decor="occasion-{pack_id}" data-cs-slide-css>{css}</style>' for pack_id, css in occasion_decors]
+    blocks += [sheet.strip(), json_block("cs-occasions", load_occasions(root)), json_block("cs-rules", rules)]
+    return blocks + ([json_block("cs-schemas", schemas)] if schemas else []) + [json_block("cs-fonts-meta", fonts_meta)]
+
+
 def build_page(args) -> tuple[str, dict]:
     root = Path(args.skill_root).resolve() if args.skill_root else Path(__file__).resolve().parent.parent
     home = bool(args.brand_home)
@@ -645,18 +656,8 @@ def build_page(args) -> tuple[str, dict]:
         blocks.append(json_block("cs-identity", saved_look))
     if home:
         blocks += [json_block("cs-plan", plan), json_block("cs-ideas", ideas), json_block("cs-posts", posts)]
-    blocks.append(json_block("cs-presets", presets))
-    for preset_id, css in decors:
-        blocks.append(f'<style data-cs-decor="{preset_id}">{css}</style>')
-    # An occasion pack's ornament. It is a decor sheet for the saved page (kept by the serialiser) and a host slide sheet for the painter
-    # (paint/css.js reads style[data-cs-slide-css]); every rule in it is scoped to data-occasion, so a slide without the pack is untouched.
-    for pack_id, css in occasion_decors:
-        blocks.append(f'<style data-cs-decor="occasion-{pack_id}" data-cs-slide-css>{css}</style>')
-    blocks.append(archetype_sheet.strip())
-    blocks += [
-        json_block("cs-occasions", load_occasions(root)), json_block("cs-rules", rules), json_block("cs-schemas", load_schemas(root)),
-        json_block("cs-fonts-meta", fonts_meta), json_block("cs-ui-strings", strings_doc),
-    ]
+    blocks += engine_blocks(root, presets, decors, archetype_sheet, occasion_decors, rules, fonts_meta, load_schemas(root))
+    blocks.append(json_block("cs-ui-strings", strings_doc))
     blocks += [json_block(block_id, value) for block_id, value in data_blocks]
     blocks += [
         '<script type="text/plain" id="cs-hf-template">' + js_safe(hf_template.replace("</", "<\\/"), "cover.hf.html", allow_markers=True) + "</script>",

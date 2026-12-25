@@ -2,7 +2,8 @@
 
 FILE is written by content-plan's week.py: {"week", "round", "dates", "posts": [{"slot", "v", "day", "when", "title", "ok", "check": [...],
 "caption": {"before", "text", "after", "was", "note"}, "slides": [{"id", "alt", "note", "file": a PNG, "clip": the moving cover's MP4,
-"was": the name of the picture the creator saw before, "fresh"}]}]}.
+"was": the name of the picture the creator saw before, "fresh"}]}]}. A post made where no browser is at hand has "spec", its spec.json, instead of
+pictures, and "old", the spec the creator saw before: the page draws its slides itself, from the reduced copy that a Studio page carries.
 Every picture is kept once beside FILE as pages/<name>.webp, named by the bytes it was made from: the next round only converts what changed,
 and what the creator saw before is still there to compare with. The page carries the words and pictures listed here and nothing else of a post.
 """
@@ -22,6 +23,7 @@ STRINGS = "runtime/ui-strings-week.json"
 POST = {"slot": str, "v": str, "day": str, "when": str, "title": str, "ok": bool}
 SLIDE = {"id": str, "alt": str, "note": str, "fresh": bool}
 CAPTION = {k: str for k in ("before", "text", "after", "was", "note")}
+DRAWING = ("core", "art", "visual")     # the runtime chunks that draw a slide
 MIME = {".webp": "data:image/webp;base64,", ".mp4": "data:video/mp4;base64,"}
 
 
@@ -37,17 +39,23 @@ def name_of(raw: bytes) -> str:
     return hashlib.sha256(raw).hexdigest()[:16]
 
 
-def read_week(B, file: Path) -> tuple[dict, dict[str, Path], dict[str, Path]]:
-    """The page's own copy of the week, and the pictures and moving covers it needs: {name: where its bytes come from}."""
+def read_week(B, file: Path) -> tuple[dict, dict[str, Path], dict[str, Path], dict[str, tuple]]:
+    """The page's own copy of the week, the pictures and moving covers it needs as {name: where its bytes come from}, and the posts it draws itself."""
     data = B.read_json(file)
     posts = data.get("posts") if isinstance(data, dict) else None
     if not isinstance(posts, list) or not posts or not all(isinstance(data.get(k), t) for k, t in (("week", str), ("round", int), ("dates", str))):
         refuse(B, "needs week, round, dates and at least one post")
-    kept, pictures, clips, out = file.parent / "pages", {}, {}, []
+    kept, pictures, clips, live, out = file.parent / "pages", {}, {}, {}, []
     for post in posts:
-        slides = []
+        slides, old = [], Path(post.get("old") or "")
+        if post.get("spec"):
+            live[str(post.get("slot"))] = (Path(post["spec"]), old if old.is_file() else None)
         for slide in post.get("slides") or []:
             row, source = only(slide, SLIDE), Path(slide.get("file") or "")
+            if post.get("spec"):
+                row.update(({"was": "old"} if old.is_file() else {"changed": True}) if slide.get("was") else {})
+                slides.append(row)
+                continue
             if not source.is_file() or (raw := source.read_bytes())[:8] != PNG:
                 refuse(B, f"{post.get('slot')} {slide.get('id')}: no picture at {source}; export the post first")
             row["pic"] = name_of(raw)
@@ -63,7 +71,7 @@ def read_week(B, file: Path) -> tuple[dict, dict[str, Path], dict[str, Path]]:
             refuse(B, "every post needs slot, day and slides")
         out.append({**only(post, POST), "slides": slides, "caption": only(post.get("caption") or {}, CAPTION),
                     "check": [n for n in post.get("check") or [] if isinstance(n, str)]})
-    return {"week": data["week"], "round": data["round"], "dates": data["dates"], "posts": out}, pictures, clips
+    return {"week": data["week"], "round": data["round"], "dates": data["dates"], "posts": out}, pictures, clips, live
 
 
 def keep(file: Path, raw: bytes) -> None:
@@ -119,8 +127,46 @@ def logo_of(B, brand: dict, home: Path) -> str:
 
 def words(B, root: Path) -> dict:
     """The page's own words, and the few it shares with the Studio."""
-    shared = {k: v for k, v in B.read_json(root / "runtime" / "ui-strings.json")["strings"].items() if k.startswith("common.")}
+    shared = {k: v for k, v in B.load_ui_strings(root, False)["strings"].items() if k.startswith("common.") or k == "frame.failed"}
     return {**shared, **B.read_json(root / STRINGS)["strings"]}
+
+
+def reduced(B, file: Path, home: Path, brand: dict, profile: Path, warnings: list[str]) -> tuple[dict, dict]:
+    """A post and its brand as a Studio page carries them: what drawing needs, never the strategy, the audience or the memory."""
+    spec = B.read_json(file)
+    original = list(spec.get("assets") or [])
+    if (brand.get("visual") or {}).get("presenter"):
+        from presenter_assets import materialize
+        warnings.extend(materialize(spec, brand, profile))
+    public = studio_page.embed_brand(brand, spec)
+    studio_page.project_spec(spec, public, original, home, {}, warnings)
+    return spec, public
+
+
+def drawn_here(B, root: Path, live: dict[str, tuple], brand: dict, profile: Path, warnings: list[str]) -> tuple[dict, dict, list[str], bool]:
+    """The posts the page draws itself: their data (the page's cs-week-live block), the looks they wear as {id: (preset, decor, index row)},
+    the ids of their fonts, and whether they need the light faces. A picture is kept once, however many slides or rounds show it."""
+    data, looks, font_ids, light = {"brands": [], "pictures": {}, "posts": {}}, {}, [], False
+    for slot, (file, old) in live.items():
+        spec, public = reduced(B, file, file.parent, brand, profile, warnings)
+        if public not in data["brands"]:
+            data["brands"].append(public)
+        row = data["posts"][slot] = {"brand": data["brands"].index(public), "spec": spec}
+        if old:
+            row["old"] = reduced(B, old, file.parent, brand, profile, warnings)[0]
+        for post in filter(None, (spec, row.get("old"))):
+            wanted = str((post.get("style") or {}).get("presetId") or "").split("@")[0]
+            if wanted not in looks:
+                _, presets, decors, order = B.load_presets(root, wanted=wanted)
+                looks[wanted] = next((r for r in zip(presets, decors, order) if r[0]["id"] == wanted), None) or refuse(B, f"{slot}: this build has no look {wanted}")
+            preset, _, entry = looks[wanted]
+            font_ids += [f for f in B.wanted_fonts("current", post, public, [preset], [entry]) if f not in font_ids]
+            light = light or B.light_faces(post, public, [preset])
+            for asset in post.get("assets") or []:
+                if str(asset.get("ref") or "").startswith("data:"):
+                    name = name_of(asset["ref"].encode("ascii"))
+                    data["pictures"][name], asset["ref"] = asset["ref"], name
+    return data, looks, font_ids, light
 
 
 def build(B, args) -> tuple[str, dict]:
@@ -130,7 +176,8 @@ def build(B, args) -> tuple[str, dict]:
         raise B.BuildError("E_USAGE", "--week needs --brand", B.EX_USAGE)
     file, profile = Path(args.week).resolve(), Path(args.brand).resolve()
     brand, folder = B.read_json(profile), file.parent / "pages"
-    week, pictures, clips = read_week(B, file)
+    week, pictures, clips, live = read_week(B, file)
+    warnings: list[str] = []
     folder.mkdir(parents=True, exist_ok=True)
     with ThreadPoolExecutor(max_workers=4) as pool:
         films = [pool.submit(keep_clip, folder, name, source) for name, source in clips.items()]
@@ -138,7 +185,7 @@ def build(B, args) -> tuple[str, dict]:
         keep_pictures(B, folder, pictures)
         for film in films:
             film.result()
-    files = {f"{name}.webp" for name in pictures} | {f"{s['was']}.webp" for p in week["posts"] for s in p["slides"] if s.get("was")}
+    files = {f"{name}.webp" for name in pictures} | {f"{s['was']}.webp" for p in week["posts"] if p["slot"] not in live for s in p["slides"] if s.get("was")}
     files |= {f"{name}.mp4" for name in clips if (folder / f"{name}.mp4").is_file()}
     media = {(p := Path(f)).stem: MIME[p.suffix] + base64.b64encode((folder / f).read_bytes()).decode("ascii") for f in sorted(files)}
     for post in week["posts"]:
@@ -147,18 +194,25 @@ def build(B, args) -> tuple[str, dict]:
                 slide.pop("clip", None)
     strings = words(B, root)
     dialect = B.pick_ui_dialect(args, None, brand, B.read_json(root / "data" / "locale-defaults.json"))
-    fonts, _, used = B.build_fonts(root, [], check_hash=not args.no_validate)
-    code = B.js_safe(B.read_text(root / "runtime" / "cs-week.js"), "cs-week.js")
+    chunks = [("week", B.js_safe(B.read_text(root / "runtime" / "cs-week.js"), "cs-week.js"))]
+    data, looks, font_ids, light = drawn_here(B, root, live, brand, profile, warnings)
+    fonts, fonts_meta, used = B.build_fonts(root, font_ids, check_hash=not args.no_validate, include_light=light)
     css = B.read_text(root / "runtime" / "studio.css") + B.read_text(root / CSS)
     config = {"engine": B.ENGINE, "view": "week", "uiDialect": dialect, "digits": (brand.get("locale") or {}).get("digits") or "western"}
     blocks = [B.json_block("cs-config", config), B.json_block("cs-brand", {"name": str(brand.get("name") or ""), "logo": logo.result()}),
               B.json_block("cs-week", week), B.json_block("cs-week-pictures", media), B.json_block("cs-ui-strings", {"strings": strings})]
+    if live:
+        chunks = [c for c in B.read_chunks(root) if c[0] in DRAWING] + chunks
+        sheet = B.append_primitives(B.read_text(root / "templates" / "archetypes.html"), B.load_primitives(root))
+        presets, decors, _ = zip(*looks.values())
+        blocks += [B.json_block("cs-week-live", data), *B.engine_blocks(root, presets, decors, sheet, B.load_occasion_decors(root), B.load_rules(root), fonts_meta),
+                   *(B.json_block(name, value) for name, value in B.read_data_blocks(root))]
     page = B.fill_template(B.read_text(root / "templates" / "week.html"), strings, dialect, brand.get("name", ""))
     page = B.fill_markers(page, {"NOTICE": B.html_comment(B.NOTICE), "STUDIO_CSS": css, "ICONS": B.icon_symbols(root), "FONTS": fonts,
-                                 "BLOCKS": "\n".join(blocks), "CHUNKS": f'<script id="cs-chunk-week">\n{code}</script>'})
+                                 "BLOCKS": "\n".join(blocks), "CHUNKS": "\n".join(f'<script id="cs-chunk-{name}">\n{code}</script>' for name, code in chunks)})
     size = lambda text: len(text.encode("utf-8"))
-    parts = {"pictures": sum(map(len, media.values())), "fonts": size(fonts), "code": size(code)}
+    parts = {"pictures": sum(map(len, (*media.values(), *data["pictures"].values()))), "fonts": size(fonts), "code": sum(size(code) for _, code in chunks)}
     parts["data"] = size(page) - sum(parts.values())
     return B.standalone(page, dialect) if args.standalone else page, {
-        "bytesByPart": parts, "uiDialect": dialect, "view": "week", "rev": week["round"], "fonts": used, "presets": [], "chunks": ["week"],
-        "buildId": hashlib.sha256(page.encode("utf-8")).hexdigest()[:12], "capabilities": {}, "warnings": []}
+        "bytesByPart": parts, "uiDialect": dialect, "view": "week", "rev": week["round"], "fonts": used, "presets": sorted(looks), "chunks": [name for name, _ in chunks],
+        "buildId": hashlib.sha256(page.encode("utf-8")).hexdigest()[:12], "capabilities": {}, "warnings": warnings}

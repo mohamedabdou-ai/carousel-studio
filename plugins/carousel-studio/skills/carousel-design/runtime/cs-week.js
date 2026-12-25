@@ -719,6 +719,52 @@ function newWords(was, now) {
   return out;
 }
 
+  /* ---- file: live.js ---- */
+/* week/live.js · a post without ready pictures: the Claude app and Cowork have no browser to make them in, so the page draws its slides itself, with
+ * the engine the Studio draws them with. */
+
+/** `live` is the page's cs-week-live block: {brands, pictures: {name: data URI}, posts: {slot: {brand, spec, old}}}, `old` being the post as the
+ *  creator saw it before. Returns slide(post, slide, alt, old) -> element; a post that has pictures goes on to `ready`. */
+function liveSlides(live, ready) {
+  var kept = {}, last = Promise.resolve();
+  CS.core.registry.loadPage(document);
+  Object.keys(live.posts).forEach(function (slot) {
+    [live.posts[slot].spec, live.posts[slot].old].forEach(function (spec) {
+      (spec && spec.assets || []).forEach(function (a) { a.ref = live.pictures[a.ref] || a.ref; });
+    });
+  });
+
+  function resolver(spec, brand) {
+    return function (id) {
+      var logo = brand && brand.visual && brand.visual.logo, row = (spec.assets || []).filter(function (a) { return a.id === id; })[0];
+      var url = id === "logo" ? logo && logo.dataUri : row && row.ref;
+      return /^data:/.test(url || "") ? { url: url, mime: row && row.mime || /^data:([^;,]*)/.exec(url)[1], w: row && row.width, h: row && row.height } : null;
+    };
+  }
+  /** One slide as its export will draw it, once, after the ones asked for before it. */
+  function drawn(slot, id, old) {
+    var key = slot + " " + id + (old ? " old" : ""), post = live.posts[slot], spec = old ? post.old : post.spec, brand = live.brands[post.brand];
+    if (!kept[key]) {
+      kept[key] = last.then(function () {
+        var i = spec.slides.findIndex(function (s) { return s.id === id; });
+        return CS.core.render.slide(spec, brand, i, { mode: "export", assets: resolver(spec, brand) });
+      }).then(function (r) { r.el.remove(); return r.el; });
+      last = kept[key].catch(function (e) { reportError("slide " + key, e); });
+    }
+    return kept[key];
+  }
+
+  return function (post, slide, alt, old) {
+    var own = live.posts[post.slot];
+    if (!own) return ready(post, slide, alt, old);
+    var size = own.spec.canvas || {}, box = makeFrame(size.w || 1080, size.h || 1440, "wk-pic is-loading"), frame = box.frame;
+    if (alt) { frame.setAttribute("role", "img"); frame.setAttribute("aria-label", alt); } else frame.setAttribute("aria-hidden", "true");
+    drawn(post.slot, slide.id, old).then(function (el) { box.inner.append(el.cloneNode(true)); frame.classList.remove("is-loading"); },
+      function () { frame.classList.replace("is-loading", "is-failed"); });
+    return frame;
+  };
+}
+
   /* ---- file: view.js ---- */
 /* week/view.js · what the creator sees: every cover with «تمام» and «عدّل», one post with its slides and notes, and, after a change, what is new. */
 
@@ -726,6 +772,9 @@ function mountWeek(app, data) {
   var week = data.week, brand = data.brand || {}, store = "cs-week:" + week.week;
   var kept = guard("kept answers", function () { return JSON.parse(local.get(store, "null")); }, null);
   var answers = startAnswers(week, kept), view = { name: "all" }, copied = false, gridTop = 0;
+  /** A slide as it is now or, with `old`, as the creator saw it before: its picture, or drawn here when the post has none. */
+  var slideOf = function (post, slide, alt, old) { return picture(old ? slide.was : slide.pic, alt); };
+  if (data.live) slideOf = liveSlides(data.live, slideOf);
   var head = h("header", { class: "wk-head" }), main = h("main", { class: "wk-main" }), bar = h("footer", { class: "wk-bar" });
 
   function keep() { local.set(store, JSON.stringify(keptAnswers(week, answers))); copied = false; }
@@ -795,7 +844,7 @@ function mountWeek(app, data) {
     (function fill() {
       clear(box).append(
         h("button", { type: "button", class: "wk-cover", "aria-label": t("week.open", { day: post.day }) + ": " + post.title, onclick: function () { openPost(slot); } },
-          data.show(post, post.slides[0], ""), changesOf(post) ? h("span", { class: "wk-tag" }, t("week.edited")) : null),
+          slideOf(post, post.slides[0], ""), changesOf(post) ? h("span", { class: "wk-tag" }, t("week.edited")) : null),
         h("div", { class: "wk-foot" }, text("h2", "wk-day", post.day), post.when ? text("p", "wk-when", post.when) : null, h("div", { class: "wk-acts" },
           choice(post, "ok", t("week.ok"), "check", function () { approve(slot, said(slot) !== "ok"); again("ok"); }),
           choice(post, "edit", t("week.edit"), "pencil", function () { answers[slot].ok = false; keep(); openPost(slot, 0, true); }))));
@@ -836,7 +885,7 @@ function mountWeek(app, data) {
   }
   function drawPost(post) {
     var total = post.slides.length, count = h("p", { class: "wk-count", "aria-live": "polite" }), box = h("div", { class: "wk-ask" });
-    var strip = h("div", { class: "wk-strip", tabindex: "0", role: "group", "aria-label": post.title }, post.slides.map(function (s) { return h("figure", null, s.clip && !still() ? moving(s) : data.show(post, s, s.alt)); }));
+    var strip = h("div", { class: "wk-strip", tabindex: "0", role: "group", "aria-label": post.title }, post.slides.map(function (s) { return h("figure", null, s.clip && !still() ? moving(s) : slideOf(post, s, s.alt)); }));
     function step(by) { return function () { show(clamp(view.i + by, 0, total - 1)); }; }
     var before = h("button", { type: "button", class: "wk-step", "aria-label": t("week.prev"), onclick: step(-1) }, icon("chevron-left", "ui-i-dir"));
     var after = h("button", { type: "button", class: "wk-step", "aria-label": t("week.next"), onclick: step(1) }, icon("chevron-right", "ui-i-dir"));
@@ -886,14 +935,14 @@ function mountWeek(app, data) {
     main.append(h("div", { class: "wk-new" },
       what.slides.map(function (c) {
         return h("section", { class: "wk-pair" },
-          h("div", { class: "wk-was" }, bubble(c.slide.note), c.slide.was ? [h("h2", null, t("week.was")), picture(c.slide.was, "")] : null),
-          h("div", { class: "wk-now" }, h("h2", { html: bidi(t(c.slide.fresh ? "week.new" : "week.now") + (what.slides.length > 1 ? " · " + t("week.slide", { n: c.n }) : "")) }), data.show(post, c.slide, c.slide.alt)));
+          h("div", { class: "wk-was" }, bubble(c.slide.note), c.slide.was ? [h("h2", null, t("week.was")), slideOf(post, c.slide, "", true)] : null),
+          h("div", { class: "wk-now" }, h("h2", { html: bidi(t(c.slide.fresh ? "week.new" : "week.now") + (what.slides.length > 1 ? " · " + t("week.slide", { n: c.n }) : "")) }), slideOf(post, c.slide, c.slide.alt)));
       }),
       what.caption ? h("section", { class: "wk-retold" }, bubble(post.caption.note), h("h2", null, t("week.caption.now")),
         h("p", { class: "wk-caption" }, newWords(post.caption.was, post.caption.text).map(function (p) { return h(p[1] ? "mark" : "span", { html: bidi(p[0]) }); }))) : null,
       what.slides.length && same.length ? h("section", { class: "wk-same" }, h("h2", null, icon("check"), h("span", null, t("week.rest"))), h("ul", null, same.map(function (s) {
         var i = post.slides.indexOf(s);
-        return h("li", null, h("button", { type: "button", "aria-label": t("week.slide", { n: i + 1 }), onclick: function () { openPost(post.slot, i); } }, data.show(post, s, "")));
+        return h("li", null, h("button", { type: "button", "aria-label": t("week.slide", { n: i + 1 }), onclick: function () { openPost(post.slot, i); } }, slideOf(post, s, "")));
       }))) : null));
   }
 
@@ -925,12 +974,12 @@ function mountWeek(app, data) {
 
   function draw() {
     app.dataset.view = view.name;
+    releaseFrames(main);
     clear(head); clear(main); clear(bar);
     if (view.name === "all") drawAll(); else (view.name === "change" ? drawChange : drawPost)(postOf(view.slot));
     drawBar();
   }
 
-  if (!data.show) data.show = function (post, slide, alt) { return picture(slide.pic, alt); };
   clear(app).append(head, main, bar);
   app.classList.add("wk");
   setLayer(app);
@@ -948,13 +997,13 @@ function weekBlock(id) {
   return node ? JSON.parse(node.textContent) : null;
 }
 
-/** Read the page's own blocks and draw. `show(post, slide, alt)`, when given, draws a slide that has no ready picture. */
-function startWeek(app, show) {
+/** Read the page's own blocks and draw. */
+function startWeek(app) {
   var brand = weekBlock("cs-brand") || {}, config = weekBlock("cs-config") || {};
   loadUiStrings();
   setUiDigits(config.digits);
   setUiDialect(config.uiDialect);
-  mountWeek(app, { week: weekBlock("cs-week"), pictures: weekBlock("cs-week-pictures") || {}, brand: brand, show: show });
+  mountWeek(app, { week: weekBlock("cs-week"), pictures: weekBlock("cs-week-pictures") || {}, live: weekBlock("cs-week-live"), brand: brand });
 }
 
 CS.week = {

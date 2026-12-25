@@ -9,7 +9,8 @@
   week.py words  --brand B --file words.json  the editor's corrections, set on every post
   week.py brief  --brand B art --draw sun=THING --draw tue=THING   one brief per post for its pictures, each cover with its own thing to draw
   week.py export --brand B [--day sun,tue]    the pictures of the posts, side by side; one that fails does not stop the others
-  week.py check  --brand B [--day sun,tue]    is each post ready to send, and do the neighbours differ
+  week.py check  --brand B [--day sun,tue] [--host app|cowork]   is each post ready to send, and do the neighbours differ. On those two
+                                              hosts no browser can export: the page draws the slides itself
   week.py page   --brand B                    the page the creator reviews the week on, one picture of its covers, and what to say with them
   week.py reply  --brand B --file F           what the creator answered: the text the page copies, or their words from the chat as JSON
   week.py budget --brand B [--day sun] WORDS  the same team_budget.py command on every open post: dispatch ROLE, round fix, clock wait
@@ -124,7 +125,7 @@ class Week:
         self.digits = locale.get("digits") or "western"
         home = self.file.parents[2] if self.file.parent.parent.name == "brands" else paths.workspace_dir()
         self.home, self.posts = home, home / "posts" / self.slug
-        self.moves: dict[str, str] = {}     # specId -> status: what a long command found, written once it is over
+        self.moves: dict[str, dict] = {}    # specId -> what a long command found for its slot (None: remove), written once it is over
         self.after = dict       # what is left to do once the brand is free again: a function that returns more of the answer
 
     def now(self) -> datetime:
@@ -384,7 +385,7 @@ def shown(week: Week, slot: dict) -> dict:
     keys = {"ctaKind": "cta", "occasionId": "occasion", "pillarId": "pillar"}
     row = {"slot": slot["id"], "date": slot["date"], "day": week.day(slot["date"])}
     row.update({keys.get(k, k): slot[k] for k in ("time", "status", "title", "why", "intent", "architecture", "family", "ctaKind", "occasionId",
-                                                  "pillarId", "pack", "note", "studioUrl") if slot.get(k)})
+                                                  "pillarId", "pack", "note", "studioUrl", "live") if slot.get(k)})
     if week.occasion_title(slot):
         row.pop("title", None)
     if week.post(slot):
@@ -854,20 +855,25 @@ def cmd_build(week: Week, args) -> tuple[int, dict]:
     for slot, row in made:      # one after the other: each post avoids the shapes of the two before it
         before = dress(week, slot, row, look, before)
     if made:
-        checks = side_by_side(lambda s: (*week.tool("carousel-create", "validate", "spec", week.post(s) / "spec.json", "--checkpoint", "design",
-                                                    "--lint", "--brand", week.file), lint(week, s)), [s for s, _ in made])
-        for (slot, row), (code, out, why, words) in zip(made, checks):
-            found = (out.get("qa") or {}).get("results")
-            row["problems"] += [f"{e.get('path', '')} {e.get('message', '')}".strip() for e in (out.get("errors") or []) + (out.get("structure") or [])]
-            row["problems"] += (said(found, "BLOCK") or ([] if out else [why or f"validate.py ended with {code}"])) + words
-            row["fix"] = said(found, "FIX")
+        checks = side_by_side(lambda s: (*valid(week, s), lint(week, s)), [s for s, _ in made])
+        for (slot, row), (stops, fix, words) in zip(made, checks):
+            row["problems"] += stops + words
+            row["fix"] = fix
             if not row["problems"]:
-                week.moves[slot["specId"]] = "scripted"
+                week.moves[slot["specId"]] = {"status": "scripted", "live": None}
     for row in posts:
         for key in ("guessed", "fix"):
             if not row.get(key):
                 row.pop(key, None)
     return outcome(posts, look=str(look[1]) if look and look[0] == "--file" else "")
+
+
+def valid(week: Week, slot: dict) -> tuple[list[str], list[str]]:
+    """The post as it is written: what must change before it goes on, and what is worth a change."""
+    code, out, why = week.tool("carousel-create", "validate", "spec", week.post(slot) / "spec.json", "--checkpoint", "design", "--lint", "--brand", week.file)
+    found = (out.get("qa") or {}).get("results")
+    stops = [f"{e.get('path', '')} {e.get('message', '')}".strip() for e in (out.get("errors") or []) + (out.get("structure") or [])]
+    return stops + (said(found, "BLOCK") or ([] if out else [why or f"validate.py ended with {code}"])), said(found, "FIX")
 
 
 def lint(week: Week, slot: dict) -> list[str]:
@@ -1061,7 +1067,7 @@ def cmd_export(week: Week, args) -> tuple[int, dict]:
         if results[n].pop("again", False):      # alone this time: the first try shared the computer
             results[n] = export_one(week, slot, EXPORT_SECONDS * 3)
             results[n].pop("again", None)
-        week.moves[slot["specId"]] = "designed" if results[n]["state"] in ("ready", "fix") else "scripted"
+        week.moves[slot["specId"]] = {"status": "designed" if results[n]["state"] in ("ready", "fix") else "scripted", "live": None}
     return outcome([dict(row, state=r["state"]) for row, r in zip(rows(week, slots, [r["problems"] for r in results]), results)])
 
 
@@ -1095,29 +1101,38 @@ def unseen(post: Path) -> list[str] | None:
     return [p.name for p in sorted((post / "kit" / "3x4").glob("*.png")) if seen.get(p.name) != hashlib.sha256(p.read_bytes()).hexdigest()[:12]] if seen else None
 
 
-def finish(week: Week, slot: dict) -> list[str]:
-    """Everything one post needs before it is shown: its descriptions, the last check, and the card the creator will say yes to."""
+def described(week: Week, slot: dict, kit) -> list[str]:
+    """The pictures of an export: each one opened, and its description set."""
     post = week.post(slot)
-    spec, words, manifest = post / "spec.json", post / "alt.json", post / "kit" / "kit-manifest.json"
-    kit = lambda *step: week.tool("carousel-design", "publish_kit", *step, "--post", post, "--brand", week.file)
-    new = unseen(post)
+    words, manifest, new = post / "alt.json", post / "kit" / "kit-manifest.json", unseen(post)
     if new:
         return [f"{', '.join(new)} changed: open each one, correct its words in alt.json, then board_check.py --seal review-one.md"]
     state, why = kit("status")[1], ""
-    described = new == [] or not manifest.is_file() or words.is_file() and words.stat().st_mtime_ns >= manifest.stat().st_mtime_ns
-    if state.get("state") == "pending" and words.is_file() and described:
+    fresh = new == [] or not manifest.is_file() or words.is_file() and words.stat().st_mtime_ns >= manifest.stat().st_mtime_ns
+    if state.get("state") == "pending" and words.is_file() and fresh:
         why = kit("alt", "--file", words)[2]
         state = kit("status")[1]
     if state.get("state") == "pending":
         return [f"alt.json: describe the new pictures of {', '.join(state.get('needsAlt') or ['every slide'])}. {why}".strip()]
-    found = sign_log(week, slot)
+    return []
+
+
+def finish(week: Week, slot: dict, live: bool) -> list[str]:
+    """Everything one post needs before it is shown: its descriptions, the last check, and the card the creator will say yes to. A post that the
+    page draws has no pictures to describe and no card: its creator exports it from its own Studio page. An export would have checked its words
+    and its shape once more, so that is done here."""
+    post = week.post(slot)
+    spec = post / "spec.json"
+    kit = lambda *step: week.tool("carousel-design", "publish_kit", *step, "--post", post, "--brand", week.file)
+    found = (valid(week, slot)[0] if live else described(week, slot, kit)) or sign_log(week, slot)
     if found:
         return found
-    code, out, why = week.tool("carousel-create", "board_check", "--stage", LANE, "--spec", spec, "--brand", week.file)
+    code, out, why = week.tool("carousel-create", "board_check", "--stage", LANE, "--spec", spec, "--brand", week.file, *(["--no-export"] if live else []))
     found = [f"{f['where']}: {f['message']}" for f in out.get("findings") or []] or ([] if not code else [why or f"board_check.py ended with {code}"])
     if found:
         return found
-    for run in (lambda: week.tool("carousel-create", "spec_edit", "claim", "present", "--spec", spec), lambda: kit("handoff"), lambda: kit("card", "--for-approval")):
+    steps = (lambda: week.tool("carousel-create", "spec_edit", "claim", "present", "--spec", spec), lambda: kit("handoff"), lambda: kit("card", "--for-approval"))
+    for run in steps[:1] if live else steps:
         code, out, why = run()
         if code:
             return [r["message"] for r in out.get("refusals") or []] or [why or f"exit {code}"]
@@ -1135,7 +1150,8 @@ def cover_picture(week: Week, slot: dict) -> tuple[str, dict]:
 
 def cmd_check(week: Week, args) -> tuple[int, dict]:
     slots = chosen(week, args, MADE)
-    posts, notes = rows(week, slots, side_by_side(lambda s: finish(week, s), slots)), []
+    live = {s["id"]: args.host != "code" if args.host else bool(s.get("live")) for s in slots}
+    posts, notes = rows(week, slots, side_by_side(lambda s: finish(week, s, live[s["id"]]), slots)), []
     record = week.need_record()
     row_of = {row["slot"]: row for row in posts}
     whole = [s for s in week.slots(record["from"], record["to"]) if s["status"] in (*MADE, "posted")]
@@ -1148,7 +1164,8 @@ def cmd_check(week: Week, args) -> tuple[int, dict]:
             elif b["id"] in row_of:
                 row_of[b["id"]]["problems"].append(text)
     for slot, row in zip(slots, posts):
-        week.moves[slot["specId"]] = "exported" if not row["problems"] else "scripted" if slot["status"] == "scripted" else "designed"
+        week.moves[slot["specId"]] = {"status": "exported" if not row["problems"] else "scripted" if slot["status"] == "scripted" else "designed",
+                                      "live": live[slot["id"]] or None}
     return outcome(posts, notes=notes)
 
 
@@ -1249,7 +1266,9 @@ def parser() -> argparse.ArgumentParser:
     w.add_argument("--file", type=Path, required=True, help='{"posts": {"w5-1": {"verdict": "PASS", "fixes": [{"field", "from", "to", "why"}]}}}')
     w.set_defaults(run=cmd_words)
     commands.add_parser("export", parents=[common, some], help="the pictures of the posts, side by side").set_defaults(run=cmd_export, long=True)
-    commands.add_parser("check", parents=[common, some], help="is each post ready to send").set_defaults(run=cmd_check, long=True)
+    c = commands.add_parser("check", parents=[common, some], help="is each post ready to send")
+    c.add_argument("--host", choices=("code", "app", "cowork"), help="where this runs: app and cowork have no browser to export with (default: as last time)")
+    c.set_defaults(run=cmd_check, long=True)
     g = commands.add_parser("page", parents=[common], help="the page the creator reviews the week on")
     g.add_argument("--standalone", action="store_true", help="a whole HTML file, for a browser on this computer")
     g.add_argument("--link", metavar="URL", help="only keep the address the page was published at, for the next round")
@@ -1289,13 +1308,15 @@ def held(brand, wait: float = 5.0):
         yield
 
 
-def move(week: Week, moves: dict[str, str]) -> str:
+def move(week: Week, moves: dict[str, dict]) -> str:
     """What a long command found, written into the plan as it is now. Returns the next step."""
     record = week.need_record()
     slots = week.slots(record["from"], record["to"])
     for slot in slots:
         if slot.get("specId") in moves and slot["status"] != "posted":
-            slot["status"] = moves[slot["specId"]]
+            found = {**slot, **moves[slot["specId"]]}
+            slot.clear()
+            slot.update({k: v for k, v in found.items() if v is not None})
             week.touch(slot)
     week.save()
     return next_step(week, slots)
