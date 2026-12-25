@@ -30,7 +30,7 @@ SAY = {
                byhand="مفيش حاجة بتتنشر لوحدها: بعد موافقتك هتاخد صفحة لكل بوست، وتنشره بإيدك في يومه.",
                look="الشكل عاجبك؟ «ثبّت الشكل ده» يحفظه للبوستات الجاية.",
                approved="اتسجلت موافقتك على {days}.", go="قول «انشر بوست {day}» وقت ما تحب.", edits="هعدّل دلوقتي {days}.",
-               open="لسه من غير رد: {days}.", moved="{days}: اتغيّر بعد ما شفته، هعرضه عليك تاني.",
+               back="لغيت موافقتك على {days}.", open="لسه من غير رد: {days}.", moved="{days}: اتغيّر بعد ما شفته، هعرضه عليك تاني.",
                studio="ده بوست {day} في صفحته. من «{export}» احفظ الصور، وانشرها بالترتيب ومعاها الكابشن من حسابك. ولما ينزل، قول لي.",
                pages="دي صفحة كل بوست. افتحها في يومه، ومن «{export}» احفظ الصور، وانشرها بالترتيب ومعاها الكابشن من حسابك. ولما ينزل، قول لي.",
                posted="بوست {day} اتنشر.", waiting="الباقي جاهز ومستني كلمتك: {days}.", done="كده أسبوعك كله اتنشر.",
@@ -42,7 +42,7 @@ SAY = {
                  byhand="ما في شي ينزل لحاله: بعد موافقتك تاخذ صفحة لكل بوست، وتنشره بنفسك في يومه.",
                  look="عجبك الشكل؟ «ثبّت هالشكل» يحفظه للمنشورات الجاية.",
                  approved="تسجلت موافقتك على {days}.", go="قول «انشر بوست {day}» وقت ما تحب.", edits="بعدّل الحين {days}.",
-                 open="باقي بدون رد: {days}.", moved="{days}: تغيّر بعد ما شفته، بعرضه عليك مرة ثانية.",
+                 back="لغيت موافقتك على {days}.", open="باقي بدون رد: {days}.", moved="{days}: تغيّر بعد ما شفته، بعرضه عليك مرة ثانية.",
                  studio="هذا بوست {day} في صفحته. من «{export}» احفظ الصور، وانشرها بالترتيب ومعها الكابشن من حسابك. وإذا نزل، قول لي.",
                  pages="هذي صفحة كل بوست. افتحها في يومه، ومن «{export}» احفظ الصور، وانشرها بالترتيب ومعها الكابشن من حسابك. وإذا نزل، قول لي.",
                  posted="بوست {day} نزل.", waiting="الباقي جاهز وينتظر كلمتك: {days}.", done="كذا أسبوعك كله نزل.",
@@ -54,7 +54,7 @@ SAY = {
                    byhand="ما في شي بينزل لحاله: بعد موافقتك بتاخد صفحة لكل بوست، وبتنشره بإيدك بيومه.",
                    look="عجبك الشكل؟ «ثبّت هالشكل» بيحفظه للبوستات الجاية.",
                    approved="تسجلت موافقتك على {days}.", go="قول «انشر بوست {day}» وقت ما بدك.", edits="رح عدّل هلق {days}.",
-                   open="لسا بلا رد: {days}.", moved="{days}: تغيّر بعد ما شفته، رح اعرضه عليك مرة تانية.",
+                   back="لغيت موافقتك على {days}.", open="لسا بلا رد: {days}.", moved="{days}: تغيّر بعد ما شفته، رح اعرضه عليك مرة تانية.",
                    studio="هيدا بوست {day} بصفحته. من «{export}» احفظ الصور، وانشرها بالترتيب ومعها الكابشن من حسابك. ولما ينزل، قول لي.",
                    pages="هيدي صفحة كل بوست. افتحها بيومه، ومن «{export}» احفظ الصور، وانشرها بالترتيب ومعها الكابشن من حسابك. ولما ينزل، قول لي.",
                    posted="بوست {day} نزل.", waiting="الباقي جاهز وناطر كلمتك: {days}.", done="هيك أسبوعك كله نزل.",
@@ -66,7 +66,7 @@ SAY = {
                       byhand="لا يُنشر شيء من تلقاء نفسه: بعد موافقتك تصلك صفحة لكل منشور، وتنشره بنفسك في يومه.",
                       look="هل أعجبك الشكل؟ عبارة «ثبّت هذا الشكل» تحفظه للمنشورات المقبلة.",
                       approved="سُجّلت موافقتك على {days}.", go="قل «انشر منشور {day}» متى شئت.", edits="سأعدّل الآن {days}.",
-                      open="بلا رد حتى الآن: {days}.", moved="{days}: تغيّر بعد أن رأيته، وسأعرضه عليك من جديد.",
+                      back="أُلغيت موافقتك على {days}.", open="بلا رد حتى الآن: {days}.", moved="{days}: تغيّر بعد أن رأيته، وسأعرضه عليك من جديد.",
                       studio="هذا منشور {day} في صفحته. من «{export}» احفظ الصور، ثم انشرها بالترتيب مع الوصف من حسابك. وأخبرني حين يُنشر.",
                       pages="هذه صفحة كل منشور. افتحها في يومه، ومن «{export}» احفظ الصور، ثم انشرها بالترتيب مع الوصف من حسابك. وأخبرني حين يُنشر.",
                       posted="نُشر منشور {day}.", waiting="البقية جاهزة وتنتظر كلمتك: {days}.", done="نُشر أسبوعك كله.",
@@ -78,7 +78,7 @@ SAY = {
                byhand="Nothing goes out by itself: once you approve, you get a page for each post and publish it yourself on its day.",
                look="Like this look? Say “Save this look” to keep it.",
                approved="Approved: {days}.", go="Say “publish {day}” whenever you like.", edits="Editing now: {days}.",
-               open="No answer yet: {days}.", moved="{days}: it changed after you saw it, so I’ll show it to you again.",
+               back="Approval taken back: {days}.", open="No answer yet: {days}.", moved="{days}: it changed after you saw it, so I’ll show it to you again.",
                studio="Here is {day}’s post on its own page. Under “{export}” save the pictures, then post them in order with the caption from your account. "
                       "Tell me when it’s up.",
                pages="Here is each post’s own page. On its day open it, save the pictures under “{export}”, and post them in order with the caption from your "
@@ -367,7 +367,7 @@ def week_of(file: Path) -> str:
 
 def read_page_reply(week, mark, text: str, slots: list[dict], order: dict[str, list[str]]) -> tuple[dict[str, dict], list[str]]:
     """The text the page copies: each day with its answer, its notes under it, and in the last line the round it answers. Then what they typed
-    around it themselves."""
+    around it themselves, and notes on a post that is out. `slots` are all the days of the week, `order` the slides of the posts that can change."""
     names = {plain(day(week, s)): s["id"] for s in slots}
     label = strings()
     captions = {plain(v) for v in label["week.caption"].values()}
@@ -383,7 +383,7 @@ def read_page_reply(week, mark, text: str, slots: list[dict], order: dict[str, l
         if colon and plain(head) in names:
             slot, key = names[plain(head)], None
             also += [] if plain(rest) in answers else [line.strip()]
-        elif (found.get(slot) or {}).get("answer") == "edit" and (what in captions or numbers.get(what, 99) <= len(order.get(slot) or [])):
+        elif slot in order and (found.get(slot) or {}).get("answer") == "edit" and (what in captions or numbers.get(what, 99) <= len(order[slot])):
             key = "caption" if what in captions else order[slot][numbers[what] - 1]
             found[slot]["notes"][key] = rest.strip()
         elif key and line.strip():
@@ -451,9 +451,9 @@ def reply(week, record: dict, slots: list[dict], file: Path) -> tuple[int, dict]
     def on(posts: dict, slot: dict) -> bool:
         return (posts.get(slot["id"]) or {"id": ""})["id"] == slot.get("specId")
 
-    slots = [s for s in slots if s["status"] != "posted" and (on(last, s) or on(on_page, s))]
+    days_of_week, slots = slots, [s for s in slots if s["status"] != "posted" and (on(last, s) or on(on_page, s))]
     order = {s["id"]: [row[0] for row in (on_page.get(s["id"]) or {}).get("slides", [])] for s in slots}
-    answers, also = read_page_reply(week, mark, cstext.render_input(text), slots, order) if mark else (read_chat_reply(text, slots, order), [])
+    answers, also = read_page_reply(week, mark, cstext.render_input(text), days_of_week, order) if mark else (read_chat_reply(text, slots, order), [])
     pages: dict[str, str] = {}      # nothing stays on the disk where the page draws the posts: an approved one gets its own page at once
 
     def settle(slot: dict) -> tuple[str, str]:
@@ -462,9 +462,10 @@ def reply(week, record: dict, slots: list[dict], file: Path) -> tuple[int, dict]
         now = seen_now(week, slot)
         answer = said.get("answer") if said.get("answer") != "edit" or said["notes"] else ""
         if answer == "back":
-            if row.get("answer") == "ok":
-                del row["answer"]
-            return "open", ""
+            if row.get("answer") != "ok":
+                return "open", ""
+            del row["answer"]
+            return "back", ""
         if not answer:
             return "" if not on(last, slot) or row.get("answer") == "ok" and row["v"] == now else "open", ""
         if not now or not on(last, slot) or slot["status"] != "exported" or (on_page.get(slot["id"]) or {}).get("v") != now:
@@ -490,18 +491,18 @@ def reply(week, record: dict, slots: list[dict], file: Path) -> tuple[int, dict]
     wrong = [{"slot": s["id"], "problem": text} for s, (_, text) in zip(slots, settled) if text]
     if wrong:
         return 1, {"problems": wrong}
-    groups = {key: [s for s, (what, _) in zip(slots, settled) if what == key] for key in ("approved", "edits", "moved", "open")}
+    groups = {key: [s for s, (what, _) in zip(slots, settled) if what == key] for key in ("approved", "edits", "moved", "back", "open")}
     say = [words(week)[key].format(days=days(week, some)) for key, some in groups.items() if some]
     given = [s for s in slots if s["id"] in pages]
     if given:
         say.append(words(week)["studio" if len(given) == 1 else "pages"].format(day=day(week, given[0]), export=button(week, "export.title", "ui-strings.json")))
-    elif groups["approved"] and not any(groups[k] for k in ("edits", "moved", "open")):
+    elif groups["approved"] and not any(groups[k] for k in ("edits", "moved", "back", "open")):
         say.append(words(week)["go"].format(day=day(week, slots[0])))
     behind = [asked(week, s, answers[s["id"]]["notes"]) for s in groups["moved"] if on(on_page, s) and answers[s["id"]]["notes"]]
     return 0, {k: v for k, v in {
         "say": "\n".join(say), "pages": [{"slot": s["id"], "day": day(week, s), "file": pages[s["id"]]} for s in given],
         "approved": [s["id"] for s in groups["approved"]], "edits": [asked(week, s, last[s["id"]]["notes"]) for s in groups["edits"]],
-        "moved": [s["id"] for s in groups["moved"]], "older": behind, "open": [s["id"] for s in groups["open"]], "also": also}.items() if v or k == "say"}
+        "moved": [s["id"] for s in groups["moved"]], "older": behind, "open": [s["id"] for s in slots if s in groups["back"] + groups["open"]], "also": also}.items() if v or k == "say"}
 
 
 def asked(week, slot: dict, notes: dict) -> dict:

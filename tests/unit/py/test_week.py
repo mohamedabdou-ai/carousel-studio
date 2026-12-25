@@ -1202,6 +1202,8 @@ class Showing(Answers):
         self.assertTrue(self.call("find", "--day", "sun")[1]["approved"])
         code, got, err = self.answer(self.pasted("back", "ok", "ok", "ok"))
         self.assertEqual((code, err, got["open"], got["next"]), (0, "", [self.slots[0]], "reply"))
+        self.assertIn("لغيت موافقتك على الأحد 27.", got["say"])
+        self.assertNotIn("لسه من غير رد", got["say"], "they did answer")
         got = self.call("find", "--day", "sun")[1]
         self.assertEqual((got["approved"], "card" in got), (False, True))
         self.assertEqual(self.answer({"back": ["tue"]})[1]["open"], self.slots[:2])
@@ -1215,6 +1217,9 @@ class Showing(Answers):
         self.assertEqual(got["also"], ["صباح الخير", "بس كبّر اللوجو", "وغيّر صورة الأحد"])
         self.assertEqual([n["note"] for n in got["edits"][0]["notes"]], ["اكتب المقاسات\nكيلو وربع"], "a line under a note is still that note")
         self.assertNotIn("also", self.answer(said)[1])
+        self.call("mark", "--day", "wed", "--status", "posted")
+        got = self.answer(said)[1]
+        self.assertEqual((got["also"], got.get("edits")), (["- سلايد 3: اكتب المقاسات", "كيلو وربع"], None), "a post that is out changes no more, and its note is not lost")
 
     def test_notes_on_a_page_that_is_behind_come_back_with_the_words_of_today(self):
         self.show()
