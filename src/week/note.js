@@ -3,7 +3,8 @@
 
 /** `on`: {answers, live, pages, store, link() the chat can be reached from here, send(slot), changed(slot, key) something about a post looks different}. */
 function noteTaker(on) {
-  var edits = on.pages ? slideEdits(on.pages) : null, answers = on.answers, trial = null, peek = "", jobs = {}, boxes = {}, turn = Promise.resolve(), typed = 0, alone = false;
+  var edits = on.pages ? slideEdits(on.pages) : null, answers = on.answers, trial = null, peek = "", boxes = {}, turn = Promise.resolve(), typed = 0, alone = false;
+  var jobs = {};      // what became of a note: {note, how}, how being "doing" with what stops that, or why the page did not do it, or "sent"
 
   function can(slot) { return !!(edits && on.live.posts[slot]); }
   function done(slot) { return withChange(on.live.posts[slot].spec, changeOf(answers[slot].made)); }
@@ -11,6 +12,9 @@ function noteTaker(on) {
   function tried(slot, key) { return trial && trial.slot === slot && trial.key === key ? trial : null; }
   function written(slot, key) { return tidy(answers[slot].notes[key]); }
   function touched(slot, key) { tell(slot, key); on.changed(slot, key); }
+  function doing(id) { return !!jobs[id] && jobs[id].how === "doing"; }
+  /** Whatever became of a note is over. Work on it that goes on somewhere comes to nothing. */
+  function forget(slot, key) { var id = slot + " " + key; if (doing(id)) jobs[id].stop.abort(); delete jobs[id]; }
 
   /** What the page itself understands of a note: {change, move, less}, {no}, {back}, or null when it is for Claude. */
   async function read(slot, key, note) {
@@ -19,12 +23,13 @@ function noteTaker(on) {
     if (moves === "back") return { back: true };
     return Object.assign({ slot: slot, key: key, note: note, move: moves[moves.length - 1] }, await edits.move(slot, spec, key, moves));
   }
-  /** Claude's turn: "" when it is done, or why it is not. */
-  async function ask(slot, key, note) {
+  /** Claude's turn: "" when it is done, or why it is not. An answer to what is not asked any more, or about a slide that was changed meanwhile, is left. */
+  async function ask(slot, key, note, job) {
+    var stands = function () { return JSON.stringify([written(slot, key), (lastOf(slot, key) || {}).at]); }, was = stands();
     var spec = done(slot), sample = alone ? null : await useCap("sample"), raw, change;
     if (!sample || key === "caption" && !on.words(slot)) return "chat";
     var parts = key === "caption" ? [] : await edits.parts(slot, spec, key), before = answers[slot].made.filter(function (m) { return m.key === key; }).map(function (m) { return m.note; });
-    try { raw = await sample.json(askText(spec, key, note, before, parts), { cache: false }); }
+    try { raw = await sample.json(askText(spec, key, note, before, parts), { cache: false, signal: job.stop.signal }); }
     catch (e) {
       alone = /^(?:not_granted|sampling_disabled|not_declared|capability_disabled|capability_removed)$/.test(e && e.code);
       return alone ? "chat" : "failed";
@@ -32,25 +37,33 @@ function noteTaker(on) {
     change = readAnswer(raw, key, spec, parts.map(function (p) { return p.name; }), note);
     if (!change) return "chat";
     if (key !== "caption" && await edits.check(slot, spec, key, change)) return "room";
+    if (job.stop.signal.aborted || stands() !== was) return "";
     keepMade({ slot: slot, key: key, note: note, change: change });
     return "";
   }
+  /** What came of a question, or "failed" when it takes too long or is taken back. */
+  function inTime(job, asking) {
+    var timer = setTimeout(function () { job.stop.abort(); }, 90000);
+    return Promise.race([asking, new Promise(function (done) { job.stop.signal.addEventListener("abort", function () { done("failed"); }); })]).finally(function () { clearTimeout(timer); });
+  }
   async function carryOut(slot, key) {
-    var id = slot + " " + key, note = written(slot, key), how = "", got;
-    if (!note || jobs[id] === "doing") return;
+    var id = slot + " " + key, note = written(slot, key), how = "", got, job;
+    if (!note || doing(id)) return;
     typed++;
     if (tried(slot, key) && trial.note === note) return settle();
     trial = null;
-    jobs[id] = "doing";
+    job = jobs[id] = { note: note, how: "doing", stop: new AbortController() };
     touched(slot, key);
     try {
       got = key === "caption" ? null : await read(slot, key, note);
+      if (jobs[id] !== job) return;
       if (got && got.back) { delete answers[slot].notes[key]; undo(slot, key); }
       else if (got && got.change) keepMade(got);
       else if (got) how = got.no === "gone" ? "chat" : "room";
-      else how = await (turn = turn.then(function () { return ask(slot, key, note).catch(function (e) { reportError("note", e); return "chat"; }); }));
+      else how = await (turn = turn.then(function () { return jobs[id] === job ? inTime(job, ask(slot, key, note, job)).catch(function (e) { reportError("note", e); return "chat"; }) : ""; }));
     } catch (e) { reportError("note", e); how = "chat"; }
-    if (how) jobs[id] = how; else delete jobs[id];
+    if (jobs[id] !== job) return;
+    if (how) job.how = how; else delete jobs[id];
     touched(slot, key);
   }
   /** While they type: what the page understands stands on the slide before the note is finished. */
@@ -74,7 +87,7 @@ function noteTaker(on) {
     a.made.push(entry);
     a.ok = false;
     delete a.notes[one.key];
-    delete jobs[one.slot + " " + one.key];
+    forget(one.slot, one.key);
     peek = "";
     on.store.keep(one.slot);
     touched(one.slot, one.key);
@@ -88,6 +101,7 @@ function noteTaker(on) {
   function undo(slot, key) {
     var a = answers[slot], at = a.made.lastIndexOf(lastOf(slot, key));
     typed++;
+    forget(slot, key);                                                                          // a note that goes on from this one stays in the box
     if (tried(slot, key)) { trial = null; delete a.notes[key]; } else if (at >= 0) { a.made.splice(at, 1); a.ok = false; }
     peek = "";
     on.store.keep(slot);
@@ -98,15 +112,15 @@ function noteTaker(on) {
   function grow(area) { area.style.height = "auto"; area.style.height = area.scrollHeight + 2 + "px"; }
   function act(label, fn) { return h("button", { type: "button", class: "wk-act", onmousedown: function (e) { e.preventDefault(); }, onclick: fn }, label); }
   function tell(slot, key) {
-    var id = slot + " " + key, box = boxes[id], job = jobs[id], last = lastOf(slot, key);
+    var id = slot + " " + key, box = boxes[id], job = (jobs[id] || {}).how, last = lastOf(slot, key);
     if (!box || !box.area.isConnected && box.shown) return;
     if (box.area.value !== (answers[slot].notes[key] || "")) { box.area.value = answers[slot].notes[key] || ""; grow(box.area); }
-    box.area.readOnly = job === "doing";
-    if (box.go) box.go.disabled = job === "doing";
+    box.area.readOnly = doing(id);
+    if (box.go) box.go.disabled = doing(id);
     clear(box.state);
     function say(mark, what) { box.state.append(h("p", null, mark, h("span", { html: bidi(t(what)) }))); box.state.append.apply(box.state, Array.prototype.slice.call(arguments, 2).filter(Boolean)); }
     var back = act(t("week.undo"), function () { undo(slot, key); });
-    if (job === "doing") say(h("span", { class: "ui-spinner" }), "week.doing");
+    if (doing(id)) say(h("span", { class: "ui-spinner" }), "week.doing");
     else if (tried(slot, key)) say(icon("circle-check"), "week.tried", back);
     else if (job === "failed") say(null, "week.not-reached", act(t("week.retry"), function () { carryOut(slot, key); }));
     else if (job === "sent") say(icon("circle-check"), "week.note.sent");
@@ -121,7 +135,7 @@ function noteTaker(on) {
     area.addEventListener("input", function () {
       var a = answers[slot];
       if (tidy(area.value)) { a.notes[key] = area.value; a.ok = false; } else delete a.notes[key];
-      delete jobs[slot + " " + key];
+      forget(slot, key);
       grow(area);
       on.store.keep(slot, true);
       listen(slot, key);
@@ -141,10 +155,28 @@ function noteTaker(on) {
     change: function (slot) { return changeOf(answers[slot].made.concat(trial && trial.slot === slot ? [trial] : [])); },
     /** They asked to see this slide, or the caption, as it was. */
     before: function (slot, key) { return peek === slot + " " + key; },
-    busy: function (slot) { return Object.keys(jobs).some(function (id) { return jobs[id] === "doing" && id.indexOf(slot + " ") === 0; }); },
+    busy: function (slot) { return Object.keys(jobs).some(function (id) { return doing(id) && id.indexOf(slot + " ") === 0; }); },
+    /** The answers as the chat may have them: a note that is being worked on here is not for it too. */
+    said: function () {
+      var out = {};
+      Object.keys(answers).forEach(function (slot) {
+        var notes = Object.assign({}, answers[slot].notes);
+        Object.keys(notes).forEach(function (key) { if (doing(slot + " " + key)) delete notes[key]; });
+        out[slot] = Object.assign({}, answers[slot], { notes: notes });
+      });
+      return out;
+    },
+    /** Another device had something to say about this. */
+    show: function (slot, key) {
+      var id = slot + " " + key, note = written(slot, key);
+      if (jobs[id] && jobs[id].note !== note) forget(slot, key);
+      if (tried(slot, key) && trial.note !== note) trial = null;
+      touched(slot, key);
+    },
     /** A note is written that the page has not carried out. */
     waits: function (slot) { return Object.keys(answers[slot].notes).some(function (key) { return written(slot, key) && !tried(slot, key); }); },
-    drop: function (slot, key) { typed++; trial = tried(slot, key) ? null : trial; delete answers[slot].notes[key]; delete jobs[slot + " " + key]; on.store.keep(slot); touched(slot, key); },
-    sent: function (slot) { Object.keys(answers[slot].notes).forEach(function (key) { if (written(slot, key)) { jobs[slot + " " + key] = "sent"; tell(slot, key); } }); }
+    drop: function (slot, key) { typed++; trial = tried(slot, key) ? null : trial; delete answers[slot].notes[key]; forget(slot, key); on.store.keep(slot); touched(slot, key); },
+    /** The chat has these notes of a post. */
+    sent: function (slot, out) { Object.keys(out.notes).forEach(function (key) { if (written(slot, key) && written(slot, key) === tidy(out.notes[key])) { forget(slot, key); jobs[slot + " " + key] = { note: written(slot, key), how: "sent" }; tell(slot, key); } }); }
   };
 }

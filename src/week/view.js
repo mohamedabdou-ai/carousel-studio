@@ -7,7 +7,8 @@ function mountWeek(app, data) {
   var notes = noteTaker({ answers: answers, live: data.live, pages: pages, store: store, link: linked, send: send, words: ownWords, changed: changed });
   var head = h("header", { class: "wk-head" }), main = h("main", { class: "wk-main" }), bar = h("footer", { class: "wk-bar" });
 
-  function keep(slot) { store.keep(slot); told = ""; }
+  function keep(slot) { store.keep(slot); more(); }
+  function more() { if (told !== "sending") told = ""; }      // there is something to send again
   function postOf(slot) { return week.posts.filter(function (p) { return p.slot === slot; })[0]; }
   function said(slot) { return answerOf(answers[slot]); }
   function text(tag, cls, words) { return h(tag, { class: cls, html: bidi(words) }); }
@@ -48,13 +49,17 @@ function mountWeek(app, data) {
   /** A slide, the caption or the answers of a post are not what the page shows any more. */
   function changed(slot, key) {
     var post = postOf(slot);
-    told = "";
+    more();
     if (view.name === "all") { if (refill[slot]) refill[slot](); }
     else if (view.name === "post" && view.slot === slot) { if (key === "caption") drawWords(post); else paint(post, noteKeys(post).indexOf(key)); drawNotes(post); }
     drawBar();
   }
   /** The same post was answered on another device. */
-  function news(slot) { if (view.name === "post" && view.slot === slot && !/^(?:TEXTAREA)$/.test((document.activeElement || {}).tagName || "")) draw(); else if (view.name === "all") changed(slot); }
+  function news(slot) {
+    if (view.slot === slot && view.name === "change") draw();
+    else if (view.slot === slot) noteKeys(postOf(slot)).forEach(function (key) { notes.show(slot, key); });
+    else changed(slot);
+  }
 
   /* ---- moving between the pages: the address keeps the post, so the phone's back button returns to the covers ---- */
   function go(next, focus) {
@@ -259,29 +264,36 @@ function mountWeek(app, data) {
   });
   document.addEventListener("visibilitychange", function () { if (!document.hidden) lookForChat(); });
 
+  function bytes(words) { return new TextEncoder().encode(words).length; }
   /** The whole answer, or what is said about one post. */
   async function send(only) {
     if (told === "sending") return;
     notes.settle();
     only = typeof only === "string" ? only : "";
-    if (linked() && new TextEncoder().encode(replyText(week, answers, false, only)).length <= 4000) {
-      told = "sending"; drawBar();
-      await store.settled(700);                                                                 // the chat reads what was changed from the page's data
-      var words = replyText(week, answers, !store.readable(), only);
-      if (new TextEncoder().encode(words).length > 4000) { told = "missed"; return drawBar(); }
-      var got = await guardAsync("send", function () { return chat.sendToClaude(thread ? { threadId: thread, text: words } : { anchor: place, text: words }); }, null);
-      if (got) thread = got.threadId || thread;
-      else lookForChat();
-      told = got ? only ? "" : "sent" : "missed";
-      if (got) { heard(week, answers, only); store.save(); week.posts.forEach(function (p) { if (!only || only === p.slot) notes.sent(p.slot); }); }
+    var asked = replyText(week, notes.said(), false, only), out, words, got;
+    if (!linked() || bytes(asked) > 4000) return copy(only);
+    told = "sending"; drawBar();
+    await store.settled(700);                                                                   // the chat reads what was changed from the page's data
+    out = notes.said();
+    words = replyText(week, out, !store.readable(), only);
+    if (replyText(week, out, false, only) !== asked) {                                          // from another device: they see it before it goes
+      told = "";
+      toast(t("week.look-again"), "info");
       return drawBar();
     }
-    copy(only);
+    if (bytes(words) <= 4000) got = await guardAsync("send", function () { return chat.sendToClaude(thread ? { threadId: thread, text: words } : { anchor: place, text: words }); }, null);
+    if (got) {
+      thread = got.threadId || thread;
+      store.heard(out, only);
+      week.posts.forEach(function (p) { if (!only || only === p.slot) notes.sent(p.slot, out[p.slot]); });
+    } else lookForChat();
+    told = !got ? "missed" : only || replyText(week, notes.said(), false) !== asked ? "" : "sent";
+    drawBar();
   }
   async function copy(only) {
-    var words = replyText(week, answers, true, typeof only === "string" ? only : "");
-    heard(week, answers, typeof only === "string" ? only : "");
-    store.save();
+    only = typeof only === "string" ? only : "";
+    var out = notes.said(), words = replyText(week, out, true, only);
+    store.heard(out, only);
     if (await copyText(words)) { told = "copied"; drawBar(); } else await showManualCopy(t("week.answer"), words);
   }
 

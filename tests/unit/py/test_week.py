@@ -1520,6 +1520,9 @@ class Changed(Answers):
         self.assertEqual(self.answer(said, ["--data", data])[0], 65)
         self.assertNotIn("visual", self.spec(0)["slides"][0])
         more = dict(row, at=row["at"] + 50, made=[*row["made"], {"key": "s02", "note": "لسه بيكتب", "change": place("s02", title=20), "at": row["at"] + 40}])
+        for odd in (dict(more, by=["x"]), dict(more, read={"x": "y"}), dict(more, made=[dict(more["made"][0], by={"x": 1})])):
+            lines((self.slots[0], odd))
+            self.assertEqual(self.answer(said, ["--data", data])[0], 66, "not a row the page writes")
         lines((self.slots[1], self.kept(1, self.DOWN)), (self.slots[0], more))
         code, got, err = self.answer(said, ["--data", data])
         self.assertEqual((code, err, got["made"], got.get("open")), (0, "", ["sun"], None), "a post sent alone says nothing about the others")
@@ -1622,6 +1625,44 @@ class Changed(Answers):
         self.assertEqual(self.spec(0)["slides"][0]["visual"], {"place": {"media": {"y": 48}, "headline-2": {"y": 28}}})
         self.exported(0)
         self.assertEqual((self.show()["posts"][0].get("changed"), self.approvals), (["s01"], []), "they have not seen the two together")
+
+    def test_a_change_from_another_device_that_the_answer_did_not_have(self):
+        """The phone sends its answer while the computer, without a connection, has a change that nobody read. It is older than the answer, and still to be made."""
+        def row(at, by, read, *made, **more):
+            one = self.kept(0, *(m[:4] for m in made), at=at, **more)
+            return dict(one, by=by, read={page: self.AT + n for page, n in read.items()}, made=[dict(m, by=its[4]) for m, its in zip(one["made"], made)])
+        def answer(said, there):
+            return self.answer(self.sent(said, whole=False), ["--data", self.put(self.root / "data.json", {"id": self.slots[0], "data": there})])
+        down, up = (*self.DOWN, "phone"), ("s02", "ارفعها", place("s02", media=-48), 5, "computer")
+        gone = ("s03", "أقصر", {"slides": {"s03": {"title": "أقصر"}}}, 2, "computer")
+        phone, first = row(9, "phone", {"computer": 3}, down), self.rounds()[0]["posts"][self.slots[0]]["v"]
+        self.assertEqual(answer((0, "ok", phone), dict(phone, at=self.AT + 50, read={"computer": self.AT + 40}))[0], 0)
+        self.exported(0)
+        self.show()
+        self.assertEqual(self.drawn()["posts"][0]["from"], {"v": first, "at": self.AT + 9, "notes": {}, "read": {"phone": self.AT + 9, "computer": self.AT + 9}}, "no more than the answer")
+        self.assertEqual(answer((0, "ok", phone), phone)[1].get("made"), None, "the same answer once more")
+        self.rounds_with(read={"phone": self.AT + 9, "computer": self.AT + 3})
+        both = row(30, "computer", {"phone": 9}, down, gone, up, v=first)
+        code, got, _ = answer((0, "ok", both), both)
+        self.assertEqual((code, got["made"]), (0, ["sun"]))
+        slides = {s["id"]: s for s in self.spec(0)["slides"]}
+        self.assertEqual((slides["s01"]["visual"], slides["s02"]["visual"], slides["s03"]["title"]), ({"place": {"media": {"y": 48}}}, {"place": {"media": {"y": -48}}}, "عنوان"),
+                         "and the one that the answer knew was taken back stays away")
+
+    def rounds_with(self, **before):
+        page = json.loads((self.folder / "page.json").read_text(encoding="utf-8"))
+        page["rounds"][-1]["posts"][self.slots[0]]["from"].update(before)
+        self.put(self.folder / "page.json", page)
+
+    def test_a_change_that_the_post_refuses_is_said(self):
+        """spec_edit.py ends with 2 when it refuses a value, and also when it saved the post and a check blocks it. Only the first one has nothing to show."""
+        was = self.spec(0)
+        self.answers["spec_edit"] = lambda words: (2, {}, "place: 9000 is too far") if words[0] == "apply" else self.signs(words)
+        code, got, _ = self.answer(self.sent((0, "ok", self.kept(0, self.DOWN)), (1, "ok", None)))
+        self.assertEqual((code, got["problems"], self.spec(0)), (1, [{"slot": self.slots[0], "problem": "place: 9000 is too far"}], was))
+        self.assertEqual({"made", "yes", "answer"} & set(self.rounds()[0]["posts"][self.slots[0]]), set(), "nothing is noted as done")
+        self.answers["spec_edit"] = lambda words: (2, {"saved": True}, "") if words[0] == "apply" and self.signs(words) else self.signs(words)
+        self.assertEqual(self.answer(self.sent((0, "ok", self.kept(0, self.DOWN))))[1]["made"], ["sun"])
 
     def test_a_page_made_before_the_export_loses_nothing(self):
         self.answers["identity"] = {"pages": []}

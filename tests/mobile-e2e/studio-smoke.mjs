@@ -1197,6 +1197,43 @@ for (const [label, viewport] of [["phone", { width: 390, height: 844 }], ["deskt
     const lines = (await page.evaluate(() => window.__copied)).split("\n"), said = JSON.parse(lines.pop());
     eq([Object.keys(said), said["w5-2"].made.map((m) => [m.key, m.note, m.change]), parseInt(lines.pop().split("+")[1], 36)],
       [["w5-2"], [["s01", "نزّل العنوان شوية", { slides: { s01: { visual: { place: { headline: { y: row.made[0].change.slides.s01.visual.place.headline.y } } } } } }]], said["w5-2"].at], "the copied answer");
+    // Two devices at once: what is done on the computer comes in while a note is written here, and neither takes anything from the other.
+    await page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); });
+    await open("week");
+    await page.locator(".wk-ask textarea").fill("نزّل العنوان شوية");
+    await page.keyboard.press("Enter");
+    await done();
+    await page.waitForFunction(() => window.__db["w-20261226/w5-2"]);
+    await page.locator(".wk-ask textarea").fill("عايز صورة غير دي");
+    await page.evaluate(() => {
+      const { v } = window.__db["w-20261226/w5-2"], at = Date.now(), change = { slides: { s04: { title: "من الكمبيوتر" } } };
+      window.__write("w-20261226/w5-2", { v, ok: false, notes: {}, at, by: "computer", read: {}, made: [{ key: "s04", note: "غيّر العنوان", change, at, by: "computer" }] });
+    });
+    await page.waitForFunction(() => document.querySelectorAll(".wk-notes li.is-done").length === 2);
+    eq([await page.locator(".wk-ask textarea").inputValue(), await slide(4).locator(".f-title").innerText()], ["عايز صورة غير دي", "من الكمبيوتر"], "both are on the page");
+    await page.waitForFunction(() => { const r = window.__db["w-20261226/w5-2"]; return r.made.length === 2 && r.notes.s01; });
+    eq(await page.evaluate(() => window.__db["w-20261226/w5-2"].made.map((m) => m.key)), ["s01", "s04"], "and in its data");
+    // Opened again and sent at once: the page hears first what was done on the computer since, and they see it before anything goes.
+    if (label === "phone") await putAway(page);
+    await page.locator(".wk-bar button").click();
+    await page.waitForSelector(".wk-card");
+    const one = page.locator('.wk-card[data-slot="w5-1"]'), tick = one.locator('[data-v="ok"]');
+    await page.evaluate(() => {
+      const rows = JSON.parse(sessionStorage.getItem("mock-db")), week = JSON.parse(document.getElementById("cs-week").textContent), { v } = week.posts.find((p) => p.slot === "w5-1");
+      const at = Date.now(), change = { slides: { s01: { headline: "من الكمبيوتر" } } };
+      rows["w-20261226/w5-1"] = { v, ok: false, told: "ok", round: week.round, notes: {}, at, by: "computer", read: {}, made: [{ key: "s01", note: "غيّر العنوان", change, at, by: "computer" }] };
+      sessionStorage.setItem("mock-db", JSON.stringify(rows));
+    });
+    await page.addInitScript(() => { window.__late = 1500; });
+    await page.reload();
+    await page.waitForSelector(".wk-card");
+    eq([await one.locator(".wk-tag").count(), await tick.getAttribute("aria-pressed")], [0, "true"], "not here yet");
+    await page.locator(".wk-bar button").click();
+    await page.locator(".ui-toast").getByText("في حاجة اتغيّرت دلوقتي.").waitFor();
+    eq([await page.evaluate(() => window.__sent.length), await one.locator(".wk-tag").innerText(), await tick.getAttribute("aria-pressed")], [0, "اتعدّل", "false"], "it is shown, and nothing was sent");
+    await page.locator(".wk-bar button").click();
+    await page.waitForSelector(".wk-said");
+    eq(await page.evaluate(() => /\] w5-1=back w5-2=edit\+/.test(window.__sent[0].text)), true, "the tick from before is not for this");
   });
 }
 

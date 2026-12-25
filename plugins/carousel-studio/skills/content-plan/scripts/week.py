@@ -163,12 +163,12 @@ class Week:
         return run.returncode, out if isinstance(out, dict) else {}, (said or [""])[-1]
 
     def edit(self, slot: dict, command: str, data, *more) -> tuple[int, dict, str]:
-        """One spec_edit.py command on a post that reads a file."""
+        """One spec_edit.py command on a post that reads a file. It ends with 2 for what a check blocks in the post it saved, and for what it refused."""
         with tempfile.TemporaryDirectory() as temp:
             file = Path(temp) / "edit.json"
             paths.write_json(file, data)
             code, out, why = self.tool("carousel-create", "spec_edit", command, "--spec", self.post(slot) / "spec.json", "--brand", self.file, "--file", file, *more)
-        return code, out, (why or f"spec_edit.py ended with {code}") if code > 2 else ""
+        return code, out, (why or f"spec_edit.py ended with {code}") if code > 2 or code and not out else ""
 
     # ---- plans
     def path(self, period: str) -> Path:

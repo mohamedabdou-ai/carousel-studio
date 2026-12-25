@@ -548,8 +548,8 @@ def reply(week, record: dict, slots: list[dict], file: Path, data: Path | None =
         if late and before.get("v", "") != here[slot["id"]]:        # an older page still: what of it was made already is not known
             said["notes"] = joined(C.notes_of(there["made"]), said["notes"])
             return "moved", ""
-        since = before["at"] if late and there["v"] != row["v"] else 0      # late: about the page before, whose answer this version was made from
-        made = [m for m in there["made"] if since < m["at"] <= said["at"]]
+        done = late and there["v"] != row["v"]      # the page before this one, whose answer this version was made from
+        made = [m for m in there["made"] if m["at"] <= said["at"] and not (done and C.had(before, m))]
         notes = {k: note for k, note in said["notes"].items() if not late or before["notes"].get(k) != note}
         if late and not made and not notes:
             return "approved" if row.get("answer") == "ok" else "moved" if said["answer"] == "ok" else "open", ""
@@ -569,7 +569,7 @@ def reply(week, record: dict, slots: list[dict], file: Path, data: Path | None =
             return "", wrong
         for key in ("made", "yes", "answer", "notes"):
             row.pop(key, None)
-        row["heard"] = {"at": said["at"], "notes": said["notes"]}
+        row["heard"] = C.heard(said, made_there.get(slot["id"]))
         if want != base:
             row["made"] = {"notes": C.notes_of(made), "back": C.between(want, base), "content": content_now(week, slot)}
         if notes:
@@ -599,7 +599,7 @@ def reply(week, record: dict, slots: list[dict], file: Path, data: Path | None =
             return "" if not on(last, slot) or row.get("answer") == "ok" and row["v"] == now else "open", ""
         if not now or not on(last, slot) or slot["status"] != "exported" or here[slot["id"]] != now:
             return "moved", ""
-        heard = {"heard": {"at": said["at"], "notes": said["notes"]}} if mark else {}
+        heard = {"heard": C.heard(said, made_there.get(slot["id"]))} if mark else {}
         if answer == "edit":
             # A page says all that is written on it now. What they said in the chat comes on top of it, and stays when they paste the page again.
             notes, more = (said["notes"], row.get("chat") or {}) if mark else (row.get("notes") or {}, said["notes"])

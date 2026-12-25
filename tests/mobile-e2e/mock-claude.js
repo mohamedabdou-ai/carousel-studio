@@ -4,7 +4,8 @@
  * Query flags: mock=noPublish,viewer,noDownloads,noSample,noAssets,noClaude,declineSave,conflict,identity,week. Calls are logged in window.__mockLog;
  * the last published document is window.__lastPublished, the data of every saved file is in window.__saved[filename].
  * mock=week adds what the page of a week uses: comments that reach the chat (window.__sent; window.__link is what canSendToClaude says), the page's data
- * (window.__db, {"collection/id": row}; window.__write(path, row) writes as another device does) and answers to a note from window.__onNote(note, prompt).
+ * (window.__db, {"collection/id": row}; window.__write(path, row) writes as another device does; the first answer takes window.__late ms) and answers to a
+ * note from window.__onNote(note, prompt).
  */
 (function () {
   var flags = (/mock=([a-zA-Z,]+)/.exec(location.search) || [, ""])[1].split(",");
@@ -52,7 +53,7 @@
     window.__write = function (path, row) { rows[path] = copy(row); sessionStorage.setItem("mock-db", JSON.stringify(rows)); setTimeout(tell, 20); };
     window.__sent = [];
     mocks.db = {
-      collection: function (at) { return { onSnapshot: function (next) { watching.push({ at: at, next: next }); setTimeout(tell, 60); return function () {}; } }; },
+      collection: function (at) { return { onSnapshot: function (next) { watching.push({ at: at, next: next }); setTimeout(tell, window.__late || 60); return function () {}; } }; },
       doc: function (path) {
         return { set: function (row) { return sleep(40).then(function () { if (has("viewer")) throw { code: "invalid_argument", message: "below the level" }; window.__write(path, row); }); }, get: function () { return Promise.resolve({ exists: path in rows, data: function () { return copy(rows[path]); } }); } };
       }

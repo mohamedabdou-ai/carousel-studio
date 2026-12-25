@@ -5,7 +5,7 @@ var READ_WORDS = {
   down: "نزل انزل وطي تحت لتحت اسفل لاسفل الاسفل للاسفل down lower", up: "طلع ارفع رفع فوق لفوق اعلي لاعلي الاعلي للاعلي up raise higher",
   right: "يمين اليمين لليمين يمينا right", left: "شمال الشمال للشمال شمالا يسار اليسار لليسار يسارا left",
   bigger: "كبر اكبر bigger larger enlarge", smaller: "صغر اصغر smaller shrink",
-  little: "شويه شوي شويتين حبه سنه قليلا bit little slightly", lot: "كتير كثير كثيرا اوي قوي وايد lot much", more: "كمان برضه زياده اكتر اكثر again more",
+  little: "شويه شوي شويتين حبه سنه قليلا bit little slightly", lot: "كتير كثير كثيرا اوي قوي وايد lot much", more: "كمان برضه اكتر اكثر again more", extra: "زياده",
   move: "حرك زحزح زق move shift nudge push", put: "حط خلي ودي انقل make put",
   drawing: "الرسمه رسمه الرسم الايقونه ايقونه drawing illustration icon", person: "صورتي الشخص me", picture: "الصوره صوره picture image photo", logo: "اللوجو لوجو الشعار logo",
   title: "العنوان عنوان الهيدلاين title headline", body: "الشرح الفقره paragraph", words: "الكلام words", list: "القايمه القائمه النقط النقاط الخطوات list", cta: "الزرار الزر button",
@@ -39,6 +39,8 @@ function readOne(list, parts, last) {
   var asked = { drawing: one(["media", "anchor"]), person: there("presenter"), picture: one(READ_PICTURES), logo: there("logo"), title: one(["headline", "title"]), body: there("body"), words: (parts.filter(function (p) { return p.text; })[0] || {}).name || "", list: one(["items", "bullets"]), cta: there("cta") };
   for (var kind in asked) if (has[kind]) { if (!asked[kind]) return null; names.push(asked[kind]); }
   if (names.length > 1 || has.some && !names.length) return null;
+  // «الكلام» is all of it. What goes down takes the rest with it; any other way the first of them would go alone.
+  if (has.words && !has.down && parts.filter(function (p) { return p.text && !/-\d$/.test(p.name); }).length > 1) return null;
   name = names[0] || last && last.name;
   var ways = Object.keys(READ_WAY).filter(function (k) { return has[k]; }), size = has.bigger ? 1 : has.smaller ? -1 : 0, picture = READ_PICTURES.indexOf(name) >= 0 || name === "logo";
   if (!name || ways.length > 1 || ways.length && size || has.bigger && has.smaller) return null;
@@ -49,7 +51,8 @@ function readOne(list, parts, last) {
     if (!size && !ways.length) return null;
   }
   if (size) return picture ? { name: name, grow: (size > 0 ? [1.1, 1.2, 1.35] : [0.9, 0.83, 0.74])[has.lot ? 2 : has.little ? 0 : 1] } : null;
-  if (!list.verb && !has.little && !has.lot && !has.more) return null;                          // «الرسمة تحت», «حط الرسمة تحت»: a place, not a push
+  // «حط الرسمة تحت» is a place, not a push, and «الرسمة تحت قوي» may well say that it is too low.
+  if (!list.verb && !has.more && (!has.little || has.lot || has.extra)) return null;
   var far = (picture && name !== "logo" ? [48, 72, 120] : [28, 42, 70])[has.lot ? 2 : has.little ? 0 : 1], way = READ_WAY[ways[0]];
   return { name: name, x: way[0] * far, y: way[1] * far };
 }

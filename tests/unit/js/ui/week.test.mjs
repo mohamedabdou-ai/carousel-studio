@@ -17,9 +17,13 @@ assert.equal(run.status, 0, run.stderr || run.stdout);
 const code = fs.readFileSync(path.join(built, "cs-week.js"), "utf8");
 const strings = Object.assign({}, ...["ui-strings.json", "ui-strings-week.json"].map((f) => JSON.parse(fs.readFileSync(path.join(runtime, f), "utf8")).strings));
 
-function load(dialect = "eg") {
+/** An element with what the page's helpers use of one. */
+const element = (tag) => ({ nodeType: 1, tag, style: {}, dataset: {}, on: {}, kids: [], isConnected: true, setAttribute() {}, blur() {}, addEventListener(name, fn) { this.on[name] = fn; },
+  append(...more) { this.kids.push(...more); }, appendChild(kid) { this.kids.push(kid); }, removeChild(kid) { this.kids.splice(this.kids.indexOf(kid), 1); }, get firstChild() { return this.kids[0]; } });
+function load(dialect = "eg", more = {}) {
   const block = { textContent: JSON.stringify({ strings }) };
-  const box = { console, setTimeout, clearTimeout, navigator: {}, document: { getElementById: (id) => (id === "cs-ui-strings" ? block : null), documentElement: { setAttribute() {}, getAttribute: () => null } } };
+  const box = { console, setTimeout, clearTimeout, AbortController, requestAnimationFrame: (fn) => fn(), navigator: {}, document: { getElementById: (id) => (id === "cs-ui-strings" ? block : null), createElement: element,
+    createElementNS: (_, tag) => element(tag), createTextNode: (text) => ({ text }), documentElement: { setAttribute() {}, getAttribute: () => null } }, ...more };
   box.window = box;
   vm.runInContext(code, vm.createContext(box), { filename: "cs-week.js" });
   box.CS.week._pure.loadUiStrings();
@@ -76,13 +80,13 @@ test("a page opened again keeps the answers, and a post approved in an earlier r
 
 test("an approval that is taken off is said in the answer, when the chat may have it already", () => {
   const P = load(), w = week(), last = (a) => P.replyText(w, a).split("\n").pop(), a = P.startAnswers(w, null);
-  P.heard(w, a);
+  P.heard(w, a, a);
   a["w5-1"].ok = true;
   a["w5-1"].ok = false;
   assert.equal(last(a), "[2026-12-26 #1] w5-1=? w5-3=? w5-4=?", "a tick nobody was told of is nothing to take back");
   assert.equal(P.summary(P.tally(w, a)), "");
   a["w5-1"].ok = true;
-  P.heard(w, a);
+  P.heard(w, a, a);
   a["w5-1"].ok = false;                                                                         // it was copied, then taken off
   assert.equal(last(a), "[2026-12-26 #1] w5-1=back w5-3=? w5-4=?");
   assert.ok(P.replyText(w, a).includes("الأحد 27: رجعت في موافقتي"));
@@ -100,7 +104,7 @@ test("an approval that is taken off is said in the answer, when the chat may hav
   const ticked = { "w5-1": { ...kept["w5-1"], ok: true }, "w5-4": { ...kept["w5-4"], ok: true } };
   w.posts[0].ok = false;
   assert.equal(last(P.startAnswers(w, ticked)), "[2026-12-26 #2] w5-1=? w5-3=ok w5-4=ok", "the chat took back what it had; a tick it never heard of stays");
-  P.heard(w, a);                                                                                // and now they copied that it is taken back
+  P.heard(w, a, a);                                                                                // and now they copied that it is taken back
   assert.equal(last(a), "[2026-12-26 #2] w5-1=back w5-3=? w5-4=?", "said again as often as it is copied: the first time may not have been pasted");
   const back = plain(P.keptAnswers(w, a));
   assert.equal(last(P.startAnswers(w, back)), "[2026-12-26 #2] w5-1=back w5-3=ok w5-4=?", "the same page opened again");
@@ -174,7 +178,7 @@ test("a note that only moves or resizes something is read on the page, whatever 
     ["نزّل الرسمة", { name: "media", x: 0, y: 72 }], ["ارفع الرسمة كتير", { name: "media", x: 0, y: -120 }], ["ممكن تطلّع الرسمة لفوق شوية؟", { name: "media", x: 0, y: -48 }],
     ["حرّك الرسمة يمين شوية", { name: "media", x: 48, y: 0 }], ["وديها شمال شوية الرسمة", { name: "media", x: -48, y: 0 }], ["الرسمة تحت شوية", { name: "media", x: 0, y: 48 }],
     ["أنزل الرسم قليلا إلى الأسفل", { name: "media", x: 0, y: 48 }], ["نزّل الرسمة شوي", { name: "media", x: 0, y: 48 }], ["ارفع الرسمة وايد", { name: "media", x: 0, y: -120 }],
-    ["كبّر صورتي شوية", { name: "presenter", grow: 1.1 }], ["نزّل الشخص شوية", { name: "presenter", x: 0, y: 48 }],
+    ["الرسمة تحت كمان", { name: "media", x: 0, y: 72 }], ["كبّر صورتي شوية", { name: "presenter", grow: 1.1 }], ["نزّل الشخص شوية", { name: "presenter", x: 0, y: 48 }],
     ["move the drawing down a bit", { name: "media", x: 0, y: 48 }], ["shift the drawing left slightly, please", { name: "media", x: -48, y: 0 }],
     ["كبّر الرسمة", { name: "media", grow: 1.2 }], ["صغّر الرسمة شوية", { name: "media", grow: 0.9 }], ["خلي الرسمة أكبر", { name: "media", grow: 1.2 }], ["make the drawing bigger", { name: "media", grow: 1.2 }],
     ["نزل العنوان شوية", { name: "headline", x: 0, y: 28 }], ["ارفع السطر التاني شوية", { name: "headline-2", x: 0, y: -28 }], ["نزّل «من لوح واحد» شوية", { name: "headline-2", x: 0, y: 28 }],
@@ -184,6 +188,7 @@ test("a note that only moves or resizes something is read on the page, whatever 
   assert.deepEqual(read("صغّر الأيقونة", INNER), [{ name: "anchor", grow: 0.83 }]);
   assert.deepEqual(read("نزل الصورة شوية", INNER), [{ name: "anchor", x: 0, y: 48 }], "the only picture there");
   assert.deepEqual(read("نزل القايمة شوية", INNER), [{ name: "items", x: 0, y: 28 }]);
+  assert.deepEqual(read("ارفع الكلام شوية", [{ name: "headline", text: "أول رف ليك" }, { name: "media" }]), [{ name: "headline", x: 0, y: -28 }], "all the words there are");
   assert.deepEqual(read("كبّر الرسمة ونزّلها شوية"), [{ name: "media", grow: 1.2 }, { name: "media", x: 0, y: 48 }]);
 });
 
@@ -201,7 +206,8 @@ test("a note goes on from the one before it on the same slide", () => {
 test("a note with one word that is not understood is not for the page", () => {
   const P = load();
   for (const note of ["", "شوية", "كبّر الكلام", "كبّر العنوان", "حط الرسمة تحت", "خلي الرسمة في النص", "نزل الرسمة ومتغطيش الكلام", "ماتنزلش الرسمة", "مش عاجباني الرسمة", "غيّر الرسمة", "نزل الرسمة تحت العنوان",
-    "نزل الرسمة والعنوان", "نزل اللوجو شوية", "نزل أول رف ليك شوية", "العنوان", "ليه الرسمة تحت؟", "نزل الرسمة لفوق", "make the drawing a hammer", "نزلها في النص", "كبّر الرسمة وغيّر لونها"])
+    "نزل الرسمة والعنوان", "نزل اللوجو شوية", "نزل أول رف ليك شوية", "العنوان", "ليه الرسمة تحت؟", "نزل الرسمة لفوق", "make the drawing a hammer", "نزلها في النص", "كبّر الرسمة وغيّر لونها",
+    "الرسمة تحت قوي", "الرسمة تحت أوي", "الرسمة تحت كتير", "العنوان فوق وايد", "الرسمة تحت زيادة", "الرسمة تحت زيادة شوية", "الرسمة يمين قوي", "ارفع الكلام", "طلّع الكلام فوق شوية", "حرّك الكلام يمين شوية"])
     assert.equal(P.readNote(note, COVER, null), null, note);
   assert.equal(P.readNote("نزل الصورة شوية", COVER, null), null, "a drawing and a person, and the note does not say which");
   assert.equal(P.readNote("كبّر صورتي", INNER, null), null, "nobody is on this slide");
@@ -300,6 +306,240 @@ test("what they did after the answer went to the chat goes on, on the post the c
     const b = start({ from })["w5-1"];
     assert.deepEqual(plain([b.ok, b.notes, b.made]), [true, {}, []], JSON.stringify(from));
   }
+  Object.assign(kept["w5-1"], { ok: true, notes: {}, told: undefined });
+  const ticked = (post) => start({ from: { v: "one", at: 20, notes: { s02: "غيّر الرسمة" } }, ...post })["w5-1"];
+  assert.equal(ticked({ ok: false }).ok, false, "a tick on the page before is not for a post they have not seen");
+  assert.equal(ticked({ ok: true }).ok, true, "nothing in it was new to them, and their change stands on it");
+});
+
+/* ---- two devices ---- */
+/** The page's data. A device hears of it when `tell` says so, and what it writes gets there when `arrive` says so. */
+function pageData() {
+  const rows = {}, going = [];
+  let clock = 1766685600000;
+  const now = () => ++clock;
+  const device = (w, more) => {
+    let next, open;
+    const heard = [], answers = {}, use = new Promise((done) => { open = done; });
+    const ns = { collection: () => ({ onSnapshot: (fn) => { next = fn; } }), doc: (path) => ({ set: (row) => new Promise((ok, no) => going.push({ slot: path.split("/")[1], row: plain(row), ok, no })) }) };
+    const P = load("eg", { Date: { now }, claude: { use: (name) => (name === "db" ? use : Promise.resolve(null)) }, ...more }), store = P.answerStore(w, answers, (slot) => heard.push(slot));
+    return { P, answers, store, heard, opens: async () => { open(ns); await turns(); },
+      tell: async () => { next({ metadata: { fromCache: false }, docs: Object.keys(rows).map((id) => ({ id, exists: true, data: () => plain(rows[id]) })) }); await turns(); },
+      /** One thing they did: a change that stands on the slide, or a tick. */
+      does: (slot, key, note, y) => { const a = answers[slot]; a.made.push({ key, note, change: { slides: { [key]: { visual: { place: { media: { y } } } } } }, at: Math.max(now(), (a.at || 0) + 1) }); a.ok = false; delete a.notes[key]; store.keep(slot); },
+      ticks: (slot) => { answers[slot].ok = true; store.keep(slot); } };
+  };
+  const arrive = async (fails) => { let n = 0; for (; going.length; n++) { const g = going.shift(); if (fails) g.no({ code: "unavailable" }); else { rows[g.slot] = g.row; g.ok(); } await turns(); } return n; };
+  return { rows, device, arrive };
+}
+const turns = async () => { for (let i = 0; i < 12; i++) await null; };
+const versions = () => { const w = week(); w.posts.forEach((p) => { p.v = "one"; }); return w; };
+const notesOf = (a) => plain(a.made.map((m) => m.note));
+
+test("a tick on the phone before it has read what the computer did takes nothing away, and does not count for it", async () => {
+  const data = pageData(), computer = data.device(versions()), phone = data.device(versions());
+  await computer.opens(); await computer.tell();
+  computer.does("w5-1", "s01", "نزل الرسمة", 48);
+  await data.arrive();
+  phone.ticks("w5-1");
+  phone.ticks("w5-3");
+  await phone.opens(); await phone.tell(); await data.arrive();
+  assert.deepEqual([notesOf(phone.answers["w5-1"]), phone.answers["w5-1"].ok, phone.answers["w5-3"].ok], [["نزل الرسمة"], false, true]);
+  assert.deepEqual(phone.heard, ["w5-1"], "the page draws it again");
+  assert.deepEqual([notesOf(data.rows["w5-1"]), data.rows["w5-1"].ok], [["نزل الرسمة"], false]);
+  phone.ticks("w5-1");
+  await data.arrive(); await computer.tell(); await phone.tell(); await data.arrive();
+  assert.deepEqual([computer.answers["w5-1"].ok, notesOf(computer.answers["w5-1"]), data.rows["w5-1"].ok], [true, ["نزل الرسمة"], true], "now it is");
+});
+
+test("what two devices did without hearing of each other stays, on both", async () => {
+  for (const first of [0, 1]) {
+    const data = pageData(), all = [data.device(versions()), data.device(versions())];
+    for (const d of all) { await d.opens(); await d.tell(); }
+    all[0].does("w5-1", "s01", "نزل الرسمة", 48);
+    await data.arrive(); await all[1].tell();
+    all[0].does("w5-1", "s02", "ارفع الرسمة", -48);
+    all[1].does("w5-1", "s03", "كبّر الرسمة", 72);
+    all[1].answers["w5-1"].notes.s04 = "غيّر الرسمة";
+    all[1].store.keep("w5-1");
+    for (let i = 0; i < 4; i++) { await data.arrive(); await all[first].tell(); await data.arrive(); await all[1 - first].tell(); }
+    for (const at of [data.rows["w5-1"], all[0].answers["w5-1"], all[1].answers["w5-1"]])
+      assert.deepEqual([notesOf(at), at.notes.s04], [["نزل الرسمة", "ارفع الرسمة", "كبّر الرسمة"], "غيّر الرسمة"], "the first to hear: " + first);
+    assert.deepEqual([all[0].store.readable(), all[1].store.readable()], [true, true]);
+  }
+});
+
+test("a change undone on one device stays undone on the other, and a write that failed goes again", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const data = pageData(), a = data.device(versions()), b = data.device(versions());
+  for (const d of [a, b]) { await d.opens(); await d.tell(); }
+  a.does("w5-1", "s01", "نزل الرسمة", 48);
+  await data.arrive(); await b.tell();
+  b.answers["w5-1"].made.pop();
+  b.store.keep("w5-1");
+  a.does("w5-1", "s02", "ارفع الرسمة", -48);
+  for (let i = 0; i < 3; i++) { await data.arrive(); await a.tell(); await b.tell(); }
+  assert.deepEqual([notesOf(a.answers["w5-1"]), notesOf(b.answers["w5-1"])], [["ارفع الرسمة"], ["ارفع الرسمة"]]);
+  a.does("w5-3", "s01", "نزل الرسمة", 48);
+  await data.arrive(true);
+  assert.equal(a.store.readable(), false, "the chat cannot read it yet");
+  await a.tell();
+  assert.equal(await data.arrive(), 0, "not at once");
+  t.mock.timers.tick(8000); await turns();
+  assert.equal(await data.arrive(), 1);
+  assert.deepEqual([notesOf(data.rows["w5-3"]), a.store.readable()], [["نزل الرسمة"], true]);
+});
+
+test("an answer that is not in the page's data any more is written there again", async () => {
+  // The page was opened again while its write was under way: it heard that write before it failed, and nobody tells the new page that it did.
+  const data = pageData(), computer = data.device(versions());
+  await computer.opens(); await computer.tell();
+  computer.does("w5-1", "s01", "نزل الرسمة", 48);
+  await data.arrive(); await computer.tell();
+  assert.equal(await data.arrive(), 0, "it is there");
+  delete data.rows["w5-1"];
+  await computer.tell();
+  assert.deepEqual([await data.arrive(), notesOf(data.rows["w5-1"])], [1, ["نزل الرسمة"]]);
+});
+
+test("what one device told the chat is known on the other: an approval taken off there is said", async () => {
+  const data = pageData(), computer = data.device(versions()), phone = data.device(versions());
+  for (const d of [computer, phone]) { await d.opens(); await d.tell(); }
+  const last = (d) => d.P.replyText(versions(), d.answers).split("\n").pop().replace(/\+\w+/g, "");
+  computer.ticks("w5-4");
+  await data.arrive(); await phone.tell();
+  computer.store.heard({ ...computer.answers });
+  await data.arrive(); await phone.tell();
+  phone.answers["w5-4"].ok = false;
+  phone.store.keep("w5-4");
+  assert.equal(last(phone), "[2026-12-26 #1] w5-1=? w5-3=? w5-4=back");
+  await data.arrive(); await computer.tell(); await phone.tell();
+  assert.equal(last(computer), last(phone));
+  assert.equal(await data.arrive(), 0, "and then there is nothing more to write");
+});
+
+test("on the post that the chat made, only what its answer did not have goes on", () => {
+  const P = load(), w = versions(), one = (note, at, by) => ({ key: "s01", note, at, by, change: { slides: { s01: { visual: { place: { media: { y: at } } } } } } });
+  const row = { v: "one", ok: true, at: 12, by: "computer", read: {}, notes: { s04: "غيّر الرسمة" }, made: [one("نزل الرسمة", 10, "computer")] };
+  const start = (from, old, ok = true) => { Object.assign(w.posts[0], { v: "two", ok, from: { v: "one", at: 30, notes: {}, ...from } }); const a = P.startAnswers(w, { "w5-1": { ...row, ...old } })["w5-1"]; return plain([a.ok, Object.keys(a.notes), notesOf(a)]); };
+  const nothing = [true, [], []];
+  assert.deepEqual(start({ read: { phone: 30 } }), [false, ["s04"], ["نزل الرسمة"]], "the phone sent its answer while the computer had no connection");
+  assert.deepEqual(start({ read: { phone: 30, computer: 12 } }), nothing, "the phone had read that");
+  assert.deepEqual(start({}), nothing, "the answer came without the page's data: its time says so");
+  assert.deepEqual(start({ read: { phone: 30 } }, { ok: false, notes: {}, made: [] }), nothing, "an older answer that holds nothing takes no approval back");
+  const later = { at: 40, notes: {}, made: [one("نزل الرسمة", 10, "computer"), one("كمان", 38, "computer")] };
+  assert.deepEqual(start({ read: { phone: 30, computer: 12 } }, { ...later, read: { phone: 30 } }), [true, [], ["كمان"]], "a tick since, by somebody who had seen that answer");
+  assert.deepEqual(start({ read: { phone: 30, computer: 12 } }, later), [false, [], ["كمان"]], "and by somebody who had not");
+});
+
+test("the page goes on from what this browser kept, and an old page that is still open takes nothing from the new one", async () => {
+  const kept = {}, storage = { localStorage: { getItem: (k) => kept[k] ?? null, setItem: (k, v) => { kept[k] = v; }, removeItem: (k) => { delete kept[k]; } } };
+  const data = pageData(), old = data.device(versions(), storage), phone = data.device(versions());
+  for (const d of [old, phone]) { await d.opens(); await d.tell(); }
+  old.does("w5-1", "s01", "نزل الرسمة", 48);
+  await data.arrive(); await phone.tell();
+  phone.answers["w5-1"].made.pop();
+  phone.ticks("w5-1");
+  await data.arrive();
+  const again = data.device(versions(), storage);
+  await again.opens(); await again.tell(); await data.arrive();
+  assert.deepEqual([notesOf(again.answers["w5-1"]), again.answers["w5-1"].ok], [[], true], "the phone went on from what the computer did");
+  // The chat makes a new version of the post. The phone shows it, the computer still has the one before.
+  const now = versions();
+  now.round = 2;
+  Object.assign(now.posts[0], { v: "two", from: { v: "one", at: data.rows["w5-1"].at, notes: {} } });
+  const fresh = data.device(now);
+  await fresh.opens(); await fresh.tell();
+  fresh.does("w5-1", "s02", "ارفع الرسمة", -48);
+  await data.arrive(); await again.tell(); await data.arrive();
+  assert.equal(data.rows["w5-1"].v, "two", "an old page leaves the row of a newer one alone");
+  again.does("w5-1", "s03", "كبّر الرسمة", 72);
+  again.ticks("w5-1");
+  await data.arrive(); await fresh.tell(); await data.arrive(); await again.tell(); await data.arrive();
+  assert.deepEqual([data.rows["w5-1"].v, notesOf(data.rows["w5-1"]), fresh.answers["w5-1"].ok], ["two", ["ارفع الرسمة", "كبّر الرسمة"], false]);
+});
+
+/* ---- a note that Claude is working on ---- */
+/** The boxes of one post, with Claude answering when the test says so. */
+function desk(t) {
+  const asked = [], w = versions(), answers = {}, spec = SPEC(), kept = [];
+  const seen = { parts: { headline: { x: 100, y: 200, w: 800, h: 300, text: "أول رف ليك" } }, lines: [], ink: {}, sizes: {}, ok: true, w: 1080, h: 1440 };
+  const P = load("eg", { setTimeout: (...a) => setTimeout(...a), clearTimeout: (...a) => clearTimeout(...a),
+    claude: { use: async (name) => (name === "sample" ? { json: (text, how) => new Promise((ok, no) => asked.push({ text, how, ok, no })) } : null) } });
+  Object.assign(answers, P.startAnswers(w, null));
+  const notes = P.noteTaker({ answers, live: { posts: { "w5-1": { spec } } }, pages: { draw: async () => ({ seen }) }, store: { keep: (slot) => kept.push(slot) }, link: () => true, send() {}, words: () => true, changed() {} });
+  const write = async (key, note) => {
+    const all = (e) => [e, ...(e.kids || []).flatMap(all)], area = all(notes.box("w5-1", key, "")).find((e) => e.tag === "textarea");
+    area.value = note;
+    area.on.input();
+    area.on.keydown({ key: "Enter", preventDefault() {} });
+    await turns(); await turns();
+    return area;
+  };
+  return { P, w, notes, asked, write, a: answers["w5-1"], answers, title: () => notes.done("w5-1").slides[0].headline, tick: async (ms) => { t.mock.timers.tick(ms); await turns(); await turns(); } };
+}
+const says = (headline) => ({ change: { headline } });
+
+test("a note that is taken away while Claude works on it is not carried out, and the one after it is", async (t) => {
+  const d = desk(t);
+  await d.write("s01", "خليه عن المطبخ");
+  assert.equal(d.notes.busy("w5-1"), true);
+  d.notes.drop("w5-1", "s01");
+  assert.equal(d.notes.busy("w5-1"), false);
+  assert.equal(d.asked[0].how.signal.aborted, true, "Claude is not kept at it");
+  await d.write("s01", "خليه عن الصالة");
+  d.asked[0].ok(says("رف المطبخ"));
+  await turns(); await turns();
+  assert.deepEqual([d.a.made.length, d.a.notes.s01], [0, "خليه عن الصالة"]);
+  d.asked[1].ok(says("رف الصالة"));
+  await turns(); await turns();
+  assert.deepEqual([notesOf(d.a), plain(d.a.notes), d.title()], [["خليه عن الصالة"], {}, "رف الصالة"]);
+});
+
+test("a change that is undone while Claude goes on from it stays undone, and the note is still there", async (t) => {
+  const d = desk(t);
+  await d.write("s01", "خليه عن المطبخ");
+  d.asked[0].ok(says("رف المطبخ"));
+  await turns(); await turns();
+  await d.write("s01", "ضيف علامة تعجب");
+  d.notes.undo("w5-1", "s01");
+  assert.equal(d.notes.busy("w5-1"), false);
+  d.asked[1].ok(says("رف المطبخ!"));
+  await turns(); await turns();
+  assert.deepEqual([d.a.made.length, d.title(), d.a.notes.s01], [0, SPEC().slides[0].headline, "ضيف علامة تعجب"]);
+});
+
+test("what goes to the chat leaves out the note that Claude is working on here", async (t) => {
+  const d = desk(t);
+  await d.write("s02", "غيّر الصورة");
+  d.asked[0].ok({ chat: true });
+  await turns(); await turns();
+  await d.write("s01", "خليه عن المطبخ");
+  const out = d.notes.said(), lines = () => d.P.replyText(d.w, d.notes.said(), false, "w5-1").split("\n").filter((x) => /سلايد/.test(x));
+  assert.deepEqual(lines(), ["- سلايد 2: غيّر الصورة"]);
+  d.notes.sent("w5-1", out["w5-1"]);
+  assert.equal(d.notes.busy("w5-1"), true, "it is not said to be sent");
+  d.asked[1].ok(says("رف المطبخ"));
+  await turns(); await turns();
+  assert.deepEqual([d.title(), lines()], ["رف المطبخ", ["✓ سلايد 1: خليه عن المطبخ", "- سلايد 2: غيّر الصورة"]]);
+});
+
+test("Claude does not answer: the note can be tried again, and the others do not wait for it for ever", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const d = desk(t);
+  await d.write("s01", "خليه عن المطبخ");
+  await d.write("s02", "خليه عن الصالة");
+  assert.equal(d.asked.length, 1, "one after the other");
+  await d.tick(89000);
+  assert.equal(d.notes.busy("w5-1"), true);
+  await d.tick(2000);
+  assert.deepEqual([d.asked.length, d.asked[0].how.signal.aborted, d.a.notes.s01], [2, true, "خليه عن المطبخ"]);
+  d.asked[1].ok({ change: { title: "رف الصالة" } });
+  await turns(); await turns();
+  assert.deepEqual([d.notes.busy("w5-1"), notesOf(d.a)], [false, ["خليه عن الصالة"]]);
+  d.asked[0].ok(says("رف المطبخ"));
+  await turns();
+  assert.equal(d.a.made.length, 1, "an answer that comes after all is too late");
 });
 
 test("what Claude is asked: the note, the slide and its parts as data, and nothing about anybody", () => {
@@ -309,6 +549,7 @@ test("what Claude is asked: the note, the slide and its parts as data, and nothi
   for (const part of ["<note>\"خلي الرسمة في النص\"</note>", "<earlier_notes>[\"نزل الرسمة\"]</earlier_notes>", "\"media\":[630,802,336,294]", "Egyptian Arabic", "<next_slide>{\"title\":\"حضّر دول\"", "1080 by 1440", "\"headline-2\":{\"y\":28}"]) assert.ok(ask.includes(part), part + "\n" + ask);
   assert.ok(!ask.includes("<previous_slide>"), "the first slide has none");
   assert.ok(ask.includes("null takes away"), "a cover's line may go");
+  assert.ok(ask.includes("the drawing is too low"), "«الرسمة تحت قوي» is not «نزل الرسمة قوي»");
   assert.ok(!P.askText(spec, "s02", "x", [], parts).includes("null takes away"), "a page drawn by hand has a place for each line");
   const words = P.askText(spec, "caption", "قصّر الكابشن", [], []);
   assert.ok(words.includes("<caption>{\"firstLine\":\"أول رف\""));

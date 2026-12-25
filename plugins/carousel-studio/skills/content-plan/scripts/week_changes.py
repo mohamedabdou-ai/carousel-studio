@@ -1,8 +1,9 @@
 """week_changes.py - what the creator changed on the page of their week by writing under a slide. A part of week_review.py, not a command of its own.
 
 The page keeps every answer in its own data, one document per post: {"v": the version of the post they looked at, "at": when they answered,
-"made": [{"key": the slide or "caption", "note": their words, "change": what the page made of them, "at"}]}. An answer that was copied carries
-the same rows in its last line. A change is in the shape spec_edit.py apply reads, and holds other words and places, nothing else.
+"made": [{"key": the slide or "caption", "note": their words, "change": what the page made of them, "at", "by"}], "by": the page it is from,
+"read": {another page that was open somewhere: the time of its newest answer that is in this one}}. An answer that was copied carries the same
+rows in its last line. A change is in the shape spec_edit.py apply reads, and holds other words and places, nothing else.
 """
 from __future__ import annotations
 
@@ -20,7 +21,20 @@ CAPTION = ("firstLine", "keywordLine", "body", "cta", "hashtags")
 def is_row(row) -> bool:
     kinds = {"key": str, "note": str, "change": dict, "at": int}
     return (isinstance(row, dict) and isinstance(row.get("v"), str) and isinstance(row.get("at"), int) and isinstance(row.get("made"), list)
-            and all(isinstance(m, dict) and all(isinstance(m.get(k), kind) for k, kind in kinds.items()) for m in row["made"]))
+            and all(isinstance(m, dict) and isinstance(m.get("by", ""), str) and all(isinstance(m.get(k), kind) for k, kind in kinds.items()) for m in row["made"])
+            and isinstance(row.get("by", ""), str) and isinstance(row.get("read") or {}, dict) and all(isinstance(at, int) for at in (row.get("read") or {}).values()))
+
+
+def heard(said: dict, row: dict | None) -> dict:
+    """What the next page is told of an answer, `row` being what the page's data has: when it was given, its notes, and whose answers it knew. What another
+    device did without being heard is still to be done there, however old it is."""
+    known = {**(row.get("read") or {}), **({row["by"]: row["at"]} if row.get("by") else {})} if row and row["at"] >= said["at"] > 0 else {}
+    return {"at": said["at"], "notes": said["notes"], **({"read": {page: min(at, said["at"]) for page, at in known.items()}} if known else {})}
+
+
+def had(before: dict, change: dict) -> bool:
+    """The answer in `before` had this change in it, or knew that it was taken back."""
+    return change["at"] <= (before["read"].get(change["by"], 0) if before.get("read") and change.get("by") else before["at"])
 
 
 def rows_in(source: Path) -> dict[str, dict]:

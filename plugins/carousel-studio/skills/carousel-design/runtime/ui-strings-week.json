@@ -286,6 +286,13 @@
    "msa-white": "يجري فتح منشورات الأسبوع…",
    "en": "Opening the week’s posts…"
   },
+  "week.look-again": {
+   "eg": "في حاجة اتغيّرت دلوقتي. بص عليها وابعت تاني.",
+   "gulf": "في شيء تغيّر الحين. شوفه وأرسل مرة ثانية.",
+   "levant": "في شي تغيّر هلأ. شوفو وابعت مرة تانية.",
+   "msa-white": "تغيّر شيء الآن. راجعه ثم أرسل من جديد.",
+   "en": "Something just changed. Check it, then send again."
+  },
   "week.new": {
    "eg": "سلايد جديد",
    "gulf": "سلايد جديد",

@@ -5,14 +5,22 @@ function tidy(text) { return String(text || "").replace(/\r\n?/g, "\n").replace(
 /** The things of a post a note can be about: each of its slides, then its caption. */
 function noteKeys(post) { return post.slides.map(function (s) { return s.id; }).concat("caption"); }
 
-/** What was kept about a post, `v` being the version of it on this page. The chat made that from the one before, `post.from`: {v, at, notes}, with everything
-    done there up to `at` in it and those notes carried out. What they did there after that is `later`: it goes on here, instead of getting lost. */
+/** An answer has what the page `by` had said by `at`: it is from that page, or knew it. `read` is {page: the time of its newest answer that was known}. */
+function knows(answer, by, at) { return ((answer.by === by ? answer.at : (answer.read || {})[by]) || 0) >= at; }
+
+/** What was kept about a post, `v` being the version of it on this page. The chat made that from the one before, `post.from`: {v, at, notes, read}, with all that
+    the answer of `at` had in it and those notes carried out. What else they did there is `later`: it goes on here, instead of getting lost. A tick given there
+    since counts only where they had seen that answer, and the post as it is now is approved as well: anything else in it is new to them. */
 function keptOf(post, old) {
-  var from = post.from, notes = {};
+  var from = post.from, notes = {}, made, ok;
   if (!plainObject(old) || old.v === post.v) return plainObject(old) ? old : {};
-  if (!from || old.v !== from.v || !(old.at > from.at)) return {};
+  function had(by, at) { return from.read ? knows(from, by, at) : at <= from.at; }
+  if (!from || old.v !== from.v || had(old.by, old.at)) return {};
+  made = (Array.isArray(old.made) ? old.made : []).filter(function (m) { return m && !had(m.by, m.at); });
   Object.keys(plainObject(old.notes) ? old.notes : {}).forEach(function (key) { if (tidy(old.notes[key]) !== tidy((from.notes || {})[key])) notes[key] = old.notes[key]; });
-  return { v: post.v, later: true, ok: old.ok, at: old.at, notes: notes, made: (Array.isArray(old.made) ? old.made : []).filter(function (m) { return m && m.at > from.at; }) };
+  if (!(old.at > from.at)) ok = !made.length && !Object.keys(notes).length;
+  else ok = old.ok === true && Object.keys(from.read || {}).every(function (page) { return knows(old, page, from.read[page]); });
+  return { v: post.v, later: true, ok: ok && !!post.ok, at: old.at, by: old.by, read: old.read, notes: notes, made: made };
 }
 
 /** Where the page starts: a post approved earlier stays approved, and what this browser kept comes back on every post that still looks the same.
@@ -26,7 +34,7 @@ function startAnswers(week, kept) {
     var made = (Array.isArray(old.made) ? old.made : []).filter(function (m) { return m && noteKeys(post).indexOf(m.key) >= 0 && typeof m.note === "string" && plainObject(m.change); });
     var ticked = old.ok === true, here = old.round === week.round, unheard = ticked !== (old.told === "ok");
     out[post.slot] = { ok: old.later ? ticked : !old.told ? ticked || !!post.ok : here || unheard ? ticked : !!post.ok, notes: notes, made: made };
-    if (old.at > 0) out[post.slot].at = old.at;
+    if (old.at > 0) Object.assign(out[post.slot], { at: old.at, by: old.by, read: plainObject(old.read) ? old.read : {} });
     var told = here && old.told || post.ok && "ok";
     if (told) out[post.slot].told = told;
   });
@@ -39,9 +47,35 @@ function keptAnswers(week, answers) {
     var a = answers[post.slot];
     out[post.slot] = { v: post.v, ok: a.ok, notes: a.notes };
     if (a.made.length) out[post.slot].made = a.made;
-    if (a.at) out[post.slot].at = a.at;
+    if (a.at) Object.assign(out[post.slot], { at: a.at, by: a.by, read: a.read });
     if (a.told) { out[post.slot].told = a.told; out[post.slot].round = week.round; }
   });
+  return out;
+}
+
+/** The answer about a post after two pages went on from it without hearing of each other: all of both. A change that one of them knew and does not have any
+    more was undone there. A tick stays only when whoever gave it saw all of this. */
+function bothOf(a, b) {
+  var late = b.at > a.at || b.at === a.at && String(b.by) > String(a.by) ? b : a, early = late === a ? b : a, read = {};      // the same one on both pages
+  function has(x, m) { return x.made.some(function (n) { return n.key === m.key && n.at === m.at && n.by === m.by; }); }
+  function undone(x, m) { return !has(x, m) && knows(x, m.by, m.at); }
+  /** The notes still open at x: one of them may be carried out at y by now. */
+  function left(x, y) {
+    var notes = {};
+    Object.keys(x.notes).forEach(function (key) {
+      if (!y.made.some(function (m) { return m.key === key && tidy(m.note) === tidy(x.notes[key]) && !has(x, m); })) notes[key] = x.notes[key];
+    });
+    return notes;
+  }
+  var notes = Object.assign(left(early, late), left(late, early)), seen = Object.keys(notes).every(function (key) { return key in late.notes; });
+  var made = late.made.concat(early.made.filter(function (m) { return !has(late, m); })).filter(function (m) { return !undone(a, m) && !undone(b, m); });
+  [a, b].forEach(function (x) {
+    Object.keys(x.read || {}).forEach(function (page) { read[page] = Math.max(read[page] || 0, x.read[page]); });
+    read[x.by] = Math.max(read[x.by] || 0, x.at);
+  });
+  var out = { ok: late.ok && seen && made.length === late.made.length && made.every(function (m) { return has(late, m); }), notes: notes,
+    made: made.sort(function (x, y) { return x.at - y.at; }), at: late.at, by: late.by, read: read };
+  if (late.told || early.told) out.told = late.told || early.told;
   return out;
 }
 
@@ -54,9 +88,9 @@ function answerOf(answer) {
 /** An approval the chat may have, taken off here: the answer has to say so, or that post would still go out. */
 function takenBack(answer) { return !!answer.told && !answerOf(answer); }
 
-/** The answer is on its way, on every post or on `only` one: from here on the chat has it. */
-function heard(week, answers, only) {
-  week.posts.forEach(function (post) { var a = answers[post.slot]; if ((!only || only === post.slot) && (a.ok || a.told)) a.told = a.ok ? "ok" : "back"; });
+/** The answers in `sent` are on their way, on every post or on `only` one: from here on the chat has them. */
+function heard(week, answers, sent, only) {
+  week.posts.forEach(function (post) { var a = sent[post.slot]; if ((!only || only === post.slot) && (a.ok || a.told)) answers[post.slot].told = a.ok ? "ok" : "back"; });
 }
 
 function tally(week, answers) {
@@ -90,7 +124,7 @@ function replyText(week, answers, whole, only) {
       if (done) a.made.forEach(function (m) { if (m.key === key) lines.push("\u2713 " + name + tidy(m.note).replace(/\n/g, " ")); });
       if (note) lines.push("- " + name + note.replace(/\n/g, "\n  "));
     });
-    if (done) changes[post.slot] = { v: post.v, at: a.at, made: a.made };
+    if (done) changes[post.slot] = { v: post.v, at: a.at, by: a.by, read: a.read, made: a.made };
     marks.push(post.slot + "=" + (said || "?") + ((said === "ok" || said === "edit") && a.at ? "+" + a.at.toString(36) : ""));
   });
   lines.push("", "[" + week.week + " #" + week.round + "] " + marks.join(" "));
