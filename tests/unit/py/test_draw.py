@@ -161,6 +161,107 @@ class Drawing(unittest.TestCase):
         self.assertFalse([a for a in after["assets"] if a.get("tool") == "drawing"])
         self.assertFalse((after.get("ext") or {}).get("assetChecks"))
 
+    def test_a_free_line_needs_no_outline_when_it_reads_on_the_ground(self):
+        pot = ('<path d="M100 200 H500 V500 H100 Z" fill="@main" stroke="@line" stroke-width="12"/><rect x="60" y="170" width="480" height="50" fill="@paper" stroke="@line" stroke-width="12"/>'
+               '<path d="M500 260 h120 v140 h-120" fill="none" stroke="@line" stroke-width="12"/>')
+        steam = '<path d="M250 140 q30 -40 0 -70" fill="none" stroke="@%s" stroke-width="14"/><path d="M350 140 q30 -40 0 -70" fill="none" stroke="@%s" stroke-width="14"/>'
+        code, res, _ = self.call("put", "--spec", self.file, "--file", self.svg(pot + steam % ("paper", "paper")), "--alt", "حلة بتغلي")
+        self.assertEqual((code, res.get("problems")), (0, None))
+        code, res, _ = self.call("put", "--spec", self.file, "--file", self.svg(pot + steam % ("second", "second")), "--alt", "حلة بتغلي")     # dark red on red
+        self.assertEqual(code, 1)
+        self.assertRegex(res["problems"][0], r"^outer shape 4, 5 .*stroke #2C101B, stroke-width 12")
+
+    # -- a drawing on an inner slide ------------------------------------
+
+    def test_a_slide_made_by_hand_gets_its_own_room_on_the_page(self):
+        self.write(post())
+        code, res, err = self.call("brief", "--spec", self.file, "--slide", "s04")
+        self.assertEqual(code, 0, err)
+        self.assertEqual((res["needed"], res["place"], res["ground"]), (True, "slide", "#FDF7F8"))      # it stands on the page, so the accent may be big
+        self.assertEqual(res["use"], '<div class="f-scene" data-picture="draw-s04" data-fit="contain"></div>')
+        self.assertEqual(res["colors"], self.brief()["colors"])
+        self.assertEqual(res["title"], post()["slides"][3]["title"])
+        self.assertNotIn("drawn", res)
+
+    def test_a_creators_own_cover_does_not_stop_a_drawing_inside(self):
+        self.write(post(media={"slot": "photo", "assetId": "shot-1"}))
+        self.assertTrue(self.call("brief", "--spec", self.file, "--slide", "s04")[1]["needed"])
+        spec = post()
+        del spec["style"]["identity"]
+        self.write(spec)
+        self.assertFalse(self.call("brief", "--spec", self.file, "--slide", "s04")[1]["needed"])
+
+    def test_the_drawings_of_the_cover_and_a_slide_live_side_by_side(self):
+        art = self.cups()
+        self.assertEqual(self.call("put", "--spec", self.file, "--file", art, "--alt", "كوبايتين")[0], 0)
+        code, res, err = self.call("put", "--spec", self.file, "--slide", "s04", "--file", art, "--alt", "كوبايتين جنب بعض")
+        self.assertEqual((code, res.get("asset")), (0, "draw-s04"), err)
+        self.assertEqual(self.call("put", "--spec", self.file, "--slide", "s04", "--file", art, "--alt", "كوباية فاضية وكوباية مليانة")[0], 0)
+        spec = json.loads(self.file.read_text(encoding="utf-8"))
+        drawn = {a["id"]: a["alt"] for a in spec["assets"] if a.get("tool") == "drawing"}
+        cover = spec["slides"][0]["media"]["assetId"]
+        self.assertEqual(drawn, {cover: "كوبايتين", "draw-s04": "كوباية فاضية وكوباية مليانة"})
+        self.assertEqual(set(spec["ext"]["assetChecks"]) & set(drawn), set(drawn))
+        self.assertEqual(schema.validate_named("spec", spec), [])
+        self.assertEqual(self.call("brief", "--spec", self.file, "--slide", "s04")[1]["cover"], "كوبايتين")
+        self.assertTrue(self.call("drop", "--spec", self.file, "--slide", "s04")[1]["dropped"])
+        spec = json.loads(self.file.read_text(encoding="utf-8"))
+        self.assertEqual([a["id"] for a in spec["assets"] if a.get("tool") == "drawing"], [cover])
+        self.assertNotIn("draw-s04", spec["ext"]["assetChecks"])
+
+    def slide(self, sid="s04"):
+        return next(s for s in json.loads(self.file.read_text(encoding="utf-8"))["slides"] if s["id"] == sid)
+
+    def test_the_first_drawing_of_a_slide_brings_its_page_in_the_look(self):
+        art = self.cups()
+        code, res, err = self.call("put", "--spec", self.file, "--slide", "s04", "--file", art, "--alt", "كوبايتين")
+        self.assertEqual((code, [Path(f).name for f in res["page"]]), (0, ["s04.html", "s04.css"]), err)
+        slide, folder = self.slide(), self.file.parent / "free"
+        self.assertIn('data-picture="draw-s04"', slide["free"]["html"])
+        self.assertIn('data-field="title"', slide["free"]["html"])
+        self.assertIn("--cs-id-title", slide["free"]["css"], "the type of the look, not a size of its own")
+        self.assertNotIn("from", slide["free"], "a page made by hand: the look never replaces it")
+        flat = lambda v: "".join(v.split())
+        self.assertEqual(flat((folder / "s04.html").read_text(encoding="utf-8")), flat(slide["free"]["html"]))
+        self.assertEqual(flat((folder / "s04.css").read_text(encoding="utf-8")), flat(slide["free"]["css"]))
+        (folder / "s04.html").write_text("<div>mine</div>", encoding="utf-8")
+        self.assertNotIn("page", self.call("put", "--spec", self.file, "--slide", "s04", "--file", art, "--alt", "كوبايتين تاني")[1])
+        self.assertEqual((folder / "s04.html").read_text(encoding="utf-8"), "<div>mine</div>", "a page somebody changed stays")
+        self.assertEqual(self.slide()["free"], slide["free"])
+
+    def test_the_page_of_a_drawing_holds_every_word_of_its_slide(self):
+        from _cs import identity
+        kinds = {
+            "step": {"type": "step", "title": "عنوان", "body": "كلام", "ord": 2, "bridge": "وبعدين؟"},
+            "rows": {"type": "point", "title": "عنوان", "bullets": ["واحد", "اتنين", "تلاتة"]},
+            "items": {"type": "grid", "title": "عنوان", "items": [{"title": "أ", "text": "ب"}, {"title": "ج", "value": "٣٠"}]},
+            "sides": {"type": "compare", "title": "عنوان", "sides": [{"label": "قبل", "text": "كده"}, {"label": "بعد", "text": "كده"}]},
+            "lines": {"type": "step", "title": "عنوان", "demo": {"lines": [{"who": "me", "text": "سؤال"}, {"who": "them", "text": "رد"}]}},
+            "number": {"type": "stat", "title": "عنوان", "number": {"value": "30", "unit": "ثانية"}, "body": "كلام"},
+        }
+        spec = post()
+        for name, words in kinds.items():
+            with self.subTest(name):
+                slide = dict(words, id="s04")
+                made = tool.page(spec, slide)
+                self.assertEqual(set(made["fields"]), identity.shown(slide))
+                self.assertEqual(len(made["fields"]), len(set(made["fields"])))
+                self.assertEqual(made["html"].count("draw-s04"), 1)
+
+    def test_taking_a_slides_drawing_off_takes_its_page_off(self):
+        art = self.cups()
+        self.assertEqual(self.call("put", "--spec", self.file, "--slide", "s04", "--file", art, "--alt", "كوبايتين")[0], 0)
+        self.assertTrue(self.call("drop", "--spec", self.file, "--slide", "s04")[1]["dropped"])
+        self.assertNotIn("free", self.slide(), "no page that shows a picture nobody has")
+        self.assertFalse(list((self.file.parent / "free").glob("s04.*")), "and the next drawing brings a new page")
+
+    def test_only_an_inner_slide_of_the_post_takes_one(self):
+        self.write(post())
+        for wrong in ("s01", "s99"):
+            code, res, err = self.call("brief", "--spec", self.file, "--slide", wrong)
+            self.assertEqual((code, res["error"]), (64, "E_USAGE"))
+            self.assertIn(wrong, err)
+
     def refused(self, art, *words):
         before = self.write(post())
         code, res, _ = self.call("put", "--spec", self.file, "--file", art, "--alt", "x")
@@ -186,7 +287,7 @@ class Drawing(unittest.TestCase):
         self.refused(with_('<rect style="fill:#fff" x="1" y="1" width="50" height="50" fill="none"/>'), "style")
         self.refused(with_('<path d="M1 1 L300 300" fill="none" stroke="%s" stroke-width="2"/>' % line), "thin")
         self.refused(with_('<rect x="0" y="0" width="890" height="530" fill="#D7263D" stroke="%s" stroke-width="12"/>' % line), "ground")
-        self.refused(with_('<circle cx="880" cy="20" r="60" fill="#F4AE6B"/>'), "no outline")
+        self.refused(with_('<circle cx="880" cy="20" r="60" fill="#F4AE6B"/>'), "has no outline")
         self.refused(with_("".join('<circle cx="%d" cy="300" r="4" fill="%s"/>' % (100 + 40 * i, line) for i in range(6))), "too small")
         self.refused(with_('<image href="data:image/png;base64,AA"/>'))
 

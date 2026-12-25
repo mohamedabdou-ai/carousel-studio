@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
-"""A drawing for a post's cover: plain shapes in the creator's own colours (references/drawings.md).
+"""A drawing for a post's cover, or for a slide made by hand: plain shapes in the creator's own colours (references/drawings.md).
 
   draw.py brief --spec F                       what to draw with: colours, line, corners, room, and what the last posts drew
   draw.py put   --spec F --file D.svg --alt T  check the drawing and set it on the cover (exit 1 and a list when something needs fixing)
   draw.py drop  --spec F                       take it off: the cover goes back to the creator's own picture or the pack's icon
+  ... --slide s04                              the same for an inner slide. Its first drawing brings a page in the creator's look, as two files to
+                                               change: free/s04.html and free/s04.css
 
 No image tool, no network: Claude writes the shapes. Python 3.11, standard library only.
 """
@@ -24,13 +26,33 @@ from xml.etree import ElementTree
 sys.dont_write_bytecode = True
 # ruff: noqa: E402  # Disable bytecode before loading the bundled helpers.
 from _cs import usage  # first: it also sees a failure to load the rest
-from _cs import CSError, approval, color, paths, publish, schema
+from _cs import CSError, approval, color, free, identity, paths, publish, schema
 
 TOOL = "drawing"            # assets[].tool of a drawing: how the other tools know one
 NS = "http://www.w3.org/2000/svg"
 MOST = 60_000               # bytes of one drawing
 ROOMS = {"main": {"viewBox": "0 0 900 540", "ratio": (1.25, 2.4), "line": 12},      # alone under the headline
-         "beside": {"viewBox": "0 0 600 600", "ratio": (0.7, 1.45), "line": 16}}    # the small object beside a person
+         "beside": {"viewBox": "0 0 600 600", "ratio": (0.7, 1.45), "line": 16},    # the small object beside a person
+         "slide": {"viewBox": "0 0 900 560", "ratio": (1.0, 2.8), "line": 10}}      # on the page of an inner slide, under or over its words
+# The page of a drawing on an inner slide: the words of the slide in the type of the look, and the drawing in all the room that is left.
+SCENE = '<div class="f-scene" data-picture="draw-%s" data-fit="contain"></div>'
+PAGE = """<div class="f-root">
+ <p class="f-body" data-field="kicker"></p>
+ <div class="f-top" data-if="ord"><div class="f-num f-mid" data-tone="field" data-role="number" data-field="ord"></div><h2 class="f-title f-grow" data-field="@title"></h2></div>
+ <h2 class="f-title" data-if="!ord" data-field="@title"></h2>
+ <p class="f-title" data-role="number" data-field="number"></p>
+ <p class="f-body" data-field="@body"></p>
+ """ + SCENE + """
+ <div class="f-rows" data-if="rows"><div class="f-row" data-each="rows"><p class="f-h" data-field="@row.value"></p><p class="f-h" data-field="@row.title"></p><p class="f-body" data-field="@row.text"></p></div></div>
+ <div class="f-rows" data-if="sides.0.label"><div class="f-row" data-each="sides"><p class="f-h" data-field="@row.label"></p><p class="f-body" data-field="@row.text"></p></div></div>
+ <div class="f-chat f-talk" data-if="demo.lines.0.text"><p class="f-body" data-each="lines" data-from="@who" data-field="@row.text"></p></div>
+ <p class="f-body" data-field="attribution"></p>
+ <div class="f-next" data-if="bridge"><span data-field="bridge"></span><span data-icon="@next" data-size="sm"></span></div>
+</div>"""
+PAGE_CSS = (".f-root{padding-block-end:0}.f-top{display:flex;align-items:center;gap:32px}"
+            ".f-num{flex:none;inline-size:136px;block-size:136px;border-radius:var(--cs-art-r-tile);font-family:var(--cs-font-display);font-size:84px;line-height:1}"
+            ".f-scene{flex:1 1 0;min-block-size:0}.f-rows{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:calc(var(--cs-id-gap) * .75)}"
+            ".f-n3 .f-rows{grid-template-columns:repeat(3,minmax(0,1fr))}.f-row{display:flex;flex-direction:column;gap:var(--cs-id-tight)}.f-talk{gap:20px}")
 SHAPES = {"path", "rect", "circle", "ellipse", "line", "polyline", "polygon"}
 OUTLINE_ONLY = {"line", "polyline"}
 GEOMETRY = ("d", "x", "y", "width", "height", "rx", "ry", "cx", "cy", "r", "x1", "y1", "x2", "y2", "points", "transform", "fill-rule",
@@ -48,21 +70,21 @@ def cover_slide(spec):
     return next((s for s in spec.get("slides") or [] if s.get("type") == "cover"), None)
 
 
-def drawing_of(spec):
-    """The drawing on this post's cover, or None."""
-    used = ((cover_slide(spec) or {}).get("media") or {}).get("assetId")
+def drawing_of(spec, sid=None):
+    """The drawing on this post's cover, or on one inner slide, or None."""
+    used = "draw-" + sid if sid else ((cover_slide(spec) or {}).get("media") or {}).get("assetId")
     return next((a for a in spec.get("assets") or [] if a.get("id") == used and a.get("tool") == TOOL), None)
 
 
-def setting(spec):
-    """The look a drawing has to fit, or why this cover takes none."""
+def setting(spec, sid=None):
+    """The look a drawing has to fit, or why this cover (or this inner slide) takes none."""
     look, slide = (spec.get("style") or {}).get("identity") or {}, cover_slide(spec)
     cover = look.get("cover") or {}
     if not slide:
         return None, "the post has no cover"
     if not str(cover.get("variant") or "").startswith("id-"):
-        return None, "this look draws its own cover"
-    if (slide.get("media") or {}).get("assetId") and not drawing_of(spec):
+        return None, "this look draws its own " + ("pictures" if sid else "cover")
+    if not sid and (slide.get("media") or {}).get("assetId") and not drawing_of(spec):
         return None, "the post has its own cover picture"
     roles, art = look["tokens"]["roles"], look["tokens"]["art"]
     # Dark lines and light fills read on every ground, so a look whose own ground is dark swaps the two.
@@ -72,8 +94,9 @@ def setting(spec):
     colors = {"line": line, "paper": paper, "main": main, "mainDark": color.mix(main, line, 0.55), "mainLight": color.mix(main, paper, 0.5),
               "second": color.mix(accent, line, 0.6), "secondLight": color.mix(accent, paper, 0.5), "touch": accent}
     person = (spec.get("cover") or {}).get("presenter") or (cover.get("photoKind") == "person" and cover.get("photo"))
-    room = ROOMS["beside" if person else "main"]
-    return {"place": "beside" if person else "main", "viewBox": room["viewBox"], "ratio": room["ratio"], "ground": accent,
+    place = "slide" if sid else "beside" if person else "main"
+    room = ROOMS[place]
+    return {"place": place, "viewBox": room["viewBox"], "ratio": room["ratio"], "ground": color.to_hex(color.parse(roles["bg"])) if sid else accent,
             "colors": {k: color.to_hex(color.parse(v)) for k, v in colors.items()}, "line": room["line"] if art["outline"] else 0,
             "corners": "round" if art["radius"] >= 24 else "soft" if art["radius"] > 8 else "straight"}, None
 
@@ -390,10 +413,11 @@ def check(data, look):
             problems.append("no outline: every outer shape needs stroke %s, stroke-width %d" % (look["colors"]["line"], line))
         else:
             reach = bounds(lined)
-            bare = [r["n"] for r in rows if r not in lined and (r["box"][0] < reach[0] - 0.02 * w or r["box"][1] < reach[1] - 0.02 * h
+            free = [r for r in rows if r["fill"] == "none" and r["stroke"] and color.contrast(r["stroke"], look["ground"]) >= 3]     # steam, a string: a line by itself
+            bare = [r["n"] for r in rows if r not in lined and r not in free and (r["box"][0] < reach[0] - 0.02 * w or r["box"][1] < reach[1] - 0.02 * h
                     or r["box"][2] > reach[2] + 0.02 * w or r["box"][3] > reach[3] + 0.02 * h)]
             if bare:
-                problems.append("no outline on outer shape %s: stroke %s, stroke-width %d" % (", ".join(map(str, bare)), look["colors"]["line"], line))
+                problems.append("outer shape %s has no outline: give it stroke %s, stroke-width %d" % (", ".join(map(str, bare)), look["colors"]["line"], line))
     # Three pixels in the 130 px tile of the profile page.
     dots = [r["n"] for r in rows if max(r["box"][2] - r["box"][0], r["box"][3] - r["box"][1]) < 0.024 * w]
     if len(dots) > 4:
@@ -423,11 +447,12 @@ def check(data, look):
 # ---------------------------------------------------------------------------
 
 
-def take_off(spec):
-    old, slide = drawing_of(spec), cover_slide(spec)
+def take_off(spec, sid=None):
+    old, slide = drawing_of(spec, sid), cover_slide(spec)
     if not old:
         return False
-    slide.pop("media", None)
+    if not sid:
+        slide.pop("media", None)
     spec["assets"] = [a for a in spec["assets"] if a["id"] != old["id"]]
     checks = (spec.get("ext") or {}).get("assetChecks") or {}
     checks.pop(old["id"], None)
@@ -436,15 +461,30 @@ def take_off(spec):
     return True
 
 
-def put_on(spec, svg, alt):
+def page(spec, slide):
+    """The page of a slide's drawing: ``{"html", "css", "fields"}``, or None when it has words this page has no place for."""
+    locale = spec.get("locale") or {}
+    dialect = locale.get("dialect") or "eg"
+    lone = slide.get("ord") is not None and sum(s.get("ord") is not None for s in spec.get("slides") or []) < 2     # one step alone needs no number
+    words = {k: v for k, v in slide.items() if k != "ord" or not lone}
+    made = identity.expand({"id": "drawing", "kind": "step", "html": PAGE % slide["id"], "css": PAGE_CSS}, words, {
+        "dialect": dialect, "digits": locale.get("digits") or "western", "dir": "ltr" if dialect == "en" else "rtl", "base": identity.shipped()["base"]})
+    made["html"] = re.sub(r'><(?=h2|p |div class="f-(?:top|scene|rows|chat|next))', ">\n<", made["html"])
+    made["css"] = made["css"].replace("}", "}\n").strip()
+    fits = sorted(made["fields"]) == sorted(identity.shown(words)) and not free.check_slide(dict(slide, free={k: made[k] for k in ("html", "css")}))[0]
+    return made if fits else None
+
+
+def put_on(spec, svg, alt, sid=None):
     data = svg.encode("utf-8")
     root = ElementTree.fromstring(svg)
-    take_off(spec)
-    asset = {"id": "draw-" + hashlib.sha256(data).hexdigest()[:16], "kind": "svg", "ref": "data:image/svg+xml;base64," + base64.b64encode(data).decode("ascii"),
+    take_off(spec, sid)
+    asset = {"id": "draw-" + (sid or hashlib.sha256(data).hexdigest()[:16]), "kind": "svg", "ref": "data:image/svg+xml;base64," + base64.b64encode(data).decode("ascii"),
              "mime": "image/svg+xml", "width": int(root.get("width")), "height": int(root.get("height")), "bytes": len(data),
              "aiGenerated": True, "tool": TOOL, "mirror": "never", "alt": alt}
     spec.setdefault("assets", []).append(asset)
-    cover_slide(spec)["media"] = {"slot": "photo", "assetId": asset["id"], "calmZone": "bottom"}
+    if not sid:     # an inner slide shows it through its own HTML
+        cover_slide(spec)["media"] = {"slot": "photo", "assetId": asset["id"], "calmZone": "bottom"}
     # No letters by construction: a drawing with a text element never gets here.
     spec.setdefault("ext", {}).setdefault("assetChecks", {})[asset["id"]] = {
         "textChecked": True, "at": publish.now_iso(), "bytesHash": approval.image_hash(asset)}
@@ -480,12 +520,31 @@ def brand_of(args, spec):
 def run(args):
     file = args.spec.resolve()
     spec = paths.read_json(file, strict_keys=True)
-    look, why = setting(spec)
+    inner = next((s for s in spec.get("slides") or [] if s["id"] == args.slide and s.get("type") != "cover"), None)
+    if args.slide and not inner:
+        raise CSError("E_USAGE", "--slide needs an inner slide of the post, not " + args.slide)
+    look, why = setting(spec, args.slide)
+    files = [file.parent / "free" / (args.slide + kind) for kind in (".html", ".css")] if inner else []
     if args.cmd == "drop":
-        return 0, edit(file, brand_of(args, spec), lambda s: {"dropped": take_off(s)})
+        def off(s):
+            dropped = take_off(s, args.slide)
+            if dropped and inner:       # its page shows a picture that is gone
+                slide = next(x for x in s["slides"] if x["id"] == args.slide)
+                if SCENE % args.slide in (slide.get("free") or {}).get("html", ""):
+                    del slide["free"]
+            return {"dropped": dropped}
+
+        result = edit(file, brand_of(args, spec), off)
+        if result["dropped"] and files and files[0].is_file() and "draw-" + args.slide in files[0].read_text(encoding="utf-8"):
+            for f in files:
+                f.unlink(missing_ok=True)
+        return 0, result
     if args.cmd == "brief":
         if not look:
             return 0, {"needed": False, "why": why}
+        if inner:
+            return 0, dict(needed=True, post=spec["id"], slide=args.slide, title=inner.get("title"), body=inner.get("body"),
+                           **{k: v for k, v in look.items() if k != "ratio"}, cover=(drawing_of(spec) or {}).get("alt"), use=SCENE % args.slide)
         slide = cover_slide(spec)
         return 0, dict(needed=True, post=spec["id"], headline=slide.get("headline"), sub=slide.get("sub"), topic=(spec.get("brief") or {}).get("topic"),
                        **{k: v for k, v in look.items() if k != "ratio"}, drawn=drawn_before(file, spec))
@@ -498,24 +557,35 @@ def run(args):
     if problems:
         return 1, {"error": "drawing", "problems": problems}
 
+    fresh = page(spec, inner) if inner and not identity.by_hand(inner) and not any(f.is_file() for f in files) else None
+
     def change(s):
-        asset = put_on(s, svg, alt)
+        asset = put_on(s, svg, alt, args.slide)
+        if fresh:
+            next(x for x in s["slides"] if x["id"] == args.slide)["free"] = {k: fresh[k] for k in ("html", "css")}
         return {"asset": asset["id"], "width": asset["width"], "height": asset["height"]}
 
-    return 0, edit(file, brand_of(args, spec), change)
+    result = edit(file, brand_of(args, spec), change)
+    if fresh:
+        files[0].parent.mkdir(exist_ok=True)
+        for f, kind in zip(files, ("html", "css")):
+            f.write_text(fresh[kind] + "\n", encoding="utf-8", newline="\n")
+        result["page"] = [str(f) for f in files]
+    return 0, result
 
 
 def parser():
     common = argparse.ArgumentParser(add_help=False)
     common.add_argument("--spec", type=Path, required=True, help="the post's spec.json")
+    common.add_argument("--slide", metavar="sNN", help="a slide made by hand (default: the cover)")
     common.add_argument("--format", choices=("json", "text"), default="text")
     root = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = root.add_subparsers(dest="cmd", required=True)
     commands.add_parser("brief", parents=[common], help="what to draw with")
-    put = commands.add_parser("put", parents=[common], help="check a drawing and set it on the cover")
+    put = commands.add_parser("put", parents=[common], help="check a drawing and set it on the cover or the slide")
     put.add_argument("--file", type=Path, required=True, help="the SVG")
     put.add_argument("--alt", required=True, help="what is drawn, in a few words of the post's language")
-    drop = commands.add_parser("drop", parents=[common], help="take the drawing off the cover")
+    drop = commands.add_parser("drop", parents=[common], help="take the drawing off")
     for p in (put, drop):
         p.add_argument("--brand", type=Path, help="brand.json (default: the post's own brand)")
     return root

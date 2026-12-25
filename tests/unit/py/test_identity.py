@@ -195,6 +195,18 @@ class Identity(unittest.TestCase):
         self.assertFalse(result[2].get("visual", {}).get("signature"))
         self.assertEqual(result[3]["free"], spec["slides"][3]["free"])
 
+    def test_a_page_dropped_by_hand_takes_its_drawing_along(self):
+        self.propose()
+        spec = read(self.post)
+        drawn = dict(kind="svg", ref="data:image/svg+xml;base64,PHN2Zy8+", mime="image/svg+xml", tool="drawing", aiGenerated=True, mirror="never", alt="x")
+        spec.setdefault("assets", []).extend([dict(drawn, id="draw-s03"), dict(drawn, id="draw-s04")])
+        spec.setdefault("ext", {})["assetChecks"] = {k: {"textChecked": True, "at": "2026-01-01T00:00:00Z", "bytesHash": "0" * 16} for k in ("draw-s03", "draw-s04")}
+        put(self.post, spec)
+        self.cli("compile", "--file", self.draft, "--spec", self.post, "--not", "s03=hand")
+        result = read(self.post)
+        self.assertEqual([a["id"] for a in result["assets"] if a.get("tool") == "drawing"], ["draw-s04"])
+        self.assertEqual(list(result["ext"]["assetChecks"]), ["draw-s04"])
+
     def test_schema_and_copies(self):
         schema_id = schema.load_schema("identity")
         spec = schema.load_schema("spec")

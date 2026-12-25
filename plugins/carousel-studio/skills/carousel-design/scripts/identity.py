@@ -300,6 +300,9 @@ def apply_post(args, doc, images, brand):
                 visual.pop("signature", None)
                 if not visual:
                     slide.pop("visual", None)
+                if spec.get("assets"):      # its drawing (draw.py --slide) was made for that page alone
+                    spec["assets"] = [a for a in spec["assets"] if a["id"] != "draw-" + sid]
+                ((spec.get("ext") or {}).get("assetChecks") or {}).pop("draw-" + sid, None)
             else:
                 avoid.setdefault(sid, []).append(tid)
         out, report = compile_design(spec, doc, images, product=args.product, avoid=avoid, history=recent(file, spec))

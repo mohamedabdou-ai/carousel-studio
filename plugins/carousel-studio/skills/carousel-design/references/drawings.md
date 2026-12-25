@@ -1,8 +1,8 @@
-# A drawing for the cover
+# A drawing for the cover, and for a slide made by hand
 
 A creator with a saved look has one cover picture or none. In a week of posts that makes every cover the same. So a post whose creator sent no picture for it gets its own drawing: one SVG, plain shapes, the creator's colours. You write it; no image tool, no network. A person on the cover stays, and the drawing is the small object beside them.
 
-Scripts are in the `scripts` folder of this skill; W is the post's folder.
+Scripts are in the `scripts` folder of this skill; W is the post's folder. Sections 1 to 5 are the cover, section 6 a slide inside.
 
 ## 1. Ask what to draw with
 
@@ -40,3 +40,14 @@ It crops to what is drawn, checks it and stores it. Exit 1 lists what to fix; fi
 With a browser: `node scripts/render.mjs --covers now --spec W/spec.json --brand BFILE --out W/look`, then open W/look/covers.png. It shows the cover at reading size with its 130 px tile. Look at the small one first and say what it is. If it could be something else, or a part looks broken, fix the drawing and run `put` again. Two fixes at most.
 
 Still not clear: `python scripts/draw.py drop --spec W/spec.json`. The cover goes back to the creator's own picture, or to an icon of the subject. A plain cover beats a strange drawing.
+
+## 6. The slide made by hand
+
+The look gives every slide a page. The one slide designed for this post shows its idea in a drawing, where the look could only put an icon.
+
+1. `python scripts/draw.py brief --spec W/spec.json --slide s03 --format json`: the slide's words, the room and the colours. The drawing stands on the page's own `ground` here, so `touch` may be big too.
+2. Say in one sentence what the slide claims, then draw that claim and not its subject. With the words covered a reader still learns it: coffee in an open jar losing its smell beside the same coffee in a closed one, water that boils beside water that went quiet. Two states of one thing side by side are the surest way. Section 3 holds, with two changes: steam, a crack or a drip may be free lines without an outline, and nothing repeats what the cover shows.
+3. `python scripts/draw.py put --spec W/spec.json --slide s03 --file W/s03.svg --alt "..." --format json`. The first time it also writes the slide's page in the creator's look, `W/free/s03.html` and `W/free/s03.css`, with every word of the slide on it.
+4. `node scripts/render.mjs --spec W/spec.json --brand BFILE --out W/look --formats png --variants 3x4 --video none`, then open W/look/3x4: the slide between its two neighbours. Correct the drawing and run `put` again; the page stays as it is.
+
+A label beside a part, or another order on the page: change the two files, then `node scripts/merge-free.mjs --spec W/spec.json --slides s03`. `python scripts/draw.py drop --spec W/spec.json --slide s03` takes the drawing and its page away.
