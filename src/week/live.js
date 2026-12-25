@@ -19,6 +19,13 @@ function liveSlides(live, ready) {
       return /^data:/.test(url || "") ? { url: url, mime: row && row.mime || /^data:([^;,]*)/.exec(url)[1], w: row && row.width, h: row && row.height } : null;
     };
   }
+  /** A slide designed by hand brings css under its own number, and every post here has a slide 5, a changed one even two: each gets a name of its own. */
+  function apart(el, name) {
+    var scope = function (id) { return '[data-cs-slide="' + id + '"]'; }, id = el.getAttribute("data-cs-slide");
+    el.setAttribute("data-cs-slide", name);
+    el.querySelectorAll("style").forEach(function (s) { s.textContent = s.textContent.split(scope(id)).join(scope(name)); });
+    return el;
+  }
   /** One slide as its export will draw it, once, after the ones asked for before it. */
   function drawn(slot, id, old) {
     var key = slot + " " + id + (old ? " old" : ""), post = live.posts[slot], spec = old ? post.old : post.spec, brand = live.brands[post.brand];
@@ -26,7 +33,7 @@ function liveSlides(live, ready) {
       kept[key] = last.then(function () {
         var i = spec.slides.findIndex(function (s) { return s.id === id; });
         return CS.core.render.slide(spec, brand, i, { mode: "export", assets: resolver(spec, brand) });
-      }).then(function (r) { r.el.remove(); return r.el; });
+      }).then(function (r) { r.el.remove(); return apart(r.el, key.replace(/ /g, "-")); });
       last = kept[key].catch(function (e) { reportError("slide " + key, e); });
     }
     return kept[key];

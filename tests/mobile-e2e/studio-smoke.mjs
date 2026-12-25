@@ -1096,6 +1096,7 @@ for (const [label, viewport] of [["phone", { width: 390, height: 844 }], ["deskt
     await drawn();
     const [was, now] = await page.locator(".wk-pair .wk-pic").allInnerTexts();
     eq([was.includes("ملاحظاتك لكابشن"), now.replace(/\s+/g, " ").includes("كابشن بلهجتك")], [true, true], "the slide as it was, and as it is");
+    eq(await page.locator(".wk-pair .wk-pic .f-title").evaluateAll((all) => all.map((n) => getComputedStyle(n).fontSize)), ["96px", "72px"], "each keeps the rules of its own css");
     eq(await touched(), [], "the page restyles a slide after a change");
     if (await sideways(page) > 1) throw new Error("the change is wider than the screen");
     await page.goto(base + "/week-live.html#all");

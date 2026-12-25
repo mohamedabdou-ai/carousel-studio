@@ -133,11 +133,12 @@ BY_HAND = {"html": '<div class="f-root"><h2 class="f-title" data-field="title"><
 
 
 def build_live_week(tmp: Path, out: Path, brand: str, spec: str) -> None:
-    """The first post has pictures. The page draws the second one: its fourth slide is designed by hand, and its words are not what they were."""
+    """The first post has pictures. The page draws the second one: its fourth slide is designed by hand, and its words and its rules are not what they were."""
     old = json.loads(Path(spec).read_text(encoding="utf-8"))
     old["slides"][3].update(free=BY_HAND, title="أداة ==الكتابة==")
     now = json.loads(json.dumps(old))
     now["slides"][3]["body"] = "كابشن بلهجتك من ملاحظاتك."
+    now["slides"][3]["free"]["css"] = BY_HAND["css"].replace("96px", "72px")
     for name, data in (("old", old), ("now", now)):
         (tmp / f"{name}.json").write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
     picture(tmp / "one.png", (40, 90, 120))
