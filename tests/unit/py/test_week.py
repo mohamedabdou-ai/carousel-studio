@@ -1621,6 +1621,26 @@ class Changed(Answers):
         self.exported(1)
         self.assertEqual((self.show()["posts"][1].get("approved"), self.approvals), (None, []))
 
+    def test_an_answer_from_two_pages_before_gives_the_notes_back(self):
+        """Which of its changes were made already is known for the page right before only."""
+        seen = self.rounds()[0]["posts"][self.slots[0]]["v"]
+        for n, title in ((1, "أقصر"), (2, "أقصر كمان")):
+            self.answer(self.sent((0, "edit", self.kept(0, at=10 * n), "- سلايد 3: " + title), number=n))
+            spec = self.spec(0)
+            spec["slides"][2]["title"] = title
+            self.put(self.folders[0] / "spec.json", spec)
+            self.exported(0)
+            self.assertEqual(self.show()["round"], n + 1)
+        was, row = self.spec(0), self.kept(0, self.DOWN, at=30, v=seen)
+        for forget in (False, True):        # a page made before 3.0 kept that has no word about the one before it
+            with self.subTest(forget=forget):
+                if forget:
+                    page = json.loads((self.folder / "page.json").read_text(encoding="utf-8"))
+                    page["rounds"][-1]["posts"][self.slots[0]].pop("from")
+                    self.put(self.folder / "page.json", page)
+                code, got, _ = self.answer(self.sent((0, "ok", row)))
+                self.assertEqual((code, got["moved"], [n["note"] for n in got["older"][0]["notes"]], self.spec(0)), (0, [self.slots[0]], ["نزل الرسمة شوية"], was))
+
     def test_only_words_and_places_come_from_the_page(self):
         spec = self.spec(0)
         spec["slides"][2].update(items=[{"title": "صف", "icon": "ruler"}, {"title": "صف تاني"}], cta={"kind": "save", "text": "احفظه"}, free={"html": "x", "from": "list-a:0"})

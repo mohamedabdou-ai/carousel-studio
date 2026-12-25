@@ -45,6 +45,7 @@ const IDENTITY = clone(VISUAL);
     cover: { variant: "id-stage", photo: "cup", photoKind: "person", face: { x: 0.3, y: 0.1, w: 0.4, h: 0.3 } },
     product: { name: "Aroma", assetId: "aroma", show: "logo+name", ground: "light" }
   } };
+  IDENTITY.slides[1].visual = { ...IDENTITY.slides[1].visual, place: { media: { x: -12, y: 48, scale: 1.2 }, "headline-2": { y: 28 } } };
   IDENTITY.slides[1].free = { html: '<div class="f-root"><h2 class="f-t" data-field="title"></h2></div>', css: ".f-t{margin:0}", locked: false, from: "step-a:0123456789abcdef" };
 }
 const NEGATIVE = clone(VISUAL);
@@ -124,8 +125,8 @@ function used(sch, val, root, path, out) {
   }
 }
 
-/** The two tones share one grammar: .tones.invert.roles.bg.mix and .tones.field.roles.ink.mix are the same path. */
-const norm = (p) => p.replace(/^\.tones\.(invert|field)\.roles\.[A-Za-z0-9]+/, ".tones.*.roles.*");
+/** The two tones share one grammar: .tones.invert.roles.bg.mix and .tones.field.roles.ink.mix are the same path. So do the parts of a slide that can be moved. */
+const norm = (p) => p.replace(/^\.tones\.(invert|field)\.roles\.[A-Za-z0-9]+/, ".tones.*.roles.*").replace(/^(\.slides\[\]\.visual\.place)\.[a-z0-9-]+/, "$1.*");
 
 function uncovered(kind, docs, prefixes) {
   const all = new Set(); const seen = new Set();

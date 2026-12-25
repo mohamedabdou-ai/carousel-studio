@@ -534,6 +534,9 @@ def reply(week, record: dict, slots: list[dict], file: Path, data: Path | None =
         """An answer about a post that was changed on the page itself: the same change is made in the post. When what comes out of it is what they said
         yes to, the next page takes it as approved; else it shows the post again."""
         before, there, late = row.get("from") or {}, made_there.get(slot["id"]) or {"v": "", "made": []}, here[slot["id"]] != row["v"]
+        if late and before.get("v", "") != here[slot["id"]]:        # an older page still: what of it was made already is not known
+            said["notes"] = joined(C.notes_of(there["made"]), said["notes"])
+            return "moved", ""
         since = before["at"] if late and there["v"] != row["v"] else 0      # late: about the page before, whose answer this version was made from
         made = [m for m in there["made"] if since < m["at"] <= said["at"]]
         notes = {k: note for k, note in said["notes"].items() if not late or before["notes"].get(k) != note}
