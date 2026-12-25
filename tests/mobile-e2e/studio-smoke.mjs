@@ -1127,7 +1127,7 @@ for (const [label, viewport] of [["phone", { width: 390, height: 844 }], ["deskt
     eq(await touched(), [], "the page restyles a slide of the post");
   });
   if (realEngine) await scenario(`${label}: the week: a note changes the slide while it is typed, Claude does what takes thought, one tap sends the answer`, viewport, async (page) => {
-    await page.addInitScript(() => { window.__onNote = (note, asked) => (window.__asked = asked) && (/الهامش/.test(note) ? { change: { place: { "headline-2": { x: 60 } } } } : /أطول|كلها/.test(note) ? { change: { headline: /أطول/.test(note) && /<because>.*limit is 6/.test(asked) ? "أدوات ==مجانية== لكل مصمم مبتدئ" : "أدوات ==مجانية== لكل مصمم لسه بيبدأ من البيت" } } : /سؤال/.test(note) ? { change: { title: "أداة ==الكتابة==؟" } } : /أقصر/.test(note) ? { change: { cta: "احفظ البوست." } } : { chat: true }); });
+    await page.addInitScript(() => { window.__onNote = (note, asked) => (window.__asked = asked) && (/الهامش/.test(note) ? { change: { place: { "headline-2": { x: 60 } } } } : /أطول|كلها/.test(note) ? { change: { headline: /أطول/.test(note) && /<because>.*limit is 6/.test(asked) ? "أدوات ==مجانية== لكل مصمم مبتدئ" : "أدوات ==مجانية== لكل مصمم لسه بيبدأ من البيت" } } : /سؤال/.test(note) ? { change: { title: "أداة ==الكتابة==؟" } } : /أقصر/.test(note) ? { change: { cta: "احفظ اول بوست!!" } } : { chat: true }); });
     const open = async (mock) => { await page.goto(base + "/week-live.html?mock=" + mock + "#w5-2"); await page.waitForSelector(".wk-post"); await page.waitForFunction(() => !document.querySelector(".is-loading")); };
     const slide = (n) => page.locator(".wk-strip > figure").nth(n - 1), state = (where = ".wk-ask") => page.locator(where + " .wk-state");
     const high = () => slide(1).evaluate((f) => { const a = f.querySelector(".ui-frame").getBoundingClientRect(), b = f.querySelector('[data-slot="headline"]').getBoundingClientRect(); return Math.round((b.top - a.top) / a.width * 1080); });
@@ -1184,7 +1184,7 @@ for (const [label, viewport] of [["phone", { width: 390, height: 844 }], ["deskt
     await page.locator(".wk-words textarea").fill("خلي السطر الأخير أقصر");
     await page.keyboard.press("Enter");
     await done(".wk-words");
-    eq(await page.locator(".wk-caption mark").allInnerTexts(), ["البوست."], "the new words of the caption");
+    eq(await page.locator(".wk-caption mark").allInnerTexts(), ["أول بوست!"], "the new words of the caption, spelled as the last check wants them");
     const [says, is] = await page.evaluate(() => [document.querySelector(".wk-words .wk-small").textContent.match(/\((\d+) /)[1], Array.from(document.querySelector(".wk-words .wk-caption").textContent.replace(/[\u2066-\u2069\u200e\u200f]/g, "")).length]);
     eq(+says, is, "and its length");
     await page.locator(".wk-ask textarea").fill("عايز صورة غير دي");

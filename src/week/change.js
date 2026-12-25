@@ -92,11 +92,13 @@ function takePlace(raw, parts) {
 }
 
 /** Claude's answer to a note about one slide or the caption, {change: {title, place}} or {chat: true}, as a change of the post. Null for everything the
- *  page does not do itself, and for an answer that brings a figure nobody wrote: that note is for the chat. `parts` names what the slide has. */
-function readAnswer(raw, key, spec, parts, note) {
+ *  page does not do itself, and for an answer that brings a figure nobody wrote: that note is for the chat. `parts` names what the slide has, and `right`
+ *  puts the spelling of a text right. */
+function readAnswer(raw, key, spec, parts, note, right) {
   var change = plainObject(raw) && plainObject(raw.change) ? raw.change : null, out = {}, known = figures(spec.slides.map(wordsOf)).concat(figures(spec.captionPack || {}), figures(String(note || "")));
   var slide = spec.slides.filter(function (s) { return s.id === key; })[0], words = slide ? wordsOf(slide) : {};
   if (!change || raw.chat) return null;
+  if (right) change = JSON.parse(JSON.stringify(change), function (k, v) { return typeof v === "string" ? right(cleanWords(v, Infinity) || "") : v; });
   var fine = Object.keys(change).every(function (k) {
     var v = change[k];
     if (key === "caption") {

@@ -27,7 +27,7 @@ function noteTaker(on) {
   async function against(slot, spec, key, change) {
     function at(f) { return [f.rule, f.slide, f.el].join(" "); }
     var was = on.pages.blocks(slot, spec).map(at), broken = on.pages.blocks(slot, withChange(spec, change)).filter(function (f) { return was.indexOf(at(f)) < 0; });
-    if (broken.length) return { how: { why: broken[0].msg }, because: broken.map(function (f) { return f.msg.en; }) };
+    if (broken.length) return { how: { why: reasonOf(broken[0]) }, because: broken.map(function (f) { return reasonOf(f).en; }) };
     return key !== "caption" && await edits.check(slot, spec, key, change) ? { how: "room", because: ["The text does not fit in its place any more, or a picture covers words or leaves the slide."] } : null;
   }
   /** Claude's turn: "" when it is done, or why it is not. What cannot stand goes back once with the reason. An answer to what is not asked any more, or about a
@@ -43,7 +43,7 @@ function noteTaker(on) {
         alone = /^(?:not_granted|sampling_disabled|not_declared|capability_disabled|capability_removed)$/.test(e && e.code);
         return alone ? "chat" : "failed";
       }
-      change = readAnswer(raw, key, spec, parts.map(function (p) { return p.name; }), note);
+      change = readAnswer(raw, key, spec, parts.map(function (p) { return p.name; }), note, on.pages.spelled.bind(null, slot));
       if (!change) return held ? held.how : "chat";
       wrong = await against(slot, spec, key, change);
       if (job.stop.signal.aborted || stands() !== was) return "";

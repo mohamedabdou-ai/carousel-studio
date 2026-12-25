@@ -5,9 +5,28 @@
 // the figures of the post and of the note.
 var WORD_GATES = ["C1", "C2", "C3", "C4", "C9", "O1", "N1", "B1", "SEN1"];
 
-/** What stops the export of a post with these words: the findings of those rules, but for what the creator kept over them. */
+/** What stops the export of a post with these words: the findings of those rules, but for what the creator kept over them. The last check of a finished post
+ *  stops at a word that is only suspected too. */
 function refusals(spec, brand) {
-  return CS.qa.runText({ spec: spec, brand: brand }, { gates: WORD_GATES }).filter(function (f) { return f.sev === "BLOCK" && !f.overridden; });
+  return CS.qa.runText({ spec: spec, brand: brand }, { gates: WORD_GATES }).filter(function (f) { return (f.sev === "BLOCK" || f.gate === "O1" && f.sev === "FIX") && !f.overridden; });
+}
+/** Why, in the words of the rule. A spelling rule names the word it wants only in its remedy. */
+function reasonOf(f) { return /“[^”]/.test((f.fix || {}).en) ? { ar: f.msg.ar + " " + f.fix.ar, en: f.msg.en + " " + f.fix.en } : f.msg; }
+/** A text with its spelling and its punctuation put right where a rule leaves no doubt, before anybody reads it on a slide. */
+function spelledRight(text, spec, brand) {
+  var loc = spec.locale || {}, how = { dialect: loc.dialect, digits: loc.digits, allow: ((brand || {}).voice || {}).allow };
+  for (var was = null, pass = 0; text !== was && pass < 4; pass++) {
+    var at = [], plain = "", next = Infinity;                                                     // the rules read it without its marks of emphasis
+    was = text;
+    for (var n = 0; n < text.length; n++) if (text.substr(n, 2) === "==") n++; else { at.push(n); plain += text[n]; }
+    CS.qa.lintText(plain, how).filter(function (i) { return /^ORTHO-/.test(i.rule) && i.sev !== "NOTE" && i.end > i.start && (i.autofix || i.fix && i.confidence >= 0.8); }).reverse().forEach(function (i) {
+      var from = at[i.start], to = at[i.end - 1] + 1;
+      if (to > next || was.slice(from, to).indexOf("==") >= 0) return;
+      text = text.slice(0, from) + i.fix + text.slice(to);
+      next = from;
+    });
+  }
+  return text;
 }
 /** What stops the export of a slide as it is drawn here: the rule and the part of each finding of its rendered rules. */
 async function stopsOf(spec, brand, r) {
@@ -66,6 +85,7 @@ function liveSlides(live) {
     draw: draw,
     blocks: function (slot, spec) { return refusals(spec, live.brands[live.posts[slot].brand]); },
     limits: limitsOf,
+    spelled: function (slot, text) { return spelledRight(text, live.posts[slot].spec, live.brands[live.posts[slot].brand]); },
     /** A slide as a picture on the page, drawn once under its `name`. `drawn` of the element settles when it is there. */
     frame: function (slot, spec, id, alt, name) {
       var size = spec.canvas || {}, box = makeFrame(size.w || 1080, size.h || 1440, "wk-pic is-loading"), frame = box.frame;

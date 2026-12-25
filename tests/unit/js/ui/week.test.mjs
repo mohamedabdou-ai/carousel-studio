@@ -470,7 +470,7 @@ function desk(t, blocks = () => []) {
     claude: { use: async (name) => (name === "sample" ? { json: (text, how) => new Promise((ok, no) => asked.push({ text, how, ok, no })) } : null) } });
   let looks = () => ({});
   Object.assign(answers, P.startAnswers(w, null));
-  const notes = P.noteTaker({ answers, live: { posts: { "w5-1": { spec } } }, pages: { draw: async (slot, post) => ({ seen: { ...seen, ...looks(post) } }), blocks: (slot, post) => blocks(post), limits: () => LIMITS }, store: { keep: (slot) => kept.push(slot) }, link: () => true, send() {}, words: () => true, changed() {} });
+  const notes = P.noteTaker({ answers, live: { posts: { "w5-1": { spec } } }, pages: { draw: async (slot, post) => ({ seen: { ...seen, ...looks(post) } }), blocks: (slot, post) => blocks(post), limits: () => LIMITS, spelled: (slot, text) => text.replace(/^اول /, "أول ") }, store: { keep: (slot) => kept.push(slot) }, link: () => true, send() {}, words: () => true, changed() {} });
   const all = (e) => [e, ...(e.kids || []).flatMap(all)];
   let box;
   const write = async (key, note) => {
@@ -584,6 +584,20 @@ test("the page holds the words of a post to the rules of its export, and tells C
   assert.deepEqual([P.limitsOf(spec, "s03").length, P.limitsOf(spec, "caption").length, P.limitsOf({ ...spec, ext: { source: "creator-script" } }, "s01").length], [0, 0, 0]);
 });
 
+test("words are spelled as the last check of a post wants them, and a word it only suspects goes back to Claude", () => {
+  const { CS } = createRequire(import.meta.url)("../qa/support/env.cjs").load(), P = load("eg", { CS });
+  const spec = { format: "carousel", locale: { dialect: "eg", digits: "western" }, slides: [{ id: "s01", n: 1, type: "cover", headline: "أول رف" }] };
+  const right = (text, allow) => P.spelledRight(text, spec, { voice: { allow } });
+  for (const [text, want] of [["اول ==رف== ليك", "أول ==رف== ليك"], ["ركّب ,وبعدين ==قيس== !!\nانا جربت", "ركّب، وبعدين ==قيس==!\nأنا جربت"], ["خد نفس...", "خد نفس…"], ["شيل الـ PDF", "شيل الPDF"], ["اذا كان فى حيطة جبس!!", "إذا كان في حيطة جبس!"]])
+    assert.equal(right(text), want);
+  for (const text of ["أول رف في البيت", "شوف صوره كلها", "الوان الخشب", "كلمة مُشَكَّلَةٌ", "سوف نركب", "#ادوات", "https://example.com/اول", "ازاي تركبه", ""]) assert.equal(right(text), text);
+  assert.equal(right("اول رف", ["اول"]), "اول رف", "a word the brand spells its own way");
+  const against = (headline) => plain(P.refusals({ ...spec, slides: [{ ...spec.slides[0], headline }] }, {}).filter((f) => f.gate !== "C4").map((f) => [f.rule, P.reasonOf(f).ar.split(". ").pop()]));
+  assert.deepEqual([against("أول رف"), against("إزاي تركبه"), against("شوف صوره")], [[], [], [["O1.ortho-taa-001", "اكتبها «صورة»."]]]);
+  assert.deepEqual(against("سوف نركبه").map(([rule]) => rule), ["O1.warn-marker"], "a word of another dialect");
+  assert.deepEqual(against("أدوات مجانية لكل مصمم لسه بيبدأ دلوقتي"), [["C1.hero-words", "عدد كلمات عنوان الغلاف 7 والحد الأقصى 6."]], "a rule that has no word to give");
+});
+
 test("a note that cannot be carried out within the rules says why, and waits for the chat", async (t) => {
   for (const second of [says("أول رف ليك من لوح واحد للمطبخ"), { chat: true }]) {
     const d = desk(t, crowdedCover(6)), was = d.title();
@@ -640,6 +654,16 @@ test("more words may make the letters smaller, as in the export; moving somethin
   assert.match(move.asked[1].text, /<because>\["The text does not fit/, "also when Claude moves it");
 });
 
+test("a spelling mistake is put right before it stands on the slide, not after they approved it", async (t) => {
+  const d = desk(t);
+  await d.write("s01", "خليها: اول رف في البيت");
+  await d.answer(says("اول رف في البيت"));
+  assert.deepEqual([d.title(), d.asked.length], ["أول رف في البيت", 1]);
+  await d.write("s01", "شيل الهمزة");
+  await d.answer(says("اول رف في البيت"));
+  assert.deepEqual([d.a.made.length, d.a.notes.s01, /اتعدّلت/.test(d.state())], [1, "شيل الهمزة", false], "nothing is said to be done that was not");
+});
+
 test("a move goes only as far as the export lets it stand", async (t) => {
   const d = desk(t), high = (post) => ((post.slides[0].visual.place || {}).headline || {}).y || 0;
   d.looks((post) => ({ parts: { headline: { x: 100, y: 200 + high(post), w: 800, h: 300, text: "أول رف ليك" } }, stops: ["D3.meta-floor s01.handle"].concat(high(post) > 20 ? "D2.outside-content s01.headline" : []) }));
@@ -661,6 +685,7 @@ test("what Claude is asked: the note, the slide and its parts as data, and nothi
   assert.ok(!ask.includes("<previous_slide>"), "the first slide has none");
   assert.ok(ask.includes("null takes away"), "a cover's line may go");
   assert.ok(ask.includes("the drawing is too low"), "«الرسمة تحت قوي» is not «نزل الرسمة قوي»");
+  assert.match(ask, /Spell every word right/);
   assert.match(ask, /stay within <limits>[^]*<limits>\["The cover has more than 6 words\."\]<\/limits>/);
   const plainOnes = P.askText(spec, "s02", "x", { earlier: [], parts, limits: [] });
   assert.ok(!plainOnes.includes("null takes away"), "a page drawn by hand has a place for each line");
