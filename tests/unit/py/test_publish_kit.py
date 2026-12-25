@@ -16,6 +16,8 @@ import struct
 import subprocess
 import sys
 import tempfile
+import threading
+import time
 import unicodedata
 import unittest
 import zlib
@@ -37,7 +39,8 @@ NOW = "2026-12-05T10:00:00Z"
 
 def setUpModule():
     global approval, publish, publish_after, publish_card, routes, schema, qa, claims
-    support.prepare("carousel-design")
+    global kit_tool  # noqa: PLW0603
+    kit_tool = support.load_script("carousel-design", "publish_kit.py")
     from _cs import approval, publish, publish_after, publish_card, route as routes, schema, qa, claims  # noqa: F401
 
 
@@ -209,6 +212,49 @@ class KitLifecycle(unittest.TestCase):
         post.brand["handle"] = "@someone.else"
         self.assertEqual(publish.kit_state(post.dir, post.spec, post.brand)["state"], "stale")
         self.assertIn("approval-design-stale", publish.approval_problems(post.spec, post.brand, post.dir))
+
+
+class Seats(unittest.TestCase):
+    """A week of posts is exported side by side: each export drives a browser, so only a few run at once on one computer."""
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.enterContext(patch.object(kit_tool.tempfile, "gettempdir", return_value=folder.name))
+
+    def run_side_by_side(self, count, limit, wait):
+        now, most, guard = [0], [0], threading.Lock()
+
+        def export():
+            with kit_tool.seat(wait, limit):
+                with guard:
+                    now[0] += 1
+                    most[0] = max(most[0], now[0])
+                time.sleep(0.15)
+                with guard:
+                    now[0] -= 1
+
+        workers = [threading.Thread(target=export) for _ in range(count)]
+        for w in workers:
+            w.start()
+        for w in workers:
+            w.join(20)
+        self.assertFalse([w for w in workers if w.is_alive()])
+        return most[0]
+
+    def test_the_others_wait_for_a_place(self):
+        self.assertEqual(self.run_side_by_side(5, limit=2, wait=20), 2)
+
+    def test_a_place_that_never_comes_does_not_stop_the_export(self):
+        self.assertEqual(self.run_side_by_side(3, limit=1, wait=0), 3)
+
+    def test_how_many_depends_on_the_computer(self):
+        for cores, free, expected in ((12, 16, 3), (12, 3, 2), (12, None, 3), (4, 16, 2), (2, 1, 1), (1, 8, 1)):
+            with patch.object(kit_tool.os, "cpu_count", return_value=cores), \
+                    patch.object(kit_tool, "free_memory", return_value=free and free * 1024 ** 3):
+                self.assertEqual(kit_tool.seats(), expected, (cores, free))
+        measured = kit_tool.free_memory()
+        self.assertTrue(measured is None or measured > 1024 ** 2, measured)
 
 
 class FileCheck(unittest.TestCase):

@@ -26,6 +26,8 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
+import time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -127,6 +129,57 @@ def report_state(args, state, spec, brand, dialect, extra=None):
             data["verdict"] = line
     out(args, data, "\n".join([line] + notes + ["assistant: " + step]))
     return STATE_EXIT[state["state"]]
+
+
+def free_memory():
+    """Bytes of memory free now, or None where this computer does not say."""
+    try:
+        if os.name == "nt":
+            import ctypes
+
+            names = ("total", "free", "pageTotal", "pageFree", "virtualTotal", "virtualFree", "extended")
+            status = type("Status", (ctypes.Structure,), {"_fields_": [("length", ctypes.c_ulong), ("load", ctypes.c_ulong)] + [(n, ctypes.c_ulonglong) for n in names]})()
+            status.length = ctypes.sizeof(status)
+            return status.free if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status)) else None
+        found = re.search(r"(?m)^MemAvailable:\s+(\d+) kB", Path("/proc/meminfo").read_text(encoding="ascii", errors="replace"))
+        return int(found[1]) * 1024 if found else None
+    except (OSError, AttributeError):
+        return None
+
+
+def seats():
+    """How many exports this computer runs at once: each one drives a browser of its own."""
+    most, free = max(1, min(3, (os.cpu_count() or 2) // 2)), free_memory()
+    return min(most, 2) if free is not None and free < 4 * 1024 ** 3 else most
+
+
+@contextlib.contextmanager
+def seat(wait, limit=None):
+    """One of those places, for a week of posts exported side by side. After ``wait`` seconds the export goes on without one."""
+    folder, until, held = Path(tempfile.gettempdir()) / "carousel-studio-exports", time.monotonic() + wait, None
+    limit = limit or seats()
+    try:
+        folder.mkdir(exist_ok=True)
+        while held is None:
+            for n in range(limit):
+                handle = (folder / ("%d.lock" % n)).open("a+b")
+                try:
+                    paths._try_os_lock(handle)
+                    held = handle
+                    break
+                except OSError:
+                    handle.close()
+            else:
+                if time.monotonic() >= until:
+                    break
+                time.sleep(0.2)
+    except OSError:
+        pass    # no temporary folder to write in: nothing to queue with
+    try:
+        yield
+    finally:
+        if held is not None:
+            held.close()    # releases the place
 
 
 def run_render(args, post, spec_file, brand_file, staging):
@@ -257,7 +310,8 @@ def main(argv=None):
             before = publish.fingerprints(spec, brand, post)
             staging = post / publish.STAGING
             shutil.rmtree(staging, ignore_errors=True)
-            summary = run_render(args, post, spec_file, brand_file, staging)
+            with seat(args.timeout):
+                summary = run_render(args, post, spec_file, brand_file, staging)
             written = [f["path"] for f in summary.get("files", [])]
             if not staging.is_dir() or not written:
                 raise CSError("E_INTERNAL", "the export wrote nothing", {"exit": EXIT["internal"]})
