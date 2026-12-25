@@ -215,9 +215,12 @@ function hfRuntime(window, document) {
     var overlays = [], instances = [], counters = [], animations = [], lastT = 0, destroyed = false, viewport = null;
     var resetWindow = Math.max(0.001, T.resetEnd - T.holdIn - RESET_SPREAD);
     var bases = new WeakMap();           // original inline styles, captured once per element
-    // Notebook's Playpen shapes/positions inline words differently from atomic inline-blocks.
-    // Keep its original inline formatting in the poster holds; other presets keep their frozen output.
-    var notebook = slide.getAttribute("data-preset") === "notebook", inlineBoxes = [], inlineUntil = 0;
+    // Playpen shapes a word by its neighbours, so words made atomic inline-blocks change their letters and their places.
+    // Where it can be in use (notebook, a look of the creator's own, a brand's own fonts) the original inline formatting
+    // stays in the poster holds; the other covers keep their frozen output.
+    var flowing = /^(notebook|identity)$/.test(slide.getAttribute("data-preset") || "") ||
+      Array.prototype.some.call(slide.querySelectorAll(".w"), function (w) { return /playpen/i.test(window.getComputedStyle(w).fontFamily); });
+    var inlineBoxes = [], inlineUntil = 0;
     var sc = slide.offsetWidth ? slide.getBoundingClientRect().width / slide.offsetWidth : 1;   // Studio preview scale
     function baseOf(el) {
       var b = bases.get(el), i;
@@ -278,7 +281,7 @@ function hfRuntime(window, document) {
         if (wantsTransform) {
           if (!isSvgChild(el) && window.getComputedStyle(el).display === "inline") {
             el.style.display = "inline-block";
-            if (notebook) inlineBoxes.push(el);
+            if (flowing) inlineBoxes.push(el);
           }
           el.style.transformOrigin = origin;
           if (isSvgChild(el)) el.style.transformBox = "fill-box";
@@ -306,7 +309,7 @@ function hfRuntime(window, document) {
         var holder = node.parentNode, cs = window.getComputedStyle(holder), base = baseOf(holder);
         if (cs.display === "inline" && !isSvgChild(holder)) {
           holder.style.display = "inline-block";
-          if (notebook) inlineBoxes.push(holder);
+          if (flowing) inlineBoxes.push(holder);
         }
         holder.style.minWidth = num(holder.getBoundingClientRect().width / sc) + "px";
         counters.push({ node: node, holder: holder, info: info, text: node.nodeValue, base: base, from: ct.from, to: ct.to, t0: ct.t0, t1: ct.t1, ease: ct.ease || "in-quad", decimals: ct.decimals || 0, shown: node.nodeValue });
@@ -314,7 +317,7 @@ function hfRuntime(window, document) {
     });
 
     // Restore the whole inline run together once its last move/count finishes, including the final hold.
-    if (notebook) {
+    if (flowing) {
       instances.forEach(function (inst) {
         if (inlineBoxes.indexOf(inst.el) >= 0) inlineUntil = Math.max(inlineUntil, inst.b + inst.chain.reduce(function (end, seg) { return end + seg.dt; }, 0));
       });
