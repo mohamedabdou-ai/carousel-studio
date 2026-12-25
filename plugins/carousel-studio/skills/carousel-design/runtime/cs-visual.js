@@ -2194,7 +2194,27 @@ CS.visual._.register("settle",settle)})();
     while (turns-- && names.some(over)) shorten(names.sort(function (a, b) { return b.offsetWidth - a.offsetWidth; })[0]);
   }
 
+  /* A logo in the colour of the ground it falls on cannot be seen (a cover in the brand's own colour): it gets a ground it can be seen on, as a product's logo does.
+   * A picture that fills its frame brings its own. */
+  function plates(el, tokens) {
+    var r = tokens.roles, on = el.dataset.idMarks === "split" ? (tokens.tones[el.dataset.tone] || r).bg : tokens.css["--cs-id-mark-bg"];
+    el.querySelectorAll(".cs-header :is(.cs-own, .cs-product):not([data-plate]) > img").forEach(function (img) {
+      var d, seen = [], k, best;
+      try {
+        var g = document.createElement("canvas").getContext("2d");
+        g.canvas.width = g.canvas.height = 24; g.drawImage(img, 0, 0, 24, 24); d = g.getImageData(0, 0, 24, 24).data;
+      } catch (e) { return; }
+      for (k = 0; k < d.length; k += 4) if (d[k + 3] > 127) seen.push(C.color.toHex({ r: d[k], g: d[k + 1], b: d[k + 2] }));
+      if (!seen.length || seen.length > 0.97 * 576) return;
+      function lost(ground) { return seen.filter(function (c) { return C.color.contrast(c, ground) < 1.5; }).length / seen.length; }
+      if (lost(on) < 0.4) return;
+      best = [r.bg, r.surface, r.ink].filter(function (c) { return lost(c) < 0.2; })[0];
+      if (best) { img.parentElement.dataset.plate = "own"; img.style.backgroundColor = best; }
+    });
+  }
+
   function fit(el, tokens, frozen) {
+    plates(el, tokens);
     marks(el);
     if (el.dataset.variant === "id-frame") el.querySelectorAll(".cs-id-photo > img").forEach(function (i) { if (cutout(i)) i.parentElement.dataset.cut = "1"; });
     var free = el.querySelector(".cs-free"), q = STEPS, k = STEPS, sc = tokens.type.scale, id = el.getAttribute("data-cs-slide"), was = frozen && C.freeze.visual.get(id, frozen).type;

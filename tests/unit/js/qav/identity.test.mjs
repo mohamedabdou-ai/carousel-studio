@@ -86,6 +86,28 @@ test('the creator\'s identity', { concurrency: 4 }, async t => {
       }
     });
 
+    await t.test('a logo in the colour of its page stands on a ground it can be seen on, and no other logo does', async () => {
+      const { brand, spec } = looks.find(l => l.spec.style.identity.chrome.arrangement === 'split' && l.spec.style.identity.cover.variant === 'id-band'), { bg, ink, accent } = spec.style.identity.tokens.roles;
+      const svg = body => 'data:image/svg+xml;base64,' + Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96">' + body + '</svg>').toString('base64');
+      const logos = { theColourOfTheCover: '<circle cx="48" cy="48" r="44" fill="' + accent + '"/><path d="M30 30l36 36" stroke="#FFD146" stroke-width="6"/>', white: '<circle cx="48" cy="48" r="44" fill="#fff"/>',
+        aFullSquare: '<path d="M0 0h96v96H0z" fill="' + accent + '"/><circle cx="48" cy="48" r="24" fill="#fff"/>' };
+      const rows = await page.evaluate(async ({ spec, brand, logos }) => {
+        const out = {};
+        for (const [name, ref] of Object.entries(logos)) for (const arrangement of ['split', 'pill']) {
+          const some = structuredClone({ ...spec, slides: spec.slides.slice(0, 2), assets: [...(spec.assets || []).filter(a => a.id !== 'mark'), { id: 'mark', kind: 'image', ref, mime: 'image/svg+xml', width: 96, height: 96, aiGenerated: false }] });
+          Object.assign(some.style.identity.chrome, { arrangement, ground: 'surface', own: 'logo+name', logo: 'mark', name: 'مخبز نور' });
+          const deck = await CS.core.render.deck(some, brand, { mode: 'export', useFrozen: false });
+          out[name + ' ' + arrangement] = deck.slides.map(({ el }) => { const i = el.querySelector('.cs-own > img'); return [i.parentElement.dataset.plate ? i.style.backgroundColor : '', i.offsetHeight, i.naturalWidth]; });
+          deck.dispose();
+        }
+        return out;
+      }, { spec, brand, logos: Object.fromEntries(Object.entries(logos).map(([k, v]) => [k, svg(v)])) });
+      const rgb = hex => 'rgb(' + [1, 3, 5].map(k => parseInt(hex.slice(k, k + 2), 16)).join(', ') + ')', on = (...c) => c.map(x => [x && rgb(x), 56, 96]);
+      assert.deepEqual(rows, {
+        'theColourOfTheCover split': on(bg, ''), 'theColourOfTheCover pill': on('', ''), 'white split': on('', ink), 'white pill': on(ink, ink), 'aFullSquare split': on('', ''), 'aFullSquare pill': on('', '')
+      });
+    });
+
     await t.test('the page count in Arabic-Indic digits is drawn with the Arabic font', async () => {
       const { brand, spec } = looks[0], rows = await page.evaluate(async ({ spec, brand }) => {
         const some = structuredClone({ ...spec, locale: { ...spec.locale, digits: 'arabic-indic' }, slides: spec.slides.slice(0, 2) });
