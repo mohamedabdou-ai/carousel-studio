@@ -464,7 +464,7 @@ def asked(week, slot: dict, notes: dict) -> dict:
     for key, note in notes.items():
         if key in slides:
             n, slide = slides[key]
-            rows.append({"slide": key, "n": n, "note": note, "now": {k: slide[k] for k in WORDS if slide.get(k)}, **({"free": True} if (slide.get("free") or {}).get("html") else {})})
+            rows.append({"slide": key, "n": n, "note": note, "now": {k: slide[k] for k in WORDS if slide.get(k)}, **({"free": True} if (slide.get("free") or {}).get("html") and not slide["free"].get("from") else {})})
         else:
             pack = spec.get("captionPack") or {}
             rows.append({"about": "the whole post" if key == "post" else key, "note": note, **({"now": {k: pack[k] for k in CAPTION if pack.get(k)}} if key == "caption" else {})})

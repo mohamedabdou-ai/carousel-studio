@@ -62,7 +62,7 @@ No agents here: be each of them in turn. Read the brief as if you had never seen
 
 ## 5. The check
 
-`WEEK check`. For each problem: correct it, `WEEK export --day wed` if a picture has to change, `WEEK check --day wed`. After two tries leave that post: the others go on without it.
+`WEEK check`. For each problem: correct it, `WEEK export --day wed` if a picture has to change (give the command five minutes), `WEEK check --day wed`. After two tries leave that post: the others go on without it.
 
 ## 6. The page
 
@@ -76,7 +76,8 @@ They paste the text the page copied: save it as it is, `WEEK reply --file R`. Th
 
 `edits` puts each note beside the words that are there now. A note is a wish about that place in that post, and nothing else changes:
 
-- Words: `python C/spec_edit.py apply --spec F --brand BFILE --file CHANGE.json` with `{"slides":{"s06":{"body":"…"}}}` or `{"post":{"captionPack":{"body":"…","cta":"…"}}}`. The caption's closing line may not be empty: for «شيل آخر سطر» the line before it moves from `body` to `cta`.
+- Words: `python C/spec_edit.py apply --spec F --brand BFILE --file CHANGE.json` with `{"slides":{"s06":{"body":"…"}}}` or `{"post":{"captionPack":{"body":"…","cta":"…"}}}`. The caption's closing line may not be empty: for «شيل آخر سطر» the line before it moves from `body` to `cta`. A point more or less needs nothing else: `WEEK export` gives that slide a page that holds it. When their words push a slide over a limit, shorten yours on the same slide.
+- «كبّر الكلام»: fewer words on that slide. The type fills the room they leave.
 - A drawing, or a slide marked `free`: sections 3 to 6 of `drawings.md`, `put` again.
 - «ثبّت الشكل ده»: section 2 of brand-setup's `references/identity.md`, with the week's first post.
 - Another topic in place of a post: `WEEK topics` with that day and `"replace": true`, then from step 2 for that day.

@@ -530,6 +530,39 @@ def apply_cover(slide, cover):
         slide.pop("visual", None)
 
 
+def _around(spec: dict, identity: dict) -> dict:
+    """What a template may ask about the post a slide stands in."""
+    preset, locale, cover = "look" in identity, spec.get("locale") or {}, cover_of(identity)
+    dialect = locale.get("dialect") or "eg"
+    return {"dialect": dialect, "digits": locale.get("digits") or "western", "base": "" if preset else shipped()["base"], "photo": cover.get("photo"),
+            "photoKind": cover.get("photoKind"), "assets": {a.get("id"): a for a in spec.get("assets") or []}, "preset": preset, "dir": "ltr" if dialect == "en" else "rtl",
+            "topic": icons.topic([f for slide in spec["slides"] for f in drawing.said(slide)], dialect)}
+
+
+def _dropped(identity: dict) -> set:
+    """The shipped pages this identity left out. A private copy is authoritative: none of them comes back through the fallback of ``choose``."""
+    return set() if "look" in identity or "templates" not in identity else {t["id"] for t in shipped()["templates"]} - {t["id"] for t in identity["templates"] or []}
+
+
+def _lay(slide: dict, t: dict, ctx: dict, report: dict) -> None:
+    """The template on the slide, noted in the report with the drawings it chose by itself."""
+    made = expand(t, slide, ctx)
+    wrong = free.check_slide(dict(slide, free={"html": made["html"], "css": made["css"]}))[0]
+    if wrong:
+        raise CSError("E_TEMPLATE", "template %s on %s: %s" % (t["id"], slide["id"], wrong[0]["message"]))
+    slide["free"] = {"html": made["html"], "css": made["css"], "from": _stamp(t["id"], made)}
+    visual = {k: v for k, v in (slide.get("visual") or {}).items() if k != "tone"}
+    if t.get("tone"):
+        visual["tone"] = t["tone"]
+    if visual:
+        slide["visual"] = visual
+    else:
+        slide.pop("visual", None)
+    report["slides"].append({"id": slide["id"], "kind": t["kind"], "template": t["id"]})
+    report["templates"].append(t["id"])
+    report["guessed"] += [dict(g, id=slide["id"]) for g in made["guessed"]]
+
+
 def compile_post(spec: dict, identity: dict, *, product: dict | None = None, assets=(), avoid: dict | None = None, recent=()) -> tuple:
     """``(spec, report)``: a copy of the post in the creator's identity. No word of the copy changes.
 
@@ -540,7 +573,7 @@ def compile_post(spec: dict, identity: dict, *, product: dict | None = None, ass
     travels in the identity.
     """
     out = copy.deepcopy(spec)
-    style, locale = out.setdefault("style", {}), out.get("locale") or {}
+    style = out.setdefault("style", {})
     preset = "look" in identity
     if preset:
         style.pop("identity", None)
@@ -558,12 +591,7 @@ def compile_post(spec: dict, identity: dict, *, product: dict | None = None, ass
             style["visualMode"] = "manual"
     fresh = {a["id"]: a for a in assets}
     out["assets"] = [fresh.pop(a.get("id"), a) for a in out.get("assets") or []] + list(fresh.values())
-    cover, base = cover_of(identity), "" if preset else shipped()["base"]
-    ctx = {"dialect": locale.get("dialect") or "eg", "digits": locale.get("digits") or "western", "base": base, "photo": cover.get("photo"), "photoKind": cover.get("photoKind"),
-           "assets": {a.get("id"): a for a in out["assets"]}}
-    ctx["preset"] = preset
-    ctx["dir"] = "ltr" if ctx["dialect"] == "en" else "rtl"
-    ctx["topic"] = icons.topic([f for slide in out["slides"] for f in drawing.said(slide)], ctx["dialect"])
+    cover, ctx = cover_of(identity), _around(out, identity)
     used = {}
     for row in recent[-2:]:
         for i in filter(None, row):
@@ -572,8 +600,7 @@ def compile_post(spec: dict, identity: dict, *, product: dict | None = None, ass
     report = {"slides": [], "left": [], "kept": [], "guessed": [], "signature": None, "templates": []}
     previous = None
     pool = identity.get("templates") or []
-    # A private copy is authoritative. A deliberately dropped page cannot reappear through choose's built-in fallback.
-    dropped = {t["id"] for t in shipped()["templates"]} - {t["id"] for t in pool} if not preset and "templates" in identity else set()
+    dropped = _dropped(identity)
     for place, slide in enumerate(out["slides"]):
         visual = slide.get("visual") or {}
         anchor = visual.get("anchor") or {}
@@ -608,21 +635,38 @@ def compile_post(spec: dict, identity: dict, *, product: dict | None = None, ass
             report["left"].append({"id": slide["id"], "kind": kind_of(slide), "why": why})
             previous = None
             continue
-        made = expand(t, slide, ctx)
-        wrong = free.check_slide(dict(slide, free={"html": made["html"], "css": made["css"]}))[0]
-        if wrong:
-            raise CSError("E_TEMPLATE", "template %s on %s: %s" % (t["id"], slide["id"], wrong[0]["message"]))
-        slide["free"] = {"html": made["html"], "css": made["css"], "from": _stamp(t["id"], made)}
-        visual = {k: v for k, v in visual.items() if k != "tone"}
-        if t.get("tone"):
-            visual["tone"] = t["tone"]
-        if visual:
-            slide["visual"] = visual
-        else:
-            slide.pop("visual", None)
+        _lay(slide, t, ctx, report)
         used[t["id"]] = used.get(t["id"], 0) + 3  # a second look in the same post counts more than one in an earlier post
         previous = t.get("shape", t["id"])
-        report["slides"].append({"id": slide["id"], "kind": t["kind"], "template": t["id"]})
-        report["templates"].append(t["id"])
-        report["guessed"] += [dict(g, id=slide["id"]) for g in made["guessed"]]
+    return out, report
+
+
+def refit(spec: dict, identity: dict, named=(), avoid: dict | None = None) -> tuple:
+    """``(spec, report)`` for a compiled post whose words changed since. A page of the look that has no place for one of its slide's words, keeps one for a
+    word that is gone, or draws an old figure is made again, and so is every page of ``named``: from the template it has while that one fits, else from
+    another. The rest of the post stays as it is, its look and its colours too."""
+    out = copy.deepcopy(spec)
+    slides, pool, ctx, dropped = out["slides"], identity.get("templates") or [], _around(out, identity), _dropped(identity)
+    known = {t["id"]: t for t in ([] if ctx["preset"] else shipped()["templates"]) + pool}
+    worn = [known.get(str((s.get("free") or {}).get("from") or "").split(":")[0]) for s in slides]
+    report = {"slides": [], "left": [], "kept": [], "guessed": [], "signature": None, "templates": []}
+    for n, slide in enumerate(slides):
+        sid, page, t = slide["id"], slide.get("free") or {}, worn[n]
+        if slide.get("type") == "cover" or by_hand(slide) or (slide.get("visual") or {}).get("signature"):
+            continue
+        if sid not in named:
+            fields = re.findall(r'data-field="([^"]+)"', page.get("html") or "")
+            if not page or set(fields) == shown(slide) and (not t or _measured(t, _Slide(slide, ctx)) in (page.get("css") or "")):
+                continue
+        skip = dropped.union((avoid or {}).get(sid, ()))
+        if not t or t["id"] in skip or misfit(t, slide, ctx):
+            others = [w["id"] for i, w in enumerate(worn) if w and i != n]
+            before, after = worn[n - 1], worn[n + 1] if n + 1 < len(worn) else None
+            t, why = choose(slide, pool, ctx, before and before.get("shape", before["id"]), {i: 3 * others.count(i) for i in others}, skip, after and after["id"])
+            worn[n] = t
+        if t:
+            _lay(slide, t, ctx, report)
+        else:
+            slide.pop("free", None)
+            report["left"].append({"id": sid, "kind": kind_of(slide), "why": why})
     return out, report

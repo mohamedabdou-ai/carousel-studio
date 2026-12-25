@@ -546,6 +546,17 @@ class Making(Posts):
         self.put(self.folders[1] / "spec.json", spec)
         self.assertIn("week.py words", self.call("check", "--day", "tue")[1]["posts"][0]["problems"][0], "nobody read them")
 
+    def test_a_note_about_something_that_was_corrected_goes_with_it(self):
+        self.built()
+        self.ready()
+        for n, rows in enumerate(([], [("FIX", "s03", "D2.overflow")])):
+            spec = self.spec(n)
+            spec.setdefault("ext", {})["openNotes"] = ["سلايد 3: الكلام خارج من مكانه"]
+            self.put(self.folders[n] / "spec.json", spec)
+            self.kit(self.folders[n], *rows)
+        self.call("check", "--day", "sun,tue")
+        self.assertEqual([self.spec(n)["ext"]["openNotes"] for n in (0, 1)], [[], ["سلايد 3: الكلام خارج من مكانه"]])
+
     def test_new_pictures_need_new_descriptions(self):
         self.built()
         self.ready()
@@ -924,6 +935,33 @@ class Showing(Answers):
         self.assertEqual(sorted(self.approvals), sorted((f.name, stage) for f in self.folders[:2] for stage in ("script", "design")), "both approvals, on those two posts only")
         self.assertIn("الأحد 27، الثلاثاء 29", got["say"])
 
+    def test_a_slide_of_the_look_gets_a_page_for_its_new_words(self):
+        """A point more needs a page with a place for it: the export asks the look for one, for the posts that wear it."""
+        for n, sid in ((1, "s03"), (2, "s03"), (2, "s04")):
+            spec = self.spec(n)
+            next(s for s in spec["slides"] if s["id"] == sid)["free"] = {"html": "x", "from": "list-a:0"}
+            self.put(self.folders[n] / "spec.json", spec)
+        by_hand = self.spec(2)
+        by_hand["slides"][1]["free"] = {"html": "x"}
+        self.put(self.folders[2] / "spec.json", by_hand)
+        self.show()
+        got = self.answer(self.pasted("ok", "ok", "edit", "?", notes="- سلايد 2: كبّر الرسمة\n- سلايد 3: زوّد نقطة\n- الكابشن: أقصر"))[1]
+        self.assertEqual([(n.get("slide"), n.get("free", False)) for n in got["edits"][0]["notes"]], [("s02", True), ("s03", False), (None, False)],
+                         "only a slide made by hand is drawn again by hand")
+        self.ran.clear()
+        kit = self.answers["publish_kit"]
+        self.answers["publish_kit"] = lambda words: (1, {"state": "pending"}, "") if words[0] == "export" else kit(words)
+        self.answers["identity"] = {"pages": []}
+        self.assertEqual(self.call("export", "--day", "sun,tue,wed")[0], 0)
+        asked = {Path(w[w.index("--spec") + 1]).parent.name: w[w.index("--refit") + 1:] for w in self.calls("identity", "compile")}
+        self.assertEqual(asked, {self.folders[1].name: [], self.folders[2].name: ["s03"]}, "a post without the look is left alone, and so is a page made by hand")
+        self.assertLess(max(n for n, (name, _) in enumerate(self.ran) if name == "identity"), min(n for n, (name, _) in enumerate(self.ran) if name == "publish_kit"))
+        self.answers["identity"] = {"pages": [{"id": "s03", "status": "needs-design"}]}
+        code, got, _ = self.call("export", "--day", "wed")
+        self.assertEqual((code, got["posts"][0]["state"], "s03" in got["posts"][0]["problems"][0]), (1, "ready", True))
+        self.answers["identity"] = lambda words: (65, {"detail": "no such look"}, "") if words[0] == "compile" else (0, {}, "")
+        self.assertIn("no such look", self.call("export", "--day", "wed")[1]["posts"][0]["problems"][0])
+
     def test_what_changed_after_the_page_is_never_approved(self):
         self.show()
         self.ship(self.folders[0], {"s02": "new"})      # another picture than the one they saw
@@ -1134,8 +1172,10 @@ class Drawn(Answers):
         self.assertIn("دي صفحة كل بوست", got["say"])
         self.assertNotIn("انشر بوست", got["say"], "nothing here can publish it")
         self.assertNotIn("pages", self.answer(said)[1], "it has its page already")
-        self.change(2, s02={"headline": "أقصر"})
+        self.change(2, s02={"headline": "أقصر", "free": {"html": "x", "from": "list-a:0"}})
+        self.answers["identity"] = {"pages": []}
         self.assertEqual(self.call("check", "--day", "wed")[0], 0)
+        self.assertEqual([w[w.index("--refit"):] for w in self.calls("identity", "compile")], [["--refit", "s02"]], "no export comes after this check")
         self.show()
         got = self.answer(self.pasted("ok", "ok", "ok", "?", number=2))[1]
         self.assertEqual([p["slot"] for p in got["pages"]], [self.slots[2]])

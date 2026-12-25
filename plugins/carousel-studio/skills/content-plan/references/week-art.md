@@ -32,9 +32,9 @@ No browser (the Claude app, Cowork, or `render.mjs` says it cannot find one): do
 Correct it here, and look again after each change:
 
 - A drawing: change the SVG and run `put` again.
-- A page of the look that does not hold its words: `python D/identity.py compile --spec F LOOK --signature sNN --not s05=PAGE --format json`. LOOK and the pages are in the brief, sNN is the first slide by hand, PAGE is the page to refuse. Pages beside it may change with it.
-- An icon: `python C/icon_search.py --query TITLE --body BODY`, then `python C/spec_edit.py apply --spec F --brand BFILE --file W/change.json` with `{"slides":{"s02":{"visual":{"anchor":{"kind":"icon","icon":"NAME"}}}}}`, then the compile command without `--not`.
-- A slide by hand whose idea still does not read after three tries: the compile command with `--not sNN=hand`. A plain page of the look is better than a broken idea.
+- A page of the look that does not hold its words: `python D/identity.py compile --spec F LOOK --refit --not s05=PAGE --format json`. LOOK and the pages are in the brief, PAGE is the page to refuse. No other slide changes.
+- An icon: `python C/icon_search.py --query TITLE --body BODY`, then `python C/spec_edit.py apply --spec F --brand BFILE --file W/change.json` with `{"slides":{"s02":{"visual":{"anchor":{"kind":"icon","icon":"NAME"}}}}}`, then the same command with `--refit s02`.
+- A slide by hand whose idea still does not read after three tries: the same command with `--refit --not sNN=hand`. A plain page of the look is better than a broken idea.
 
 ## 4. Export
 

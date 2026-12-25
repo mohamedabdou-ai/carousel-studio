@@ -6,6 +6,7 @@ import copy
 import json
 import os
 from pathlib import Path
+import re
 import struct
 import subprocess
 import sys
@@ -206,6 +207,72 @@ class Identity(unittest.TestCase):
         result = read(self.post)
         self.assertEqual([a["id"] for a in result["assets"] if a.get("tool") == "drawing"], ["draw-s04"])
         self.assertEqual(list(result["ext"]["assetChecks"]), ["draw-s04"])
+
+    def finished(self, *slides):
+        """A post in the look, with these slides after its cover."""
+        self.propose()
+        spec = read(self.post)
+        spec["slides"][1:-1] = [dict(s, id="s%02d" % n, n=n) for n, s in enumerate(slides, 2)]
+        spec["slides"][-1].update(id="s%02d" % (len(slides) + 2), n=len(slides) + 2)
+        put(self.post, spec)
+        self.cli("compile", "--file", self.draft, "--spec", self.post)
+        return read(self.post)
+
+    def refit(self, spec, *words):
+        put(self.post, spec)
+        report = self.cli("compile", "--file", self.draft, "--spec", self.post, "--refit", *words)
+        return read(self.post), {p["id"]: p for p in report["pages"]}
+
+    def test_a_point_more_or_less_gets_a_page_that_holds_it_and_nothing_else_changes(self):
+        points = lambda *words: [{"title": w} for w in words]
+        done = self.finished(dict(type="step", title="حضّر دول الأول", items=points("لوح خشب", "زاويتين حديد", "ميزان ميّة", "فيشر ومسامير")),
+                             dict(type="step", title="وبعدها على اللوح", items=points("قيس العرض", "قص اللوح", "صنفر الوش")))
+        for tokens in (done["style"]["identity"]["tokens"],):       # the creator changed the colours of this one post since
+            next(v for v in tokens.values() if isinstance(v, dict))["ink"] = "#123456"
+        for items in (points("لوح خشب", "زاويتين حديد", "شنيور وريشة", "ميزان ميّة", "فيشر ومسامير"), points("لوح خشب", "زاويتين حديد")):
+            spec = json.loads(json.dumps(done))
+            spec["slides"][1]["items"] = items
+            result, pages = self.refit(spec)
+            fields = re.findall('data-field="items.([0-9]).title"', result["slides"][1]["free"]["html"])
+            self.assertEqual(fields, [str(n) for n in range(len(items))])
+            self.assertEqual(list(pages), ["s02"])
+            self.assertEqual(result["style"], spec["style"])
+            self.assertEqual([s for s in result["slides"] if s["id"] != "s02"], [s for s in spec["slides"] if s["id"] != "s02"])
+        before = self.post.read_bytes()
+        self.assertEqual(self.refit(result)[1], {})
+        self.assertEqual(read(self.post), json.loads(before), "a page that holds its words is left as it is")
+
+    def test_a_bar_follows_its_figure(self):
+        done = self.finished(dict(type="grid", title="بتشرب إيه الصبح؟", items=[{"title": "قهوة", "value": "40"}, {"title": "شاي", "value": "80"}, {"title": "عصير", "value": "20"}]))
+        self.assertTrue(done["slides"][1]["free"]["from"].startswith("bars-"))
+        done["slides"][1]["items"][0]["value"] = "60"
+        page = self.refit(done)[0]["slides"][1]["free"]
+        self.assertNotEqual(page["css"], done["slides"][1]["free"]["css"])
+        self.assertEqual(page["html"], done["slides"][1]["free"]["html"])
+
+    def test_a_named_slide_draws_its_new_words_and_can_refuse_a_page(self):
+        cells = [{"title": w} for w in ("قهوة", "كتاب", "ساعة")]
+        done = self.finished(dict(type="grid", title="على مكتبك", items=cells), dict(type="grid", title="في شنطتك", items=cells),
+                             dict(type="step", title="اكتب فكرة واحدة", body="كل سلايد له فكرة"))
+        self.assertIn('data-icon="coffee"', done["slides"][1]["free"]["html"])
+        for slide in done["slides"][1:3]:
+            slide["items"] = [{"title": "كاميرا"}] + cells[1:]
+        result, pages = self.refit(done, "s03")
+        self.assertIn('data-icon="camera"', result["slides"][2]["free"]["html"])
+        self.assertEqual(result["slides"][2]["free"]["from"].split(":")[0], done["slides"][2]["free"]["from"].split(":")[0], "the page stays while it fits")
+        self.assertEqual(result["slides"][1], done["slides"][1])
+        page = result["slides"][3]["free"]["from"].split(":")[0]
+        other, pages = self.refit(result, "--not", "s04=" + page)
+        self.assertNotEqual(pages["s04"]["template"], page)
+        self.assertEqual(other["slides"][:3], result["slides"][:3])
+        self.cli("compile", "--file", self.draft, "--spec", self.post, "--refit", "s09", ok=False)
+
+    def test_a_page_made_by_hand_is_not_made_again(self):
+        done = self.finished(dict(type="step", title="خطوة", body="كلام"), dict(type="step", title="خطوة تانية", body="كلام"))
+        done["slides"][1]["free"] = {"html": '<div class="f-root"><h2 data-field="title"></h2><p data-field="body"></p></div>'}
+        self.assertEqual(self.refit(done, "s02")[0]["slides"], done["slides"])
+        result, pages = self.refit(done, "--not", "s02=hand")
+        self.assertEqual((pages["s02"]["status"], result["slides"][2:]), ("template", done["slides"][2:]))
 
     def test_schema_and_copies(self):
         schema_id = schema.load_schema("identity")

@@ -1062,13 +1062,38 @@ def cmd_brief(week: Week, args) -> tuple[int, dict]:
     return 0, {"briefs": briefs}
 
 
+def refit(week: Week, slots: list[dict]) -> list[list[str]]:
+    """The words of a post changed after the look was put on it: a point more, another figure. Its pages that no longer hold them are made again, with the
+    ones the creator wrote a note about; the rest of the post stays as it is."""
+    pages = {s["id"]: [x["id"] for x in paths.read_json(week.post(s) / "spec.json")["slides"] if (x.get("free") or {}).get("from")] for s in slots}
+    look = the_look(week, None) if any(pages.values()) else []
+    review = R.Review(week, week.need_record())
+
+    def one(slot: dict) -> list[str]:
+        if not look or not pages[slot["id"]]:
+            return []
+        notes = review.shown(slot).get("notes") or {}
+        code, out, why = week.tool("carousel-design", "identity", "compile", "--spec", week.post(slot) / "spec.json", *look, "--refit",
+                                   *(i for i in pages[slot["id"]] if i in notes))
+        if code:
+            return ["the look: " + str(out.get("detail") or out.get("message") or why)]
+        return [f"{p['id']}: no page of the look holds these words. Shorten them, or design the slide by hand" for p in out.get("pages") or [] if p.get("status") == "needs-design"]
+
+    return side_by_side(one, slots) if slots else []
+
+
+def findings(post: Path) -> list | None:
+    """What the last export found, or None without one."""
+    report = post / "kit" / "qa-report.json"
+    return (paths.read_json(report).get("results") or []) if report.is_file() else None
+
+
 def export_one(week: Week, slot: dict, seconds: int) -> dict:
     post = week.post(slot)
     code, out, why = week.tool("carousel-design", "publish_kit", "export", "--post", post, "--brand", week.file, "--contact-sheet", "--timeout", seconds)
     if not out.get("state"):
         return {"state": "failed", "problems": [why or f"publish_kit.py ended with {code}"], "again": code not in (64, 65, 66)}
-    report = post / "kit" / "qa-report.json"
-    found = paths.read_json(report).get("results") if report.is_file() else []
+    found = findings(post)
     blocked = said(found, "BLOCK") or ([r["message"] for r in out.get("reasons") or []] or [out["state"]] if out["state"] in ("red", "stale", "missing") else [])
     fixes = said(found, "FIX")
     return {"state": "block" if blocked else "fix" if fixes else "ready", "problems": blocked + fixes}
@@ -1076,17 +1101,19 @@ def export_one(week: Week, slot: dict, seconds: int) -> dict:
 
 def cmd_export(week: Week, args) -> tuple[int, dict]:
     slots = chosen(week, args, MADE)
+    lost = refit(week, slots)
     results = side_by_side(lambda s: export_one(week, s, EXPORT_SECONDS), slots)
     for n, slot in enumerate(slots):
         if results[n].pop("again", False):      # alone this time: the first try shared the computer
             results[n] = export_one(week, slot, EXPORT_SECONDS * 3)
             results[n].pop("again", None)
         week.moves[slot["specId"]] = {"status": "designed" if results[n]["state"] in ("ready", "fix") else "scripted", "live": None}
-    return outcome([dict(row, state=r["state"]) for row, r in zip(rows(week, slots, [r["problems"] for r in results]), results)])
+    return outcome([dict(row, state=r["state"]) for row, r in zip(rows(week, slots, [why + r["problems"] for why, r in zip(lost, results)]), results)])
 
 
 def sign_log(week: Week, slot: dict) -> list[str]:
-    """The three lines the Studio shows about how this post was made: the topic the creator approved, the proofread, and what was drawn."""
+    """The three lines the Studio shows about how this post was made: the topic the creator approved, the proofread, and what was drawn. A note about a
+    flaw goes once the export finds none."""
     spec = paths.read_json(week.post(slot) / "spec.json")
     log, en = team_log(spec), week.lang == "en"
     if "editor" not in log:
@@ -1099,9 +1126,9 @@ def sign_log(week: Week, slot: dict) -> list[str]:
     want = {"director": ("Topic approved: “%s”" if en else "موضوع وافق عليه صاحب الحساب: «%s»") % flat(slot["title"]), "editor": log["editor"],
             "design": ("، ", ", ")[en].join(parts) or ("The brand's look" if en else "شكل البراند")}
     want = [{"k": k, "t": t[:160]} for k, t in want.items()]
-    if (spec.get("ext") or {}).get("teamLog") == want:
-        return []
-    wrong = edit_post(week, slot, "apply", {"post": {"ext": {"teamLog": want}}})[2]
+    ext, found = spec.get("ext") or {}, findings(week.post(slot))
+    change = {**({"teamLog": want} if ext.get("teamLog") != want else {}), **({"openNotes": []} if ext.get("openNotes") and found is not None and not said(found, "FIX") else {})}
+    wrong = edit_post(week, slot, "apply", {"post": {"ext": change}})[2] if change else ""
     return [wrong] if wrong else []
 
 
@@ -1165,7 +1192,9 @@ def cover_picture(week: Week, slot: dict) -> tuple[str, dict]:
 def cmd_check(week: Week, args) -> tuple[int, dict]:
     slots = chosen(week, args, MADE)
     live = {s["id"]: args.host != "code" if args.host else bool(s.get("live")) for s in slots}
-    posts, notes = rows(week, slots, side_by_side(lambda s: finish(week, s, live[s["id"]]), slots)), []
+    drawn = [s for s in slots if live[s["id"]]]     # no export comes before this check
+    lost = dict(zip([s["id"] for s in drawn], refit(week, drawn)))
+    posts, notes = rows(week, slots, side_by_side(lambda s: lost.get(s["id"]) or finish(week, s, live[s["id"]]), slots)), []
     record = week.need_record()
     row_of = {row["slot"]: row for row in posts}
     whole = [s for s in week.slots(record["from"], record["to"]) if s["status"] in (*MADE, "posted")]

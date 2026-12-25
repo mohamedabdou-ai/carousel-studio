@@ -844,8 +844,8 @@ function mountWeek(app, data) {
     (function fill() {
       clear(box).append(
         h("button", { type: "button", class: "wk-cover", "aria-label": t("week.open", { day: post.day }) + ": " + post.title, onclick: function () { openPost(slot); } },
-          slideOf(post, post.slides[0], ""), changesOf(post) ? h("span", { class: "wk-tag" }, t("week.edited")) : null),
-        h("div", { class: "wk-foot" }, text("h2", "wk-day", post.day), post.when ? text("p", "wk-when", post.when) : null, h("div", { class: "wk-acts" },
+          slideOf(post, post.slides[0], "")),
+        h("div", { class: "wk-foot" }, h("h2", { class: "wk-day" }, h("span", { html: bidi(post.day) }), changesOf(post) ? h("span", { class: "wk-tag" }, t("week.edited")) : null), post.when ? text("p", "wk-when", post.when) : null, h("div", { class: "wk-acts" },
           choice(post, "ok", t("week.ok"), "check", function () { approve(slot, said(slot) !== "ok"); again("ok"); }),
           choice(post, "edit", t("week.edit"), "pencil", function () { answers[slot].ok = false; keep(); openPost(slot, 0, true); }))));
       function again(v) { fill(); drawBar(); box.querySelector('[data-v="' + v + '"]').focus(); }

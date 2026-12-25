@@ -307,13 +307,20 @@ def apply_post(args, doc, images, brand):
                 ((spec.get("ext") or {}).get("assetChecks") or {}).pop("draw-" + sid, None)
             else:
                 avoid.setdefault(sid, []).append(tid)
-        out, report = compile_design(spec, doc, images, product=args.product, avoid=avoid, history=recent(file, spec))
+        again = args.refit is not None
+        if again:
+            if set(args.refit) - ids:
+                raise Refusal("schema", "--refit names no inner slide of this post: " + " ".join(sorted(set(args.refit) - ids)), file=str(file), exit=64)
+            out, report = I.refit(spec, doc, {*args.refit, *(entry.partition("=")[0] for entry in args.avoid)}, avoid)
+            report.update(product=None, productNotice=None, missingLogo=False)
+        else:
+            out, report = compile_design(spec, doc, images, product=args.product, avoid=avoid, history=recent(file, spec))
         for row in report["left"]:
             if row["id"] + "=hand" in args.avoid and "look" not in doc:
                 raise Refusal("template", "%s has no fitting template: %s" % (row["id"], row["why"]), file=str(file))
-        if args.file:
+        if args.file and not again:
             out.setdefault("ext", {})["lookDraft"] = True
-        else:
+        elif not again:
             out.get("ext", {}).pop("lookDraft", None)
         if out != before:
             out["rev"] = before["rev"] + 1
@@ -333,6 +340,8 @@ def apply_post(args, doc, images, brand):
         report["pages"] = []
         for sl in out["slides"]:
             sid = sl["id"]
+            if again and sid not in matched and sid not in left:
+                continue
             row = {"id": sid, "status": "template"}
             if sl["type"] == "cover":
                 row.update(status="cover", variant=I.cover_of(doc).get("variant", "auto"))
@@ -916,7 +925,8 @@ def parser():
     source(p, True)
     p.add_argument("--product")
     p.add_argument("--signature")
-    p.add_argument("--not", dest="avoid", action="append", default=[])
+    p.add_argument("--not", dest="avoid", action="append", default=[], metavar="SLIDE=PAGE", help="a page of the look this slide may not take, or SLIDE=hand to drop the one made by hand")
+    p.add_argument("--refit", nargs="*", metavar="SLIDE", help="after a change of words: make again only the pages that no longer hold their slide's words, these ones, and those --not names")
     ops = cmd("product").add_subparsers(dest="action", required=True)
     for action in ("add", "remove", "list"):
         p = ops.add_parser(action, parents=[common])

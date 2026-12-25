@@ -60,7 +60,7 @@ class OneRecipeTests(unittest.TestCase):
             with self.subTest(name=name, arguments=args):
                 path = folders[folder] / "scripts" / name
                 if name == "identity.py" and args.startswith(" compile "):
-                    args += " " + " ".join(re.findall(r"--not [^`]+", body))
+                    args += " " + " ".join(re.findall(r"--(?:refit|not) [^`]+", body))
                 checked_flags.update(re.findall(r"--[a-z][\w-]*", args))
                 command = name + args
                 if any(command == k or command.startswith(k + " ") for k in PENDING_COMMANDS):
