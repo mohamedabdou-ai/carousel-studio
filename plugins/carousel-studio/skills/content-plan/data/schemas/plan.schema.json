@@ -447,6 +447,10 @@
             },
             "date": {
               "$ref": "#/$defs/isoDate"
+            },
+            "idea": {
+              "type": "object",
+              "description": "The entry this topic took out of the idea bank. It goes back there when the topic loses its place."
             }
           },
           "required": [

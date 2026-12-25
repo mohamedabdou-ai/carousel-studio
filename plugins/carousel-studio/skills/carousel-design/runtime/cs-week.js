@@ -629,17 +629,18 @@ function tidy(text) { return String(text || "").replace(/\r\n?/g, "\n").replace(
 function noteKeys(post) { return post.slides.map(function (s) { return s.id; }).concat("caption"); }
 
 /** Where the page starts: a post approved earlier stays approved, and what this browser kept comes back on every post that still looks the same.
-    `sent` is on a post whose «تمام» may be in the chat already: on this page, or copied from it. What an earlier page sent counts only as far as
-    this one agrees: the chat may have taken it back since, and approved a post this browser left alone. */
+    `told` is what the chat last heard about a post's approval, "ok" or "back": copied from this page, or known to the page itself. On a later page
+    only what this browser did after that still counts, for the chat may have taken an approval back since, or been given one. */
 function startAnswers(week, kept) {
   var out = {};
   week.posts.forEach(function (post) {
     var old = kept && kept[post.slot] || {}, notes = {};
     if (old.v !== post.v) old = {};
     noteKeys(post).forEach(function (key) { if (old.notes && tidy(old.notes[key])) notes[key] = String(old.notes[key]); });
-    var ticked = old.ok === true, here = old.sent === week.round;
-    out[post.slot] = { ok: old.sent ? ticked && (here || !!post.ok) : ticked || !!post.ok, notes: notes };
-    if (post.ok || here) out[post.slot].sent = true;
+    var ticked = old.ok === true, here = old.round === week.round, unheard = ticked !== (old.told === "ok");
+    out[post.slot] = { ok: !old.told ? ticked || !!post.ok : here || unheard ? ticked : !!post.ok, notes: notes };
+    var told = here && old.told || post.ok && "ok";
+    if (told) out[post.slot].told = told;
   });
   return out;
 }
@@ -649,7 +650,7 @@ function keptAnswers(week, answers) {
   week.posts.forEach(function (post) {
     var a = answers[post.slot];
     out[post.slot] = { v: post.v, ok: a.ok, notes: a.notes };
-    if (a.sent) out[post.slot].sent = week.round;
+    if (a.told) { out[post.slot].told = a.told; out[post.slot].round = week.round; }
   });
   return out;
 }
@@ -661,7 +662,12 @@ function answerOf(answer) {
 }
 
 /** An approval the chat may have, taken off here: the answer has to say so, or that post would still go out. */
-function takenBack(answer) { return !!answer.sent && !answerOf(answer); }
+function takenBack(answer) { return !!answer.told && !answerOf(answer); }
+
+/** The answer was copied: from here on the chat has it. */
+function heard(week, answers) {
+  week.posts.forEach(function (post) { var a = answers[post.slot]; if (a.ok || a.told) a.told = a.ok ? "ok" : "back"; });
+}
 
 function tally(week, answers) {
   var out = { ok: 0, edit: 0, back: week.posts.some(function (post) { return takenBack(answers[post.slot]); }), open: [] };
@@ -972,7 +978,7 @@ function mountWeek(app, data) {
   /* ---- the bar at the bottom: one thing to do next ---- */
   async function send() {
     var words = replyText(week, answers);
-    week.posts.forEach(function (p) { if (answers[p.slot].ok) answers[p.slot].sent = true; });
+    heard(week, answers);
     keep();
     if (await copyText(words)) { copied = true; drawBar(); } else await showManualCopy(t("week.answer"), words);
   }
@@ -1033,6 +1039,6 @@ function startWeek(app) {
 
 CS.week = {
   start: startWeek,
-  _pure: { startAnswers: startAnswers, keptAnswers: keptAnswers, answerOf: answerOf, tally: tally, summary: summary, replyText: replyText, changesOf: changesOf, newWords: newWords, loadUiStrings: loadUiStrings, setUiDialect: setUiDialect }
+  _pure: { startAnswers: startAnswers, keptAnswers: keptAnswers, heard: heard, answerOf: answerOf, tally: tally, summary: summary, replyText: replyText, changesOf: changesOf, newWords: newWords, loadUiStrings: loadUiStrings, setUiDialect: setUiDialect }
 };
 })();

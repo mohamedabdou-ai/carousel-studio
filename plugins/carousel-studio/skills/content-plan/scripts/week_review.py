@@ -12,7 +12,7 @@ import json
 import re
 import shutil
 from concurrent.futures import ThreadPoolExecutor
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 
 from _cs import paths, text as cstext
@@ -308,7 +308,7 @@ def page(week, record: dict, slots: list[dict], left: list[dict], standalone: bo
         kept = {}
         for slot, now in zip(slots, looks):
             old = review.shown(slot)
-            said = {k: old[k] for k in ("answer", "notes", "via") if k in old} if old.get("v") == now["v"] else {}
+            said = {k: old[k] for k in ("answer", "notes", "chat", "via") if k in old} if old.get("v") == now["v"] else {}
             kept[slot["id"]] = {**{k: now[k] for k in ("id", "v", "slides", "caption")}, **({"live": True} if now.get("live") else {}), **said}
         review.rounds.append({"at": week.now().isoformat(timespec="seconds"), "posts": kept})
     number, posts, told, undone = len(review.rounds), [], [], []
@@ -368,11 +368,12 @@ def week_of(file: Path) -> str:
 def read_page_reply(week, mark, text: str, slots: list[dict], order: dict[str, list[str]]) -> tuple[dict[str, dict], list[str]]:
     """The text the page copies: each day with its answer, its notes under it, and in the last line the round it answers. Then what they typed
     around it themselves, and notes on a post that is out. `slots` are all the days of the week, `order` the slides of the posts that can change."""
-    names = {plain(day(week, s)): s["id"] for s in slots}
-    label = strings()
+    first, label = date.fromisoformat(mark[1]), strings()
+    names = {plain(day(week, {"date": (first + timedelta(days=n)).isoformat()})): "" for n in range(7)}      # a day may have left the week since
+    names.update((plain(day(week, s)), s["id"]) for s in slots)
     captions = {plain(v) for v in label["week.caption"].values()}
     numbers = {plain(v.replace("{n}", str(n))): n for v in label["week.slide"].values() for n in range(1, 21)}
-    answers = {plain(v) for name in ("ok", "edit", "back", "open") for v in label["week.reply." + name].values()}
+    changes, *others = ({plain(v) for v in label["week.reply." + name].values()} for name in ("edit", "ok", "back", "open"))
     heads = tuple(plain(v.partition("{dates}")[0]) for v in label["week.reply.head"].values())
     found = {name: {"answer": said.strip("?"), "notes": {}} for name, _, said in (pair.partition("=") for pair in mark[3].split())}
     slot, key, also = None, None, []
@@ -382,7 +383,8 @@ def read_page_reply(week, mark, text: str, slots: list[dict], order: dict[str, l
         what = plain(item[1]) if item and colon else ""
         if colon and plain(head) in names:
             slot, key = names[plain(head)], None
-            also += [] if plain(rest) in answers else [line.strip()]
+            if slot not in order if plain(rest) in changes else not any(plain(rest) in said for said in others):
+                also.append(line.strip())
         elif slot in order and (found.get(slot) or {}).get("answer") == "edit" and (what in captions or numbers.get(what, 99) <= len(order[slot])):
             key = "caption" if what in captions else order[slot][numbers[what] - 1]
             found[slot]["notes"][key] = rest.strip()
@@ -419,6 +421,11 @@ def read_chat_reply(text: str, slots: list[dict], order: dict[str, list[str]]) -
         for name in names:
             found.setdefault(by[name], {"answer": answer, "notes": {}})
     return found
+
+
+def joined(notes: dict, more: dict) -> dict:
+    """The notes with others on top of them. What is there already is not said twice."""
+    return {**notes, **{key: note if key not in notes else notes[key] if f"\n{note}\n" in f"\n{notes[key]}\n" else f"{notes[key]}\n{note}" for key, note in more.items()}}
 
 
 def approve(week, slot: dict, code: str) -> tuple[str, str]:
@@ -471,7 +478,11 @@ def reply(week, record: dict, slots: list[dict], file: Path) -> tuple[int, dict]
         if not now or not on(last, slot) or slot["status"] != "exported" or (on_page.get(slot["id"]) or {}).get("v") != now:
             return "moved", ""
         if answer == "edit":
-            row.update(answer="edit", notes=said["notes"], via=via)
+            # A page says all that is written on it now. What they said in the chat comes on top of it, and stays when they paste the page again.
+            notes, more = (said["notes"], row.get("chat") or {}) if mark else (row.get("notes") or {}, said["notes"])
+            if not mark:
+                row["chat"] = joined(row.get("chat") or {}, more)
+            row.update(answer="edit", notes=joined(notes, more), via=via)
             return "edits", ""
         if row.get("answer") != "ok":
             result, wrong = approve(week, slot, look(week, slot).get("code") or "")
@@ -481,7 +492,8 @@ def reply(week, record: dict, slots: list[dict], file: Path) -> tuple[int, dict]
                 pages[slot["id"]] = own_page(week, slot)
         row["via"] = "page" if row.get("answer") == "ok" and row.get("via") == "page" else via
         row["answer"] = "ok"
-        row.pop("notes", None)
+        for key in ("notes", "chat"):
+            row.pop(key, None)
         return "approved", ""
 
     with ThreadPoolExecutor(max_workers=max(1, len(slots))) as pool:
@@ -588,4 +600,5 @@ def draw_waiting(week, slot: dict, waiting: list[dict]) -> dict:
 
 if __name__ == "__main__":
     import argparse
+    paths.ensure_utf8_stdio()
     argparse.ArgumentParser(usage="python week.py page | reply | find | mark ... (this file is a part of week.py)").parse_args()

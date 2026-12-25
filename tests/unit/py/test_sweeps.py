@@ -149,6 +149,7 @@ class TypeSweepTests(unittest.TestCase):
             "tools/add_type.py", "tools/remove_peek.py", "tests/unit/py/test_sweeps.py",
             # round 3: these name many types without being lists of them
             "src/core/compose.js",  # one branch per type (cover, compare, step, story-beat...); the grid/timeline item code moved to src/visual/hooks.js
+            "plugins/carousel-studio/skills/carousel-create/scripts/spec_edit.py",  # an added slide without a title is a story-beat; the other names are fields and commands
             "tests/unit/js/visual/plan.test.mjs",  # a random-deck pool drawn from the fixture decks, which hold no grid or timeline slide
         }
 

@@ -258,7 +258,7 @@ class Week:
             self.changed.add(old["from"][:7])
         ext["week"] = {"from": start, "to": end, **({"spare": spares[-1]} if spares else {})}
         for spare in spares[:-1]:
-            give_back(self, spare["why"], month=start[:7])
+            let_go(self, spare, start[:7])
         self.changed.add(start[:7])
         return ext["week"]
 
@@ -426,7 +426,7 @@ def clear_past(week: Week, start: str) -> None:
     for month, plan in week.every_plan():
         record = (plan.get("ext") or {}).get("week") or {}
         if record.get("spare") and record["to"] < start:
-            give_back(week, record.pop("spare")["why"], month=start[:7])
+            let_go(week, record.pop("spare"), start[:7])
             week.changed.add(month)
         for slot in plan.get("slots", []):
             if slot["date"] < start and slot["status"] == "idea" and slot.get("why"):
@@ -517,25 +517,29 @@ def find_idea(week: Week, ref: str, main: list[str]):
     return None
 
 
-def give_back(week: Week, why: dict | None, title: str = "", month: str = "") -> None:
-    """The creator's own idea goes back to the bank when its day is dropped or given to another topic."""
-    text = flat(title if (why or {}).get("source") == "claude" else (why or {}).get("text") or title)
-    if not why or why["source"] not in ("user", "claude", "repurposed") or not text or (why["source"] != "user" and not title):
-        return
-    if any(flat(i["text"]) == text for _, plan in week.every_plan() for i in plan.get("ideaBank", [])):
+def give_back(week: Week, topic: dict, month: str, keep: bool = False) -> None:
+    """A topic that lost its place, a day's or the spare's. What came out of the bank goes back to it, and so does the creator's own idea, by its
+    headline when nothing else was written. A suggestion goes there only to `keep` it: the spare that no day was left for."""
+    why, title = week.why(topic), flat(topic.get("title"))
+    text = flat(why.get("text")) or title if why["source"] == "user" or keep and why["source"] == "repurposed" else title if keep and why["source"] == "claude" else ""
+    idea = why.get("idea") or {"text": text[:300], "source": why["source"], "createdAt": P.now_iso()}
+    if not idea["text"] or any(flat(i["text"]) == flat(idea["text"]) for _, plan in week.every_plan() for i in plan.get("ideaBank", [])):
         return
     plan = week.plan(month)
     numbers = [int(m.group(1)) for i in plan.setdefault("ideaBank", []) if (m := re.match(r"^i([0-9]+)$", i["id"]))]
-    plan["ideaBank"].append({"id": f"i{max(numbers, default=0) + 1}", "text": text[:300], "source": why["source"], "createdAt": P.now_iso()})
+    plan["ideaBank"].append({**idea, "id": f"i{max(numbers, default=0) + 1}"})
     week.changed.add(month)
 
 
 def let_go(week: Week, slot: dict, month: str, new: dict | None = None) -> None:
-    """The topic a day had makes room for another one, or for none. A title the month plan gave the day is the creator's own idea too."""
-    why, title = week.why(slot), flat(slot.get("title"))
-    own = flat(why.get("text")) or title
-    if week.has_topic(slot) and not (new and (why == new["why"] or own in (flat(new["why"].get("text")), new["title"]))):
-        give_back(week, why, title if why["source"] == "user" else "", month)
+    """The topic of a day, or of the spare, makes room for another one, or for none. A title the month plan gave a day is the creator's own idea too."""
+    if not week.has_topic(slot):
+        return
+    why = week.why(slot)
+    if new and (flat(why.get("text")) or flat(slot.get("title"))) in (flat(new["why"].get("text")), new["title"]):
+        new["why"].update({"idea": why["idea"]} if why.get("idea") else {})      # the same one, in other words
+    else:
+        give_back(week, slot, month)
 
 
 def read_headline(entry: dict) -> tuple[dict, list[str]]:
@@ -606,6 +610,7 @@ def read_topic(week: Week, entry, start: str, end: str) -> tuple[dict, list[str]
     if isinstance(why, dict) and why.get("source") in P.SOURCES:
         why = {k: (flat(v) if k in ("text", "name") else v) for k, v in why.items() if k in ("source", "text", "name", "url", "date") and v}
         problems += check_why(week, why, start, end, fields.get("intent"))
+        why.update({"idea": idea[2]} if idea else {})
     elif idea or not entry.get("idea"):
         problems.append("needs why.source: one of " + ", ".join(P.SOURCES))
     return dict(fields, **main, others=more, why=why), problems, idea
@@ -733,7 +738,7 @@ def cmd_topics(week: Week, args) -> tuple[int, dict]:
             headlines += to_score("spare", data["spare"], fields)
             use_idea(week, idea)
             if record.get("spare"):
-                give_back(week, record["spare"]["why"], month=start[:7])
+                let_go(week, record["spare"], start[:7], fields)
             record["spare"] = fields
     week.changed.add(start[:7])
     wanting = [s for s in slots if not week.has_topic(s)]
@@ -799,7 +804,7 @@ def cmd_ok(week: Week, args) -> tuple[int, dict]:
             week.touch(slot)
     if record.get("spare"):
         spare = record.pop("spare")
-        give_back(week, spare["why"], spare["title"], start[:7])
+        give_back(week, spare, start[:7], keep=True)
         week.changed.add(start[:7])
     week.save()
     return 0, {"posts": [shown(week, s) for s in slots], "next": next_step(week, slots)}

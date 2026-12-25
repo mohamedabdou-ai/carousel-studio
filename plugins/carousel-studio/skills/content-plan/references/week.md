@@ -77,7 +77,7 @@ Send one message: `say`, the link and `picture`. Under it one sentence for each 
 
 They paste the text the page copied: save it as it is, `WEEK reply --file R`. They answered in their own words: write only what they said as the JSON in `WEEK --help`; a post they did not mention stays open. Send `say`. «تمام» approves a post, it never publishes it, and they can take it back until it is out.
 
-`also` is what they typed around the copied text. It is their own message: a change it asks for is a second `WEEK reply`, as that JSON.
+`also` is what they typed around the copied text. It is their own message: a change it asks for is a second `WEEK reply`, as that JSON, which adds to the notes from the page. A day named there with notes under it is out, or was dropped since: tell them these change nothing now.
 
 `edits` puts each note beside the words that are there now. A note is a wish about that place in that post, and nothing else changes:
 

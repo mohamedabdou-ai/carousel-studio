@@ -303,6 +303,40 @@ class Topics(WeekCase):
         self.assertLessEqual(set(saved.values()), {i["text"] for i in got["pool"]["ideas"]})
         self.assertNotIn("spare", got)
 
+    def test_what_came_out_of_the_bank_goes_back_to_it(self):
+        """Whoever put it there: a suggestion that was kept once is not thrown away with the day it was given."""
+        file, bank = self.brand.parent / "plans" / "plan-2026-12.json", lambda: [(i["source"], i["text"]) for i in self.plan()["ideaBank"] if i["source"] != "audience-faq"]
+        for source in ("claude", "repurposed"):
+            with self.subTest(source):
+                file.unlink(missing_ok=True)
+                ids, kept = self.ids(), [(source, "أنواع البن"), (source, "تخزين البن")]
+                plan = self.plan()
+                plan["ideaBank"] = [{"id": f"i{n}", "text": text, "source": source} for n, (_, text) in enumerate(kept, 8)]
+                self.put(file, plan)
+                good = {**self.good(ids), ids[2]: dict(STEPS, title="3 حاجات بتسرق ريحة البن", idea="i9", others=OTHERS)}
+                spare = dict(REACH, title="أرابيكا ولا روبوستا في كيسك؟", idea="i8", others=OTHERS)
+                self.assertEqual(self.topics(good, spare)[0], 0)
+                self.assertEqual(bank(), [])
+                other = topic("البن بيخاف من إيه؟", kind=STEPS)
+                self.assertEqual(self.topics({ids[2]: dict(good[ids[2]], title="ريحة البن بتروح فين؟", idea=None, why={"source": source, "text": "تخزين البن"})})[0], 0)
+                self.assertEqual(bank(), [], "another headline for the same idea")
+                self.assertEqual(self.topics({ids[2]: other}, topic("إمتى تطحن البن؟", kind=REACH))[0], 0)
+                self.assertCountEqual(bank(), kept, "a suggestion that never was in the bank does not go there")
+
+    def test_an_idea_without_words_of_its_own_is_kept_by_its_headline(self):
+        bank = lambda: [i["text"] for i in self.plan()["ideaBank"] if i["source"] == "user"]
+        ids = self.ids()
+        plan = self.plan()
+        next(s for s in plan["slots"] if s["id"] == ids[2])["title"] = "ميّة الحنفية وطعم القهوة"
+        self.put(self.brand.parent / "plans" / "plan-2026-12.json", plan)
+        good = {**self.good(ids), ids[2]: topic("3 حاجات بتسرق ريحة البن", "user", STEPS)}
+        self.assertEqual(self.topics(good, topic("أرابيكا ولا روبوستا في كيسك؟", "user", REACH))[0], 0)
+        self.assertEqual(bank(), ["ميّة الحنفية وطعم القهوة"], "the title the month plan had made room for another")
+        self.assertEqual(self.topics({}, topic("إمتى تطحن البن؟", "user", REACH))[0], 0)
+        self.assertEqual(bank()[1:], ["أرابيكا ولا روبوستا في كيسك؟"], "another spare took its place")
+        self.call("open", today="2027-01-20")
+        self.assertLessEqual({"إمتى تطحن البن؟", "3 حاجات بتسرق ريحة البن"}, {i["text"] for m in ("2026-12", "2027-01") for i in self.plan(m)["ideaBank"]}, "their days passed")
+
     def test_the_spare_goes_with_the_days_that_go_on(self):
         """The first day moves into the next month before anybody answered: the topic that waited beside the list still does."""
         ids = self.ids(today="2026-12-28")
@@ -1219,7 +1253,30 @@ class Showing(Answers):
         self.assertNotIn("also", self.answer(said)[1])
         self.call("mark", "--day", "wed", "--status", "posted")
         got = self.answer(said)[1]
-        self.assertEqual((got["also"], got.get("edits")), (["- سلايد 3: اكتب المقاسات", "كيلو وربع"], None), "a post that is out changes no more, and its note is not lost")
+        self.assertEqual((got["also"], got.get("edits")), (["الأربعاء 30: تعديل", "- سلايد 3: اكتب المقاسات", "كيلو وربع"], None), "a post that is out changes no more, and its note is not lost")
+
+    def test_the_notes_of_a_day_that_left_never_land_on_another(self):
+        """They dropped a day after the page was made, and then paste what that page copied."""
+        self.show()
+        self.assertEqual(self.topics({self.slots[2]: None})[0], 0)
+        said = self.pasted("ok", "edit", "edit", "?", notes="- سلايد 3: اكتب المقاسات").rpartition("اكتب المقاسات")
+        got = self.answer(said[0] + "شيل الرقم" + said[2])[1]
+        self.assertEqual([(p["slot"], [n["note"] for n in p["notes"]]) for p in got["edits"]], [(self.slots[1], ["اكتب المقاسات"])])
+        self.assertEqual(got["also"], ["الأربعاء 30: تعديل", "- سلايد 3: شيل الرقم"])
+
+    def test_what_they_add_in_the_chat_joins_their_notes_on_the_page(self):
+        self.show()
+        notes = lambda got: [(n.get("slide") or n["about"], n["note"]) for n in got["edits"][0]["notes"]]
+        self.answer(self.pasted("ok", "ok", "edit", "?", notes="- سلايد 3: اكتب المقاسات"))
+        more = {"edits": [{"day": "wed", "caption": True, "note": "شيل آخر سطر"}, {"day": "wed", "slide": 3, "note": "وكبّر الرقم"}]}
+        for _ in range(2):       # the same command run again adds nothing
+            self.assertEqual(notes(self.answer(more)[1]), [("s03", "اكتب المقاسات\nوكبّر الرقم"), ("caption", "شيل آخر سطر")])
+        self.assertEqual(notes(self.call("find", "--day", "wed")[1]), [("s03", "اكتب المقاسات\nوكبّر الرقم"), ("caption", "شيل آخر سطر")])
+        got = self.answer(self.pasted("ok", "ok", "edit", "?", notes="- سلايد 2: أقصر"))[1]
+        self.assertEqual(notes(got), [("s02", "أقصر"), ("caption", "شيل آخر سطر"), ("s03", "وكبّر الرقم")], "the page says all that is written on it now, and nothing about the chat")
+        self.assertEqual(self.show()["round"], 1)
+        self.answer({"ok": ["wed"]})
+        self.assertEqual(notes(self.answer({"edits": [{"day": "wed", "note": "خليه أخف"}]})[1]), [("the whole post", "خليه أخف")], "what they approved in between is settled")
 
     def test_notes_on_a_page_that_is_behind_come_back_with_the_words_of_today(self):
         self.show()
