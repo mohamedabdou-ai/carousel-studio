@@ -1163,6 +1163,17 @@ class Showing(Answers):
         self.assertEqual((code, got["moved"], got["approved"], got["next"]), (0, self.slots[:2], self.slots[2:], "page"))
         self.assertEqual({name for name, _ in self.approvals}, {f.name for f in self.folders[2:]})
 
+    def test_a_post_that_changed_after_its_export_is_never_shown(self):
+        """The page would show the old pictures, and a yes to them would count for words nobody saw."""
+        self.show()
+        self.stale.update(str(f) for f in self.folders[1:3])
+        code, got, err = self.call("page")
+        self.assertEqual((code, got), (1, ""))
+        for word in ("الثلاثاء 29، الأربعاء 30", "week.py export", "--day tue,wed"):
+            self.assertIn(word, err)
+        self.stale.clear()
+        self.assertEqual(self.show()["round"], 1, "nothing was written")
+
     def test_after_an_edit_the_page_shows_what_was_and_what_is(self):
         self.show()
         self.answer(self.pasted("ok", "edit", "?", "?", notes="- سلايد 3: كبّر الرقم\n- سلايد 5: غيّر اللون\n- الكابشن: شيل آخر سطر"))

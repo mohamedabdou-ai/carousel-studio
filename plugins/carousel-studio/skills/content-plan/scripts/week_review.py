@@ -240,6 +240,14 @@ def seen_now(week, slot: dict) -> str:
         return ""
 
 
+def kit_state(week, slot: dict) -> tuple[str, str]:
+    """"current" while the pictures of a post show what it says, and what is wrong. A post its page draws itself always does."""
+    if slot.get("live"):
+        return "current", ""
+    ended, out, why = week.tool("carousel-design", "publish_kit", "status", "--post", week.post(slot), "--brand", week.file)
+    return out.get("state") or "", "" if out else why or f"publish_kit.py ended with {ended}"
+
+
 class Review:
     """What the page of one week showed, round by round, and what the creator answered."""
 
@@ -327,6 +335,10 @@ def compare(row: dict, now: dict, old: dict) -> tuple[list[str], dict[str, str]]
 def page(week, record: dict, slots: list[dict], left: list[dict], standalone: bool) -> tuple[int, dict]:
     review = Review(week, record)
     with ThreadPoolExecutor(max_workers=len(slots)) as pool:
+        behind = [s for s, (state, _) in zip(slots, pool.map(lambda s: kit_state(week, s), slots)) if state != "current"]
+        if behind:      # a yes to the old pictures would count for words nobody saw
+            codes = ",".join(P.weekday_code(date.fromisoformat(s["date"])) for s in behind)
+            raise P.Fail("E_NO_POST", f"{days(week, behind)}: changed after the last export. Run week.py export --day {codes}, then week.py check --day {codes}, then this again", 1)
         looks = list(pool.map(lambda s: look(week, s), slots))
         last = {name: (r["id"], r["v"]) for name, r in review.rounds[-1]["posts"].items()} if review.rounds else None
         kept, agreed = {}, []
@@ -477,10 +489,9 @@ def joined(notes: dict, more: dict) -> dict:
 def approve(week, slot: dict, code: str) -> tuple[str, str]:
     """The creator's yes on one post, recorded on exactly what they saw: ("approved" or "moved", what is wrong)."""
     post, brand, live = week.post(slot), week.file, slot.get("live")
-    if not live:
-        ended, out, why = week.tool("carousel-design", "publish_kit", "status", "--post", post, "--brand", brand)
-        if out.get("state") != "current":       # its words changed after these pictures were made
-            return "moved", "" if out else why or f"publish_kit.py ended with {ended}"
+    state, why = kit_state(week, slot)
+    if state != "current":      # its words changed after these pictures were made
+        return "moved", why
     for stage in ("script", "design"):
         ended, out, why = week.tool("carousel-create", "spec_edit", "approve", stage, "--spec", post / "spec.json", "--brand", brand)
         if not out.get("approval"):
