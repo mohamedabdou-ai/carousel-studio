@@ -95,7 +95,7 @@
   ],
   "aiLabel": {
     "id": "ai-label",
-    "when": "any asset has aiGenerated true",
+    "when": "any asset has aiGenerated true, except a flat drawing (kind svg, draw.py)",
     "title": {
       "eg": "فعّل علامة الذكاء الاصطناعي",
       "gulf": "فعّل علامة الذكاء الاصطناعي",

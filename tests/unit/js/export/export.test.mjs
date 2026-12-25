@@ -115,7 +115,7 @@ export default {
             const plain = dec(tx.postingGuide(d)), ai = dec(tx.postingGuide(d, { anyAi: true }));
             out[d] = { plain, ai, cards: (ai.match(/^## [0-9]+\. /gm) || []).length, plainCards: (plain.match(/^## [0-9]+\. /gm) || []).length };
           }
-          out.usesAi = [tx.usesAi({ assets: [{ id: "a", aiGenerated: true }], slides: [] }), tx.usesAi({ assets: [], slides: [{ media: { ai: true } }] }), tx.usesAi({ assets: [{ id: "a", aiGenerated: false }], slides: [{ media: { ai: false } }] })];
+          out.usesAi = [tx.usesAi({ assets: [{ id: "a", aiGenerated: true }], slides: [] }), tx.usesAi({ assets: [], slides: [{ media: { ai: true } }] }), tx.usesAi({ assets: [{ id: "a", aiGenerated: false }], slides: [{ media: { ai: false } }] }), tx.usesAi({ assets: [{ id: "a", kind: "svg", tool: "drawing", aiGenerated: true }], slides: [{ media: { slot: "photo", assetId: "a" } }] })];
           CS.export.postingGuideData = prev;
           return out;
         }, guide);
@@ -126,7 +126,7 @@ export default {
         }
         t.ok(r.levant.plain.includes("slide-captions.txt") && !r.levant.plain.includes("بـ slide-captions.txt"), "levant: the prefix stays attached to the Latin file name");
         t.ok(r.gulf.plain !== r["msa-white"].plain && r.levant.plain !== r["msa-white"].plain, "gulf and levant have their own guide, not the white MSA fallback");
-        t.eq(r.usesAi, [true, true, false], "usesAi: an AI asset or a slide marked AI");
+        t.eq(r.usesAi, [true, true, false, false], "usesAi: an AI picture or a slide marked AI, never a flat drawing");
       }
     },
     {

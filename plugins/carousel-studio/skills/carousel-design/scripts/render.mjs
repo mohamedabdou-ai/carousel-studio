@@ -6,7 +6,7 @@
  *                   [--video internal|hyperframes|none] [--studio FILE] [--lang ar|en] [--timeout MS]
  *                   [--chromium PATH] [--headed] [--save-plan] [--contact-sheet] [--format json|text]
  *   node render.mjs --preflight --spec FILE [--brand FILE] [--presets all|creator,poster] [--format json|text]
- *   node render.mjs --covers FILE --spec FILE [--brand FILE] --out DIR [--presets all|creator,poster] [--format json|text]
+ *   node render.mjs --covers FILE|now --spec FILE [--brand FILE] --out DIR [--presets all|creator,poster] [--format json|text]
  *   node render.mjs --style-sheet --spec FILE [--brand FILE] --out DIR [--format json|text]
  *
  * --preflight is for the design huddle: nothing is exported and no video is made. The cover and slide 2 of the post are rendered in each
@@ -39,7 +39,7 @@ import { seen } from "./usage.mjs";
 const CHUNK = 4 * 1024 * 1024;
 const ALL_FORMATS = ["png", "jpeg", "pdf", "zip", "source", "qa"];
 const DEFAULT_FORMATS = ALL_FORMATS.filter((f) => f !== "source");     // the source files are an opt-in, as in the Studio
-const USAGE = "usage: node render.mjs --spec FILE [--brand FILE] --out DIR [--save-plan] [--contact-sheet] [--strict] [--formats png,jpeg,pdf,zip,qa[,source]] [--variants 3x4,4x5] [--video hyperframes|internal|none] [--studio FILE] [--lang ar|en] [--timeout MS] [--chromium PATH] [--headed] [--format json|text]\n       node render.mjs --preflight --spec FILE [--brand FILE] [--presets creator,poster,notebook] [--format json|text]\n       node render.mjs --covers FILE --spec FILE [--brand FILE] --out DIR [--presets all|creator,poster] [--format json|text]\n       node render.mjs --style-sheet --spec FILE [--brand FILE] --out DIR [--format json|text]";
+const USAGE = "usage: node render.mjs --spec FILE [--brand FILE] --out DIR [--save-plan] [--contact-sheet] [--strict] [--formats png,jpeg,pdf,zip,qa[,source]] [--variants 3x4,4x5] [--video hyperframes|internal|none] [--studio FILE] [--lang ar|en] [--timeout MS] [--chromium PATH] [--headed] [--format json|text]\n       node render.mjs --preflight --spec FILE [--brand FILE] [--presets creator,poster,notebook] [--format json|text]\n       node render.mjs --covers FILE|now --spec FILE [--brand FILE] --out DIR [--presets all|creator,poster] [--format json|text]\n       node render.mjs --style-sheet --spec FILE [--brand FILE] --out DIR [--format json|text]";
 
 function parseArgs(argv) {
   const known = { spec: "specFile", brand: "brandFile", out: "outDir", formats: "formats", variants: "variants", video: "video", studio: "studioFile", lang: "lang", timeout: "timeout", chromium: "chromium", format: "format", presets: "presets", covers: "coversFile" };
@@ -328,7 +328,9 @@ async function main(argv) {
   const presetCount = o.presetList.includes("all")
     ? readJson(path.join(path.dirname(fileURLToPath(import.meta.url)), "../styles/index.json"), "presets").presets.length   // the build decides which looks load (build_studio.loads_by_default); this early size check counts them all, so it can only be early, never late
     : Math.max(1, new Set(o.presetList).size);
-  const candidates = o.coversFile ? coverCandidates(readJson(o.coversFile, "covers"), presetCount) : null;
+  // "--covers now" shows the cover as it is in the post: for a look at a new drawing without an export.
+  const now = () => { const { headline, sub, kicker } = spec.slides?.[0] || {}; return [Object.fromEntries(Object.entries({ id: "now", headline, sub, kicker }).filter(([, v]) => v))]; };
+  const candidates = o.coversFile ? coverCandidates(o.coversFile === "now" ? now() : readJson(o.coversFile, "covers"), presetCount) : null;
   let brand = o.brandFile ? readJson(o.brandFile, "brand") : null;
   const log = (m) => process.stderr.write(m + "\n");
   const countReport = slideCountReport(spec, brand);

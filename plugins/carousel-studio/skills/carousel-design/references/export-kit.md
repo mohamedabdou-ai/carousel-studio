@@ -43,7 +43,7 @@ The kit is the default save because `downloads` prompts once per file. A request
 - **X1** covers every file inside the ZIP and every standalone file the Studio saves. It fails the export if any file contains the tool's credit text, the author's name in either spelling, or a social handle; if a PNG, JPEG, PDF or MP4 carries personal metadata; or if a file the kit should hold is missing (a requested MP4 remains BLOCK even when listed in `skipped`). Metadata is stripped by construction (canvas encoders add none; the PDF producer is the project name).
 - `studio-source.html` and `cover.hf.html` are built **credit-free**: no About panel, no credit strings, no socials. Their licence headers name the project, Apache-2.0 and the third-party notices only (`cover.hf.html`: the HyperFrames format and the embedded OFL fonts, listed by family).
 - **Fonts**: OFL fonts are embedded. A font the user uploaded (for example Thmanyah) is embedded only in the live page and in rasterised outputs (PNG, JPEG, MP4, PDF); `studio-source.html`, `cover.hf.html` and the ZIP reference it by family name and show a one-time note asking the user to re-attach their own copy. No non-OFL font file ever travels in the kit.
-- **A1**: every AI asset is listed with `aiGenerated: true`; export stays blocked until the no-text check is done (`visual-prompts/references/ingress.md`).
+- **A1**: every AI asset is listed with `aiGenerated: true` (a drawing from `draw.py` too, with `tool: "drawing"`; it brings no AI-label card); export stays blocked until the no-text check is done (`visual-prompts/references/ingress.md`).
 - Users own everything they export.
 
 ## 4. How the user saves

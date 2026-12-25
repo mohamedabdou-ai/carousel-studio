@@ -91,9 +91,10 @@ function pick5(obj, dialect) {
   return obj[dialect] || obj["msa-white"] || obj.en || "";
 }
 
-/** True when the post uses AI imagery: an asset flagged aiGenerated, or a slide whose media is marked ai. */
+/** True when the post needs Instagram's AI label: a generated picture that could pass for a real photo, or a slide whose media is marked ai.
+ *  A flat drawing (an SVG that Claude wrote, draw.py) cannot, so it asks for none. Twin of needs_ai_label in _cs/publish.py. */
 function specUsesAi(spec) {
-  return !!spec && ((spec.assets || []).some(function (a) { return a && a.aiGenerated === true; }) || (spec.slides || []).some(function (s) { return s && s.media && s.media.ai === true; }));
+  return !!spec && ((spec.assets || []).some(function (a) { return a && a.aiGenerated === true && a.kind !== "svg"; }) || (spec.slides || []).some(function (s) { return s && s.media && s.media.ai === true; }));
 }
 
 /** posting-guide.md for `dialect`. `info` (optional): { present: string[] paths in the kit, videoSkipped: boolean, anyAi: boolean }.

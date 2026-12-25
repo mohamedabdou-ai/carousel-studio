@@ -924,6 +924,12 @@ def route_for_handoff(brand):
     return {k: saved[k] for k in routes.KEYS if k in saved and k != "savedAt"}
 
 
+def needs_ai_label(spec: dict) -> bool:
+    """Instagram asks for its AI label on a picture that could pass for a real photo. A flat drawing (an SVG that Claude wrote, draw.py) cannot.
+    Twin of specUsesAi in src/export/text.js."""
+    return any(a.get("aiGenerated") is True and a.get("kind") != "svg" for a in spec.get("assets") or [])
+
+
 def derived_content(spec: dict, brand, alt: dict, caption: str, route) -> dict:
     """Everything the card shows that comes from somewhere else (the post, the brand, the final alt text). The handoff stores it; the card
     compares it with its source again when it is shown."""
@@ -933,7 +939,7 @@ def derived_content(spec: dict, brand, alt: dict, caption: str, route) -> dict:
     return {"caption": {"text": caption, "chars": count_chars(caption), "firstLine": pack.get("firstLine") or ""},
             "hashtags": list(pack.get("hashtags") or []), "commentKeyword": keyword or None,
             "altText": {"whole": alt["whole"], "perFile": alt_lines(alt)},
-            "aiLabel": any(bool(a.get("aiGenerated")) for a in spec.get("assets") or []), "route": route,
+            "aiLabel": needs_ai_label(spec), "route": route,
             "account": {"handle": handle} if handle else {},
             "claimsSetAside": [{"where": c.get("where"), "text": c.get("text"), "reason": c.get("reason")} for c in spec.get("claims") or []
                                if isinstance(c, dict) and c.get("review") == "dismissed" and c.get("decidedBy") == "team"]}
