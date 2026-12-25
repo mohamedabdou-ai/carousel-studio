@@ -106,6 +106,9 @@ function changesOf(post) {
   return slides.length || gone.length || caption ? { slides: slides, gone: gone, caption: caption } : null;
 }
 
+/** The lines above the caption say how long it is: `was` is the text they were written for. */
+function lengthNow(head, was, now) { return head.replace("(" + Array.from(was).length + " ", "(" + Array.from(now).length + " "); }
+
 /** The new text in pieces [text, isNew], word by word, so the page can show what the change touched. */
 function newWords(was, now) {
   function words(s) { return String(s).split(/(\s+)/).filter(Boolean); }

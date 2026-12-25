@@ -147,7 +147,7 @@ def build_live_week(tmp: Path, out: Path, brand: str, spec: str) -> None:
     pack, row = now["captionPack"], {"v": "v1", "when": "8:30 بالليل"}
     caption = "\n\n".join([pack["firstLine"] + "\n" + pack["keywordLine"], pack["body"], pack["cta"], " ".join(pack["hashtags"])])      # as it will be posted
     posts = [{**row, "slot": "w5-1", "day": "الأحد 27", "title": "بوست بصوره", "caption": {"text": "أول سطر"}, "ok": True, "slides": [{"id": "s01", "alt": "الغلاف", "file": str(tmp / "one.png")}]},
-             {**row, "slot": "w5-2", "day": "الثلاثاء 29", "title": "بوست الصفحة بترسمه", "caption": {"text": caption}, "slides": slides, "spec": str(tmp / "now.json"), "old": str(tmp / "old.json")}]
+             {**row, "slot": "w5-2", "day": "الثلاثاء 29", "title": "بوست الصفحة بترسمه", "caption": {"before": f"الكابشن ({len(caption)} حرف):", "text": caption}, "slides": slides, "spec": str(tmp / "now.json"), "old": str(tmp / "old.json")}]
     (tmp / "live.json").write_text(json.dumps({"week": "2026-12-26", "round": 2, "dates": "27 إلى 29 ديسمبر", "posts": posts}, ensure_ascii=False), encoding="utf-8")
     build(SKILL, out / "week-live.html", ["--week", str(tmp / "live.json"), "--brand", brand, "--ui-dialect", "eg"])
 

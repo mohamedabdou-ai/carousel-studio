@@ -130,6 +130,13 @@ test("a new page brings back the notes of the posts that still look the same, ne
   assert.deepEqual(plain(next["w5-4"].notes), { caption: "شيل آخر سطر" });
 });
 
+test("the length above the caption is the one of the caption that stands there", () => {
+  const P = load();
+  assert.equal(P.lengthNow("الحساب: @a339\nالكابشن (9 حرف):", "كلام 🔨 طو", "كلام 🔨"), "الحساب: @a339\nالكابشن (6 حرف):");
+  assert.equal(P.lengthNow("Caption (4 characters):", "words", "word"), "Caption (4 characters):", "another number is left alone");
+  assert.equal(P.lengthNow("", "a", "b"), "");
+});
+
 test("what is new: the slides with another picture, a slide that was not there, and the caption", () => {
   const P = load(), post = week().posts[1];
   assert.equal(P.changesOf(post), null);

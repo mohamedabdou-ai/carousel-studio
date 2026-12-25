@@ -780,6 +780,9 @@ function changesOf(post) {
   return slides.length || gone.length || caption ? { slides: slides, gone: gone, caption: caption } : null;
 }
 
+/** The lines above the caption say how long it is: `was` is the text they were written for. */
+function lengthNow(head, was, now) { return head.replace("(" + Array.from(was).length + " ", "(" + Array.from(now).length + " "); }
+
 /** The new text in pieces [text, isNew], word by word, so the page can show what the change touched. */
 function newWords(was, now) {
   function words(s) { return String(s).split(/(\s+)/).filter(Boolean); }
@@ -1616,8 +1619,9 @@ function mountWeek(app, data) {
     if (next.drawn) next.drawn.then(put); else put();
   }
   function drawWords(post) {
-    var box = main.querySelector(".wk-words .wk-caption"), was = (post.caption || {}).text || "", slot = post.slot;
+    var box = main.querySelector(".wk-words .wk-caption"), head = main.querySelector(".wk-words .wk-about"), was = (post.caption || {}).text || "", slot = post.slot;
     var now = ownWords(slot) && !notes.before(slot, "caption") ? CS.core.spec.assembleCaption(notes.done(slot)) : was;
+    if (head) head.innerHTML = bidi(lengthNow(post.caption.before, was, now));
     if (box) clear(box).append.apply(box, now === was ? [h("span", { html: bidi(was) })] : newWords(was, now).map(function (p) { return h(p[1] ? "mark" : "span", { html: bidi(p[0]) }); }));
   }
   function show(i, now) {
@@ -1692,7 +1696,7 @@ function mountWeek(app, data) {
       h("div", { class: "wk-talk" }, box, h("ul", { class: "wk-notes", "aria-label": t("week.notes") }),
         (post.check || []).length ? h("section", { class: "wk-check" }, h("h2", null, t("week.check")), h("ul", null, post.check.map(function (n) { return text("li", "", n); }))) : null,
         h("section", { class: "wk-words" }, h("h2", null, t("week.words")),
-          words.before ? text("p", "wk-small", words.before) : null, h("p", { class: "wk-caption" }), words.after ? text("p", "wk-small", words.after) : null,
+          words.before ? text("p", "wk-small wk-about", words.before) : null, h("p", { class: "wk-caption" }), words.after ? text("p", "wk-small", words.after) : null,
           notes.box(post.slot, "caption", t("week.note.caption"))))));
     var start = view.i;
     at(start);
@@ -1826,6 +1830,6 @@ function startWeek(app) {
 
 CS.week = {
   start: startWeek,
-  _pure: { startAnswers: startAnswers, keptAnswers: keptAnswers, heard: heard, answerOf: answerOf, tally: tally, summary: summary, replyText: replyText, changesOf: changesOf, newWords: newWords, readNote: readNote, movedParts: movedParts, changeOf: changeOf, withChange: withChange, readAnswer: readAnswer, askText: askText, loadUiStrings: loadUiStrings, setUiDialect: setUiDialect }
+  _pure: { startAnswers: startAnswers, keptAnswers: keptAnswers, heard: heard, answerOf: answerOf, tally: tally, summary: summary, replyText: replyText, changesOf: changesOf, newWords: newWords, lengthNow: lengthNow, readNote: readNote, movedParts: movedParts, changeOf: changeOf, withChange: withChange, readAnswer: readAnswer, askText: askText, loadUiStrings: loadUiStrings, setUiDialect: setUiDialect }
 };
 })();

@@ -1154,6 +1154,8 @@ for (const [label, viewport] of [["phone", { width: 390, height: 844 }], ["deskt
     await page.keyboard.press("Enter");
     await done(".wk-words");
     eq(await page.locator(".wk-caption mark").allInnerTexts(), ["البوست."], "the new words of the caption");
+    const [says, is] = await page.evaluate(() => [document.querySelector(".wk-words .wk-small").textContent.match(/\((\d+) /)[1], Array.from(document.querySelector(".wk-words .wk-caption").textContent.replace(/[\u2066-\u2069\u200e\u200f]/g, "")).length]);
+    eq(+says, is, "and its length");
     await page.locator(".wk-ask textarea").fill("عايز صورة غير دي");
     await page.keyboard.press("Enter");
     await state().getByText("ابعتها دلوقتي").click();
