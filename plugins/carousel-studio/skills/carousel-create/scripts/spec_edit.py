@@ -7,6 +7,7 @@ Usage errors (64), malformed input (65), missing files (66), write failures (73)
 from __future__ import annotations
 
 import argparse
+import contextlib
 import copy
 import json
 import math
@@ -425,6 +426,12 @@ def claim_command(args, spec):
             if args.caveat:
                 row["caveat"] = args.caveat
             notes.append("sourced %s as %s" % (row["id"], args.type))
+            slide, _, field = row["where"].partition(".")
+            if args.url and field == "number":  # the page shows its source under a big number
+                shown = {"kind": "url", "ref": args.url, "location": args.title or lane.urlsplit(args.url).hostname or args.url}
+                args.shown = {"kind": "source", "slides": [slide], "source": dict(shown, **({"excerpt": args.quote} if args.quote else {}))}
+                lane.apply_edit(spec, args.shown)
+                notes.append("%s has this source too" % slide)
         elif action in ("attest", "dismiss") and args.creator:
             if not (args.words or "").strip():
                 usage("the creator's own words are needed: --creator --words \"what he typed\"")
@@ -957,6 +964,11 @@ def main(argv=None):
                         raise CSError("E_CONFLICT", "spec changed during the claim review; run it again")
                     spec["rev"] = int(spec.get("rev") or 0) + 1
                     spec.setdefault("meta", {}).update({"updatedAt": lane.now(), "updatedBy": "tool"})
+                    if getattr(args, "shown", None) and lane.record_path(spec_path).exists():
+                        with contextlib.suppress(CSError):  # slides changed in the Studio: the next edit says so
+                            record = lane.read_record(spec_path, spec)
+                            record["edits"].append(args.shown)  # writing the post again keeps it
+                            paths.write_json(lane.record_path(spec_path), record)
                     paths.write_json(spec_path, spec)
             elif args.command == "approve":
                 if args.stage == "design" and not brand:

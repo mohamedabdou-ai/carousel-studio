@@ -254,6 +254,7 @@ class Topics(WeekCase):
         self.refused(lambda ids, g: g[ids[2]].update(others=[OTHERS[0], dict(OTHERS[1], title=weak)]), "without a source")
         self.refused(lambda ids, g: g[ids[2]].pop("others"), "others")
         self.refused(lambda ids, g: g[ids[2]].update(others=[OTHERS[0], dict(OTHERS[0])]), "different")
+        self.refused(lambda ids, g: g[ids[2]].update(title="ابدا يومك بكوباية أحلى"), "«ابدا» → «أبدا»")
         ids = self.ids()
         good = self.good(ids)
         good[ids[2]] = topic(weak, "user", STEPS, text=weak)
@@ -836,11 +837,28 @@ class Making(Posts):
         got = self.call("ok")[1]
         self.assertEqual([(Path(p["post"]).name, p["status"]) for p in got["posts"]][2:], [("post-20261230-0001", "scripted"), ("post-20261231-0002", "angled")])
         self.assertTrue(self.folders[3].is_dir(), "what was made stays on the disk")
+        code, got, _ = self.topics({self.slots[2]: dict(topic(self.titles[2], "user", STEPS, text="تخزين البن"), replace=True)})
+        self.assertEqual(code, 0, "the post that was left is not «the same topic»: " + json.dumps(got, ensure_ascii=False))
+        self.assertEqual(self.topics({self.slots[2]: dict(topic(self.titles[2] + "؟", "user", STEPS, text="تخزين البن"))})[0], 0, "nor on the next change")
+        self.call("ok")
         code, got, _ = self.topics({self.slots[1]: None})
         self.assertEqual((code, list(got["lines"])), (0, [self.slots[0], *self.slots[2:]]), got)
         self.call("mark", "--slot", self.slots[0], "--status", "posted")
         for entry in (None, dict(new, replace=True)):
             self.assertEqual(self.topics({self.slots[0]: entry})[0], 1, "it is out")
+
+    def test_the_headline_is_spelled_as_the_post_spells_it(self):
+        self.titles[1] = self.titles[1].replace("أقولك", "اقولك").replace("بنك", "بُنك")
+        self.assertEqual(self.call("build")[0], 0)
+        self.assertEqual([s["title"] for s in self.plan()["slots"] if s.get("why")], self.titles)
+        self.assertEqual(self.spec(1)["hook"]["cover"], self.titles[1])
+
+    def test_a_post_whose_words_were_refused_says_that_and_nothing_else(self):
+        real = self.write
+        self.answers["script_to_spec"] = lambda words: (2, {}, "E_SCHEMA: /slides/5/number/value must be of type string") if "--fill" in words and self.folders[1].name in str(words) else real(words)
+        self.answers["validate"] = lambda words: (2, {"qa": {"results": [{"sev": "BLOCK", "rule": "C9.alt-missing", "slide": "s01", "msg": {"en": "no alt"}}] if self.folders[1].name in str(words) else []}}, "")
+        code, got, _ = self.call("build")
+        self.assertEqual((code, [p.get("problems") for p in got["posts"]]), (1, [None, ["E_SCHEMA: /slides/5/number/value must be of type string"], None, None]))
 
     def test_a_shared_pass_is_recorded_on_every_post(self):
         code, got, err = self.call("budget", "dispatch", "cs-arabic-editor")

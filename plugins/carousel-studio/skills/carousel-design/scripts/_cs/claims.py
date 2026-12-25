@@ -129,7 +129,7 @@ def candidates(spec: dict) -> list[dict]:
             sentence = sentence.strip()
             if not sentence:
                 continue
-            kind = kind_of(sentence, env)
+            kind = kind_of(sentence, env) or ("number" if f["key"].endswith(".number") and re.search(r"\d", sentence) else None)  # SRC1 asks for its source, whatever its unit
             key = (f["key"], " ".join(sentence.split()))
             if kind and key not in seen:
                 seen.add(key)

@@ -790,6 +790,7 @@ def analyse(ctx, hook, defaults):
         "discarded": bool(failed),
         "failed": failed,
         "cover": shape,
+        "spelling": [{k: i.get(k) for k in ("original", "fix", "rule", "confidence")} for i in ortho_issues if i["sev"] != "NOTE" and i.get("fix")],
         "rules": {"scannability": scan, "specificity": spec, "awarenessFit": aware, "voiceFit": voice, "R": R,
                   "detail": {"scannability": scan_parts, "specificity": spec_parts, "awarenessFit": aware_basis, "voiceFit": voice_hits}},
         "prior": {"P": prior, "basis": prior_basis, "ownEvidence": own_evidence},

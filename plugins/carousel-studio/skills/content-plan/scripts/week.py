@@ -201,7 +201,13 @@ class Week:
     def remove(self, slot: dict) -> None:
         plan = self.plans[slot["date"][:7]]
         plan["slots"] = [s for s in plan["slots"] if s is not slot]
+        self.leave(slot)
         self.touch(slot)
+
+    def leave(self, slot: dict) -> None:
+        """Its post stays on the disk, and no longer counts as one of the brand's topics."""
+        if slot.get("specId"):
+            self.plans[slot["date"][:7]].setdefault("ext", {}).setdefault("left", []).append(slot["specId"])
 
     def save(self) -> None:
         for period in sorted(self.changed):
@@ -273,9 +279,10 @@ class Week:
     def recent(self) -> list[tuple[str, str]]:
         """The covers of the last month's posts on this computer, newest first: (post, headline)."""
         since, found = iso(self.today - timedelta(days=30)).replace("-", ""), []
+        left = {name for _, plan in self.every_plan() for name in (plan.get("ext") or {}).get("left", [])}
         for folder in sorted(self.posts.glob("post-*"), reverse=True):
             stamp = folder.name[5:13]
-            if stamp.isdigit() and stamp >= since and (folder / "spec.json").is_file():
+            if stamp.isdigit() and stamp >= since and folder.name not in left and (folder / "spec.json").is_file():
                 with contextlib.suppress(OSError, ValueError, AttributeError):
                     cover = next((s for s in paths.read_json(folder / "spec.json").get("slides") or [] if s.get("type") == "cover"), {})
                     if flat(cover.get("headline")):
@@ -492,6 +499,11 @@ def read_headline(entry: dict) -> tuple[dict, list[str]]:
     return kept, [f"the headline «{title}» has {words} words and a cover holds {most}"] if words > most else []
 
 
+def sure(issue: dict) -> bool:
+    """A spelling rule that knows, not one that only suspects a word («صوره» may be his pictures)."""
+    return (issue.get("confidence") or 1) > 0.65
+
+
 def scored(week: Week, rows: list[tuple[str, dict]]) -> list[tuple[str, str]]:
     """The hook checks on every new headline before the creator reads one: a gap, no figure without a source, the spelling, the house rules."""
     if not rows:
@@ -506,6 +518,7 @@ def scored(week: Week, rows: list[tuple[str, dict]]) -> list[tuple[str, str]]:
     found = []
     for (name, row), result in zip(rows, out["results"]):
         wrong = [result["provenanceError"] if k == "provenance" else result["gates"][k]["reason"]["en"] for k in result["failed"]]
+        wrong += [f"«{i['original']}» → «{i['fix']}» ({i['rule']})" for i in result.get("spelling") or [] if "HG4" not in result["failed"] and sure(i)]
         if wrong:
             found.append((name, f"the headline «{row['cover']}»: " + " ".join(wrong)))
     return found
@@ -649,6 +662,7 @@ def cmd_topics(week: Week, args) -> tuple[int, dict]:
             if wrong:
                 continue
             headlines += [] if checked else to_score(name, entry, fields)
+            week.leave(slot)
             for key in ("hook", "others", *(("specId", "studioUrl", "live") if slot["status"] != "idea" else ())):
                 slot.pop(key, None)
             slot["status"] = "idea"
@@ -832,6 +846,9 @@ def write_post(week: Week, slot: dict, style: str | None) -> list[str]:
                 file.unlink(missing_ok=True)
         return [f"s01: the creator approved «{flat(slot['title'])}» and the cover says «{flat(cover.get('headline'))}»: "
                 "in script.md the headline stands alone, with an empty line before the line under it"]
+    if flat(cover["headline"]) != flat(slot["title"]):
+        slot["title"] = flat(cover["headline"])
+        week.moves[slot["specId"]] = {"title": slot["title"]}
     return keep_hook(week, slot, post)
 
 
@@ -896,7 +913,7 @@ def cmd_build(week: Week, args) -> tuple[int, dict]:
     slots = chosen(week, args, ("angled", "scripted"))
     posts = rows(week, slots, side_by_side(lambda s: write_post(week, s, args.style), slots))
     look, before = the_look(week, args.style), None
-    made = [(s, row) for s, row in zip(slots, posts) if (week.post(s) / "spec.json").is_file()]
+    made = [(s, row) for s, row in zip(slots, posts) if not row["problems"]]     # words that were refused have nothing to dress or to check
     for slot, row in made:      # one after the other: each post avoids the shapes of the two before it
         before = dress(week, slot, row, look, before)
     if made:
@@ -905,7 +922,7 @@ def cmd_build(week: Week, args) -> tuple[int, dict]:
             row["problems"] += stops + words
             row["fix"] = fix
             if not row["problems"]:
-                week.moves[slot["specId"]] = {"status": "scripted", "live": None}
+                week.moves[slot["specId"]] = {"title": slot["title"], "status": "scripted", "live": None}
     for row in posts:
         for key in ("guessed", "fix"):
             if not row.get(key):
@@ -922,12 +939,11 @@ def valid(week: Week, slot: dict) -> tuple[list[str], list[str]]:
 
 
 def lint(week: Week, slot: dict, read: bool = False) -> list[str]:
-    """Spelling, punctuation and direction, before anybody reads the words or draws them. A rule that only suspects a word leaves it to the editor
-    («صوره» may be his pictures). Once they have ``read`` it, it needs other words: the last check of a finished post stops at it."""
+    """Spelling, punctuation and direction, before anybody reads the words or draws them. A rule that is not sure() leaves the word to the editor.
+    Once they have ``read`` it, it needs other words: the last check of a finished post stops at it."""
     found = []
     for name, more in (("ortho_lint", ("--brand", week.file)), ("bidi_lint", ())):
         code, out, why = week.tool("arabic-proofread", name, "--spec", week.post(slot) / "spec.json", *more)
-        sure = lambda i: i.get("confidence", 1) > 0.65
         rows_ = [f"{i.get('slide') or 'caption'}.{i.get('el')}: «{i.get('original')}» → «{i.get('fix')}» ({i.get('rule')})" + ("" if sure(i) else "; if it is right as it is, say it in other words")
                  for i in out.get("issues") or [] if i.get("sev") in ("BLOCK", "FIX") and (read or sure(i))]
         found += rows_ or ([why or f"{name}.py ended with {code}"] if code and not out else [])

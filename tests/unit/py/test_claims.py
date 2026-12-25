@@ -465,6 +465,25 @@ class ClaimTests(unittest.TestCase):
         self.assertEqual(self.raw("claim", "source", price["id"], "--type", "third-party", "--title", "T", "--quote", "q").returncode in (0, 1, 2), True)
         self.assertEqual(next(c for c in self.spec()["claims"] if c["id"] == price["id"])["status"], "third-party")
 
+    def test_the_source_of_a_big_number_is_on_its_slide_too(self):
+        file = self.path.with_name("stat.json")
+        file.write_text(json.dumps({"slides": {"s03": {"type": "stat", "number": {"value": "220", "unit": "degrees"}, "body": "The oven is hot first."}}}), encoding="utf-8")
+        self.edit("apply", "--file", file)
+        self.assertIn("needs a source", self.raw("show").stdout)
+        figure = next(c for c in self.edit("claim", "list")["claims"] if c["where"] == "s03.number")
+        self.edit("claim", "source", figure["id"], "--type", "third-party", "--url", "https://example.test/bread", "--title", "Bread", "--quote", "Bake at 220")
+        for step in ("source", "edit", "rebuild"):
+            if step == "edit":
+                self.edit("text", "s02", "--field", "body", "--text", "Knead it well.")
+            if step == "rebuild":
+                self.build()
+            slide = next(s for s in self.spec()["slides"] if s["id"] == "s03")
+            source, = [s for s in self.spec()["sources"] if s["id"] in slide["sourceIds"]]
+            self.assertEqual((source["ref"], source["location"], source["excerpt"]), ("https://example.test/bread", "Bread", "Bake at 220"), step)
+            self.assertNotIn("needs a source", self.raw("show").stdout, step)
+            row, = [c for c in self.spec()["claims"] if c["where"] == "s03.number"]
+            self.assertEqual(row["status"], "third-party", step)
+
     def test_a_proofread_change_and_a_creator_caption_are_not_the_teams(self):
         self.edit("text", "s02", "--field", "body", "--text", "We saved ٣٧% last month!")
         shown = self.edit("claim", "present")
