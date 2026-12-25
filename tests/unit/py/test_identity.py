@@ -619,6 +619,19 @@ class Identity(unittest.TestCase):
         self.assertEqual(first["slides"][0]["bullets"], sl["bullets"])
         self.assertEqual(I.look_hash(doc), I.snapshot(doc, {"name": "External", "aliases": ["private"]})["hash"])
 
+    def test_a_neighbour_does_not_repeat_the_shape_of_the_same_slide(self):
+        """The grid shows both posts side by side, so an even count is not enough: the place matters."""
+        doc = art.proposals(self.brand, count=1, pair="crisp,bold")[0]
+        cover = {"id": "s01", "type": "cover", "headline": "Plan"}
+        sl = {"id": "s02", "type": "summary", "title": "Plan", "bullets": ["One", "Two", "Three"]}
+
+        def second(*rows):
+            return tool.shapes(I.compile_post({"slides": [cover, sl]}, doc, recent=rows)[0])
+
+        self.assertEqual(second(), [None, "list-a"])
+        self.assertEqual(second([None, "list-b"], [None, "list-a"]), [None, "list-b"])
+        self.assertEqual(second([None, "list-b"], [None, None, "list-a"]), [None, "list-a"])
+
     def test_explicit_colors_brand_logo_and_extraction_without_a_browser(self):
         from base64 import b64encode
 

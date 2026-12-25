@@ -181,8 +181,13 @@ def inspect(doc, folder, brand):
     }
 
 
+def shapes(post):
+    """The template of each slide by its place in the post, None where a page has none."""
+    return [str((sl.get("free") or {}).get("from") or "").split(":")[0] or None for sl in post["slides"]]
+
+
 def recent(file, spec):
-    """Look only beside the current post, in either workspace layout."""
+    """The shapes of the two posts before this one, the nearest last. Look only beside the current post, in either workspace layout."""
     prior = []
     slug = (spec.get("brand") or {}).get("slug")
     if not slug:
@@ -194,9 +199,7 @@ def recent(file, spec):
         try:
             other = read(p)
             if (other.get("brand") or {}).get("slug") == slug and other["id"] < spec["id"]:
-                prior.append(
-                    (other["id"], [sl["free"]["from"].split(":")[0] for sl in other["slides"] if (sl.get("free") or {}).get("from")])
-                )
+                prior.append((other["id"], shapes(other)))
         except (OSError, ValueError, TypeError, KeyError, AttributeError):
             continue
     return [ids for _, ids in sorted(prior)[-2:]]

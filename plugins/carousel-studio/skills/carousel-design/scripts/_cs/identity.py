@@ -396,8 +396,9 @@ def misfit(template: dict, slide: dict, ctx: dict) -> str | None:
     return None
 
 
-def choose(slide: dict, templates: list, ctx: dict, previous: str | None = None, used: dict | None = None, avoid=()) -> tuple:
-    """``(template, reasons)``: the one that fits, is not the page before it again, and was used least. The same input always gives the same answer.
+def choose(slide: dict, templates: list, ctx: dict, previous: str | None = None, used: dict | None = None, avoid=(), beside: str | None = None) -> tuple:
+    """``(template, reasons)``: the one that fits, is not the page before it again nor ``beside`` (the same page of the post before), and was used
+    least. The same input always gives the same answer.
 
     ``templates`` are the identity's own; when none of them fits, the shipped ones of the same kind are tried, then the kinds in ``OTHER``."""
     used, reasons, own = used or {}, {}, [t["id"] for t in templates]
@@ -414,9 +415,9 @@ def choose(slide: dict, templates: list, ctx: dict, previous: str | None = None,
                 if why:
                     reasons[t["id"]] = why
                 else:
-                    fits.append((t.get("shape", t["id"]) == previous, used.get(t["id"], 0), order, t))
+                    fits.append((t.get("shape", t["id"]) == previous, t["id"] == beside, used.get(t["id"], 0), order, t))
             if fits:
-                return min(fits, key=lambda f: f[:3])[3], reasons
+                return min(fits, key=lambda f: f[:4])[4], reasons
     return None, reasons
 
 
@@ -504,7 +505,8 @@ def compile_post(spec: dict, identity: dict, *, product: dict | None = None, ass
     It writes the preset settings or ``style.identity`` and, for every page but the cover, ``free`` from the template that fits. It leaves alone the page marked
     ``visual.signature`` and every page a hand touched. ``product`` is one entry of the identity's ``products`` or None; ``assets`` are the identity's own
     pictures as asset rows; ``avoid`` names templates a page may not take (``{"s03": ["step-b"]}``), for a page whose words did not fit once drawn.
-    ``recent`` is the list of template ids per earlier post, oldest first. History never travels in the identity.
+    ``recent`` is the list of template ids per earlier post, oldest first, each by its place in the post (None for a page without one). History never
+    travels in the identity.
     """
     out = copy.deepcopy(spec)
     style, locale = out.setdefault("style", {}), out.get("locale") or {}
@@ -533,14 +535,15 @@ def compile_post(spec: dict, identity: dict, *, product: dict | None = None, ass
     ctx["topic"] = icons.topic([f for slide in out["slides"] for f in drawing.said(slide)], ctx["dialect"])
     used = {}
     for row in recent[-2:]:
-        for i in row:
+        for i in filter(None, row):
             used[i] = used.get(i, 0) + 1
+    neighbour = list(recent[-1]) if recent else []
     report = {"slides": [], "left": [], "kept": [], "guessed": [], "signature": None, "templates": []}
     previous = None
     pool = identity.get("templates") or []
     # A private copy is authoritative. A deliberately dropped page cannot reappear through choose's built-in fallback.
     dropped = {t["id"] for t in shipped()["templates"]} - {t["id"] for t in pool} if not preset and "templates" in identity else set()
-    for slide in out["slides"]:
+    for place, slide in enumerate(out["slides"]):
         visual = slide.get("visual") or {}
         anchor = visual.get("anchor") or {}
         named = anchor.get("object") or (anchor.get("icon") and icons.has(anchor["icon"]))
@@ -569,7 +572,7 @@ def compile_post(spec: dict, identity: dict, *, product: dict | None = None, ass
         if closing and closing["id"] not in skip and not misfit(closing, slide, ctx):
             t, why = closing, {}
         else:
-            t, why = choose(slide, pool, ctx, previous, used, skip)
+            t, why = choose(slide, pool, ctx, previous, used, skip, neighbour[place] if place < len(neighbour) else None)
         if not t:
             slide.pop("free", None)
             report["left"].append({"id": slide["id"], "kind": kind_of(slide), "why": why})
