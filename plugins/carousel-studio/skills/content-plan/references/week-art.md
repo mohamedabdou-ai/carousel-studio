@@ -25,6 +25,7 @@ Open every picture of W/look/3x4 at full size. Look for:
 - words cut, touching an edge or on top of something
 - an empty area taller than an eighth of the slide
 - two neighbours with the same layout
+- a title whose line ends inside a phrase: «اعمل» alone, then «له خرم الأول»
 - an icon that has nothing to do with the words beside it.
 
 No browser (the Claude app, Cowork, or `render.mjs` says it cannot find one): do not install one. Look at a drawing alone, large and at 130 px, with any program here that turns an SVG into a picture (`rsvg-convert`, `magick`, `cairosvg`). None: draw one simple thing with few parts, and read its shapes once more against its sentence. Then only point 2 of section 5 is left, for a slide you are not sure of: the creator sees every slide on the week's page.
@@ -33,6 +34,7 @@ Correct it here, and look again after each change:
 
 - A drawing: change the SVG and run `put` again.
 - A page of the look that does not hold its words: `python D/identity.py compile --spec F LOOK --refit --not s05=PAGE --format json`. LOOK and the pages are in the brief, PAGE is the page to refuse. No other slide changes.
+- A title that ends its line in the wrong place: the same words with `\n` where the line should end, by `python C/spec_edit.py apply --spec F --brand BFILE --file W/change.json` with `{"slides":{"s03":{"title":"اعمل له\nخرم الأول"}}}`.
 - An icon: `python C/icon_search.py --query TITLE --body BODY`, then `python C/spec_edit.py apply --spec F --brand BFILE --file W/change.json` with `{"slides":{"s02":{"visual":{"anchor":{"kind":"icon","icon":"NAME"}}}}}`, then the same command with `--refit s02`.
 - A slide by hand whose idea still does not read after three tries: the same command with `--refit --not sNN=hand`. A plain page of the look is better than a broken idea.
 
