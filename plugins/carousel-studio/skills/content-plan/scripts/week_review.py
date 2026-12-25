@@ -27,46 +27,62 @@ SAY = {
                again="عدّلت اللي طلبته، والصفحة بتفتح على اللي اتغيّر. دوس «{fine}» أو «{again}»، وانسخ ردّك والزقه هنا.",
                chat="ولو مش عايز تفتح الصفحة، قول هنا «كله تمام»، أو «عدّل {day}» واكتب عايز إيه.",
                alone="مفيش حاجة بتتنشر لوحدها: كل بوست بينزل لما تقول «انشر» ويومه.",
+               byhand="مفيش حاجة بتتنشر لوحدها: بعد موافقتك هتاخد صفحة لكل بوست، وتنشره بإيدك في يومه.",
+               look="الشكل عاجبك؟ «ثبّت الشكل ده» يحفظه للبوستات الجاية.",
                approved="اتسجلت موافقتك على {days}.", go="قول «انشر بوست {day}» وقت ما تحب.", edits="هعدّل دلوقتي {days}.",
                open="لسه من غير رد: {days}.", moved="{days}: اتغيّر بعد ما شفته، هعرضه عليك تاني.",
                studio="ده بوست {day} في صفحته. من «{export}» احفظ الصور، وانشرها بالترتيب ومعاها الكابشن من حسابك. ولما ينزل، قول لي.",
+               pages="دي صفحة كل بوست. افتحها في يومه، ومن «{export}» احفظ الصور، وانشرها بالترتيب ومعاها الكابشن من حسابك. ولما ينزل، قول لي.",
                posted="بوست {day} اتنشر.", waiting="الباقي جاهز ومستني كلمتك: {days}.", done="كده أسبوعك كله اتنشر.",
                clock=("الصبح", "الضهر", "العصر", "بالليل"), to="إلى"),
     "gulf": dict(ready="أسبوعك جاهز في صفحة وحدة. اضغط «{ok}» أو «{edit}» على كل بوست، وفي الآخر انسخ ردّك والصقه هنا.",
                  again="عدّلت اللي طلبته، والصفحة تفتح على اللي تغيّر. اضغط «{fine}» أو «{again}»، وانسخ ردّك والصقه هنا.",
                  chat="وإذا ما تبي تفتح الصفحة، قول هنا «كله تمام»، أو «عدّل {day}» واكتب وش تبي.",
                  alone="ما في شي ينزل لحاله: كل بوست ينزل لما تقول «انشر» ويومه.",
+                 byhand="ما في شي ينزل لحاله: بعد موافقتك تاخذ صفحة لكل بوست، وتنشره بنفسك في يومه.",
+                 look="عجبك الشكل؟ «ثبّت هالشكل» يحفظه للمنشورات الجاية.",
                  approved="تسجلت موافقتك على {days}.", go="قول «انشر بوست {day}» وقت ما تحب.", edits="بعدّل الحين {days}.",
                  open="باقي بدون رد: {days}.", moved="{days}: تغيّر بعد ما شفته، بعرضه عليك مرة ثانية.",
                  studio="هذا بوست {day} في صفحته. من «{export}» احفظ الصور، وانشرها بالترتيب ومعها الكابشن من حسابك. وإذا نزل، قول لي.",
+                 pages="هذي صفحة كل بوست. افتحها في يومه، ومن «{export}» احفظ الصور، وانشرها بالترتيب ومعها الكابشن من حسابك. وإذا نزل، قول لي.",
                  posted="بوست {day} نزل.", waiting="الباقي جاهز وينتظر كلمتك: {days}.", done="كذا أسبوعك كله نزل.",
                  clock=("الصبح", "الظهر", "العصر", "بالليل"), to="إلى"),
     "levant": dict(ready="أسبوعك جاهز بصفحة وحدة. اكبس «{ok}» أو «{edit}» على كل بوست، وبالآخر انسخ ردّك ولزقه هون.",
                    again="عدّلت اللي طلبته، والصفحة بتفتح على اللي تغيّر. اكبس «{fine}» أو «{again}»، وانسخ ردّك ولزقه هون.",
                    chat="وإذا ما بدك تفتح الصفحة، قول هون «كله تمام»، أو «عدّل {day}» واكتب شو بدك.",
                    alone="ما في شي بينزل لحاله: كل بوست بينزل لما تقول «انشر» ويومه.",
+                   byhand="ما في شي بينزل لحاله: بعد موافقتك بتاخد صفحة لكل بوست، وبتنشره بإيدك بيومه.",
+                   look="عجبك الشكل؟ «ثبّت هالشكل» بيحفظه للبوستات الجاية.",
                    approved="تسجلت موافقتك على {days}.", go="قول «انشر بوست {day}» وقت ما بدك.", edits="رح عدّل هلق {days}.",
                    open="لسا بلا رد: {days}.", moved="{days}: تغيّر بعد ما شفته، رح اعرضه عليك مرة تانية.",
                    studio="هيدا بوست {day} بصفحته. من «{export}» احفظ الصور، وانشرها بالترتيب ومعها الكابشن من حسابك. ولما ينزل، قول لي.",
+                   pages="هيدي صفحة كل بوست. افتحها بيومه، ومن «{export}» احفظ الصور، وانشرها بالترتيب ومعها الكابشن من حسابك. ولما ينزل، قول لي.",
                    posted="بوست {day} نزل.", waiting="الباقي جاهز وناطر كلمتك: {days}.", done="هيك أسبوعك كله نزل.",
                    clock=("الصبح", "الضهر", "العصر", "بالليل"), to="إلى"),
     "msa-white": dict(ready="أسبوعك جاهز في صفحة واحدة. اضغط «{ok}» أو «{edit}» على كل منشور، ثم انسخ ردّك والصقه هنا.",
                       again="نُفّذ ما طلبته، وتفتح الصفحة على ما تغيّر. اضغط «{fine}» أو «{again}»، ثم انسخ ردّك والصقه هنا.",
                       chat="وإن لم ترد فتح الصفحة، فاكتب هنا «موافق على الكل»، أو «عدّل {day}» مع ما تريده.",
                       alone="لا يُنشر شيء من تلقاء نفسه: يُنشر كل منشور حين تقول «انشر» مع يومه.",
+                      byhand="لا يُنشر شيء من تلقاء نفسه: بعد موافقتك تصلك صفحة لكل منشور، وتنشره بنفسك في يومه.",
+                      look="هل أعجبك الشكل؟ عبارة «ثبّت هذا الشكل» تحفظه للمنشورات المقبلة.",
                       approved="سُجّلت موافقتك على {days}.", go="قل «انشر منشور {day}» متى شئت.", edits="سأعدّل الآن {days}.",
                       open="بلا رد حتى الآن: {days}.", moved="{days}: تغيّر بعد أن رأيته، وسأعرضه عليك من جديد.",
                       studio="هذا منشور {day} في صفحته. من «{export}» احفظ الصور، ثم انشرها بالترتيب مع الوصف من حسابك. وأخبرني حين يُنشر.",
+                      pages="هذه صفحة كل منشور. افتحها في يومه، ومن «{export}» احفظ الصور، ثم انشرها بالترتيب مع الوصف من حسابك. وأخبرني حين يُنشر.",
                       posted="نُشر منشور {day}.", waiting="البقية جاهزة وتنتظر كلمتك: {days}.", done="نُشر أسبوعك كله.",
                       clock=("صباحًا", "ظهرًا", "عصرًا", "مساءً"), to="إلى"),
     "en": dict(ready="Your week is ready on one page. Choose “{ok}” or “{edit}” on each post, then copy your answer and paste it here.",
                again="Your edits are done, and the page opens on what changed. Choose “{fine}” or “{again}”, then copy your answer and paste it here.",
                chat="If you’d rather not open the page, say “all good” here, or “edit {day}” and what you want.",
                alone="Nothing goes out by itself: a post is published when you say “publish” and its day.",
+               byhand="Nothing goes out by itself: once you approve, you get a page for each post and publish it yourself on its day.",
+               look="Like this look? Say “Save this look” to keep it.",
                approved="Approved: {days}.", go="Say “publish {day}” whenever you like.", edits="Editing now: {days}.",
                open="No answer yet: {days}.", moved="{days}: it changed after you saw it, so I’ll show it to you again.",
                studio="Here is {day}’s post on its own page. Under “{export}” save the pictures, then post them in order with the caption from your account. "
                       "Tell me when it’s up.",
+               pages="Here is each post’s own page. On its day open it, save the pictures under “{export}”, and post them in order with the caption from your "
+                     "account. Tell me when it’s up.",
                posted="{day} is published.", waiting="The rest is ready and waits for your word: {days}.", done="Your whole week is published.",
                clock=("AM", "PM", "PM", "PM"), to="to"),
 }
@@ -295,7 +311,11 @@ def page(week, record: dict, slots: list[dict], left: list[dict], standalone: bo
     drawn = not any(now.get("live") for now in looks) and not week.tool("carousel-design", "review_sheet.mjs", "--page", file, "--out", covers)[0]
     say, names = words(week), {k: button(week, "week." + k) for k in ("ok", "edit", "fine", "again")}
     first = not any(t.get("changed") for t in told)
-    lines = [say["ready" if first else "again"].format(**names), say["chat"].format(day=day(week, slots[len(slots) // 2]))] + ([say["alone"]] if first else [])
+    lines = [say["ready" if first else "again"].format(**names), say["chat"].format(day=day(week, slots[len(slots) // 2]))]
+    if first:
+        lines.append(say["byhand" if any(now.get("live") for now in looks) else "alone"])
+    if number == 1 and any((paths.read_json(week.post(s) / "spec.json").get("ext") or {}).get("lookDraft") is True for s in slots):
+        lines.append(say["look"])
     return 0, {k: v for k, v in {
         "page": str(file), "link": review.link, "picture": str(covers) if drawn else "", "say": "\n\n".join(lines), "round": number, "posts": told,
         "undone": undone, "left": [{"slot": s["id"], "day": day(week, s), "status": s["status"]} for s in left]}.items() if v}
@@ -395,6 +415,7 @@ def reply(week, record: dict, slots: list[dict], file: Path) -> tuple[int, dict]
     on_page = review.rounds[int(mark[2]) - 1 if mark else -1]["posts"]
     order = {s["id"]: [sid for sid, _ in (on_page.get(s["id"]) or {}).get("slides", [])] for s in slots}
     answers = read_page_reply(week, mark, cstext.render_input(text), slots, order) if mark else read_chat_reply(text, slots, order)
+    pages: dict[str, str] = {}      # nothing stays on the disk where the page draws the posts: an approved one gets its own page at once
 
     def settle(slot: dict) -> tuple[str, str]:
         """What became of one post, and what is wrong with it."""
@@ -412,6 +433,8 @@ def reply(week, record: dict, slots: list[dict], file: Path) -> tuple[int, dict]
             result, wrong = approve(week, slot, look(week, slot).get("code") or "")
             if wrong or result == "moved":
                 return result, wrong
+            if slot.get("live"):
+                pages[slot["id"]] = own_page(week, slot)
         row["via"] = "page" if row.get("answer") == "ok" and row.get("via") == "page" else via
         row["answer"] = "ok"
         row.pop("notes", None)
@@ -425,9 +448,12 @@ def reply(week, record: dict, slots: list[dict], file: Path) -> tuple[int, dict]
         return 1, {"problems": wrong}
     groups = {key: [s for s, (what, _) in zip(slots, settled) if what == key] for key in ("approved", "edits", "moved", "open")}
     say = [words(week)[key].format(days=days(week, some)) for key, some in groups.items() if some]
-    if groups["approved"] and not any(groups[k] for k in ("edits", "moved", "open")):
+    given = [s for s in slots if s["id"] in pages]
+    if given:
+        say.append(words(week)["studio" if len(given) == 1 else "pages"].format(day=day(week, given[0]), export=button(week, "export.title", "ui-strings.json")))
+    elif groups["approved"] and not any(groups[k] for k in ("edits", "moved", "open")):
         say.append(words(week)["go"].format(day=day(week, slots[0])))
-    return 0, {"say": "\n".join(say), **{key: [s["id"] for s in some] if key != "edits" else [asked(week, s, last[s["id"]]["notes"]) for s in some]
+    return 0, {"say": "\n".join(say), **({"pages": [{"slot": s["id"], "day": day(week, s), "file": pages[s["id"]]} for s in given]} if given else {}), **{key: [s["id"] for s in some] if key != "edits" else [asked(week, s, last[s["id"]]["notes"]) for s in some]
                                          for key, some in groups.items() if some}}
 
 
@@ -446,6 +472,15 @@ def asked(week, slot: dict, notes: dict) -> dict:
 
 
 # ------------------------------------------------------------------ publishing one of them
+def own_page(week, slot: dict) -> str:
+    """The Studio page of one post, where its creator saves the pictures nobody could export here."""
+    file = week.post(slot) / "studio.html"
+    code, _, why = week.tool("carousel-design", "build_studio", "--spec", week.post(slot) / "spec.json", "--brand", week.file, "--view", "design", "--out", file)
+    if code:
+        raise P.Fail("E_NO_PAGE", why or f"build_studio.py ended with {code}", 70)
+    return str(file)
+
+
 def ready(week, slot: dict) -> dict:
     """What publishing this post needs. "approved" with the code of its card when the creator approved exactly this on the page; else the card, to
     show them first. "folder" holds its files in order for whoever posts by hand. A post without exported pictures has "studio" instead of both:
@@ -458,11 +493,7 @@ def ready(week, slot: dict) -> dict:
     row = review.shown(slot) if review else {}
     yes = (row.get("v"), row.get("answer")) == (now["v"], "ok")
     if slot.get("live"):
-        file = week.post(slot) / "studio.html"
-        code, _, why = week.tool("carousel-design", "build_studio", "--spec", now["live"], "--brand", week.file, "--view", "design", "--out", file)
-        if code:
-            raise P.Fail("E_NO_PAGE", why or f"build_studio.py ended with {code}", 70)
-        return {"approved": yes, "studio": str(file), "say": words(week)["studio"].format(day=day(week, slot), export=button(week, "export.title", "ui-strings.json"))}
+        return {"approved": yes, "studio": own_page(week, slot), "say": words(week)["studio"].format(day=day(week, slot), export=button(week, "export.title", "ui-strings.json"))}
     return {"approved": yes, "code": now["code"], **({} if yes and row.get("via") == "page" else {"card": now["card"]}),
             **({"folder": by_hand(week, slot, review.record if review else None)} if now["manual"] else {})}
 

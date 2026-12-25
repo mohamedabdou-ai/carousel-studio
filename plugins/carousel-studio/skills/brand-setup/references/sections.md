@@ -188,9 +188,9 @@ For a skipped visual section, use the field and available colours. Show the resu
 2. **Approval.** On «اعتمد» run `brand_io.py approve --slug S` and update Brand Home at the same link. Keep the capsule with the handoff, available through `brand_io.py capsule --slug S`. The Studio’s About area carries the thank-you. If they pause, send only the paused line in section 2.
 3. **Last message.** Send exactly `closing` from step 7, three lines at most. No extra offer or pitch. Egyptian example on all hosts:
 
-> دلوقتي تقدر تعمل كاروسيل من رسالة واحدة.
-> ولو حابب، قول «وريني أغلفة» أو «بالفريق كله».
-> النشر بأمر منك محتاج Claude Code على الكمبيوتر. وللتغيير قول «غيّر طريقة النشر» أو «غيّر هويتي».
+> دلوقتي الكاروسيل بيطلع من رسالة واحدة، والأسبوع كله كمان: «اعمل محتوى الأسبوع».
+> لخيارات أكتر، «وريني أغلفة» أو «بالفريق كله».
+> للتغيير، «غيّر طريقة النشر» أو «غيّر هويتي». النشر بأمر منك محتاج Claude Code على الكمبيوتر.
 
 ## 7. After onboarding
 - **Older brand.** Run `brand_io.py whats-new --slug S` with the same host. Relay only its nonempty message, which asks at most two missing choices. Never wait for an answer. Continue the current request in this turn with silent defaults. A 2.0 route counts as answered. Update Brand Home so the seen stamp survives.

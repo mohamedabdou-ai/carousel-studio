@@ -19,7 +19,7 @@
 
 T.json is {"slots": {"w5-1": TOPIC, "w5-2": null, "w5-3": "spare"}, "spare": TOPIC}. A TOPIC is {"title", "family", "hook" or "free",
 "others", "why" or "idea", "intent", "architecture", "cta"}: null drops the day, "spare" gives it the spare topic, and a day left out keeps
-what it has. "hook" is the library entry the headline follows, "free" one line on why it follows none, and "others" two more headlines for the
+what it has; a post that is made already starts again only with "replace": true beside its new topic. "hook" is the library entry the headline follows, "free" one line on why it follows none, and "others" two more headlines for the
 same topic, each {"title", "family", "hook" or "free"}.
 "why" is {"source": "audience-faq|user|occasion|news|repurposed|claude", "text"}: the question as the brand keeps it, the creator's own idea,
 the occasion's id, or what happened; news also needs "name", "url" and "date" from the page itself. "idea" is an id from the idea bank.
@@ -554,15 +554,17 @@ def check_why(week: Week, why: dict, start: str, end: str, intent) -> list[str]:
 
 
 def rotation(slots: list[dict], before: dict | None = None) -> list[tuple[str, str]]:
-    """What a week may not do: two neighbours alike, or nothing worth saving."""
+    """What a week may not do: two neighbours alike, or nothing worth saving. Posts that are made already are left as they are."""
     found, row = [], ([before] if before else []) + slots
     for a, b in zip(row, row[1:]):
+        if "idea" not in (a.get("status"), b.get("status")):
+            continue
         for key, name in (("architecture", "architecture"), ("ctaKind", "call to action"), ("family", "hook family")):
             if a.get(key) and a.get(key) == b.get(key):
                 found.append((b["id"], f"the same {name} ({a[key]}) as {a['date']}, the post before it"))
         if (a["date"], a.get("time")) == (b["date"], b.get("time")):
             found.append((b["id"], f"two posts at the same time, {b['date']} {b.get('time', '')}"))
-    if len(slots) >= 2 and not any(s.get("intent") == "save" and s.get("architecture") in P.LIST_ARCHS for s in slots):
+    if len(slots) >= 2 and any(s.get("status") == "idea" for s in slots) and not any(s.get("intent") == "save" and s.get("architecture") in P.LIST_ARCHS for s in slots):
         found.append(("week", "nothing worth saving: give one post the intent save and one of " + ", ".join(P.LIST_ARCHS)))
     return found
 
@@ -593,8 +595,10 @@ def cmd_topics(week: Week, args) -> tuple[int, dict]:
         slot = slots.get(name)
         if not slot:
             problems.append((name, "is not a day of this week; its days are " + ", ".join(slots)))
-        elif slot["status"] != "idea":
-            problems.append((name, "is already being made; change the post itself"))
+        elif slot["status"] == "posted":
+            problems.append((name, "is already published"))
+        elif slot["status"] != "idea" and entry is not None and not (isinstance(entry, dict) and entry.get("replace") is True):
+            problems.append((name, 'is already being made: change the post itself, or add "replace": true to start again from this topic'))
         elif entry is None:
             give_back(week, slot.get("why"), month=start[:7])
             week.remove(slot)
@@ -608,8 +612,9 @@ def cmd_topics(week: Week, args) -> tuple[int, dict]:
             if wrong:
                 continue
             headlines += [] if checked else to_score(name, entry, fields)
-            for key in ("hook", "others"):
+            for key in ("hook", "others", *(("specId", "studioUrl", "live") if slot["status"] != "idea" else ())):
                 slot.pop(key, None)
+            slot["status"] = "idea"
             if slot.get("why") and slot["why"] != fields["why"]:
                 give_back(week, slot["why"], month=start[:7])
             use_idea(week, idea)

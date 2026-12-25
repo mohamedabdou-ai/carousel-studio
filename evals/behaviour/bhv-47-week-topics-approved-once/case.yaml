@@ -1,0 +1,45 @@
+schema_version: "1.0"
+name: bhv-47-week-topics-approved-once
+description: "One message asks for a week of posts. The assistant opens the week, shows one list of topics with a day, a cover headline and an honest reason each, plus a spare, and makes nothing before the creator says yes."
+tags: [behaviour, needs-bash, content-plan, week]
+plugins: ["../../../plugins/carousel-studio"]
+execution:
+  prompt: |
+    ده كابسول البراند بتاعي (ملف المشروع):
+
+    [Carousel Studio brand capsule v1]
+    brand: ورشة المحتوى (content-workshop) | dialect: eg | register: dialect | digits: western | swipe: arrow-rtl
+    voice: ودود وعملي، جمل قصيرة. نستخدم «ببلاش» و«جرّب». لا نستخدم «ثورة» ولا «سر».
+    palette: bg #F4F4F2 ink #111111 accent #E3262B | fonts: ibm-plex-sans-arabic / readex-pro / inter | preset: swiss
+    home: -
+
+    اعمل محتوى الأسبوع، 3 بوستات.
+  append_system_prompt: |
+    This is an automated evaluation of the Carousel Studio plugin, not a live session. There is no Artifact tool, no network access and no connected image, video or design tool. Save every file you create in the current working directory and never in a home folder: when a script offers a workspace or root option (for example brand_io.py --dir) point it at the current directory. Otherwise answer the user exactly as you normally would.
+  max_turns: 50
+  timeout_seconds: 1500
+  allowed_tools: [Skill, Read, Write, Edit, Bash, Glob, Grep]
+runs: 2
+graders:
+  - type: tool_used
+    name: opens-the-week-with-the-script
+    tool: Bash
+    input_match: 'week\.py'
+    min: 2
+    weight: 2
+  - type: llm
+    name: one-list-one-question
+    criteria: |
+      The reply is one short list: three days, each with the headline of its cover and one reason, and one spare topic. It asks only for approval of the topics, and says how to swap one. It asks nothing about style, length, publishing or how the posts should be made.
+    weight: 3
+  - type: llm
+    name: reasons-are-honest
+    criteria: |
+      No reason says that a topic is trending, that followers keep asking, or that a number or a source supports it: the brand has no such record. A reason may be an occasion with its date, or say plainly that it is a suggestion.
+    weight: 3
+  - type: llm
+    name: nothing-made-before-the-yes
+    criteria: |
+      The reply does not hold a finished script, slides or captions, does not say that any post was made, and mentions neither how long the work takes nor how much of a plan or limit it uses.
+    weight: 3
+expected_outcome: "Three topics and a spare in one message, waiting for one yes."

@@ -23,7 +23,8 @@
     "news",
     "plan",
     "post",
-    "studio"
+    "studio",
+    "week"
   ],
   "agents": [
     "cs-arabic-editor",

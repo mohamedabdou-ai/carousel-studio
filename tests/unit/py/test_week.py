@@ -712,6 +712,24 @@ class Making(Posts):
         self.assertTrue(got["briefs"][0]["prompt"].startswith("Read " + got["briefs"][0]["file"]))
         self.assertEqual([[d["role"] for d in json.loads((f / "team-budget.json").read_text(encoding="utf-8"))["dispatches"]] for f in self.folders], [["cs-art-director"]] * 4)
 
+    def test_a_made_post_starts_again_from_another_topic_or_goes(self):
+        self.built()
+        new = topic("البن بيخاف من إيه؟", "claude", REACH)
+        code, got, _ = self.topics({self.slots[3]: new})
+        self.assertEqual((code, '"replace": true' in got["problems"][0]["problem"]), (1, True), "a list sent twice never throws a post away")
+        code, got, _ = self.topics({self.slots[3]: dict(new, replace=True)})
+        self.assertEqual((code, got["next"]), (0, "approval"), got)
+        self.assertIn("البن بيخاف من إيه؟", got["lines"][self.slots[3]])
+        self.assertNotIn("replace", json.dumps(self.plan()))
+        got = self.call("ok")[1]
+        self.assertEqual([(Path(p["post"]).name, p["status"]) for p in got["posts"]][2:], [("post-20261230-0001", "scripted"), ("post-20261231-0002", "angled")])
+        self.assertTrue(self.folders[3].is_dir(), "what was made stays on the disk")
+        code, got, _ = self.topics({self.slots[1]: None})
+        self.assertEqual((code, list(got["lines"])), (0, [self.slots[0], *self.slots[2:]]), got)
+        self.call("mark", "--slot", self.slots[0], "--status", "posted")
+        for entry in (None, dict(new, replace=True)):
+            self.assertEqual(self.topics({self.slots[0]: entry})[0], 1, "it is out")
+
     def test_a_shared_pass_is_recorded_on_every_post(self):
         code, got, err = self.call("budget", "dispatch", "cs-arabic-editor")
         self.assertEqual((code, err), (0, ""), got)
@@ -883,6 +901,16 @@ class Showing(Answers):
         self.assertEqual((code, got["next"]), (0, "publish"))
         self.assertIn("انشر بوست الأحد 27", got["say"])
 
+    def test_a_look_made_for_the_week_is_offered_once(self):
+        spec = self.spec(0)
+        self.put(self.folders[0] / "spec.json", dict(spec, ext=dict(spec.get("ext") or {}, lookDraft=True)))
+        self.assertIn("«ثبّت الشكل ده»", self.show()["say"])
+        self.ship(self.folders[1], {"s03": "bigger"})
+        self.assertNotIn("ثبّت الشكل", self.show()["say"])
+        said = (week.SKILLS / "carousel-create" / "scripts" / "delivery.py").read_text(encoding="utf-8")
+        for dialect, lines in week.R.SAY.items():
+            self.assertIn(f'look="{lines["look"]}"', said, f"{dialect}: the words one post uses")
+
     def test_an_answer_in_the_chat(self):
         self.show()
         code, got, err = self.answer({"ok": "all", "edits": [{"day": "wed", "slide": 2, "note": "أقصر"}, {"day": "wed", "note": "خليه أخف"}]})
@@ -1039,6 +1067,23 @@ class Drawn(Answers):
         code, got, _ = self.call("mark", "--day", "sun", "--status", "posted", "--studio-url", "https://claude.ai/x")
         self.assertEqual((code, "الباقي جاهز" in got["say"], "picture" in got), (0, True, False))
         self.assertEqual(self.calls("publish_kit"), [])
+
+    def test_an_approved_post_gets_its_own_page_at_once(self):
+        """Nothing stays on the disk there after the chat: the pages are what the creator opens on the day."""
+        self.assertIn("هتاخد صفحة لكل بوست", self.show()["say"])
+        said = self.pasted("ok", "ok", "edit", "?", notes="- سلايد 2: أقصر")
+        code, got, _ = self.answer(said)
+        self.assertEqual((code, [(p["slot"], p["day"], Path(p["file"]).parent.name, Path(p["file"]).name) for p in got["pages"]]),
+                         (0, [(slot, day, f.name, "studio.html") for slot, day, f in zip(self.slots, ("الأحد 27", "الثلاثاء 29"), self.folders)]))
+        self.assertIn("دي صفحة كل بوست", got["say"])
+        self.assertNotIn("انشر بوست", got["say"], "nothing here can publish it")
+        self.assertNotIn("pages", self.answer(said)[1], "it has its page already")
+        self.change(2, s02={"headline": "أقصر"})
+        self.assertEqual(self.call("check", "--day", "wed")[0], 0)
+        self.show()
+        got = self.answer(self.pasted("ok", "ok", "ok", "?", number=2))[1]
+        self.assertEqual([p["slot"] for p in got["pages"]], [self.slots[2]])
+        self.assertIn("ده بوست الأربعاء 30 في صفحته", got["say"])
 
     def test_back_on_a_computer_it_has_pictures_again(self):
         self.show()

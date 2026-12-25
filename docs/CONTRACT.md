@@ -174,7 +174,7 @@ carousel-studio/                          public GitHub repo; doubles as the mar
 plugins/carousel-studio/
 ├─ .claude-plugin/plugin.json
 ├─ LICENSE  NOTICE  TRADEMARKS.md  PRIVACY.md  README.md  assets/icon.png
-├─ commands/    carousel.md  post.md  brand.md  plan.md  audit.md  studio.md  news.md  arabize.md  ad.md
+├─ commands/    carousel.md  post.md  brand.md  plan.md  week.md  audit.md  studio.md  news.md  arabize.md  ad.md
 ├─ agents/      cs-*.md (9, generated from team/ by tools/sync_team.py)  (Claude Code + Cowork only)
 └─ skills/
    ├─ carousel-create/                                              entry skill

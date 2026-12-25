@@ -602,6 +602,29 @@ class OpeningQuestionTests(unittest.TestCase):
             self.assertEqual(data["text"], data["ask"][0]["ask"])
             self.assertEqual(self.cli("whats-new", *args), (0, "", ""))
 
+    def test_a_brand_from_before_the_week_hears_of_it_once(self):
+        for host in ("code", "app", "cowork"):
+            for n, ext in enumerate(({"since": "2.1", "publish": "manual"}, {"seen": {"2.1": "earlier"}})):
+                with self.subTest(host=host, ext=ext):
+                    slug = f"demo-{host}-{n}"
+                    self.write(f"brands/{slug}/brand.json", dict(self.new(slug), ext=ext))
+                    code, out, err = self.cli("whats-new", "--slug", slug, "--host", host)
+                    self.assertEqual((code, err, len(out.splitlines())), (0, "", 1), out)
+                    self.assertIn("«اعمل محتوى الأسبوع»", out)
+                    self.assertTrue(self.brand(slug)["ext"]["seen"]["3.0"])
+                    self.assertEqual(self.cli("whats-new", "--slug", slug, "--host", host), (0, "", ""))
+
+    def test_whoever_is_making_a_week_is_asked_only_how_to_publish(self):
+        for n, host in enumerate(("code", "app")):
+            slug = f"demo-{host}"
+            self.write(f"brands/{slug}/brand.json", dict(self.new(slug), ext={"since": "2.1"}))
+            code, out, err = self.cli("whats-new", "--slug", slug, "--host", host, "--week")
+            self.assertEqual((code, err), (0, ""))
+            self.assertNotIn("محتوى الأسبوع", out)
+            self.assertEqual("Instagram" in out, host == "code")
+            self.assertEqual(self.cli("whats-new", "--slug", slug, "--host", host), (0, "", ""), "never after it either")
+        self.assertIn("Instagram", self.cli("whats-new", "--slug", "demo-app", "--host", "code")[1], "the question waits for the computer")
+
     def test_old_ending_question_mentions_last_slide_and_remaining_defaults(self):
         brand = self.new()
         brand["ext"] = {"publish": "manual", "styleChoice": "swiss", "coverKind": "still"}

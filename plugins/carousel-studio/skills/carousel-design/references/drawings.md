@@ -39,6 +39,8 @@ It crops to what is drawn, checks it and stores it. Exit 1 lists what to fix; fi
 
 With a browser: `node scripts/render.mjs --covers now --spec W/spec.json --brand BFILE --out W/look`, then open W/look/covers.png. It shows the cover at reading size with its 130 px tile. Look at the small one first and say what it is. If it could be something else, or a part looks broken, fix the drawing and run `put` again. Two fixes at most.
 
+With no browser: turn the SVG alone into a picture with whatever is here (`rsvg-convert`, `magick`, `cairosvg`) and look at it the same way. With none of them draw one simple thing with few parts: its creator is the first to see it.
+
 Still not clear: `python scripts/draw.py drop --spec W/spec.json`. The cover goes back to the creator's own picture, or to an icon of the subject. A plain cover beats a strange drawing.
 
 ## 6. The slide made by hand

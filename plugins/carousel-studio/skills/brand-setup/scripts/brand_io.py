@@ -21,7 +21,7 @@ workspace (CS_WORKSPACE or ~/CarouselStudio). Commands:
     snapshot-hash  --slug S
     import         --file brand.json [--overwrite]
     questions      --slug S [--defaults] [--host code|app|cowork]   missing choices or the onboarding close
-    whats-new      --slug S [--host code|app|cowork]   the 2.1 message, once
+    whats-new      --slug S [--host code|app|cowork] [--week]   what they have not heard yet, once
     answer         --slug S --id ID --value V   save a standing answer
     approve        --slug S       stamp the Brand Book approval (version, approvedAt)
     remember       --slug S (--json ENTRY | --file F)   append a post to the creative team's memory (last 30, newest last)
@@ -416,7 +416,7 @@ def cmd_new(args):
         "createdAt": stamp,
         "updatedAt": stamp,
         "locale": locale,
-        "ext": {"since": "2.1"},
+        "ext": {"since": "2.1", "seen": {"3.0": stamp}},
         "onboarding": {"sections": {s: "todo" for s in SECTIONS}, "current": "identity"},
     }
     if args.handle:
@@ -1214,11 +1214,16 @@ OPENING_QUESTIONS = {
 }
 
 CLOSING = _five(
-    "دلوقتي الكاروسيل بيطلع من رسالة واحدة.\nلخيارات أكتر، «وريني أغلفة» أو «بالفريق كله».\nللتغيير، «غيّر طريقة النشر» أو «غيّر هويتي».",
-    "الحين الكاروسيل يطلع من رسالة وحدة.\nلخيارات أكثر، «ورّني أغلفة» أو «بالفريق كله».\nللتغيير، «غيّر طريقة النشر» أو «غيّر هويتي».",
-    "هلّق الكاروسيل بيطلع من رسالة وحدة.\nلخيارات أكتر، «فرجيني أغلفة» أو «بالفريق كله».\nللتغيير، «غيّر طريقة النشر» أو «غيّر هويتي».",
-    "تكفي الآن رسالة واحدة لإعداد كاروسيل.\nلخيارات إضافية، «أرني أغلفة» أو «بالفريق كله».\nللتغيير، «غيّر طريقة النشر» أو «غيّر هويتي».",
-    "You can now make a carousel with one message.\nTry “show me covers” or “with the whole team”.\nSay “change how I publish” or “change my look” anytime.")
+    "دلوقتي الكاروسيل بيطلع من رسالة واحدة، والأسبوع كله كمان: «اعمل محتوى الأسبوع».\nلخيارات أكتر، «وريني أغلفة» أو «بالفريق كله».\nللتغيير، «غيّر طريقة النشر» أو «غيّر هويتي».",
+    "الحين الكاروسيل يطلع من رسالة وحدة، والأسبوع كله بعد: «سوّ لي محتوى الأسبوع».\nلخيارات أكثر، «ورّني أغلفة» أو «بالفريق كله».\nللتغيير، «غيّر طريقة النشر» أو «غيّر هويتي».",
+    "هلّق الكاروسيل بيطلع من رسالة وحدة، والأسبوع كله كمان: «بدّي بوستات الأسبوع».\nلخيارات أكتر، «فرجيني أغلفة» أو «بالفريق كله».\nللتغيير، «غيّر طريقة النشر» أو «غيّر هويتي».",
+    "تكفي الآن رسالة واحدة لإعداد كاروسيل، أو أسبوع كامل: «جهّز محتوى الأسبوع».\nلخيارات إضافية، «أرني أغلفة» أو «بالفريق كله».\nللتغيير، «غيّر طريقة النشر» أو «غيّر هويتي».",
+    "You can now make a carousel with one message, or a whole week: “make this week’s posts”.\nTry “show me covers” or “with the whole team”.\nSay “change how I publish” or “change my look” anytime.")
+WEEK = _five("جديد: قول «اعمل محتوى الأسبوع»، وبوستات الأسبوع كلها تجهز في صفحة واحدة تراجعها.",
+             "جديد: قول «سوّ لي محتوى الأسبوع»، ومنشورات الأسبوع كلها تجهز في صفحة وحدة تراجعها.",
+             "جديد: قول «بدّي بوستات الأسبوع»، وبوستات الأسبوع كلها بتجهز بصفحة وحدة بتراجعها.",
+             "جديد: قل «جهّز محتوى الأسبوع»، فتصبح منشورات الأسبوع كلها جاهزة في صفحة واحدة تراجعها.",
+             "New: say “make this week’s posts”, and the whole week comes ready on one page for you to review.")
 COMPUTER = _five("النشر بأمر منك محتاج Claude Code على الكمبيوتر.", "النشر بأمرك يحتاج Claude Code على الكمبيوتر.",
                  "النشر بأمرك بدّه Claude Code عالكمبيوتر.", "يتطلب النشر بأمرك Claude Code على الكمبيوتر.",
                  "Publishing by command needs Claude Code on a computer.")
@@ -1297,9 +1302,11 @@ def _stamp_opening(args, brand, *, defaults=False):
     stamp = now_iso()
     ext = brand.setdefault("ext", {})
     seen = ext.setdefault("seen", {})
-    changed = "2.1" not in seen
-    seen.setdefault("2.1", stamp)
-    if args.host != "code" and not routes.read(brand) and changed:
+    first = "2.1" not in seen
+    changed = first or "3.0" not in seen
+    for version in ("2.1", "3.0"):
+        seen.setdefault(version, stamp)
+    if args.host != "code" and not routes.read(brand) and first:
         seen["2.1-route-deferred"] = stamp
     elif args.host == "code" and seen.pop("2.1-route-deferred", None):
         changed = True
@@ -1366,13 +1373,11 @@ def cmd_whats_new(args):
     save_known_choices(args, brand)
     pending = _pending(brand, args.host)[0]
     lang = _opening_language(brand)
-    if "2.1" in seen and "2.1-route-deferred" not in seen:
-        return EXIT_OK
+    fresh = "3.0" not in seen
     if ext.get("since") == "2.1" or "2.1" in seen:
-        pending = [q for q in pending if q["id"] == "publish-route"]
-        if not pending:
-            return EXIT_OK
-        text = pending[0]["ask"]
+        asked = "2.1" in seen and "2.1-route-deferred" not in seen
+        pending = [] if asked else [q for q in pending if q["id"] == "publish-route"]
+        lines = ([WEEK[lang]] if fresh and not args.week else []) + [q["ask"] for q in pending]
     else:
         pending, rest = pending[:2], pending[2:]
         lines = [closing(lang, args.host)]
@@ -1382,9 +1387,11 @@ def cmd_whats_new(args):
         if rest:
             choices = (", " if lang == "en" else "، ").join(DEFAULT_WORDS[q["id"]][lang] for q in rest)
             lines.append(KEEP_DEFAULTS[lang].format(choices))
+    if lines or fresh:
+        _stamp_opening(args, brand)
+    if lines:
         text = "\n".join(lines)
-    _stamp_opening(args, brand)
-    emit(args, {"ok": True, "slug": args.slug, "ask": pending, "text": text}, text)
+        emit(args, {"ok": True, "slug": args.slug, "ask": pending, "text": text}, text)
     return EXIT_OK
 
 
@@ -1646,7 +1653,7 @@ def build_parser():
     add("memory", cmd_memory, slug)
     host = (("--host",), {"choices": ("code", "app", "cowork"), "default": "code", "help": "only Claude Code offers publishing by command"})
     add("questions", cmd_questions, slug, host, (("--defaults",), {"action": "store_true", "help": "save every missing default"}))
-    add("whats-new", cmd_whats_new, slug, host)
+    add("whats-new", cmd_whats_new, slug, host, (("--week",), {"action": "store_true", "help": "they are making a week of posts: it is no news to them"}))
     add("answer", cmd_answer, slug, (("--id",), {"required": True, "choices": tuple(OPENING_QUESTIONS), "help": "the opening question answered"}),
         (("--value",), {"required": True}))
     add("look-save", cmd_look_save, slug, (("--file",), {"required": True, "help": "the brief the creator approved"}),

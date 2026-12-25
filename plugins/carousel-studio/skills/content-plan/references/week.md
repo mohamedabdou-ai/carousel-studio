@@ -1,0 +1,106 @@
+# A week of posts from one message
+
+The creator sends one message and gets a finished week. They meet you three times: they approve the topics once, review every post on one page, and say «انشر» with a post's day. Between those moments work silently: no other question, no other stop, nothing about usage, limits or how long it takes.
+
+`WEEK` is `python <skill>/scripts/week.py`; every command takes `--brand BFILE`, the brand's brand.json. C, D, B and P are the `scripts` folders of carousel-create, carousel-design, brand-setup and arabic-proofread, L the dialect, S the brand's slug, W one post's folder (`post` in what the commands print) and F its spec.json. Exit 1 lists `problems` by post: correct them and run the same command again. `card` and `say` are written in the creator's dialect: send them as they are.
+
+## 0. Open the week, or go on with it
+
+No brand yet: ask once for three things together, their field, the dialect and the handle. Then `python B/brand_io.py new --slug S --name N --dialect L --handle H` and `python B/brand_io.py set --slug S --path identity.niche --value FIELD`.
+
+`WEEK open` finds the posting days of the next seven days. Add `--posts 3` or `--days sun,tue,thu` when the creator named them, `--from DATE` for another first day. `next` says where the week stands, so «كمّل الأسبوع» is this same command:
+
+| `next` | Go to |
+|---|---|
+| `topics` · `approval` | step 1. For `approval`, `WEEK topics` with `{"slots": {}}` prints the list again |
+| `write` · `design` · `finish` | steps 3, 4 and 5 |
+| `page` · `reply` | step 6. For `reply` the same page and address, and wait |
+| `edit` | step 7 |
+| `publish` | step 8. They asked for new content instead: `WEEK open --next` |
+
+## 1. The topics
+
+`pool` is what is saved to write about, `recent` what went out lately. Fill the days in this order: what came with the message, a day that already has a title, the creator's ideas, their audience's questions, the occasions, news of their field, your own suggestions. Add one `spare`.
+
+- A topic is the headline that will stand on the cover, and two more for the same topic from other families. Take ids from `python C/hook_features.py --catalog --brand BFILE --dialect L`, or say in `free` why none fits. All fields and their values: `WEEK --help`.
+- The headline promises what the post can show, and the post fills five to nine slides from what is known for certain.
+- `why` is what the record says. Nothing is "trending", and nobody "keeps asking", unless the brand's own record says so.
+- News needs a search tool, is at most two weeks old, and its page was opened for its name, address and day. With no search tool leave news out and say nothing about it.
+
+`WEEK topics --file T.json`, then send `card` alone and wait. Their answer:
+
+- «تمام»: step 2.
+- «بدّل 3» with the new topic, «حط الاحتياطي مكان 2», «شيل 2»: they said how the list ends. `WEEK topics` with that day only (a topic, `"spare"`, or `null`), then step 2 at once.
+- «بدّل 3» alone: a new topic for that day. Send only its line, from `lines`, and wait.
+- Anything that is not a yes: nothing is made.
+
+## 2. The yes
+
+`WEEK ok` opens one folder per post. Tell them in one line that you started and that the whole week will come on one page. Under it, once, what `python B/brand_io.py whats-new --slug S --host code --week` prints, if anything. Do not wait for its answer: one that comes while you work is saved as section 4.7 of brand-setup's `references/sections.md` says, before step 5.
+
+## 3. Write the week in one sitting
+
+Read once: section 3 of carousel-create's `references/one-message.md` (the pages, their fields, script.md and fill.json), its `references/dialects/L.md`, and `python B/brand_io.py memory --slug S`. Write W/script.md and W/fill.json of every post before you build any.
+
+- Under «Slide 1 — الغلاف» the approved headline stands alone, word for word; a line break and ==one mark== are yours. Then an empty line, then the line under it.
+- One inner slide has only a title and a body: it is the one drawn by hand for this post. Every other inner slide is a page of the table, and no slide repeats the kind of the one before it.
+- The posts are read one after another: no two share an opening, a joke, a closing line or the first line of the caption.
+- A number, a date or a comparison comes from a page you opened or from the creator's own words. Else write without it.
+
+`WEEK build` (`--style NAME` only for a look they named). `problems` stop a post, `fix` is worth a change, `guessed` are icons to check against their words. Correct script.md or fill.json and build again. When the words are final, bind what you took from a page: `python C/spec_edit.py claim list --spec F`, then `python C/spec_edit.py claim source ID --spec F --type third-party --url URL --title NAME --quote SENTENCE --page-date DATE`; for the creator's own words `python C/spec_edit.py claim attest ID --spec F --creator --words EXACT`.
+
+## 4. One proofread, then the pictures
+
+1. `WEEK brief editor` writes one brief for the whole week. Give its `prompt` to one `cs-arabic-editor`, then `WEEK words --file` with the words.json it wrote. `problems` are lines that need new words: put them there as `to` and run it again. After a VETO rewrite that post, `WEEK build --day wed`, and once more `WEEK brief editor --day wed`.
+2. Choose one thing to draw for each cover, no two alike: something you could point at, in at most four words, that says the topic without its headline (section 2 of carousel-design's `references/drawings.md`).
+3. `WEEK brief art --draw sun="a kettle" --draw tue="an open jar"` writes one brief per post. Give each `prompt` to its own `cs-art-director`, all in one message so that they work side by side. Each one draws, looks, exports its post and describes its pictures.
+
+No agents here: be each of them in turn. Read the brief as if you had never seen the words, do all of it, then take the next.
+
+## 5. The check
+
+`WEEK check`. For each problem: correct it, `WEEK export --day wed` if a picture has to change, `WEEK check --day wed`. After two tries leave that post: the others go on without it.
+
+## 6. The page
+
+`WEEK page` makes one page for the whole week. Open its `picture` first: covers that look like one post, or one that says nothing at that size, go back to step 4. Publish `page` as an Artifact, named after the week and its days, and keep its address with `WEEK page --link URL`. No Artifact tool: `WEEK page --standalone`, and give the file.
+
+Send one message: `say`, the link and `picture`. Under it one sentence for each post in `left`, on what it still lacks. Then `WEEK budget clock deliver`.
+
+## 7. The answer, and two rounds of changes
+
+They paste the text the page copied: save it as it is, `WEEK reply --file R`. They answered in their own words: write only what they said as the JSON in `WEEK --help`; a post they did not mention stays open. Send `say`. «تمام» approves a post, it never publishes it.
+
+`edits` puts each note beside the words that are there now. A note is a wish about that place in that post, and nothing else changes:
+
+- Words: `python C/spec_edit.py apply --spec F --brand BFILE --file CHANGE.json` with `{"slides":{"s06":{"body":"…"}}}` or `{"post":{"captionPack":{"body":"…","cta":"…"}}}`. The caption's closing line may not be empty: for «شيل آخر سطر» the line before it moves from `body` to `cta`.
+- A drawing, or a slide marked `free`: sections 3 to 6 of `drawings.md`, `put` again.
+- Another topic in place of a post: `WEEK topics` with that day and `"replace": true`, then from step 2 for that day.
+
+Then `WEEK export --day wed` and `WEEK check --day wed`. It names the pictures that changed: open each one, correct its words in W/alt.json, `python C/board_check.py --seal W/review-one.md`, and check again. `WEEK page`, publish at the same address, send `say`: the page opens on what changed. `undone` lists notes that changed nothing: carry them out, or say why not.
+
+After the second round say what is still open and let them choose.
+
+## 8. One post per «انشر»
+
+«انشر بوست الأحد»: `WEEK find --day sun`. «انشر» alone means today's post; with none today, ask which day. «انشر الكل» is no yes to any one post: take the nearest, and say that each goes out on its own word.
+
+- No `card`: they approved exactly this on the page. `python D/publish_kit.py card --same CODE --post W --brand BFILE` with its `code`, which stays out of the chat. Exit 0: publish, from point 7 of carousel-design's `references/publish-flow.md`.
+- `card`: something changed, or they never saw it. Send it as it is and wait for a new «انشر». If `approved` is false record it then: `python C/spec_edit.py approve script --spec F --brand BFILE`, the same with `approve design`, and the check above.
+- `folder`: they post by hand. Send its files in order with the caption.
+
+When it is out: `python D/publish_kit.py after --post W --brand BFILE --url URL --date DATE` if there is an address, `WEEK mark --day sun --status posted`, then send its `say` and `picture`.
+
+«ثبّت الشكل ده»: section 2 of brand-setup's `references/identity.md`, on a post they saw.
+
+## 9. The Claude app and Cowork
+
+No browser there can export a picture, and nothing stays on the disk after the chat.
+
+- Step 2: `whats-new` with `--host app` (or `cowork`).
+- Step 4: the art brief's guide says what to skip.
+- Step 5: `WEEK check --host app` (or `cowork`), with no export and no descriptions. Later commands remember it.
+- Step 6: the page draws the slides itself, so there is no `picture`.
+- Step 7: after a change only `WEEK check` and `WEEK page`. For approved posts `reply` gives `pages`: publish each one, put its link beside its day under `say`, and keep it with `WEEK mark --day sun --status exported --studio-url URL`. They post from it by hand.
+- Step 8: `find` gives `studio` and `say`: the same page again.
+- At the end rebuild Brand Home with the plan in it (step 7 of SKILL.md): another chat finds the week and its links there.

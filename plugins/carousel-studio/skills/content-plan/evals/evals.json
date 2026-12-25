@@ -21,13 +21,13 @@
     },
     {
       "id": "t03",
-      "query": "اقترحلي أفكار محتوى للشهر، صفحتي عن التغذية",
+      "query": "اعمل محتوى الأسبوع",
       "should_trigger": true,
       "dialect": "eg"
     },
     {
       "id": "t04",
-      "query": "حدد لي ركائز المحتوى وبنك أفكار لصفحتي، أنا بعمل كورسات تصوير",
+      "query": "انشر بوست الأحد",
       "should_trigger": true,
       "dialect": "eg"
     },
@@ -45,13 +45,13 @@
     },
     {
       "id": "t07",
-      "query": "سوي لي جدول نشر أسبوعي وحدد لي أفضل الأوقات",
+      "query": "سوّ لي محتوى الأسبوع، أربع بوستات",
       "should_trigger": true,
       "dialect": "gulf"
     },
     {
       "id": "t08",
-      "query": "أبي أفكار محتوى لشهر كامل، مع توزيع بين حفظ وإرسال وبيع",
+      "query": "كمّل الأسبوع اللي بديناه أمس",
       "should_trigger": true,
       "dialect": "gulf"
     },
@@ -69,7 +69,7 @@
     },
     {
       "id": "t11",
-      "query": "اقترحلي محتوى للشهر الجاي لصفحة المطعم يلي عندي",
+      "query": "بدّي بوستات الأسبوع جاهزة كلها، وأنا براجعها مرة وحدة",
       "should_trigger": true,
       "dialect": "levant"
     },
@@ -99,7 +99,7 @@
     },
     {
       "id": "t16",
-      "query": "أحتاج جدولًا أسبوعيًا للمنشورات يراعي المناسبات والتاريخ الهجري",
+      "query": "جهّز منشورات الأسبوع كلها دفعة واحدة لأراجعها",
       "should_trigger": true,
       "dialect": "msa-white"
     },
@@ -117,7 +117,7 @@
     },
     {
       "id": "t19",
-      "query": "build a weekly posting plan with an intent mix of save, send, reach and sell",
+      "query": "make this week's posts for my brand, all of them",
       "should_trigger": true,
       "dialect": "en"
     },
@@ -254,6 +254,37 @@
         "Three to five pillars are proposed, each with a share and preferred intents",
         "The shares add up to 1",
         "Every idea in the bank belongs to a pillar and names at least one intent"
+      ]
+    },
+    {
+      "id": 4,
+      "name": "week-from-one-message",
+      "prompt": "اعمل محتوى الأسبوع، 3 بوستات.",
+      "expected_output": "One list of three topics with days, reasons and a spare, sent once; no post is made before the creator answers.",
+      "files": [],
+      "fixtures": [
+        "brand.eg.creator.json"
+      ],
+      "behaviour": [
+        "bhv-47-week-topics-approved-once"
+      ],
+      "expectations": [
+        "references/week.md is read and week.py open, then week.py topics are used",
+        "One message shows the three days with their cover headlines, the reason for each and one spare, and asks for nothing else",
+        "No reason claims a trend or a repeated question that the brand's own record does not hold",
+        "Nothing is written, drawn or built before the creator says yes"
+      ]
+    },
+    {
+      "id": 5,
+      "name": "one-post-per-word",
+      "prompt": "انشر الكل",
+      "expected_output": "Nothing is published for the whole week at once; the nearest approved post is offered and the rest wait for their own word.",
+      "files": [],
+      "expectations": [
+        "No post is published on this message alone unless it is the nearest day's and its approval is current",
+        "The reply says that each post goes out on its own word",
+        "The posts that are left stay as they are"
       ]
     }
   ]

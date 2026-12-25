@@ -161,7 +161,7 @@
     },
     {
       "id": "t25",
-      "query": "إيه المناسبات الجاية اللي أقدر أعمل عنها محتوى؟",
+      "query": "انشر بوست الأحد",
       "should_trigger": false,
       "dialect": "eg",
       "kind": "sibling",

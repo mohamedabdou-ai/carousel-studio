@@ -27,6 +27,8 @@ Open every picture of W/look/3x4 at full size. Look for:
 - two neighbours with the same layout
 - an icon that has nothing to do with the words beside it.
 
+No browser (the Claude app, Cowork, or `render.mjs` says it cannot find one): do not install one. Look at a drawing alone, large and at 130 px, with any program here that turns an SVG into a picture (`rsvg-convert`, `magick`, `cairosvg`). None: draw one simple thing with few parts, and read its shapes once more against its sentence. Then only point 2 of section 5 is left, for a slide you are not sure of: the creator sees every slide on the week's page.
+
 Correct it here, and look again after each change:
 
 - A drawing: change the SVG and run `put` again.
