@@ -7,8 +7,15 @@
     "../ui/util.js",
     "../ui/strings.js",
     "../ui/overlay.js",
+    "../ui/caps.js",
     "model.js",
+    "read.js",
+    "change.js",
+    "ask.js",
     "live.js",
+    "edit.js",
+    "store.js",
+    "note.js",
     "view.js",
     "index.js"
   ]

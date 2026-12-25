@@ -69,17 +69,21 @@ No agents here: be each of them in turn. Read the brief as if you had never seen
 
 ## 6. The page
 
-`WEEK page` makes one page for the whole week. Open its `picture` first: covers that look like one post, or one that says nothing at that size, go back to step 4. Publish `page` as an Artifact, named after the week and its days, and keep its address with `WEEK page --link URL`. No Artifact tool: `WEEK page --standalone`, and give the file.
+`WEEK page` makes one page for the whole week. Open its `picture` first: covers that look like one post, or one that says nothing at that size, go back to step 4. Publish `page` as an Artifact, named after the week and its days, with exactly the `capabilities` it prints: they let the page carry out a note while it is typed and send the answer here. Keep its address with `WEEK page --link URL`. No Artifact tool: `WEEK page --standalone`, and give the file.
 
 Send one message: `say`, the link and `picture`. Under it one sentence for each post in `left`, on what it still lacks; and with a brand's first posts in Gulf or Levantine, once, that this dialect is in beta and somebody from there should read the words. Then `WEEK budget clock deliver`.
 
 ## 7. The answer, and two rounds of changes
 
-They paste the text the page copied: save it as it is, `WEEK reply --file R`. They answered in their own words: write only what they said as the JSON in `WEEK --help`; a post they did not mention stays open. Send `say`. «تمام» approves a post, it never publishes it, and they can take it back until it is out.
+The page sends their answer here as a comment on it; where it cannot, they paste the same text. Save it as it is, `WEEK reply --file R`. Several in one thread: each you have not recorded yet, the oldest first. On `E_NO_DATA` save the collection it names from the page's data, as the host's tool prints it, and add `--data FILE`. They answered in their own words: write only what they said as the JSON in `WEEK --help`; a post they did not mention stays open.
 
-`also` is what they typed around the copied text. It is their own message: a change it asks for is a second `WEEK reply`, as that JSON, which adds to the notes from the page. A day named there with notes under it is out, or was dropped since: tell them these change nothing now.
+Send `say`, also under their comment. «تمام» approves a post, it never publishes it, and they can take it back until it is out. «انشر» counts in the chat only.
 
-`edits` puts each note beside the words that are there now. A note is a wish about that place in that post, and nothing else changes:
+`made` are the days they changed on the page itself. The post has it now: only the export and the check below are left, and `WEEK page` approves by itself what came out as they saw it.
+
+`also` is what they typed around the answer. It is their own message: a change it asks for is a second `WEEK reply`, as that JSON, which adds to the notes from the page. A day named there with notes under it is out, or was dropped since: tell them these change nothing now.
+
+`edits` puts each note the page could not carry out beside the words that are there now. A note is a wish about that place in that post, and nothing else changes:
 
 - Words: `python C/spec_edit.py apply --spec F --brand BFILE --file CHANGE.json` with `{"slides":{"s06":{"body":"…"}}}` or `{"post":{"captionPack":{"body":"…","cta":"…"}}}`. The caption's closing line may not be empty: for «شيل آخر سطر» the line before it moves from `body` to `cta`. A point more or less needs nothing else: `WEEK export` gives that slide a page that holds it. When their words push a slide over a limit, shorten yours on the same slide.
 - «احذف السلايد ده»: `python C/spec_edit.py slide drop s03 --spec F --brand BFILE`; `slide move s05 --after s02`, or `slide add --after s02 --file SLIDE.json` with its `title`, `body` and `bridge`. Read the leading line its notes name beside the slide after it, and take the slide out of W/alt.json, or write the new one's words there.
@@ -89,7 +93,7 @@ They paste the text the page copied: save it as it is, `WEEK reply --file R`. Th
 - «ثبّت الشكل ده»: section 2 of brand-setup's `references/identity.md`, with the week's first post.
 - Another topic in place of a post: `WEEK topics` with that day and `"replace": true`, then from step 2 for that day.
 
-Then `WEEK export --day wed` and `WEEK check --day wed`. It names the pictures that changed: open each one, correct its words in W/alt.json, `python C/board_check.py --seal W/review-one.md`, and check again. `WEEK page`, publish at the same address, send `say`: the page opens on what changed. `undone` lists notes that changed nothing: carry them out, or say why not.
+Then, for `made` and `edits` together, `WEEK export --day tue,wed` and `WEEK check --day tue,wed`. It names the pictures that changed: open each one, correct its words in W/alt.json, `python C/board_check.py --seal W/review-one.md`, and check again. `WEEK page`, publish at the same address, send `say`: the page opens on what changed. `undone` lists notes that changed nothing: carry them out, or say why not.
 
 `older` are notes on a post that changed after the page they answered was made. Carry out what it does not have yet, and show it again like the others.
 
@@ -116,6 +120,6 @@ No browser there can export a picture, and nothing stays on the disk after the c
 - Step 4: the art brief's guide says what to skip.
 - Step 5: `WEEK check --host app` (or `cowork`), with no export and no descriptions. Later commands remember it.
 - Step 6: the page draws the slides itself, so there is no `picture`.
-- Step 7: after a change only `WEEK check` and `WEEK page`. For approved posts `reply` gives `pages`: publish each one, put its link beside its day under `say`, and keep it with `WEEK mark --day sun --status exported --studio-url URL`. They post from it by hand.
+- Step 7: after a change only `WEEK check` and `WEEK page`. For approved posts `reply` or `page` gives `pages`: publish each one, put its link beside its day under `say`, and keep it with `WEEK mark --day sun --status exported --studio-url URL`. They post from it by hand.
 - Step 8: `find` gives `studio` and `say`: the same page again, and first whether it changed since they saw it or still has no answer.
 - At the end rebuild Brand Home with the plan in it (step 7 of SKILL.md): another chat finds the week and its links there.

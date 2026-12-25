@@ -12,10 +12,6 @@ var REGEN_INSTRUCTIONS = {
   number: "Use a concrete figure ONLY if the slide, its sources or the neighbouring slides already contain one. Never invent a number. If there is none, sharpen the claim instead.",
   "lighter-dialect": "Rewrite in a lighter, more widely understood register (closer to white Arabic), keeping the voice and the meaning."
 };
-var DIALECT_NAMES = {
-  eg: "Egyptian Arabic (colloquial)", gulf: "white Gulf Arabic (understood across the GCC)", levant: "Levantine Arabic (colloquial)",
-  "msa-white": "simplified Modern Standard Arabic (white Arabic)", en: "English"
-};
 var TEXT_LIMITS = { kicker: 120, headline: 240, sub: 240, title: 160, body: 400, bridge: 120, attribution: 80, bullet: 200, label: 40, side: 240, cta: 160 };
 
 function textFieldsOf(slide) {

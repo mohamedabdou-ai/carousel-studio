@@ -1,10 +1,10 @@
-/* week/live.js · a post without ready pictures: the Claude app and Cowork have no browser to make them in, so the page draws its slides itself, with
- * the engine the Studio draws them with. */
+/* week/live.js · the slides the page draws itself, with the engine the Studio draws them with: every slide of a post that has no pictures (the Claude app and
+ * Cowork have no browser to make them in), and any slide a change was made on here. */
 
 /** `live` is the page's cs-week-live block: {brands, pictures: {name: data URI}, posts: {slot: {brand, spec, old}}}, `old` being the post as the
- *  creator saw it before. Returns slide(post, slide, alt, old) -> element; a post that has pictures goes on to `ready`. */
-function liveSlides(live, ready) {
-  var kept = {}, last = Promise.resolve();
+ *  creator saw it before. */
+function liveSlides(live) {
+  var kept = {}, last = Promise.resolve(), count = 0;
   CS.core.registry.loadPage(document);
   Object.keys(live.posts).forEach(function (slot) {
     [live.posts[slot].spec, live.posts[slot].old].forEach(function (spec) {
@@ -20,32 +20,34 @@ function liveSlides(live, ready) {
     };
   }
   /** A slide designed by hand brings css under its own number, and every post here has a slide 5, a changed one even two: each gets a name of its own. */
-  function apart(el, name) {
-    var scope = function (id) { return '[data-cs-slide="' + id + '"]'; }, id = el.getAttribute("data-cs-slide");
+  function apart(el) {
+    var scope = function (id) { return '[data-cs-slide="' + id + '"]'; }, id = el.getAttribute("data-cs-slide"), name = "wk" + ++count;
     el.setAttribute("data-cs-slide", name);
     el.querySelectorAll("style").forEach(function (s) { s.textContent = s.textContent.split(scope(id)).join(scope(name)); });
     return el;
   }
-  /** One slide as its export will draw it, once, after the ones asked for before it. */
-  function drawn(slot, id, old) {
-    var key = slot + " " + id + (old ? " old" : ""), post = live.posts[slot], spec = old ? post.old : post.spec, brand = live.brands[post.brand];
-    if (!kept[key]) {
-      kept[key] = last.then(function () {
-        var i = spec.slides.findIndex(function (s) { return s.id === id; });
-        return CS.core.render.slide(spec, brand, i, { mode: "export", assets: resolver(spec, brand) });
-      }).then(function (r) { r.el.remove(); return apart(r.el, key.replace(/ /g, "-")); });
-      last = kept[key].catch(function (e) { reportError("slide " + key, e); });
-    }
-    return kept[key];
+  /** One slide as its export will draw it, after the ones asked for before it: {el, seen}, where `look` reads it while it is laid out. */
+  function draw(slot, spec, id, look) {
+    var brand = live.brands[live.posts[slot].brand], now = last.then(function () {
+      return CS.core.render.slide(spec, brand, spec.slides.findIndex(function (s) { return s.id === id; }), { mode: "export", assets: resolver(spec, brand) });
+    }).then(function (r) {
+      try { var seen = look ? look(r) : null; } finally { r.el.remove(); }
+      return { el: apart(r.el), seen: seen };
+    });
+    last = now.catch(function (e) { reportError("slide " + slot + " " + id, e); });
+    return now;
   }
 
-  return function (post, slide, alt, old) {
-    var own = live.posts[post.slot];
-    if (!own) return ready(post, slide, alt, old);
-    var size = own.spec.canvas || {}, box = makeFrame(size.w || 1080, size.h || 1440, "wk-pic is-loading"), frame = box.frame;
-    if (alt) { frame.setAttribute("role", "img"); frame.setAttribute("aria-label", alt); } else frame.setAttribute("aria-hidden", "true");
-    drawn(post.slot, slide.id, old).then(function (el) { box.inner.append(el.cloneNode(true)); frame.classList.remove("is-loading"); },
-      function () { frame.classList.replace("is-loading", "is-failed"); });
-    return frame;
+  return {
+    draw: draw,
+    /** A slide as a picture on the page, drawn once under its `name`. `drawn` of the element settles when it is there. */
+    frame: function (slot, spec, id, alt, name) {
+      var size = spec.canvas || {}, box = makeFrame(size.w || 1080, size.h || 1440, "wk-pic is-loading"), frame = box.frame;
+      if (alt) { frame.setAttribute("role", "img"); frame.setAttribute("aria-label", alt); } else frame.setAttribute("aria-hidden", "true");
+      if (!kept[name]) kept[name] = draw(slot, spec, id);
+      frame.drawn = kept[name].then(function (r) { box.inner.append(r.el.cloneNode(true)); frame.classList.remove("is-loading"); },
+        function () { frame.classList.replace("is-loading", "is-failed"); });
+      return frame;
+    }
   };
 }

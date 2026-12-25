@@ -2,9 +2,10 @@
 
 FILE is written by content-plan's week.py: {"week", "round", "dates", "posts": [{"slot", "v", "day", "when", "title", "ok", "check": [...],
 "caption": {"before", "text", "after", "was", "note"}, "slides": [{"id", "alt", "note", "file": a PNG, "clip": the moving cover's MP4,
-"was": the name of the picture the creator saw before, "fresh", "changed"}], "gone": [{"id", "n", "was", "note"}], the slides that left}]}. A post
-made where no browser is at hand has "spec", its spec.json, instead of pictures, and "old", the spec the creator saw before: the page draws its
-slides itself, from the reduced copy that a Studio page carries.
+"was": the name of the picture the creator saw before, "fresh", "changed"}], "gone": [{"id", "n", "was", "note"}], the slides that left, "from":
+{"v", "at", "notes"}, the version this one was made from and how much of the creator's answer to it is in this one}]}. With "source", its spec.json,
+a post can be changed on the page: a slide the creator wrote a note about is drawn there again, from the reduced copy that a Studio page carries. A
+post made where no browser is at hand has "spec" instead of pictures, and "old", the spec the creator saw before: the page draws all its slides itself.
 Every picture is kept once beside FILE as pages/<name>.webp, named by the bytes it was made from: the next round only converts what changed,
 and what the creator saw before is still there to compare with. The page carries the words and pictures listed here and nothing else of a post.
 """
@@ -26,11 +27,20 @@ SLIDE = {"id": str, "alt": str, "note": str, "fresh": bool, "changed": bool}
 GONE = {"id": str, "n": int, "note": str}
 CAPTION = {k: str for k in ("before", "text", "after", "was", "note")}
 DRAWING = ("core", "art", "visual")     # the runtime chunks that draw a slide
+# What the page asks its host for: to understand a note, to send the answer to the chat, and to keep it for the creator's other devices and for the
+# chat. Whoever else may open the page neither reads nor writes there.
+ASKS = {"sample": {}, "comments": {}, "db": {"rules": [{"path": "", "read": "admin", "write": "admin"}]}}
 MIME = {".webp": "data:image/webp;base64,", ".mp4": "data:video/mp4;base64,"}
 
 
 def only(obj, kinds: dict) -> dict:
     return {k: obj[k] for k, kind in kinds.items() if isinstance(obj.get(k), kind) and obj[k] not in ("", False)}
+
+
+def answered(row) -> dict:
+    if not isinstance(row, dict) or not isinstance(row.get("v"), str) or type(row.get("at")) is not int:
+        return {}
+    return {"from": {"v": row["v"], "at": row["at"], "notes": {k: note for k, note in (row.get("notes") or {}).items() if isinstance(note, str)}}}
 
 
 def refuse(B, message: str):
@@ -42,7 +52,7 @@ def name_of(raw: bytes) -> str:
 
 
 def read_week(B, file: Path) -> tuple[dict, dict[str, Path], dict[str, Path], dict[str, tuple]]:
-    """The page's own copy of the week, the pictures and moving covers it needs as {name: where its bytes come from}, and the posts it draws itself."""
+    """The page's own copy of the week, the pictures and moving covers it needs as {name: where its bytes come from}, and the posts it can draw."""
     data = B.read_json(file)
     posts = data.get("posts") if isinstance(data, dict) else None
     if not isinstance(posts, list) or not posts or not all(isinstance(data.get(k), t) for k, t in (("week", str), ("round", int), ("dates", str))):
@@ -50,8 +60,8 @@ def read_week(B, file: Path) -> tuple[dict, dict[str, Path], dict[str, Path], di
     kept, pictures, clips, live, out = file.parent / "pages", {}, {}, {}, []
     for post in posts:
         slides, old = [], Path(post.get("old") or "")
-        if post.get("spec"):
-            live[str(post.get("slot"))] = (Path(post["spec"]), old if old.is_file() else None)
+        if post.get("spec") or post.get("source"):
+            live[str(post.get("slot"))] = (Path(post.get("spec") or post["source"]), old if post.get("spec") and old.is_file() else None)
         for slide in post.get("slides") or []:
             row, source = only(slide, SLIDE), Path(slide.get("file") or "")
             if post.get("spec"):
@@ -75,7 +85,7 @@ def read_week(B, file: Path) -> tuple[dict, dict[str, Path], dict[str, Path], di
         for slide in post.get("gone") or []:
             was, there = str(slide.get("was") or ""), old.is_file() if post.get("spec") else None
             gone.append({**only(slide, GONE), **({"was": "old" if there else was} if there or there is None and was.isalnum() and (kept / f"{was}.webp").is_file() else {})})
-        out.append({**only(post, POST), "slides": slides, **({"gone": gone} if gone else {}), "caption": only(post.get("caption") or {}, CAPTION),
+        out.append({**only(post, POST), **answered(post.get("from")), "slides": slides, **({"gone": gone} if gone else {}), "caption": only(post.get("caption") or {}, CAPTION),
                     "check": [n for n in post.get("check") or [] if isinstance(n, str)]})
     return {"week": data["week"], "round": data["round"], "dates": data["dates"], "posts": out}, pictures, clips, live
 
@@ -150,7 +160,7 @@ def reduced(B, file: Path, home: Path, brand: dict, profile: Path, warnings: lis
 
 
 def drawn_here(B, root: Path, live: dict[str, tuple], brand: dict, profile: Path, warnings: list[str]) -> tuple[dict, dict, list[str], bool]:
-    """The posts the page draws itself: their data (the page's cs-week-live block), the looks they wear as {id: (preset, decor, index row)},
+    """The posts the page can draw: their data (the page's cs-week-live block), the looks they wear as {id: (preset, decor, index row)},
     the ids of their fonts, and whether they need the light faces. A picture is kept once, however many slides or rounds show it."""
     data, looks, font_ids, light = {"brands": [], "pictures": {}, "posts": {}}, {}, [], False
     for slot, (file, old) in live.items():
@@ -191,7 +201,7 @@ def build(B, args) -> tuple[str, dict]:
         keep_pictures(B, folder, pictures)
         for film in films:
             film.result()
-    files = {f"{name}.webp" for name in pictures} | {f"{s['was']}.webp" for p in week["posts"] if p["slot"] not in live for s in (*p["slides"], *p.get("gone", ())) if s.get("was")}
+    files = {f"{name}.webp" for name in pictures} | {f"{s['was']}.webp" for p in week["posts"] for s in (*p["slides"], *p.get("gone", ())) if s.get("was") not in (None, "old")}
     files |= {f"{name}.mp4" for name in clips if (folder / f"{name}.mp4").is_file()}
     media = {(p := Path(f)).stem: MIME[p.suffix] + base64.b64encode((folder / f).read_bytes()).decode("ascii") for f in sorted(files)}
     for post in week["posts"]:
@@ -221,4 +231,4 @@ def build(B, args) -> tuple[str, dict]:
     parts["data"] = size(page) - sum(parts.values())
     return B.standalone(page, dialect) if args.standalone else page, {
         "bytesByPart": parts, "uiDialect": dialect, "view": "week", "rev": week["round"], "fonts": used, "presets": sorted(looks), "chunks": [name for name, _ in chunks],
-        "buildId": hashlib.sha256(page.encode("utf-8")).hexdigest()[:12], "capabilities": {}, "warnings": warnings}
+        "buildId": hashlib.sha256(page.encode("utf-8")).hexdigest()[:12], "capabilities": ASKS, "warnings": warnings}

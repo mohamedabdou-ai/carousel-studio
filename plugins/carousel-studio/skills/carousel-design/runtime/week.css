@@ -46,21 +46,37 @@
 /* ---- one post ---- */
 .wk-post { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--ui-s-5); }
 .wk-slides { container-type: inline-size; margin-inline: calc(-1 * var(--ui-gutter)); }
-.wk-strip { --wk-one: min(80cqw, 45vh); display: flex; gap: var(--ui-s-3); overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; padding: 2px calc(50cqw - var(--wk-one) / 2); }
+.wk-strip { --wk-one: min(80cqw, 40vh); display: flex; gap: var(--ui-s-3); overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; padding: 2px calc(50cqw - var(--wk-one) / 2); }
 .wk-strip::-webkit-scrollbar { display: none; }
 .wk-strip > figure { flex: 0 0 var(--wk-one); scroll-snap-align: center; }
+.wk-strip > .is-new > .wk-pic { box-shadow: 0 0 0 3px var(--ui-ok); animation: ui-fade .28s var(--ui-ease); }
 .wk-steps { display: flex; align-items: center; justify-content: center; gap: var(--ui-s-4); padding-top: var(--ui-s-2); }
 .wk-count { min-width: 9em; text-align: center; font-weight: 600; }
 .wk-step { display: grid; place-items: center; width: var(--ui-ctl); height: var(--ui-ctl); padding: 0; border: 1px solid var(--ui-line); border-radius: 50%; background: var(--ui-surface); color: var(--ui-ink); }
 .wk-step:focus-visible { border-radius: 50%; }
 .wk-step:disabled { opacity: .35; }
 .wk-talk { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--ui-s-5); align-content: start; }
-.wk-note { display: grid; gap: var(--ui-s-2); }
+/* What became of a note takes the place of the question above the box, next to the slide. */
+.wk-note { display: grid; grid-template: minmax(var(--ui-ctl), auto) auto / minmax(0, 1fr); align-items: center; }
+.wk-note > :is(label, .wk-state) { grid-area: 1 / 1; }
 .wk-note label { font-weight: 600; }
+.wk-note:has(> .wk-state:not(:empty)) > label { opacity: 0; pointer-events: none; }
+.wk-note > .wk-state:empty { pointer-events: none; }
 .wk-note textarea.ui-input { width: 100%; min-height: 72px; font-size: 16px; line-height: 1.6; resize: none; }
+.wk-say { position: relative; }
+.wk-say:has(.wk-do) textarea.ui-input { padding-inline-end: 60px; }
+.wk-do { position: absolute; inset-inline-end: 8px; bottom: 8px; display: grid; place-items: center; width: var(--ui-ctl); height: var(--ui-ctl); padding: 0; border: 0; border-radius: 50%; background: var(--ui-accent); color: var(--ui-accent-ink); transition: opacity var(--ui-t-fast) var(--ui-ease); }
+.wk-do:focus-visible { border-radius: 50%; }
+.wk-do:disabled, textarea:placeholder-shown + .wk-do { opacity: .35; }
+.wk-state { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--ui-s-2); color: var(--ui-ink-2); }
+.wk-state > p { display: flex; align-items: center; gap: var(--ui-s-2); }
+.wk-state .ui-i { flex: none; color: var(--ui-ok); }
+.wk-act { min-height: var(--ui-ctl); padding: 0 var(--ui-s-2); border: 0; background: none; color: var(--ui-accent-text); font-weight: 600; text-decoration: underline; text-underline-offset: 4px; }
 .wk-notes { display: grid; gap: var(--ui-s-2); }
 .wk-notes:empty { display: none; }
 .wk-notes li { display: flex; align-items: center; border-radius: var(--ui-r-2); background: var(--ui-accent-soft); color: var(--ui-accent-text); }
+.wk-notes li.is-done { background: var(--ui-ok-soft); color: var(--ui-ok); }
+.wk-notes li > .ui-i { flex: none; margin-inline-start: var(--ui-s-3); }
 .wk-jump { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; gap: 0 var(--ui-s-2); min-height: var(--ui-ctl); padding: var(--ui-s-2) var(--ui-s-3); border: 0; background: none; color: inherit; text-align: start; }
 .wk-jump span { overflow-wrap: anywhere; white-space: pre-wrap; }
 .wk-drop { flex: none; display: grid; place-items: center; width: var(--ui-ctl); height: var(--ui-ctl); padding: 0; border: 0; background: none; color: inherit; }
@@ -69,6 +85,15 @@
 .wk-words { display: grid; gap: var(--ui-s-3); padding: var(--ui-s-4); border-radius: var(--ui-r-3); background: var(--ui-surface); box-shadow: 0 0 0 1px var(--ui-line); }
 .wk-caption { white-space: pre-wrap; overflow-wrap: anywhere; }
 .wk-small { white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--ui-fs-small); color: var(--ui-muted); }
+
+/* ---- a phone's keyboard is up ---- */
+.wk.is-typing :is(.wk-head, .wk-steps) { display: none; }
+.wk.is-typing .wk-main { padding-block: var(--ui-s-2) 70vh; }
+.wk.is-typing .wk-post { gap: 0; }
+.wk.is-typing .wk-talk { gap: var(--ui-s-3); }
+.wk.is-typing .wk-strip { --wk-one: var(--wk-small); }
+.wk.is-typing[data-on="caption"] :is(.wk-slides, .wk-ask, .wk-notes, .wk-check, .wk-small, .wk-words > h2) { display: none; }
+.wk.is-typing[data-on="caption"] .wk-caption { max-height: calc(var(--wk-small) * 1.1); overflow-y: auto; }
 
 /* ---- after a change ---- */
 .wk-new { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--ui-s-8); }
@@ -101,6 +126,7 @@
 .wk-said { display: flex; align-items: center; justify-content: center; gap: var(--ui-s-2); font-weight: 600; color: var(--ui-ok); }
 .wk .ui-toasts { bottom: calc(92px + env(safe-area-inset-bottom, 0px)); }
 
+@media (max-height: 480px) { .wk.is-typing .wk-bar { display: none; } } /* a keyboard that makes the page shorter leaves no room for it */
 @media (min-width: 560px) {
   .wk-foot { display: flex; align-items: center; justify-content: space-between; }
   .wk-choice { flex: none; }
@@ -116,4 +142,4 @@
   .wk-slides { margin-inline: 0; position: sticky; top: var(--ui-s-4); align-self: start; }
   .wk-strip { --wk-one: min(78cqw, 48vh); }
 }
-@media (prefers-reduced-motion: reduce) { .wk-cover { transition: none; } .wk-cover:hover { transform: none; } }
+@media (prefers-reduced-motion: reduce) { .wk-strip > .is-new > .wk-pic { animation: none; } .wk-cover { transition: none; } .wk-cover:hover { transform: none; } }

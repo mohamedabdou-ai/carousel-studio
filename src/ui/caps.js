@@ -1,8 +1,8 @@
-/* ui/caps.js · artifact runtime capabilities (downloads, assets, sample, user, page self-publishing).
+/* ui/caps.js · artifact runtime capabilities (downloads, assets, sample, user, page self-publishing; on the week page sample, comments and db).
  * Names verified against runtime contract 0.2.88: the page self-publish namespace is "artifact"
  * (its former spelling "self" still resolves). Change a name here and nowhere else (CONTRACT 4.8). */
 
-var CAPABILITY_NAMES = { downloads: "downloads", assets: "assets", sample: "sample", user: "user", publish: "artifact" };
+var CAPABILITY_NAMES = { downloads: "downloads", assets: "assets", sample: "sample", user: "user", publish: "artifact", comments: "comments", db: "db" };
 var capCache = {};
 
 /** Resolve a capability namespace or null. Never rejects; may take up to 10 s outside a viewer, so callers must not block first paint on it. */

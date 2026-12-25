@@ -70,6 +70,11 @@ function t(key, params) {
 /** True when a key exists (credit-free builds drop the about.* keys). */
 function hasStr(key) { return !!uiStrings[key]; }
 
+/** What Claude is told a dialect is. */
+var DIALECT_NAMES = {
+  eg: "Egyptian Arabic (colloquial)", gulf: "white Gulf Arabic (understood across the GCC)", levant: "Levantine Arabic (colloquial)",
+  "msa-white": "simplified Modern Standard Arabic (white Arabic)", en: "English"
+};
 function uiLang() { return uiDialect === "en" ? "en" : "ar"; }
 function uiDir() { return uiDialect === "en" ? "ltr" : "rtl"; }
 

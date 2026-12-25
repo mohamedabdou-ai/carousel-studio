@@ -2,6 +2,13 @@
  "schemaVersion": 1,
  "dataVersion": "1.0.0",
  "strings": {
+  "week.after": {
+   "eg": "بقت إزاي؟",
+   "gulf": "كيف صارت؟",
+   "levant": "كيف صارت؟",
+   "msa-white": "كيف أصبحت؟",
+   "en": "See it now"
+  },
   "week.again": {
    "eg": "تعديل تاني",
    "gulf": "تعديل ثاني",
@@ -29,6 +36,13 @@
    "levant": "كل البوستات",
    "msa-white": "كل المنشورات",
    "en": "All posts"
+  },
+  "week.before": {
+   "eg": "كانت إزاي؟",
+   "gulf": "كيف كانت؟",
+   "levant": "كيف كانت؟",
+   "msa-white": "كيف كانت؟",
+   "en": "See it before"
   },
   "week.caption": {
    "eg": "الكابشن",
@@ -174,6 +188,34 @@
     "other": "{n} approved"
    }
   },
+  "week.do": {
+   "eg": "نفّذها",
+   "gulf": "نفّذها",
+   "levant": "نفّذها",
+   "msa-white": "نفّذها",
+   "en": "Do it"
+  },
+  "week.doing": {
+   "eg": "ثانية، بعدّلها…",
+   "gulf": "لحظة، أعدّلها…",
+   "levant": "لحظة، عم عدّلها…",
+   "msa-white": "لحظة، يجري التعديل…",
+   "en": "Changing it…"
+  },
+  "week.done": {
+   "eg": "اتعدّلت.",
+   "gulf": "تعدّلت.",
+   "levant": "تعدّلت.",
+   "msa-white": "تم التعديل.",
+   "en": "Done."
+  },
+  "week.done.less": {
+   "eg": "اتعدّلت على قد المكان الفاضي.",
+   "gulf": "تعدّلت على قد المكان الفاضي.",
+   "levant": "تعدّلت على قد المكان الفاضي.",
+   "msa-white": "تم التعديل بقدر المساحة المتاحة.",
+   "en": "Done, as far as there is room."
+  },
   "week.edit": {
    "eg": "عدّل",
    "gulf": "عدّل",
@@ -201,6 +243,13 @@
    "levant": "هيك تمام",
    "msa-white": "موافق على هذا",
    "en": "This is right"
+  },
+  "week.for-claude": {
+   "eg": "دي محتاجة Claude يشتغل عليها. هتتبعت مع ردّك.",
+   "gulf": "هذي تحتاج Claude يشتغل عليها. بتنرسل مع ردّك.",
+   "levant": "هيدي بدها Claude يشتغل عليها. رح تنبعت مع ردّك.",
+   "msa-white": "يحتاج هذا إلى عمل من Claude. سيصله مع ردّك.",
+   "en": "Claude has to work on this one. It goes with your answer."
   },
   "week.gone": {
    "eg": "سلايد {n} اتشال",
@@ -251,12 +300,26 @@
    "msa-white": "الشريحة التالية",
    "en": "Next slide"
   },
+  "week.no-room": {
+   "eg": "مفيش مكان ليها هنا. هتتبعت لـClaude مع ردّك.",
+   "gulf": "ما في مكان لها هنا. بتنرسل لـClaude مع ردّك.",
+   "levant": "ما في مكان إلها هون. رح تنبعت لـClaude مع ردّك.",
+   "msa-white": "لا مساحة لها هنا. ستصل إلى Claude مع ردّك.",
+   "en": "There is no room for it here. It goes to Claude with your answer."
+  },
   "week.noscript": {
    "eg": "الصفحة محتاجة JavaScript متفعّل.",
    "gulf": "الصفحة تحتاج تفعيل JavaScript.",
    "levant": "الصفحة بدها تفعيل JavaScript.",
    "msa-white": "تحتاج الصفحة إلى تفعيل JavaScript.",
    "en": "This page needs JavaScript."
+  },
+  "week.not-reached": {
+   "eg": "ماعرفتش أوصل لـClaude دلوقتي.",
+   "gulf": "ما قدرت أوصل لـClaude الحين.",
+   "levant": "ما قدرت أوصل لـClaude هلق.",
+   "msa-white": "تعذّر الوصول إلى Claude الآن.",
+   "en": "Claude could not be reached just now."
   },
   "week.note.caption": {
    "eg": "عايز تغيّر إيه في الكابشن؟",
@@ -266,6 +329,13 @@
    "en": "What should change in the caption?"
   },
   "week.note.hint": {
+   "eg": "اكتبها بكلامك، وشوفها على السلايد",
+   "gulf": "اكتبها بكلامك، وشوفها على السلايد",
+   "levant": "اكتبها بكلامك، وشوفها عالسلايد",
+   "msa-white": "اكتبها بكلماتك، وشاهدها على الشريحة",
+   "en": "In your own words, and watch the slide"
+  },
+  "week.note.hint.caption": {
    "eg": "اكتبها بكلامك",
    "gulf": "اكتبها بكلامك",
    "levant": "اكتبها بكلامك",
@@ -278,6 +348,13 @@
    "levant": "امسح ملاحظة {what}",
    "msa-white": "احذف ملاحظة {what}",
    "en": "Remove the note on {what}"
+  },
+  "week.note.sent": {
+   "eg": "وصلت لـClaude. الصفحة هتتحدّث لوحدها لما يخلّصها.",
+   "gulf": "وصلت لـClaude. الصفحة بتتحدّث لحالها لما يخلصها.",
+   "levant": "وصلت لـClaude. الصفحة رح تتحدّث لحالها بس يخلصها.",
+   "msa-white": "وصلت إلى Claude. ستتحدّث الصفحة عند الانتهاء.",
+   "en": "Claude has it. This page updates when it is done."
   },
   "week.note.slide": {
    "eg": "عايز تغيّر إيه في سلايد {n}؟",
@@ -299,6 +376,13 @@
    "levant": "صارت",
    "msa-white": "بعد",
    "en": "Now"
+  },
+  "week.now-please": {
+   "eg": "ابعتها دلوقتي",
+   "gulf": "أرسلها الحين",
+   "levant": "ابعتها هلق",
+   "msa-white": "أرسلها الآن",
+   "en": "Send it now"
   },
   "week.ok": {
    "eg": "تمام",
@@ -335,6 +419,13 @@
    "msa-white": "تراجعت عن موافقتي",
    "en": "I take back my approval"
   },
+  "week.reply.done": {
+   "eg": "تمام بعد تعديلاتي",
+   "gulf": "تمام بعد تعديلاتي",
+   "levant": "تمام بعد تعديلاتي",
+   "msa-white": "موافق بعد تعديلاتي",
+   "en": "approved with my changes"
+  },
   "week.reply.edit": {
    "eg": "تعديل",
    "gulf": "تعديل",
@@ -370,6 +461,34 @@
    "msa-white": "بقية الشرائح كما هي",
    "en": "The other slides are as they were"
   },
+  "week.retry": {
+   "eg": "جرّب تاني",
+   "gulf": "جرّب مرة ثانية",
+   "levant": "جرّب مرة تانية",
+   "msa-white": "أعد المحاولة",
+   "en": "Try again"
+  },
+  "week.send": {
+   "eg": "ابعت ردّك: {what}",
+   "gulf": "أرسل ردّك: {what}",
+   "levant": "ابعت ردّك: {what}",
+   "msa-white": "أرسل ردّك: {what}",
+   "en": "Send your answer: {what}"
+  },
+  "week.sending": {
+   "eg": "ثانية، بيتبعت…",
+   "gulf": "لحظة، ينرسل…",
+   "levant": "لحظة، عم ينبعت…",
+   "msa-white": "لحظة، يجري الإرسال…",
+   "en": "Sending…"
+  },
+  "week.sent": {
+   "eg": "ردّك وصل لـClaude. الصفحة هتتحدّث لوحدها.",
+   "gulf": "ردّك وصل لـClaude. الصفحة بتتحدّث لحالها.",
+   "levant": "ردّك وصل لـClaude. الصفحة رح تتحدّث لحالها.",
+   "msa-white": "وصل ردّك إلى Claude. ستتحدّث الصفحة من تلقاء نفسها.",
+   "en": "Claude has your answer. This page updates by itself."
+  },
   "week.slide": {
    "eg": "سلايد {n}",
    "gulf": "سلايد {n}",
@@ -397,6 +516,20 @@
    "levant": "محتوى الأسبوع",
    "msa-white": "محتوى الأسبوع",
    "en": "This week’s posts"
+  },
+  "week.tried": {
+   "eg": "اهي على السلايد.",
+   "gulf": "هذي هي على السلايد.",
+   "levant": "هيدي هي عالسلايد.",
+   "msa-white": "هذه هي على الشريحة.",
+   "en": "There it is on the slide."
+  },
+  "week.undo": {
+   "eg": "رجّعها",
+   "gulf": "رجّعها",
+   "levant": "رجّعها",
+   "msa-white": "تراجع",
+   "en": "Undo"
   },
   "week.unsent": {
    "eg": "اتسجّل تمام. ملاحظاتك على البوست ده مش هتتبعت.",

@@ -134,6 +134,13 @@ class Page(PageCase):
         self.assertEqual(self.data(page, "cs-week")["posts"][0]["gone"], [{"id": "s02", "n": 2, "was": first, "note": "احذفه"}, {"id": "s03", "n": 3}])
         self.assertIn(first, self.data(page, "cs-week-pictures"))
 
+    def test_the_page_knows_what_the_chat_did_with_the_last_answer(self):
+        row = {"v": "v0", "at": 1766685600000, "notes": {"s01": "أقصر", "s02": 5}, "secret": "x"}
+        shown = lambda row: self.data(self.built(self.post(**{"from": row})), "cs-week")["posts"][0].get("from")
+        self.assertEqual(shown(row), {"v": "v0", "at": 1766685600000, "notes": {"s01": "أقصر"}})
+        self.assertEqual(shown({"v": "v0", "at": 0}), {"v": "v0", "at": 0, "notes": {}}, "it heard nothing: all that was done there goes on")
+        self.assertEqual([shown(bad) for bad in ("v0", {"v": 5, "at": 1}, {"v": "v0", "at": "1"}, {"v": "v0", "at": True}, {"at": 1})], [None] * 5)
+
     def test_a_slide_that_did_not_change_is_not_called_new(self):
         first = self.data(self.built(self.post()), "cs-week")["posts"][0]["slides"][0]["pic"]
         post = self.post()
@@ -210,9 +217,30 @@ class Live(PageCase):
         self.assertEqual((week["slides"][0], "spec" in week), ({"id": "s01", "alt": "وصف s01"}, False))
         self.assertNotRegex(page, r"(?i)(src|href)=[\"']https?:")
 
-    def test_a_page_of_pictures_carries_no_engine(self):
+    def test_a_page_of_pictures_alone_carries_no_engine(self):
         page = self.built(self.post())
         self.assertEqual((self.chunks(page), [b for b in ("cs-week-live", "cs-presets", "cs-rules") if f'id="{b}"' in page]), (["week"], []))
+
+    def test_a_post_with_pictures_can_be_changed_on_the_page(self):
+        first = self.data(self.built(self.post()), "cs-week")["posts"][0]["slides"][0]["pic"]
+        post = self.post(source=self.live()["spec"])
+        post["slides"][0].update(file=self.picture("new one"), was=first)
+        page = self.built(post, round=2)
+        self.assertEqual(self.chunks(page), ["core", "art", "visual", "week"])
+        slides, live = self.data(page, "cs-week")["posts"][0]["slides"], self.data(page, "cs-week-live")
+        self.assertEqual([slides[0]["was"], {s["pic"] for s in slides} | {first}], [first, set(self.data(page, "cs-week-pictures"))], "it shows its pictures until something changes")
+        self.assertEqual((sorted(live["posts"]["w5-1"]), live["posts"]["w5-1"]["spec"]["slides"][1]["id"]), (["brand", "spec"], "s02"))
+        self.assertNotIn("SECRET", page)
+        self.assertNotIn(self.root.name, page)
+
+    def test_what_the_page_asks_the_host_for(self):
+        file = self.week(self.post(source=self.live()["spec"]))
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(BUILDER.main(["--week", str(file), "--brand", str(self.brand), "--no-validate", "--out", str(self.root / "week.html"), "--format", "json"]), 0)
+        asks = json.loads(out.getvalue())["capabilities"]
+        self.assertEqual(sorted(asks), ["comments", "db", "sample"], "to write in the chat, to keep the answers and to understand a note")
+        self.assertEqual({(r["read"], r["write"]) for r in asks["db"]["rules"]}, {("admin", "admin")}, "whoever only opens the page never reads the answers")
 
     def test_a_week_may_have_both(self):
         page = self.built(self.live(), self.post(slot="w5-2"))

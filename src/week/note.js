@@ -1,0 +1,150 @@
+/* week/note.js · a note on its way to the slide: understood while it is typed and shown on the slide at once, put to Claude when it takes some thought, undone
+ * with one tap. What only the chat can do stays in the box and goes there with the answer. */
+
+/** `on`: {answers, live, pages, store, link() the chat can be reached from here, send(slot), changed(slot, key) something about a post looks different}. */
+function noteTaker(on) {
+  var edits = on.pages ? slideEdits(on.pages) : null, answers = on.answers, trial = null, peek = "", jobs = {}, boxes = {}, turn = Promise.resolve(), typed = 0, alone = false;
+
+  function can(slot) { return !!(edits && on.live.posts[slot]); }
+  function done(slot) { return withChange(on.live.posts[slot].spec, changeOf(answers[slot].made)); }
+  function lastOf(slot, key) { return answers[slot].made.filter(function (m) { return m.key === key; }).pop(); }
+  function tried(slot, key) { return trial && trial.slot === slot && trial.key === key ? trial : null; }
+  function written(slot, key) { return tidy(answers[slot].notes[key]); }
+  function touched(slot, key) { tell(slot, key); on.changed(slot, key); }
+
+  /** What the page itself understands of a note: {change, move, less}, {no}, {back}, or null when it is for Claude. */
+  async function read(slot, key, note) {
+    var spec = done(slot), last = lastOf(slot, key), parts = await edits.parts(slot, spec, key), moves = readNote(note, parts, last && last.move);
+    if (!moves) return null;
+    if (moves === "back") return { back: true };
+    return Object.assign({ slot: slot, key: key, note: note, move: moves[moves.length - 1] }, await edits.move(slot, spec, key, moves));
+  }
+  /** Claude's turn: "" when it is done, or why it is not. */
+  async function ask(slot, key, note) {
+    var spec = done(slot), sample = alone ? null : await useCap("sample"), raw, change;
+    if (!sample || key === "caption" && !on.words(slot)) return "chat";
+    var parts = key === "caption" ? [] : await edits.parts(slot, spec, key), before = answers[slot].made.filter(function (m) { return m.key === key; }).map(function (m) { return m.note; });
+    try { raw = await sample.json(askText(spec, key, note, before, parts), { cache: false }); }
+    catch (e) {
+      alone = /^(?:not_granted|sampling_disabled|not_declared|capability_disabled|capability_removed)$/.test(e && e.code);
+      return alone ? "chat" : "failed";
+    }
+    change = readAnswer(raw, key, spec, parts.map(function (p) { return p.name; }), note);
+    if (!change) return "chat";
+    if (key !== "caption" && await edits.check(slot, spec, key, change)) return "room";
+    keepMade({ slot: slot, key: key, note: note, change: change });
+    return "";
+  }
+  async function carryOut(slot, key) {
+    var id = slot + " " + key, note = written(slot, key), how = "", got;
+    if (!note || jobs[id] === "doing") return;
+    typed++;
+    if (tried(slot, key) && trial.note === note) return settle();
+    trial = null;
+    jobs[id] = "doing";
+    touched(slot, key);
+    try {
+      got = key === "caption" ? null : await read(slot, key, note);
+      if (got && got.back) { delete answers[slot].notes[key]; undo(slot, key); }
+      else if (got && got.change) keepMade(got);
+      else if (got) how = got.no === "gone" ? "chat" : "room";
+      else how = await (turn = turn.then(function () { return ask(slot, key, note).catch(function (e) { reportError("note", e); return "chat"; }); }));
+    } catch (e) { reportError("note", e); how = "chat"; }
+    if (how) jobs[id] = how; else delete jobs[id];
+    touched(slot, key);
+  }
+  /** While they type: what the page understands stands on the slide before the note is finished. */
+  function listen(slot, key) {
+    var mine = ++typed;
+    if (tried(slot, key)) { trial = null; touched(slot, key); }
+    if (!can(slot) || key === "caption") return;
+    setTimeout(async function () {
+      var note = written(slot, key), got = mine === typed && note ? await guardAsync("note", function () { return read(slot, key, note); }, null) : null;
+      if (mine !== typed || !got || !got.change) return;
+      trial = got;
+      peek = "";
+      touched(slot, key);
+    }, 350);
+  }
+
+  function keepMade(one) {
+    var a = answers[one.slot], entry = { key: one.key, note: one.note, change: one.change, at: Math.max(Date.now(), (a.at || 0) + 1) };      // after everything the chat was told
+    if (one.move) entry.move = one.move;
+    if (one.less) entry.less = true;
+    a.made.push(entry);
+    a.ok = false;
+    delete a.notes[one.key];
+    delete jobs[one.slot + " " + one.key];
+    peek = "";
+    on.store.keep(one.slot);
+    touched(one.slot, one.key);
+  }
+  /** What stands on the slide is meant: they went on without pressing anything. */
+  function settle() {
+    var one = trial;
+    trial = null;
+    if (one && written(one.slot, one.key) === one.note) keepMade(one);
+  }
+  function undo(slot, key) {
+    var a = answers[slot], at = a.made.lastIndexOf(lastOf(slot, key));
+    typed++;
+    if (tried(slot, key)) { trial = null; delete a.notes[key]; } else if (at >= 0) { a.made.splice(at, 1); a.ok = false; }
+    peek = "";
+    on.store.keep(slot);
+    touched(slot, key);
+  }
+
+  /* ---- the box ---- */
+  function grow(area) { area.style.height = "auto"; area.style.height = area.scrollHeight + 2 + "px"; }
+  function act(label, fn) { return h("button", { type: "button", class: "wk-act", onmousedown: function (e) { e.preventDefault(); }, onclick: fn }, label); }
+  function tell(slot, key) {
+    var id = slot + " " + key, box = boxes[id], job = jobs[id], last = lastOf(slot, key);
+    if (!box || !box.area.isConnected && box.shown) return;
+    if (box.area.value !== (answers[slot].notes[key] || "")) { box.area.value = answers[slot].notes[key] || ""; grow(box.area); }
+    box.area.readOnly = job === "doing";
+    if (box.go) box.go.disabled = job === "doing";
+    clear(box.state);
+    function say(mark, what) { box.state.append(h("p", null, mark, h("span", { html: bidi(t(what)) }))); box.state.append.apply(box.state, Array.prototype.slice.call(arguments, 2).filter(Boolean)); }
+    var back = act(t("week.undo"), function () { undo(slot, key); });
+    if (job === "doing") say(h("span", { class: "ui-spinner" }), "week.doing");
+    else if (tried(slot, key)) say(icon("circle-check"), "week.tried", back);
+    else if (job === "failed") say(null, "week.not-reached", act(t("week.retry"), function () { carryOut(slot, key); }));
+    else if (job === "sent") say(icon("circle-check"), "week.note.sent");
+    else if (job) say(null, job === "room" ? "week.no-room" : "week.for-claude", on.link() ? act(t("week.now-please"), function () { on.send(slot); }) : null);
+    else if (last) say(icon("circle-check"), last.less ? "week.done.less" : "week.done", act(t(peek === id ? "week.after" : "week.before"), function () { peek = peek === id ? "" : id; touched(slot, key); }), back);
+  }
+  function box(slot, key, label) {
+    var id = uid("note"), able = can(slot) && (key !== "caption" || on.words(slot)), calm = !!(window.matchMedia && window.matchMedia("(pointer: coarse)").matches);
+    var area = h("textarea", { class: "ui-input", id: id, rows: 2, maxlength: 600, enterkeyhint: "send", placeholder: t(able && key !== "caption" ? "week.note.hint" : "week.note.hint.caption"), value: answers[slot].notes[key] || "" });
+    var go = able ? h("button", { type: "button", class: "wk-do", "aria-label": t("week.do"), onmousedown: function (e) { e.preventDefault(); }, onclick: run }, icon("arrow-up")) : null;
+    function run() { carryOut(slot, key); if (calm) area.blur(); }
+    area.addEventListener("input", function () {
+      var a = answers[slot];
+      if (tidy(area.value)) { a.notes[key] = area.value; a.ok = false; } else delete a.notes[key];
+      delete jobs[slot + " " + key];
+      grow(area);
+      on.store.keep(slot, true);
+      listen(slot, key);
+      touched(slot, key);
+    });
+    area.addEventListener("keydown", function (e) { if (able && e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); run(); } });
+    area.addEventListener("blur", function () { if (tried(slot, key)) settle(); });
+    var one = boxes[slot + " " + key] = { area: area, go: go, state: h("div", { class: "wk-state", role: "status" }) };
+    requestAnimationFrame(function () { grow(area); one.shown = true; });
+    tell(slot, key);
+    return h("div", { class: "wk-note" }, h("label", { for: id, html: bidi(label) }), one.state, h("div", { class: "wk-say" }, area, go));
+  }
+
+  return {
+    box: box, settle: settle, undo: undo, done: done, can: can,
+    /** All that was done to a post here, with the note that is being typed. */
+    change: function (slot) { return changeOf(answers[slot].made.concat(trial && trial.slot === slot ? [trial] : [])); },
+    /** They asked to see this slide, or the caption, as it was. */
+    before: function (slot, key) { return peek === slot + " " + key; },
+    busy: function (slot) { return Object.keys(jobs).some(function (id) { return jobs[id] === "doing" && id.indexOf(slot + " ") === 0; }); },
+    /** A note is written that the page has not carried out. */
+    waits: function (slot) { return Object.keys(answers[slot].notes).some(function (key) { return written(slot, key) && !tried(slot, key); }); },
+    drop: function (slot, key) { typed++; trial = tried(slot, key) ? null : trial; delete answers[slot].notes[key]; delete jobs[slot + " " + key]; on.store.keep(slot); touched(slot, key); },
+    sent: function (slot) { Object.keys(answers[slot].notes).forEach(function (key) { if (written(slot, key)) { jobs[slot + " " + key] = "sent"; tell(slot, key); } }); }
+  };
+}

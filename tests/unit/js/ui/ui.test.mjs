@@ -172,7 +172,7 @@ test("both chunks load and publish the contract surface", () => {
     assert.equal(typeof ui[name], "function", name);
   }
   assert.equal(typeof ui.brandBook.mount, "function");
-  assert.deepEqual(plain(ui.CAPABILITY_NAMES), { downloads: "downloads", assets: "assets", sample: "sample", user: "user", publish: "artifact" });
+  assert.deepEqual(plain(ui.CAPABILITY_NAMES), { downloads: "downloads", assets: "assets", sample: "sample", user: "user", publish: "artifact", comments: "comments", db: "db" });
   assert.deepEqual(Object.keys(ui._.screens).sort(), ["about", "copy", "export", "motion", "preview"]);
 });
 

@@ -16,5 +16,5 @@ function startWeek(app) {
 
 CS.week = {
   start: startWeek,
-  _pure: { startAnswers: startAnswers, keptAnswers: keptAnswers, heard: heard, answerOf: answerOf, tally: tally, summary: summary, replyText: replyText, changesOf: changesOf, newWords: newWords, loadUiStrings: loadUiStrings, setUiDialect: setUiDialect }
+  _pure: { startAnswers: startAnswers, keptAnswers: keptAnswers, heard: heard, answerOf: answerOf, tally: tally, summary: summary, replyText: replyText, changesOf: changesOf, newWords: newWords, readNote: readNote, movedParts: movedParts, changeOf: changeOf, withChange: withChange, readAnswer: readAnswer, askText: askText, loadUiStrings: loadUiStrings, setUiDialect: setUiDialect }
 };

@@ -214,6 +214,38 @@ test('the creator\'s identity', { concurrency: 4 }, async t => {
       }
     });
 
+    await t.test('words go up alone, at their size, and stop at the corners of the page', async () => {
+      const rows = await page.evaluate(async looks => {
+        const rows = [], up = (name, y) => ({ [name]: { y } });
+        for (const { name, brand, spec, ids } of looks) {
+          const list = spec.slides[ids.indexOf('menu-a:least') + 1], cover = { ...spec.slides[0], headline: 'ليه عجينتك مش بتخمر حتى لما تسيبها يوم كامل', sub: 'والحل في خطوة واحدة' };
+          const draw = async (slide, place, frozen, mode = 'export') => {
+            const post = { ...spec, slides: [{ ...slide, visual: { ...slide.visual, ...(place && { place }) } }, slide === cover ? list : cover], ...(frozen ? { frozen } : {}) };
+            const r = await CS.core.render.slide(post, brand, 0, { mode, useFrozen: !!frozen }), top = r.el.getBoundingClientRect().top, head = r.el.querySelector('.cs-content :is([data-slot="headline"], [data-slot="title"])');
+            const under = r.el.querySelector('.cs-content :is([data-slot="sub"], [data-slot^="items.0."])');
+            const out = { lines: CS.core.fit.measureLines(head).rects.map(b => Math.round(b.y)), under: Math.round(under.getBoundingClientRect().top - top), size: r.fit.slots[head.dataset.slotKey].fontPx, box: Math.round(head.getBoundingClientRect().top - top), frozen: mode === 'export' && !frozen && CS.core.freeze.capture([r], post, CS.core.resolve.post(post, brand)) };
+            r.el.remove();
+            return out;
+          };
+          for (const [kind, slide, field] of [['cover', cover, 'headline'], ['list', list, 'title']]) {
+            const was = await draw(slide), part = await draw(slide, up(field, -20)), far = await draw(slide, up(field, -390)), last = was.lines.length;
+            rows.push({ name: name + ' ' + kind, was, part, far, again: await draw(slide, up(field, -20), part.frozen), edit: await draw(slide, up(field, -20), null, 'edit'), plain: await draw(slide, null, null, 'edit'),
+              line: last > 1 && await draw(slide, up(field + '-' + last, -20)) });
+          }
+        }
+        return rows;
+      }, looks.slice(0, 5));
+      for (const { name, was, part, far, again, edit, plain, line } of rows) {
+        const same = r => [r.under, r.size], room = Math.max(0, was.box - 156);
+        assert.deepEqual([part.lines, ...same(part)], [was.lines.map(y => y - Math.min(20, room)), ...same(was)], name + ': the title alone');
+        assert.deepEqual([far.box, ...same(far)], [was.box - room, ...same(was)], name + ': as far as the corners');
+        assert.deepEqual([again.lines, ...same(again)], [part.lines, ...same(part)], name + ': approved');
+        assert.deepEqual([edit.box, ...same(edit)], [plain.box - Math.min(20, room), ...same(plain)], name + ': while it is edited');
+        if (line) assert.deepEqual([line.lines, ...same(line)], [was.lines.map((y, i) => i === was.lines.length - 1 ? y - 20 : y), ...same(was)], name + ': its last line alone');
+      }
+      assert.ok(rows.filter(r => r.line).length >= 5 && rows.some(r => r.was.box > 176), 'enough to say so');
+    });
+
     await t.test('a creator\'s own look draws the topic on its cover itself, once', async () => {
       const rows = await page.evaluate(async looks => {
         const rows = [], cover = { id: 's01', n: 1, type: 'cover', headline: 'ليه عجينتك\nمش بتخمر؟', visual: { anchor: { kind: 'icon', icon: 'croissant' } } };

@@ -467,6 +467,15 @@ class Posts(WeekCase):
             self.put(folder / "spec.json", {"id": folder.name, "brand": {"slug": "raihan"}, "slides": slides})
         return 0, {"exit": 0}, ""
 
+    def merge(self, target, fields):
+        for key, value in fields.items():
+            if value is None:
+                target.pop(key, None)
+            elif isinstance(value, dict) and isinstance(target.get(key), dict):
+                self.merge(target[key], value)
+            else:
+                target[key] = value
+
     def hook(self, words):
         """spec_edit.py, on a spec too small for the real one."""
         spec, out = Path(words[words.index("--spec") + 1]), {}
@@ -474,8 +483,8 @@ class Posts(WeekCase):
         file = json.loads(Path(words[words.index("--file") + 1]).read_text(encoding="utf-8")) if "--file" in words else None
         slides = {s["id"]: s for s in data["slides"]}
         if words[0] == "apply":
-            for key, value in file["post"].items():
-                data[key] = {**data.get(key, {}), **value} if key == "ext" else value
+            for target, fields in [(data, file.get("post", {})), *((slides[sid], fields) for sid, fields in file.get("slides", {}).items())]:
+                self.merge(target, fields)
         elif words[0] == "log":
             data.setdefault("ext", {}).setdefault("teamLog", []).append({"k": words[1], "t": words[2]})
         elif words[0] == "proof" and file is None:
@@ -1008,6 +1017,16 @@ class Answers(Posts):
         self.put(folder / "publish" / "card.json", {"code": "c-" + folder.name, "at": "2026-12-25T10:00:00Z", "text":
                  f"الحساب: @raihan.coffee\nالكابشن (20 حرف):\n{caption}\nالهاشتاجات (2): {self.TAGS}\nأول كومنت: «أهلًا»\n{alt}\nقول «انشر»"})
 
+    def shipped(self):
+        """Every post exported and checked, and nothing shown yet."""
+        self.read_by_editor()
+        for folder in self.folders:
+            self.ship(folder)
+        for slot in self.slots:
+            self.call("mark", "--slot", slot, "--status", "exported")
+        self.answers.update({"build_studio": self.page, "review_sheet.mjs": {"covers": 4}, "publish_kit": self.kit_says, "spec_edit": self.signs})
+        self.ran.clear()
+
     def reshape(self, n, order):
         """The slides of a post in another order, or fewer of them: every picture has another number on it."""
         spec = self.spec(n)
@@ -1065,13 +1084,7 @@ class Showing(Answers):
 
     def setUp(self):
         super().setUp()
-        self.read_by_editor()
-        for folder in self.folders:
-            self.ship(folder)
-        for slot in self.slots:
-            self.call("mark", "--slot", slot, "--status", "exported")
-        self.answers.update({"build_studio": self.page, "review_sheet.mjs": {"covers": 4}, "publish_kit": self.kit_says, "spec_edit": self.signs})
-        self.ran.clear()
+        self.shipped()
 
     def test_the_page_shows_what_will_go_out(self):
         self.assertEqual(self.call("open")[1]["next"], "page")
@@ -1376,6 +1389,263 @@ class Showing(Answers):
                 self.assertTrue(week.R.clock(one, {"time": f"{hour:02}:00"}).endswith(week.R.SAY[dialect]["clock"][part]))
 
 
+def place(slide, **parts):
+    return {"slides": {slide: {"visual": {"place": {part: {"y": y} for part, y in parts.items()}}}}}
+
+
+class Changed(Answers):
+    """The creator writes under a slide and the page does it there and then: the same change is made in the post, and what they said yes to stays approved."""
+
+    AT = 1766685600000
+    PACK = {"firstLine": "أول سطر", "body": "الكلام كله", "cta": "احفظه", "hashtags": ["#قهوة", "#بن"]}
+    DOWN = ("s01", "نزل الرسمة شوية", place("s01", media=48), 1)
+    TITLE = ("s03", "خليه سؤال", {"slides": {"s03": {"title": "عنوان تاني؟"}}}, 2)
+    SHORT = ("caption", "شيل آخر سطر", {"post": {"captionPack": {"body": "كلام أقصر"}}}, 3)
+
+    def setUp(self):
+        super().setUp()
+        for n in range(4):
+            spec = self.spec(n)
+            spec["captionPack"] = dict(self.PACK)
+            spec["slides"][2].update(title="عنوان", body="كلام")
+            self.put(self.folders[n] / "spec.json", spec)
+        self.shipped()
+        self.nothing_wrong()
+        self.answers.update(publish_kit=self.kit_says, spec_edit=self.signs)
+        self.show()
+
+    def ship(self, folder, pictures=None, **more):
+        """Its pictures and its caption as this post has them."""
+        spec = json.loads((folder / "spec.json").read_text(encoding="utf-8"))
+        pack = spec.get("captionPack") or self.PACK
+        super().ship(folder, {s["id"]: json.dumps({k: v for k, v in s.items() if k != "n"}, ensure_ascii=False) for s in spec["slides"]} | (pictures or {}),
+                     caption="\n\n".join(pack[k] for k in ("firstLine", "body", "cta")) + "\n", **more)
+
+    def rounds(self):
+        return json.loads((self.folder / "page.json").read_text(encoding="utf-8"))["rounds"]
+
+    def kept(self, n, *made, at=9, v=None):
+        """What the page keeps about a post: (slide, note, change, when) for each thing they did."""
+        return {"v": v or self.rounds()[-1]["posts"][self.slots[n]]["v"], "ok": True, "notes": {}, "at": self.AT + at,
+                "made": [{"key": key, "note": note, "change": change, "at": self.AT + when} for key, note, change, when in made]}
+
+    def sent(self, *answers, number=1, whole=True):
+        """The text the page sends, of (post, answer, what it keeps, note lines)."""
+        def base36(n):
+            return base36(n // 36) + "0123456789abcdefghijklmnopqrstuvwxyz"[n % 36] if n else ""
+        name = lambda key: "الكابشن" if key == "caption" else f"سلايد {int(key[1:])}"
+        lines, marks, data = [], [], {}
+        for n, said, row, *notes in answers:
+            made = row["made"] if row and said in ("ok", "edit") else []
+            lines += [("الأحد 27", "الثلاثاء 29", "الأربعاء 30", "الخميس 31")[n] + ": " + ("تمام بعد تعديلاتي" if made and said == "ok" else {"ok": "تمام", "edit": "تعديل", "back": "رجعت في موافقتي", "?": "لسه"}[said])]
+            lines += [f"✓ {name(m['key'])}: {m['note']}" for m in made] + notes
+            marks.append(f"{self.slots[n]}={said}" + ("+" + base36(row["at"]) if row and said in ("ok", "edit") else ""))
+            if made:
+                data[self.slots[n]] = {k: row[k] for k in ("v", "at", "made")}
+        text = "ردّي على محتوى الأسبوع (27 إلى 31 ديسمبر):\n\n" + "\n".join(lines) + f"\n\n[2026-12-26 #{number}] " + " ".join(marks)
+        return text + ("\n" + json.dumps(data, ensure_ascii=False, separators=(",", ":")) if data and whole else "")
+
+    def exported(self, *days):
+        """The export and the check that follow a change."""
+        for n in days:
+            self.ship(self.folders[n])
+            self.call("mark", "--slot", self.slots[n], "--status", "exported")
+
+    def status(self, n):
+        return next(s["status"] for s in self.plan()["slots"] if s["id"] == self.slots[n])
+
+    def test_what_they_changed_on_the_page_is_made_in_the_post_and_stays_approved(self):
+        code, got, err = self.answer(self.sent((0, "ok", self.kept(0, self.DOWN, self.TITLE, self.SHORT)), (1, "ok", None), (2, "?", None), (3, "?", None)))
+        self.assertEqual((code, err, got["made"], got["approved"], got["next"]), (0, "", ["sun"], [self.slots[1]], "finish"), got)
+        self.assertEqual({"edits", "moved", "older", "also"} & set(got), set())
+        self.assertIn("بحط تعديلاتك دلوقتي في الأحد 27.", got["say"])
+        slides, pack = {s["id"]: s for s in self.spec(0)["slides"]}, self.spec(0)["captionPack"]
+        self.assertEqual((slides["s01"]["visual"], slides["s03"]["title"], slides["s03"]["body"], pack["body"], pack["cta"]), ({"place": {"media": {"y": 48}}}, "عنوان تاني؟", "كلام", "كلام أقصر", "احفظه"))
+        self.assertEqual((self.status(0), {name for name, _ in self.approvals}), ("designed", {self.folders[1].name}), "nothing is approved before it is made")
+        self.assertNotIn("notes", self.rounds()[0]["posts"][self.slots[0]], "a note that is done already never has its page made again")
+        self.exported(0)
+        self.approvals.clear()
+        got = self.show()
+        self.assertEqual([(p.get("approved"), p.get("changed")) for p in got["posts"]], [(True, None), (True, None), (None, None), (None, None)])
+        self.assertEqual(sorted(self.approvals), [(self.folders[0].name, "design"), (self.folders[0].name, "script")])
+        self.assertTrue(got["say"].startswith("اتسجلت موافقتك على الأحد 27."), got["say"])
+        self.assertIn("لسه من غير رد: الأربعاء 30، الخميس 31.", got["say"])
+        self.assertNotIn("أسبوعك جاهز", got["say"])
+        page = self.drawn()["posts"][0]
+        self.assertEqual((page["ok"], [s["id"] for s in page["slides"] if s.keys() & {"was", "changed", "fresh"}], page["from"]["at"]), (True, [], self.AT + 9))
+        got = self.call("find", "--day", "sun")[1]
+        self.assertEqual((got["approved"], "card" in got), (True, False), "they saw this on the page")
+
+    def test_when_all_is_approved_the_page_has_nothing_to_ask(self):
+        self.answer(self.sent((0, "ok", self.kept(0, self.DOWN)), (1, "ok", None), (2, "ok", None), (3, "ok", None)))
+        self.exported(0)
+        got = self.show()
+        self.assertEqual((got["next"], got["say"]), ("publish", "اتسجلت موافقتك على الأحد 27.\n\nقول «انشر بوست الأحد 27» وقت ما تحب."))
+
+    def test_what_comes_out_otherwise_is_shown_again(self):
+        """The check may ask for a shorter word: then it is not what they said yes to."""
+        self.answer(self.sent((0, "ok", self.kept(0, self.DOWN, self.TITLE)), (1, "?", None), (2, "?", None), (3, "?", None)))
+        spec = self.spec(0)
+        spec["slides"][2]["title"] = "عنوان"
+        self.put(self.folders[0] / "spec.json", spec)
+        self.exported(0)
+        self.approvals.clear()
+        got = self.show()
+        self.assertEqual((got["posts"][0], self.approvals), ({"slot": self.slots[0], "day": "الأحد 27", "changed": ["s01"]}, []))
+        self.assertEqual([(u["where"], u["note"]) for u in got["undone"]], [("s03", "خليه سؤال")])
+        self.assertEqual([s["note"] for s in self.drawn()["posts"][0]["slides"] if s.get("was")], ["نزل الرسمة شوية"], "beside what they wrote")
+
+    def test_the_change_is_read_from_the_pages_data(self):
+        row = self.kept(0, self.DOWN, self.TITLE)
+        said = self.sent((0, "ok", row), whole=False)
+        code, _, err = self.answer(said)
+        self.assertEqual((code, "w-20261226" in err, "--data" in err), (66, True, True))
+        data = self.root / "data.txt"
+        lines = lambda *rows: data.write_text("\n".join(json.dumps({"notice": "data", "id": slot, "data": one, "version": 1}, ensure_ascii=False) for slot, one in rows), encoding="utf-8")
+        for older in (dict(row, at=row["at"] - 1), dict(row, v="another")):
+            lines((self.slots[0], older))
+            self.assertEqual(self.answer(said, ["--data", data])[0], 66, "what they sent is newer than this")
+        data.write_text("{not json", encoding="utf-8")
+        self.assertEqual(self.answer(said, ["--data", data])[0], 65)
+        self.assertNotIn("visual", self.spec(0)["slides"][0])
+        more = dict(row, at=row["at"] + 50, made=[*row["made"], {"key": "s02", "note": "لسه بيكتب", "change": place("s02", title=20), "at": row["at"] + 40}])
+        lines((self.slots[1], self.kept(1, self.DOWN)), (self.slots[0], more))
+        code, got, err = self.answer(said, ["--data", data])
+        self.assertEqual((code, err, got["made"], got.get("open")), (0, "", ["sun"], None), "a post sent alone says nothing about the others")
+        self.assertNotIn("visual", self.spec(0)["slides"][1], "what they did after they sent this comes with the next answer")
+        self.assertNotIn("visual", self.spec(1)["slides"][0], "nobody sent that one")
+        self.exported(0)
+        self.assertTrue(self.show()["posts"][0]["approved"])
+        folder = self.root / "data"
+        self.put(folder / f"{self.slots[0]}.json", dict(more, v=self.rounds()[-1]["posts"][self.slots[0]]["v"], at=self.AT + 99))
+        self.assertEqual(self.answer(self.sent((0, "ok", self.kept(0, self.DOWN, at=90)), number=2, whole=False), ["--data", folder])[0], 0, "one file for each post")
+
+    def test_an_answer_that_lost_a_change_is_not_a_yes(self):
+        """They took one back after they had sent it: the data no longer has all that the answer names."""
+        row = self.kept(0, self.DOWN, self.TITLE)
+        said = self.sent((0, "ok", row), whole=False)
+        row.update(made=row["made"][:1], at=self.AT + 20)
+        data = self.put(self.root / "data.json", {"id": self.slots[0], "data": row})
+        self.assertEqual(self.answer(said, ["--data", data])[1]["made"], ["sun"])
+        self.exported(0)
+        self.assertEqual(self.show()["posts"][0], {"slot": self.slots[0], "day": "الأحد 27", "changed": ["s01"]})
+
+    def test_a_second_answer_takes_the_place_of_the_first(self):
+        """They go on after they sent it, while the first change is being made."""
+        self.answer(self.sent((0, "ok", self.kept(0, self.DOWN, self.TITLE, self.SHORT))))
+        before = json.loads(json.dumps(self.spec(0)))
+        again = self.sent((0, "ok", self.kept(0, self.DOWN, self.TITLE, self.SHORT)))
+        self.ran.clear()
+        self.assertEqual((self.answer(again)[1]["made"], self.calls("spec_edit", "apply"), self.spec(0)), (["sun"], [], before), "the same answer again changes nothing")
+        lower = ("s01", "كمان", place("s01", **{"headline-2": 28}), 20)
+        self.assertEqual(self.answer(self.sent((0, "ok", self.kept(0, lower, self.SHORT, at=30))))[1]["made"], ["sun"])
+        slides = {s["id"]: s for s in self.spec(0)["slides"]}
+        self.assertEqual((slides["s01"]["visual"], slides["s03"]["title"], self.spec(0)["captionPack"]["body"]), ({"place": {"headline-2": {"y": 28}}}, "عنوان", "كلام أقصر"))
+        self.exported(0)
+        self.assertTrue(self.show()["posts"][0]["approved"])
+
+    def test_what_they_took_back_goes_from_the_post(self):
+        was = self.spec(0)
+        self.answer(self.sent((0, "ok", self.kept(0, self.DOWN, self.TITLE, self.SHORT))))
+        code, got, _ = self.answer(self.sent((0, "ok", self.kept(0, at=30))))
+        self.assertEqual((code, got["made"], self.spec(0)), (0, ["sun"], was))
+        self.exported(0)
+        self.assertTrue(self.show()["posts"][0]["approved"], "the post as it was at first, which is what they saw last")
+
+    def test_an_approval_taken_back_before_the_change_is_made(self):
+        self.answer(self.sent((0, "ok", self.kept(0, self.DOWN))))
+        self.assertIn("لغيت موافقتك على الأحد 27.", self.answer(self.sent((0, "back", None)))[1]["say"])
+        self.exported(0)
+        self.approvals.clear()
+        self.assertEqual((self.show()["posts"][0].get("changed"), self.approvals), (["s01"], []))
+
+    def test_changes_and_notes_on_one_post(self):
+        self.answers["identity"] = {"pages": []}
+        code, got, _ = self.answer(self.sent((0, "edit", self.kept(0, self.TITLE), "- سلايد 5: ارسم ميزان")))
+        self.assertEqual((code, got.get("made"), got["next"]), (0, None, "edit"))
+        self.assertEqual([(n["slide"], n["note"]) for n in got["edits"][0]["notes"]], [("s05", "ارسم ميزان")], "only what is left to do")
+        self.assertEqual((self.spec(0)["slides"][2]["title"], self.status(0)), ("عنوان تاني؟", "exported"))
+        self.assertEqual(self.call("find", "--day", "sun")[1]["edits"][0]["notes"][0]["note"], "ارسم ميزان")
+        spec = self.spec(0)
+        spec["slides"][4]["media"] = {"slot": "photo", "assetId": "draw-9"}
+        self.put(self.folders[0] / "spec.json", spec)
+        self.exported(0)
+        got = self.show()
+        self.assertEqual((got["posts"][0].get("approved"), got["posts"][0]["changed"], got.get("undone")), (None, ["s03", "s05"], None))
+        self.assertEqual([s["note"] for s in self.drawn()["posts"][0]["slides"] if s.get("was")], ["خليه سؤال", "ارسم ميزان"])
+        self.assertEqual(self.drawn()["posts"][0]["from"], {"v": self.rounds()[0]["posts"][self.slots[0]]["v"], "at": self.AT + 9, "notes": {"s05": "ارسم ميزان"}},
+                         "the page knows what of its own data is done")
+
+    def test_an_answer_from_the_page_before(self):
+        """The page they have open is still the one before: what was done already is not asked for again, and what is new is done on the post as it is now."""
+        first = self.kept(0, self.DOWN)
+        self.answer(self.sent((0, "ok", first), (1, "edit", self.kept(1), "- سلايد 3: أقصر")))
+        spec = self.spec(1)
+        spec["slides"][2]["title"] = "أقصر"
+        self.put(self.folders[1] / "spec.json", spec)
+        self.exported(0, 1)
+        self.assertEqual(self.show()["round"], 2)
+        code, got, _ = self.answer(self.sent((0, "ok", first), (1, "edit", dict(self.kept(1), v=self.rounds()[0]["posts"][self.slots[1]]["v"]), "- سلايد 3: أقصر"), (2, "ok", None)))
+        self.assertEqual((code, got["approved"], got["open"], {"moved", "older", "edits", "made"} & set(got)), (0, [self.slots[0], self.slots[2]], [self.slots[1]], set()), "sent again with one answer more")
+        self.approvals.clear()
+        self.ran.clear()
+        lower = ("s01", "كمان", place("s01", **{"headline-2": 28}), 20)
+        old = self.rounds()[0]["posts"]
+        later = self.sent((0, "ok", self.kept(0, self.DOWN, lower, at=30, v=old[self.slots[0]]["v"])), (1, "edit", self.kept(1, at=30, v=old[self.slots[1]]["v"]), "- سلايد 3: أقصر", "- سلايد 5: كبّر الرقم"))
+        code, got, _ = self.answer(later)
+        self.assertEqual((code, got["made"], [n["note"] for n in got["edits"][0]["notes"]], got.get("moved")), (0, ["sun"], ["كبّر الرقم"], None))
+        self.assertEqual(self.spec(0)["slides"][0]["visual"], {"place": {"media": {"y": 48}, "headline-2": {"y": 28}}})
+        self.exported(0)
+        self.assertEqual((self.show()["posts"][0].get("changed"), self.approvals), (["s01"], []), "they have not seen the two together")
+
+    def test_a_page_made_before_the_export_loses_nothing(self):
+        self.answers["identity"] = {"pages": []}
+        self.answer(self.sent((0, "edit", self.kept(0, self.TITLE), "- سلايد 5: ارسم ميزان")))
+        self.assertEqual((self.show()["round"], self.drawn()["posts"][0].get("from")), (1, None), "the same pictures: its change waits for the export")
+        code, got, _ = self.answer(self.sent((0, "ok", self.kept(0, self.SHORT, at=30))))
+        self.assertEqual((code, got["made"], got.get("moved")), (0, ["sun"], None))
+        self.assertEqual((self.spec(0)["slides"][2]["title"], self.spec(0)["captionPack"]["body"]), ("عنوان", "كلام أقصر"), "the title was put back on the page")
+        self.exported(0)
+        self.assertTrue(self.show()["posts"][0]["approved"])
+
+    def test_a_yes_to_the_page_before_is_no_yes_to_what_was_done_since(self):
+        self.answer(self.sent((1, "edit", self.kept(1), "- سلايد 3: أقصر")))
+        spec, seen = self.spec(1), self.rounds()[0]["posts"][self.slots[1]]["v"]
+        spec["slides"][2]["title"] = "أقصر"
+        self.put(self.folders[1] / "spec.json", spec)
+        self.exported(1)
+        self.show()
+        self.assertEqual(self.answer(self.sent((1, "ok", self.kept(1, at=20, v=seen))))[1]["moved"], [self.slots[1]], "they said yes to the title that was there")
+        lower = ("s01", "نزلها", place("s01", media=28), 25)
+        self.assertEqual(self.answer(self.sent((1, "ok", self.kept(1, lower, at=30, v=seen))))[1]["made"], ["tue"])
+        self.exported(1)
+        self.assertEqual((self.show()["posts"][1].get("approved"), self.approvals), (None, []))
+
+    def test_only_words_and_places_come_from_the_page(self):
+        spec = self.spec(0)
+        spec["slides"][2].update(items=[{"title": "صف", "icon": "ruler"}, {"title": "صف تاني"}], cta={"kind": "save", "text": "احفظه"}, free={"html": "x", "from": "list-a:0"})
+        self.put(self.folders[0] / "spec.json", spec)
+        self.exported(0)
+        self.show()
+        was, slide = self.spec(0), lambda **fields: {"slides": {"s03": fields}}
+        for bad in ({"slides": {"s99": {"title": "x"}}}, slide(free={"html": "<b>x</b>"}), slide(title=5), slide(title=None), slide(body=None), slide(title=" "), slide(number={"value": "9"}),
+                    slide(items=[{"title": "صف"}]), slide(items=[{"title": "صف", "icon": "x"}, {"title": "صف تاني"}]), slide(cta={"kind": "send", "text": "x"}), slide(visual={"anchor": {"kind": "none"}}),
+                    {"post": {"ext": {"openNotes": []}}}, {"post": {"captionPack": {"alt": ["x"]}}}, {"post": {"captionPack": {"hashtags": "x"}}}, {"approvals": {}}):
+            with self.subTest(bad):
+                code, got, _ = self.answer(self.sent((0, "ok", self.kept(0, ("s03", "غيّرها", bad, 1))), number=2))
+                self.assertEqual((code, [p["slot"] for p in got["problems"]], self.spec(0)), (1, [self.slots[0]], was))
+        good = slide(items=[{"title": "صف", "icon": "ruler", "text": "وكلام"}, {"title": "تاني"}], cta={"kind": "save", "text": "خليه عندك"})
+        self.assertEqual(self.answer(self.sent((0, "ok", self.kept(0, ("s03", "غيّرها", good, 1))), number=2))[1]["made"], ["sun"])
+
+    def test_a_post_that_changed_meanwhile_gives_the_notes_back(self):
+        row = self.kept(0, self.DOWN)
+        spec = self.spec(0)
+        spec["slides"][0]["headline"] = "غلاف تاني"
+        self.put(self.folders[0] / "spec.json", spec)
+        got = self.answer(self.sent((0, "ok", row)))[1]
+        self.assertEqual((got["moved"], [(n["slide"], n["note"]) for n in got["older"][0]["notes"]], self.spec(0)), ([self.slots[0]], [("s01", "نزل الرسمة شوية")], spec))
+
+
 class Drawn(Answers):
     """The same week where no browser can export it (the Claude app, Cowork): the page draws the slides, and each post goes out from its own page."""
 
@@ -1503,6 +1773,19 @@ class Drawn(Answers):
         got = self.answer(self.pasted("ok", "ok", "ok", "?", number=2))[1]
         self.assertEqual([p["slot"] for p in got["pages"]], [self.slots[2]])
         self.assertIn("ده بوست الأربعاء 30 في صفحته", got["say"])
+
+    def test_what_they_changed_on_the_page_needs_no_export(self):
+        self.show()
+        change = {"slides": {"s03": {"visual": {"place": {"title": {"y": 28}}}}}, "post": {"captionPack": {"cta": "جرّبه"}}}
+        row = {"v": json.loads((self.folder / "page.json").read_text(encoding="utf-8"))["rounds"][0]["posts"][self.slots[0]]["v"], "at": 1766685600000, "made": [{"key": "s03", "note": "نزله", "change": change, "at": 1766685600000}]}
+        said = self.pasted("ok", "?", "?", "?").replace("الأحد 27: تمام", "الأحد 27: تمام بعد تعديلاتي\n✓ سلايد 3: نزله").replace("=ok", "=ok+mjlqzpc0") + "\n" + json.dumps({self.slots[0]: row})
+        code, got, err = self.answer(said)
+        self.assertEqual((code, err, got["made"], got["next"], "pages" in got), (0, "", ["sun"], "finish", False), got)
+        self.assertEqual(self.call("check", "--day", "sun")[0], 0)
+        got = self.show()
+        self.assertEqual((got["posts"][0].get("approved"), [Path(p["file"]).name for p in got["pages"]]), (True, ["studio.html"]))
+        self.assertIn("ده بوست الأحد 27 في صفحته", got["say"])
+        self.assertEqual(self.calls("publish_kit"), [])
 
     def test_back_on_a_computer_it_has_pictures_again(self):
         self.show()

@@ -355,6 +355,11 @@ function t(key, params) {
 /** True when a key exists (credit-free builds drop the about.* keys). */
 function hasStr(key) { return !!uiStrings[key]; }
 
+/** What Claude is told a dialect is. */
+var DIALECT_NAMES = {
+  eg: "Egyptian Arabic (colloquial)", gulf: "white Gulf Arabic (understood across the GCC)", levant: "Levantine Arabic (colloquial)",
+  "msa-white": "simplified Modern Standard Arabic (white Arabic)", en: "English"
+};
 function uiLang() { return uiDialect === "en" ? "en" : "ar"; }
 function uiDir() { return uiDialect === "en" ? "ltr" : "rtl"; }
 
@@ -610,11 +615,11 @@ function meter(count, soft, hard) {
 }
 
   /* ---- file: caps.js ---- */
-/* ui/caps.js · artifact runtime capabilities (downloads, assets, sample, user, page self-publishing).
+/* ui/caps.js · artifact runtime capabilities (downloads, assets, sample, user, page self-publishing; on the week page sample, comments and db).
  * Names verified against runtime contract 0.2.88: the page self-publish namespace is "artifact"
  * (its former spelling "self" still resolves). Change a name here and nowhere else (CONTRACT 4.8). */
 
-var CAPABILITY_NAMES = { downloads: "downloads", assets: "assets", sample: "sample", user: "user", publish: "artifact" };
+var CAPABILITY_NAMES = { downloads: "downloads", assets: "assets", sample: "sample", user: "user", publish: "artifact", comments: "comments", db: "db" };
 var capCache = {};
 
 /** Resolve a capability namespace or null. Never rejects; may take up to 10 s outside a viewer, so callers must not block first paint on it. */
@@ -1873,10 +1878,6 @@ var REGEN_INSTRUCTIONS = {
   example: "Replace the most abstract sentence with one concrete, believable example the audience would recognise. Do not invent statistics.",
   number: "Use a concrete figure ONLY if the slide, its sources or the neighbouring slides already contain one. Never invent a number. If there is none, sharpen the claim instead.",
   "lighter-dialect": "Rewrite in a lighter, more widely understood register (closer to white Arabic), keeping the voice and the meaning."
-};
-var DIALECT_NAMES = {
-  eg: "Egyptian Arabic (colloquial)", gulf: "white Gulf Arabic (understood across the GCC)", levant: "Levantine Arabic (colloquial)",
-  "msa-white": "simplified Modern Standard Arabic (white Arabic)", en: "English"
 };
 var TEXT_LIMITS = { kicker: 120, headline: 240, sub: 240, title: 160, body: 400, bridge: 120, attribution: 80, bullet: 200, label: 40, side: 240, cta: 160 };
 

@@ -12,7 +12,8 @@
   week.py check  --brand B [--day sun,tue] [--host app|cowork]   is each post ready to send, and do the neighbours differ. On those two
                                               hosts no browser can export: the page draws the slides itself
   week.py page   --brand B                    the page the creator reviews the week on, one picture of its covers, and what to say with them
-  week.py reply  --brand B --file F           what the creator answered: the text the page copies, or their words from the chat as JSON
+  week.py reply  --brand B --file F [--data D]   what the creator answered: the text of the page, with the page's data when they changed a post
+                                              there, or their words from the chat as JSON
   week.py budget --brand B [--day sun] WORDS  the same team_budget.py command on every open post: dispatch ROLE, round fix, clock wait
   week.py mark   --brand B (--slot ID | --day sun) --status scripted|designed|exported|posted [--studio-url URL]
   week.py find   --brand B --day sun          the post of that day, and what publishing it needs
@@ -160,6 +161,14 @@ class Week:
             out = {}
         said = re.findall(r"(?m)^cs-error: E_[A-Z0-9_]+: (.+)$", run.stderr) or run.stderr.strip().splitlines()
         return run.returncode, out if isinstance(out, dict) else {}, (said or [""])[-1]
+
+    def edit(self, slot: dict, command: str, data, *more) -> tuple[int, dict, str]:
+        """One spec_edit.py command on a post that reads a file."""
+        with tempfile.TemporaryDirectory() as temp:
+            file = Path(temp) / "edit.json"
+            paths.write_json(file, data)
+            code, out, why = self.tool("carousel-create", "spec_edit", command, "--spec", self.post(slot) / "spec.json", "--brand", self.file, "--file", file, *more)
+        return code, out, (why or f"spec_edit.py ended with {code}") if code > 2 else ""
 
     # ---- plans
     def path(self, period: str) -> Path:
@@ -912,20 +921,11 @@ def write_post(week: Week, slot: dict, style: str | None) -> list[str]:
     return keep_hook(week, slot, post)
 
 
-def edit_post(week: Week, slot: dict, command: str, data, *more) -> tuple[int, dict, str]:
-    """One spec_edit.py command that reads a file."""
-    with tempfile.TemporaryDirectory() as temp:
-        file = Path(temp) / "edit.json"
-        paths.write_json(file, data)
-        code, out, why = week.tool("carousel-create", "spec_edit", command, "--spec", week.post(slot) / "spec.json", "--brand", week.file, "--file", file, *more)
-    return code, out, (why or f"spec_edit.py ended with {code}") if code > 2 else ""
-
-
 def keep_hook(week: Week, slot: dict, post: dict) -> list[str]:
     """The headline the creator chose and the two beside it, on the post's own record."""
     ref = lambda n, h, title: {"id": f"h{n}", "family": h["family"], "cover": title, **({"templateId": h["hook"]} if h.get("hook") else {})}
     hook = dict(ref(1, slot, flat(slot["title"])), alternates=[ref(n, o, o["title"]) for n, o in enumerate(slot.get("others") or [], 2)])
-    wrong = edit_post(week, slot, "apply", {"post": {"hook": hook}})[2] if post.get("hook") != hook else ""
+    wrong = week.edit(slot, "apply", {"post": {"hook": hook}})[2] if post.get("hook") != hook else ""
     return [wrong] if wrong else []
 
 
@@ -1070,7 +1070,7 @@ def correct(week: Week, slot: dict, answer) -> tuple[list[str], list[str]]:
         left = ["VETO from the editor, and no line named"]
     changed = []
     if ready:
-        _, out, wrong = edit_post(week, slot, "proof", ready)
+        _, out, wrong = week.edit(slot, "proof", ready)
         if wrong:
             return [wrong, *left], []
         changed = out.get("changed") or []
@@ -1250,7 +1250,7 @@ def sign_log(week: Week, slot: dict) -> list[str]:
     want = [{"k": k, "t": t[:160]} for k, t in want.items()]
     ext, found = spec.get("ext") or {}, findings(week.post(slot))
     change = {**({"teamLog": want} if ext.get("teamLog") != want else {}), **({"openNotes": []} if ext.get("openNotes") and found is not None and not said(found, "FIX") else {})}
-    wrong = edit_post(week, slot, "apply", {"post": {"ext": change}})[2] if change else ""
+    wrong = week.edit(slot, "apply", {"post": {"ext": change}})[2] if change else ""
     return [wrong] if wrong else []
 
 
@@ -1372,7 +1372,7 @@ def cmd_reply(week: Week, args) -> tuple[int, dict]:
     if any(r["from"] == on_page for r in week.weeks()):
         args.week = week.only = on_page     # the page they answered says which week it showed
     record = week.need_record()
-    return R.reply(week, record, week.slots(record["from"], record["to"]), args.file)
+    return R.reply(week, record, week.slots(record["from"], record["to"]), args.file, args.data)
 
 
 def cmd_mark(week: Week, args) -> tuple[int, dict]:
@@ -1449,6 +1449,7 @@ def parser() -> argparse.ArgumentParser:
     g.set_defaults(run=cmd_page, long=True)
     a = commands.add_parser("reply", parents=[common, of], help="record what the creator answered")
     a.add_argument("--file", type=Path, required=True, help="the text they pasted, or " + R.FORM.replace("%", "%%"))
+    a.add_argument("--data", type=Path, metavar="FILE", help="the page's own data, for posts that were changed on the page itself: its documents, one JSON object on each line")
     a.set_defaults(run=cmd_reply, long=True)
     u = commands.add_parser("budget", parents=[common, some], help="one team_budget.py command on every open post")
     u.add_argument("words", nargs="+", help="its command, e.g. dispatch cs-arabic-editor")

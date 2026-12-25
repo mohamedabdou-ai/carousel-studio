@@ -1030,6 +1030,9 @@ for (const [label, viewport] of [["phone", { width: 390, height: 844 }], ["deskt
 
 /* ---- the page a week of posts is reviewed on ---- */
 const sideways = (page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+const unstamped = (answer) => answer.replace(/(=(?:ok|edit))\+[a-z0-9]{8}(?= |$)/g, "$1");         // when each post was answered
+/** The phone's keyboard goes away: the slide is big again and the rest of the page is back. */
+const putAway = async (page) => { await page.evaluate(() => document.activeElement.blur()); await page.waitForFunction(() => !document.querySelector(".is-typing")); };
 for (const [label, viewport] of [["phone", { width: 390, height: 844 }], ["desktop", { width: 1280, height: 860 }]]) {
   await scenario(`${label}: the week: approve one post, write on a slide and on the caption of the other, copy the answer`, viewport, async (page) => {
     await page.addInitScript(() => Object.defineProperty(navigator, "clipboard", { value: { writeText: async (text) => { window.__copied = text; } } }));
@@ -1044,7 +1047,7 @@ for (const [label, viewport] of [["phone", { width: 390, height: 844 }], ["deskt
     if (await sideways(page) > 1) throw new Error("the post is wider than the screen");
     const on = (n) => page.waitForFunction((want) => new RegExp("(^|\\D)" + want + " ").test(document.querySelector(".wk-count").innerText), n);
     await on(1);
-    if (label === "phone") await page.locator(".wk-step").nth(1).click();
+    if (label === "phone") { await putAway(page); await page.locator(".wk-step").nth(1).click(); }
     else { await page.locator(".wk-strip").focus(); await page.keyboard.press("ArrowLeft"); }      // the next slide is on the left of an Arabic page
     await on(2);
     await page.locator(".wk-ask textarea").fill("كبّر الرقم\nوخليه أحمر");
@@ -1057,7 +1060,7 @@ for (const [label, viewport] of [["phone", { width: 390, height: 844 }], ["deskt
     await page.waitForSelector(".wk-card");
     await page.locator(".wk-bar button").click();
     await page.waitForSelector(".wk-said");
-    eq(await page.evaluate(() => window.__copied), ["ردّي على محتوى الأسبوع (27 إلى 29 ديسمبر):", "", "الأحد 27: تمام", "الثلاثاء 29: تعديل", "- سلايد 2: كبّر الرقم", "  وخليه أحمر",
+    eq(unstamped(await page.evaluate(() => window.__copied)), ["ردّي على محتوى الأسبوع (27 إلى 29 ديسمبر):", "", "الأحد 27: تمام", "الثلاثاء 29: تعديل", "- سلايد 2: كبّر الرقم", "  وخليه أحمر",
       "- الكابشن: شيل آخر سطر", "", "[2026-12-26 #1] w5-1=ok w5-2=edit"].join("\n"), "the answer");
   });
   await scenario(`${label}: the week after a change: it opens on what was and what is, one word approves it`, viewport, async (page) => {
@@ -1070,7 +1073,7 @@ for (const [label, viewport] of [["phone", { width: 390, height: 844 }], ["deskt
     await page.locator(".wk-bar button").first().click();
     await page.waitForSelector(".wk-card");
     await page.locator(".wk-bar button").click();
-    eq((await page.evaluate(() => window.__copied)).split("\n").pop(), "[2026-12-26 #2] w5-1=ok w5-2=ok", "the answer names this round");
+    eq(unstamped(await page.evaluate(() => window.__copied)).split("\n").pop(), "[2026-12-26 #2] w5-1=ok w5-2=ok", "the answer names this round");
   });
   if (realEngine) await scenario(`${label}: the week without an export: the page draws the slides, and none of its own rules reach them`, viewport, async (page) => {
     const drawn = () => page.waitForFunction(() => document.querySelector(".wk-pic .ui-frame-in > *") && !document.querySelector(".is-loading"));
@@ -1110,6 +1113,79 @@ for (const [label, viewport] of [["phone", { width: 390, height: 844 }], ["deskt
     eq([await page.locator(".wk-strip .wk-pic").count(), await page.locator(".is-failed").count()], [8, 0], "every slide is drawn");
     eq(await page.locator(".wk-strip .wk-pic").nth(3).getAttribute("aria-label"), "سلايد 4", "a drawn slide is a picture with its description");
     eq(await touched(), [], "the page restyles a slide of the post");
+  });
+  if (realEngine) await scenario(`${label}: the week: a note changes the slide while it is typed, Claude does what takes thought, one tap sends the answer`, viewport, async (page) => {
+    await page.addInitScript(() => { window.__onNote = (note) => (/سؤال/.test(note) ? { change: { title: "أداة ==الكتابة==؟" } } : /أقصر/.test(note) ? { change: { cta: "احفظ البوست." } } : { chat: true }); });
+    const open = async (mock) => { await page.goto(base + "/week-live.html?mock=" + mock + "#w5-2"); await page.waitForSelector(".wk-post"); await page.waitForFunction(() => !document.querySelector(".is-loading")); };
+    const slide = (n) => page.locator(".wk-strip > figure").nth(n - 1), state = (where = ".wk-ask") => page.locator(where + " .wk-state");
+    const high = () => slide(1).evaluate((f) => { const a = f.querySelector(".ui-frame").getBoundingClientRect(), b = f.querySelector('[data-slot="headline"]').getBoundingClientRect(); return Math.round((b.top - a.top) / a.width * 1080); });
+    const stands = async (want, what) => { for (let i = 0; i < 40 && await high() !== want; i++) await page.waitForTimeout(50); eq(await high(), want, what); };
+    const done = (where) => state(where).getByText("اتعدّلت.").waitFor({ timeout: 8000 });
+    const go = async (n) => { for (let i = 1; i < n; i++) { await page.locator(".wk-step").nth(1).click(); await page.waitForFunction((want) => document.querySelector(".wk-count").innerText.includes(want + " من"), i + 1); } };
+    await open("week");
+    const was = await high();
+    await page.locator(".wk-ask textarea").click();
+    if (label === "phone") {
+      const low = await page.evaluate(() => [document.querySelector(".wk-ask textarea").getBoundingClientRect().bottom, document.querySelector(".wk-strip .wk-pic").getBoundingClientRect().height]);
+      if (low[0] > 400 || low[1] < 200) throw new Error("the keyboard covers the box, or the slide above it is too small: " + low);
+    }
+    await page.keyboard.type("نزّل العنوان شوية");
+    await page.waitForSelector(".wk-strip > .is-new");                                           // nothing was pressed yet
+    await page.waitForTimeout(200);
+    const now = await high();
+    if (now - was < 14 || now - was > 60) throw new Error(`the title went from ${was} to ${now}`);
+    eq(await page.evaluate(() => Object.keys(window.__db).length ? window.__db["w-20261226/w5-2"].made || [] : []), [], "a note in the making is not an answer yet");
+    await page.keyboard.press("Enter");
+    await done();
+    eq(await page.locator(".wk-notes li").allInnerTexts().then((all) => all.map((x) => x.replace(/\s+/g, " "))), ["سلايد 1 نزّل العنوان شوية"], "what was done is listed");
+    if (label === "phone") await page.waitForFunction(() => !document.querySelector(".is-typing"));
+    await state().getByText("كانت إزاي؟").click();
+    await page.waitForFunction(() => !document.querySelector(".wk-strip > .is-new"));
+    await stands(was, "the slide as it was");
+    await state().getByText("بقت إزاي؟").click();
+    await page.waitForSelector(".wk-strip > .is-new");
+    await stands(now, "and as it is");
+    await go(4);
+    await page.locator(".wk-ask textarea").fill("خلي العنوان سؤال");
+    await page.keyboard.press("Enter");
+    await done();
+    eq(await slide(4).locator(".f-title").innerText().then((x) => x.replace(/\s+/g, " ").trim()), "أداة الكتابة؟", "Claude's words stand on the slide");
+    await page.locator(".wk-words textarea").fill("خلي السطر الأخير أقصر");
+    await page.keyboard.press("Enter");
+    await done(".wk-words");
+    eq(await page.locator(".wk-caption mark").allInnerTexts(), ["البوست."], "the new words of the caption");
+    await page.locator(".wk-ask textarea").fill("عايز صورة غير دي");
+    await page.keyboard.press("Enter");
+    await state().getByText("ابعتها دلوقتي").click();
+    await state().getByText("وصلت لـClaude.").waitFor();
+    const first = await page.evaluate(() => window.__sent);
+    eq([first.length, /^- سلايد 4: عايز صورة غير دي$/m.test(first[0].text), /\] w5-2=edit\+[a-z0-9]+$/.test(first[0].text)], [1, true, true], "that note is in the chat: " + first[0].text);
+    await page.locator(".wk-notes li").nth(2).locator(".wk-drop").click();                        // they changed their mind about it
+    if (label === "phone") await putAway(page);
+    await page.locator(".wk-bar button").click();
+    await page.waitForSelector(".wk-card");
+    eq(await page.locator('.wk-card[data-slot="w5-2"] .wk-tag').innerText(), "اتعدّل", "the cover says it was changed");
+    await page.locator(".wk-bar button").click();
+    await page.waitForSelector(".wk-said");
+    const [all, row] = await page.evaluate(() => [window.__sent[1], window.__db["w-20261226/w5-2"]]), last = all.text.split("\n").pop();
+    eq([all.threadId, /^\[2026-12-26 #2\] w5-1=ok w5-2=ok\+[a-z0-9]+$/.test(last), parseInt(last.split("+")[1], 36) === row.at], ["t1", true, true], "the answer names the change in the page's data: " + all.text);
+    eq([row.ok, row.made.map((m) => m.key), row.made[1].change], [true, ["s01", "s04", "caption"], { slides: { s04: { title: "أداة ==الكتابة==؟" } } }], "the data the chat reads");
+    if (await sideways(page) > 1) throw new Error("the covers are wider than the screen");
+    // The same page for somebody who may only look at it: nothing is written to its data, so the copied answer carries the change itself.
+    await page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); });
+    await page.addInitScript(() => Object.defineProperty(navigator, "clipboard", { value: { writeText: async (text) => { window.__copied = text; } } }));
+    await open("week,viewer");
+    await page.locator(".wk-ask textarea").fill("نزّل العنوان شوية");
+    await page.keyboard.press("Enter");
+    await done();
+    if (label === "phone") await page.waitForFunction(() => !document.querySelector(".is-typing"));
+    await page.locator(".wk-bar button").click();
+    await page.waitForSelector(".wk-card");
+    await page.locator(".wk-bar button").click();
+    await page.waitForFunction(() => window.__copied);
+    const lines = (await page.evaluate(() => window.__copied)).split("\n"), said = JSON.parse(lines.pop());
+    eq([Object.keys(said), said["w5-2"].made.map((m) => [m.key, m.note, m.change]), parseInt(lines.pop().split("+")[1], 36)],
+      [["w5-2"], [["s01", "نزّل العنوان شوية", { slides: { s01: { visual: { place: { headline: { y: row.made[0].change.slides.s01.visual.place.headline.y } } } } } }]], said["w5-2"].at], "the copied answer");
   });
 }
 

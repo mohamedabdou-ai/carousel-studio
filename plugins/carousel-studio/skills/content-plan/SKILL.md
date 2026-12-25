@@ -8,7 +8,7 @@ description: "Makes a whole week of Arabic Instagram posts from one message (top
 
 | They say | Do |
 |---|---|
-| «اعمل محتوى الأسبوع», «جهّزلي بوستات الأسبوع», «سوّ لي محتوى الأسبوع», «بدّي بوستات الأسبوع», "make this week's posts" · «كمّل الأسبوع» · «انشر بوست الأحد» · a pasted answer that starts «ردّي على محتوى الأسبوع» | The posts themselves. Read `references/week.md` and follow it from the step it names; nothing below applies |
+| «اعمل محتوى الأسبوع», «جهّزلي بوستات الأسبوع», «سوّ لي محتوى الأسبوع», «بدّي بوستات الأسبوع», "make this week's posts" · «كمّل الأسبوع» · «انشر بوست الأحد» · an answer, pasted or a comment on the page, that starts «ردّي على محتوى الأسبوع» | The posts themselves. Read `references/week.md` and follow it from the step it names; nothing below applies |
 | «خطة الأسبوع», «أفكار محتوى للأسبوع», «خطة الشهر», «جدول نشر» | A plan: dates and ideas, no posts. This page |
 
 You turn a brand, a goal and a posting rhythm into **`plan-YYYY-MM.json`**: dated slots, each with a pillar, an intent (save, send, reach, sell), a suggested architecture, hook family and call to action, and an occasion where one applies. A slot starts a post: «اعمله دلوقتي» hands it to `carousel-create`. The plan is a scaffold that rotates sensibly; you and the user then angle each slot.

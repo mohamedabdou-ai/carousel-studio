@@ -1,15 +1,13 @@
 /* week/view.js · what the creator sees: every cover with «تمام» and «عدّل», one post with its slides and notes, and, after a change, what is new. */
 
 function mountWeek(app, data) {
-  var week = data.week, brand = data.brand || {}, store = "cs-week:" + week.week;
-  var kept = guard("kept answers", function () { return JSON.parse(local.get(store, "null")); }, null);
-  var answers = startAnswers(week, kept), view = { name: "all" }, copied = false, gridTop = 0;
-  /** A slide as it is now or, with `old`, as the creator saw it before: its picture, or drawn here when the post has none. */
-  var slideOf = function (post, slide, alt, old) { return picture(old ? slide.was : slide.pic, alt); };
-  if (data.live) slideOf = liveSlides(data.live, slideOf);
+  var week = data.week, brand = data.brand || {}, answers = {}, view = { name: "all" }, gridTop = 0, refill = {};
+  var pages = data.live ? liveSlides(data.live) : null, store = answerStore(week, answers, news);
+  var told = "", chat = null, link = "", thread = "", place = null;      // told: what became of the answer; chat: the page can write to Claude in the chat, while link is "available"
+  var notes = noteTaker({ answers: answers, live: data.live, pages: pages, store: store, link: linked, send: send, words: ownWords, changed: changed });
   var head = h("header", { class: "wk-head" }), main = h("main", { class: "wk-main" }), bar = h("footer", { class: "wk-bar" });
 
-  function keep() { local.set(store, JSON.stringify(keptAnswers(week, answers))); copied = false; }
+  function keep(slot) { store.keep(slot); told = ""; }
   function postOf(slot) { return week.posts.filter(function (p) { return p.slot === slot; })[0]; }
   function said(slot) { return answerOf(answers[slot]); }
   function text(tag, cls, words) { return h(tag, { class: cls, html: bidi(words) }); }
@@ -17,6 +15,19 @@ function mountWeek(app, data) {
     return h("button", { type: "button", class: "ui-btn ui-btn--" + kind + " ui-btn--lg", onclick: fn }, glyph ? icon(glyph) : null, h("span", { html: bidi(label) }));
   }
   function picture(id, alt) { return h("img", { class: "wk-pic", src: data.pictures[id], alt: alt || "", draggable: "false" }); }
+  /** What a change made here did to one slide, or null. */
+  function touched(slot, id) { var all = notes.can(slot) && !notes.before(slot, id) ? notes.change(slot).slides : null; return all && all[id] || null; }
+  /** A slide as it is now or, with `old`, as the creator saw it before: its picture, or drawn here when it has none or something was changed here. */
+  function slideOf(post, slide, alt, old) {
+    var slot = post.slot, now = old ? null : touched(slot, slide.id), pic = old ? slide.was : slide.pic, own = notes.can(slot) && data.live.posts[slot], one = {};
+    if (!own || !now && data.pictures[pic]) return picture(pic, alt);
+    one[slide.id] = now || {};
+    return pages.frame(slot, withChange(old ? own.old : own.spec, { slides: one }), slide.id, alt, slot + " " + slide.id + (old ? " old" : JSON.stringify(one)));
+  }
+  /** `calm`: the slide is being worked on, and stands still. */
+  function shown(post, slide, calm) { return slide.clip && !calm && !still() && !touched(post.slot, slide.id) ? moving(slide) : slideOf(post, slide, slide.alt); }
+  /** The page can change the caption: it puts it together from its parts just as it will be posted. */
+  function ownWords(slot) { return notes.can(slot) && CS.core.spec.assembleCaption(data.live.posts[slot].spec) === (postOf(slot).caption || {}).text; }
   function still() { return !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches); }
   /** The cover as it will be posted: it moves. Its picture stands in wherever it may not play. */
   function moving(slide) {
@@ -29,19 +40,25 @@ function mountWeek(app, data) {
 
   /* ---- answers ---- */
   function approve(slot, on) {
-    var a = answers[slot], notes = a.notes;
-    a.ok = on;
-    if (on && noteKeys(postOf(slot)).some(function (k) { return tidy(notes[k]); })) toast(t("week.unsent"), "info");
-    keep();
+    notes.settle();
+    answers[slot].ok = on;
+    if (on && notes.waits(slot)) toast(t("week.unsent"), "info");
+    keep(slot);
   }
-  function writeNote(slot, key, value) {
-    var a = answers[slot];
-    if (tidy(value)) { a.notes[key] = value; a.ok = false; } else delete a.notes[key];
-    keep();
+  /** A slide, the caption or the answers of a post are not what the page shows any more. */
+  function changed(slot, key) {
+    var post = postOf(slot);
+    told = "";
+    if (view.name === "all") { if (refill[slot]) refill[slot](); }
+    else if (view.name === "post" && view.slot === slot) { if (key === "caption") drawWords(post); else paint(post, noteKeys(post).indexOf(key)); drawNotes(post); }
+    drawBar();
   }
+  /** The same post was answered on another device. */
+  function news(slot) { if (view.name === "post" && view.slot === slot && !/^(?:TEXTAREA)$/.test((document.activeElement || {}).tagName || "")) draw(); else if (view.name === "all") changed(slot); }
 
   /* ---- moving between the pages: the address keeps the post, so the phone's back button returns to the covers ---- */
   function go(next, focus) {
+    notes.settle();
     if (view.name === "all") gridTop = window.scrollY || 0;
     view = next;
     draw();
@@ -73,13 +90,13 @@ function mountWeek(app, data) {
   }
   function card(post) {
     var slot = post.slot, box = h("li", { class: "wk-card", dataset: { slot: slot } });
-    (function fill() {
+    (refill[slot] = function fill() {
       clear(box).append(
         h("button", { type: "button", class: "wk-cover", "aria-label": t("week.open", { day: post.day }) + ": " + post.title, onclick: function () { openPost(slot); } },
           slideOf(post, post.slides[0], "")),
-        h("div", { class: "wk-foot" }, h("h2", { class: "wk-day" }, h("span", { html: bidi(post.day) }), changesOf(post) ? h("span", { class: "wk-tag" }, t("week.edited")) : null), post.when ? text("p", "wk-when", post.when) : null, h("div", { class: "wk-acts" },
+        h("div", { class: "wk-foot" }, h("h2", { class: "wk-day" }, h("span", { html: bidi(post.day) }), changesOf(post) || answers[slot].made.length ? h("span", { class: "wk-tag" }, t("week.edited")) : null), post.when ? text("p", "wk-when", post.when) : null, h("div", { class: "wk-acts" },
           choice(post, "ok", t("week.ok"), "check", function () { approve(slot, said(slot) !== "ok"); again("ok"); }),
-          choice(post, "edit", t("week.edit"), "pencil", function () { answers[slot].ok = false; keep(); openPost(slot, 0, true); }))));
+          choice(post, "edit", t("week.edit"), "pencil", function () { answers[slot].ok = false; keep(slot); openPost(slot, 0, true); }))));
       function again(v) { fill(); drawBar(); box.querySelector('[data-v="' + v + '"]').focus(); }
     })();
     return box;
@@ -90,24 +107,35 @@ function mountWeek(app, data) {
   }
 
   /* ---- one post ---- */
-  function noteBox(post, key, label) {
-    var id = uid("note"), area = h("textarea", { class: "ui-input", id: id, rows: 2, maxlength: 600, placeholder: t("week.note.hint"), value: answers[post.slot].notes[key] || "" });
-    area.addEventListener("input", function () { grow(area); writeNote(post.slot, key, area.value); drawNotes(post); drawBar(); });
-    requestAnimationFrame(function () { grow(area); });
-    return h("div", { class: "wk-note" }, h("label", { for: id, html: bidi(label) }), area);
-  }
-  function grow(area) { area.style.height = "auto"; area.style.height = area.scrollHeight + 2 + "px"; }
+  /** All that was asked about a post: what is done already, with a tick, and what goes to Claude. */
   function drawNotes(post) {
-    var list = main.querySelector(".wk-notes"), notes = answers[post.slot].notes;
+    var list = main.querySelector(".wk-notes"), a = answers[post.slot];
     if (!list) return;
     clear(list);
     noteKeys(post).forEach(function (key, i) {
-      if (!tidy(notes[key])) return;
-      var name = key === "caption" ? t("week.caption") : t("week.slide", { n: i + 1 });
-      list.append(h("li", null,
-        h("button", { type: "button", class: "wk-jump", onclick: function () { if (key === "caption") main.querySelector(".wk-words textarea").focus(); else show(i); } }, text("b", "", name), text("span", "", tidy(notes[key]))),
-        h("button", { type: "button", class: "wk-drop", "aria-label": t("week.note.remove", { what: name }), onclick: function () { writeNote(post.slot, key, ""); go(view); } }, icon("x"))));
+      var name = key === "caption" ? t("week.caption") : t("week.slide", { n: i + 1 }), mine = a.made.filter(function (m) { return m.key === key; });
+      function row(note, done, drop) {
+        list.append(h("li", { class: done ? "is-done" : "" }, done ? icon("check") : null,
+          h("button", { type: "button", class: "wk-jump", onclick: function () { if (key === "caption") main.querySelector(".wk-words textarea").focus(); else show(i); } }, text("b", "", name), text("span", "", tidy(note))),
+          drop ? h("button", { type: "button", class: "wk-drop", "aria-label": done ? t("week.undo") + ": " + name : t("week.note.remove", { what: name }), onclick: drop }, icon("x")) : null));
+      }
+      mine.forEach(function (m, n) { row(m.note, true, n === mine.length - 1 ? function () { notes.undo(post.slot, key); } : null); });
+      if (tidy(a.notes[key])) row(a.notes[key], false, function () { notes.drop(post.slot, key); });
     });
+  }
+  /** One slide of the strip again, once the new one is there to take its place. */
+  function paint(post, i) {
+    var strip = main.querySelector(".wk-strip"), fig = strip && strip.children[i], now = fig && touched(post.slot, post.slides[i].id), as = JSON.stringify(now);
+    if (!fig || fig.as === as) return;
+    fig.as = as;
+    var next = fig.next = shown(post, post.slides[i], true);
+    function put() { if (fig.next !== next) return; releaseFrames(fig); fig.replaceChildren(next); fig.classList.toggle("is-new", !!now); }
+    if (next.drawn) next.drawn.then(put); else put();
+  }
+  function drawWords(post) {
+    var box = main.querySelector(".wk-words .wk-caption"), was = (post.caption || {}).text || "", slot = post.slot;
+    var now = ownWords(slot) && !notes.before(slot, "caption") ? CS.core.spec.assembleCaption(notes.done(slot)) : was;
+    if (box) clear(box).append.apply(box, now === was ? [h("span", { html: bidi(was) })] : newWords(was, now).map(function (p) { return h(p[1] ? "mark" : "span", { html: bidi(p[0]) }); }));
   }
   function show(i, now) {
     var strip = main.querySelector(".wk-strip"), to = strip && strip.children[i];
@@ -115,17 +143,48 @@ function mountWeek(app, data) {
     var a = strip.getBoundingClientRect(), b = to.getBoundingClientRect(), calm = now || still();
     strip.scrollBy({ left: b.left + b.width / 2 - a.left - a.width / 2, behavior: calm ? "auto" : "smooth" });
   }
+  /* A phone's keyboard takes half of the screen: while a note is written the slide stands small right above the box, and nothing else takes room. */
+  var resting = 0, top = 0;
+  main.addEventListener("focusin", function (e) {
+    var box = e.target.closest(".wk-note");
+    if (!box || e.target.tagName !== "TEXTAREA" || !(window.matchMedia && window.matchMedia("(pointer: coarse) and (max-width: 859px)").matches)) return;
+    clearTimeout(resting);
+    if (app.classList.contains("is-typing")) return;
+    top = window.scrollY || 0;
+    app.style.setProperty("--wk-small", Math.round(Math.min(window.innerWidth * 0.6, window.innerHeight * 0.24)) + "px");      // now: the keyboard may take from the height
+    app.dataset.on = box.closest(".wk-words") ? "caption" : "slide";
+    app.classList.add("is-typing");
+    show(view.i, true);
+    window.scrollTo(0, 0);
+  });
+  // A tap that ends the writing lands before the page moves back.
+  main.addEventListener("focusout", function () { clearTimeout(resting); resting = setTimeout(rest, 250); });
+  function rest() {
+    var strip = main.querySelector(".wk-strip");
+    clearTimeout(resting);
+    if (!app.classList.contains("is-typing")) return;
+    app.classList.remove("is-typing");
+    show(view.i, true);
+    window.scrollTo(0, app.dataset.on === "slide" && strip ? strip.getBoundingClientRect().top + window.scrollY - 8 : top);      // all of the slide that was worked on
+  }
+
   function drawPost(post) {
     var total = post.slides.length, count = h("p", { class: "wk-count", "aria-live": "polite" }), box = h("div", { class: "wk-ask" });
-    var strip = h("div", { class: "wk-strip", tabindex: "0", role: "group", "aria-label": post.title }, post.slides.map(function (s) { return h("figure", null, s.clip && !still() ? moving(s) : slideOf(post, s, s.alt)); }));
+    var strip = h("div", { class: "wk-strip", tabindex: "0", role: "group", "aria-label": post.title }, post.slides.map(function (s) {
+      var fig = h("figure", null, shown(post, s));
+      if (!s.clip) fig.as = JSON.stringify(touched(post.slot, s.id));
+      return fig;
+    }));
     function step(by) { return function () { show(clamp(view.i + by, 0, total - 1)); }; }
     var before = h("button", { type: "button", class: "wk-step", "aria-label": t("week.prev"), onclick: step(-1) }, icon("chevron-left", "ui-i-dir"));
     var after = h("button", { type: "button", class: "wk-step", "aria-label": t("week.next"), onclick: step(1) }, icon("chevron-right", "ui-i-dir"));
     function at(i) {
+      notes.settle();
+      rest();
       view.i = i;
       count.innerHTML = bidi(t("week.slide-of", { n: i + 1, total: total }));
       before.disabled = i === 0; after.disabled = i === total - 1;
-      clear(box).append(noteBox(post, post.slides[i].id, t("week.note.slide", { n: i + 1 })));
+      clear(box).append(notes.box(post.slot, post.slides[i].id, t("week.note.slide", { n: i + 1 })));
     }
     var waiting = false;
     strip.addEventListener("scroll", function () {
@@ -150,10 +209,11 @@ function mountWeek(app, data) {
       h("div", { class: "wk-talk" }, box, h("ul", { class: "wk-notes", "aria-label": t("week.notes") }),
         (post.check || []).length ? h("section", { class: "wk-check" }, h("h2", null, t("week.check")), h("ul", null, post.check.map(function (n) { return text("li", "", n); }))) : null,
         h("section", { class: "wk-words" }, h("h2", null, t("week.words")),
-          words.before ? text("p", "wk-small", words.before) : null, text("p", "wk-caption", words.text || ""), words.after ? text("p", "wk-small", words.after) : null,
-          noteBox(post, "caption", t("week.note.caption"))))));
+          words.before ? text("p", "wk-small", words.before) : null, h("p", { class: "wk-caption" }), words.after ? text("p", "wk-small", words.after) : null,
+          notes.box(post.slot, "caption", t("week.note.caption"))))));
     var start = view.i;
     at(start);
+    drawWords(post);
     drawNotes(post);
     if (start) requestAnimationFrame(function () { show(start, true); });
   }
@@ -183,22 +243,53 @@ function mountWeek(app, data) {
       }))) : null));
   }
 
-  /* ---- the bar at the bottom: one thing to do next ---- */
-  async function send() {
-    var words = replyText(week, answers);
-    heard(week, answers);
-    keep();
-    if (await copyText(words)) { copied = true; drawBar(); } else await showManualCopy(t("week.answer"), words);
+  /* ---- the answer goes to the chat: written there from here where the page can, else copied ---- */
+  function linked() { return !!chat && link === "available"; }
+  function lookForChat() { if (chat) guardAsync("chat", function () { return chat.canSendToClaude(); }, "off").then(function (now) { if (now !== link) { link = now; drawBar(); } }); }
+  useCap("comments").then(function (ns) {
+    chat = ns;
+    if (ns) guardAsync("chat", function () { return ns.anchorFor(app); }, null).then(function (at) { place = at; lookForChat(); });
+  });
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) lookForChat(); });
+
+  /** The whole answer, or what is said about one post. */
+  async function send(only) {
+    if (told === "sending") return;
+    notes.settle();
+    only = typeof only === "string" ? only : "";
+    if (linked() && new TextEncoder().encode(replyText(week, answers, false, only)).length <= 4000) {
+      told = "sending"; drawBar();
+      await store.settled(700);                                                                 // the chat reads what was changed from the page's data
+      var words = replyText(week, answers, !store.readable(), only);
+      if (new TextEncoder().encode(words).length > 4000) { told = "missed"; return drawBar(); }
+      var got = await guardAsync("send", function () { return chat.sendToClaude(thread ? { threadId: thread, text: words } : { anchor: place, text: words }); }, null);
+      if (got) thread = got.threadId || thread;
+      else lookForChat();
+      told = got ? only ? "" : "sent" : "missed";
+      if (got) { heard(week, answers, only); store.save(); week.posts.forEach(function (p) { if (!only || only === p.slot) notes.sent(p.slot); }); }
+      return drawBar();
+    }
+    copy(only);
   }
+  async function copy(only) {
+    var words = replyText(week, answers, true, typeof only === "string" ? only : "");
+    heard(week, answers, typeof only === "string" ? only : "");
+    store.save();
+    if (await copyText(words)) { told = "copied"; drawBar(); } else await showManualCopy(t("week.answer"), words);
+  }
+
+  /* ---- the bar at the bottom: one thing to do next ---- */
   function drawBar() {
     clear(bar);
     if (view.name === "all") {
-      var count = tally(week, answers), what = summary(count);
-      if (copied) bar.append(h("p", { class: "wk-said", role: "status" }, icon("circle-check"), h("span", null, t("week.copied"))), button(t("week.copy-again"), "secondary", send, "copy"));
-      else {
+      var count = tally(week, answers), what = summary(count), good = told === "sent" || told === "copied";
+      if (told) bar.append(h("p", { class: good ? "wk-said" : "wk-side", role: "status" }, good ? icon("circle-check") : null, h("span", null, t({ sent: "week.sent", copied: "week.copied", sending: "week.sending", missed: "week.not-reached" }[told]))));
+      if (told === "copied") bar.append(button(t("week.copy-again"), "secondary", copy, "copy"));
+      if (told === "missed") bar.append(button(t("week.retry"), "primary", send), button(t("week.copy", { what: what }), "secondary", copy, "copy"));
+      if (!told) {
         if (what && count.open.length) bar.append(text("p", "wk-side", t("week.left", { days: count.open.map(function (p) { return p.day; }).join(uiLang() === "en" ? ", " : "، ") })));
-        var act = button(what ? t("week.copy", { what: what }) : t("week.start"), "primary", send);
-        act.disabled = !what;
+        var act = button(what ? t(linked() ? "week.send" : "week.copy", { what: what }) : t("week.start"), "primary", send);
+        act.disabled = !what || week.posts.some(function (p) { return notes.busy(p.slot); });
         bar.append(act);
       }
       return;
@@ -206,13 +297,18 @@ function mountWeek(app, data) {
     var slot = view.slot, post = postOf(slot);
     if (view.name === "change") {
       bar.append(button(t("week.fine"), "primary", function () { approve(slot, true); onward(); }),
-        button(t("week.again"), "secondary", function () { answers[slot].ok = false; keep(); var c = changesOf(post).slides[0]; openPost(slot, c ? c.n - 1 : 0, true); }));
-    } else if (said(slot)) bar.append(button(t("week.keep"), "primary", onward));
-    else bar.append(button(t("week.ok"), "primary", function () { approve(slot, true); onward(); }, "check"));
+        button(t("week.again"), "secondary", function () { answers[slot].ok = false; keep(slot); var c = changesOf(post).slides[0]; openPost(slot, c ? c.n - 1 : 0, true); }));
+    } else if (said(slot) === "ok" || notes.waits(slot) && !notes.busy(slot)) bar.append(button(t("week.keep"), "primary", onward));
+    else {
+      var fine = button(t(notes.busy(slot) ? "week.doing" : "week.ok"), "primary", function () { approve(slot, true); onward(); }, notes.busy(slot) ? null : "check");
+      fine.disabled = notes.busy(slot);
+      bar.append(fine);
+    }
   }
 
   function draw() {
     app.dataset.view = view.name;
+    app.classList.remove("is-typing");
     releaseFrames(main);
     clear(head); clear(main); clear(bar);
     if (view.name === "all") drawAll(); else (view.name === "change" ? drawChange : drawPost)(postOf(view.slot));
