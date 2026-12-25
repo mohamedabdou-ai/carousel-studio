@@ -886,11 +886,20 @@ def the_look(week: Week, style: str | None) -> list:
     return ["--file", draft]
 
 
+def beside(slide: dict, at: str | None) -> str:
+    """The words a drawing stands next to: a slide's own, or those of one row or side of it (``items.1``, ``bullets.0``)."""
+    part = slide
+    for key in at.split(".") if at else ():
+        part = part[int(key)] if isinstance(part, list) else part[key]
+    return flat(next((part[k] for k in ("title", "headline", "label", "text", "body") if part.get(k)), "") if isinstance(part, dict) else part)
+
+
 def dress(week: Week, slot: dict, row: dict, look: list, before: str | None) -> str | None:
     """The look on one post. The slide somebody designs by hand is the one the script marked, else one of plain words (the look has only an
     icon for it), else one in the middle; of two that would do, not the place the post before has. Returns that slide."""
     spec = week.post(slot) / "spec.json"
-    inner = [s for s in paths.read_json(spec)["slides"] if s.get("type") not in ("cover", "cta")]
+    slides = {s["id"]: s for s in paths.read_json(spec)["slides"]}
+    inner = [s for s in slides.values() if s.get("type") not in ("cover", "cta")]
     ids = [s["id"] for s in inner]
     written = {i: (e or {}).get("visual") or {} for i, e in (paths.read_json(spec.with_name("fill.json")).get("edits") or {}).items()}
     marked = [i for i in ids if written.get(i, {}).get("signature")]
@@ -902,8 +911,8 @@ def dress(week: Week, slot: dict, row: dict, look: list, before: str | None) -> 
             row["problems"].append("the look: " + str(out.get("detail") or out.get("message") or why))
         row["toDraw"] = [p["id"] for p in out.get("pages") or [] if p.get("status") == "needs-design"]
         wanted = {i: (v.get("anchor") or {}).get("icon") for i, v in written.items()}
-        row["guessed"] = [f"{g['id']}.{g['at']}: {g['icon']}" if g.get("at") else f"{g['id']}: {g['icon']}" + (f", there is no icon {wanted[g['id']]}" if wanted.get(g["id"]) else "")
-                          for g in out.get("guessed") or []]
+        row["guessed"] = [f"{'.'.join(filter(None, (g['id'], g.get('at'))))} «{beside(slides[g['id']], g.get('at'))}»: {g['icon']}"
+                          + (f", there is no icon {wanted[g['id']]}" if wanted.get(g["id"]) and not g.get("at") else "") for g in out.get("guessed") or []]
     else:
         row["toDraw"] = [i for i in ids if i != row["signature"]]
     return row["signature"]
@@ -1263,8 +1272,9 @@ def cmd_check(week: Week, args) -> tuple[int, dict]:
             elif b["id"] in row_of:
                 row_of[b["id"]]["problems"].append(text)
     for slot, row in zip(slots, posts):
+        cover = next((s for s in paths.read_json(week.post(slot) / "spec.json")["slides"] if s.get("type") == "cover"), {})
         week.moves[slot["specId"]] = {"status": "exported" if not row["problems"] else "scripted" if slot["status"] == "scripted" else "designed",
-                                      "live": live[slot["id"]] or None}
+                                      "live": live[slot["id"]] or None, "title": flat(cover.get("headline")) or slot["title"]}      # a note may have changed it
     return outcome(posts, notes=notes)
 
 

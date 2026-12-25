@@ -474,7 +474,8 @@ class Making(Posts):
         self.assertEqual([(p["signature"], p["toDraw"]) for p in got["posts"]], [(s, ["s04"]) for s in by_hand])
         hook = self.spec(0)["hook"]
         self.assertEqual((hook["cover"], hook["family"], [o["cover"] for o in hook["alternates"]]), (self.titles[0], "P11", [o["title"] for o in OTHERS]))
-        self.assertEqual(self.calls("script_to_spec", "--script")[0][-4:], ["--intent", "save", "--brand", str(self.brand)])
+        first = next(w for w in self.calls("script_to_spec", "--script") if Path(w[w.index("--out") + 1]) == self.folders[0])      # they run side by side
+        self.assertEqual(first[-4:], ["--intent", "save", "--brand", str(self.brand)])
         self.assertEqual({s["status"] for s in self.plan()["slots"] if s.get("specId")}, {"scripted"})
         self.ran.clear()
         self.assertEqual(self.call("build")[0], 0)
@@ -705,9 +706,26 @@ class Making(Posts):
         self.assertEqual(self.call("build", "--day", "tue")[1]["posts"][0]["signature"], "s04", "the writer may name it")
 
     def test_a_guessed_icon_says_which_name_was_not_found(self):
-        self.answers["identity"] = lambda words: (0, {"pages": [], "guessed": [{"id": "s02", "icon": "scissors"}, {"id": "s03", "icon": "mail", "at": "sides.1"}]}, "")
+        self.answers["identity"] = lambda words: (0, {"pages": [], "guessed": [{"id": "s02", "icon": "scissors"}, {"id": "s03", "icon": "mail", "at": "sides.1"},
+                                                                               {"id": "s04", "icon": "clock", "at": "items.0"}, {"id": "s05", "icon": "wheat", "at": "bullets.1"}]}, "")
         self.put(self.folders[0] / "fill.json", {"edits": {"s02": {"visual": {"anchor": {"kind": "icon", "icon": "hammer"}}}}})
-        self.assertEqual(self.call("build", "--day", "sun")[1]["posts"][0]["guessed"], ["s02: scissors, there is no icon hammer", "s03.sides.1: mail"])
+
+        def write(words):
+            answer = self.write(words)
+            if "--script" in words:
+                file = Path(words[words.index("--out") + 1]) / "spec.json"
+                spec = json.loads(file.read_text(encoding="utf-8"))
+                spec["slides"][1].update(title="قصّ الورقة")
+                spec["slides"][2].update(sides=[{"label": "قبل", "text": "كلام"}, {"text": "الكرسي بيميل"}])
+                spec["slides"][3].update(items=[{"title": "اطحنه", "text": "ناعم"}])
+                spec["slides"][4].update(bullets=["أول", "كيس ==الدقيق=="])
+                self.put(file, spec)
+            return answer
+
+        self.answers["script_to_spec"] = write
+        self.assertEqual(self.call("build", "--day", "sun")[1]["posts"][0]["guessed"],
+                         ["s02 «قصّ الورقة»: scissors, there is no icon hammer", "s03.sides.1 «الكرسي بيميل»: mail", "s04.items.0 «اطحنه»: clock", "s05.bullets.1 «كيس الدقيق»: wheat"],
+                         "the words it stands beside")
 
     def test_the_editor_reads_the_whole_week_on_one_page(self):
         self.assertEqual(self.call("brief", "editor")[0], 1, "there are no words yet")
@@ -1253,6 +1271,12 @@ class Drawn(Answers):
         self.assertEqual((post["old"], [s["id"] for s in post["slides"] if s.get("was")], post["slides"][2]["note"]), (before, ["s03"], "كبّر الرقم"))
         self.assertNotIn("رقم أكبر", Path(post["old"]).read_text(encoding="utf-8"), "the page can still draw what was there")
         self.assertNotIn("old", self.drawn()["posts"][0])
+
+    def test_the_plan_calls_a_post_by_the_cover_it_has(self):
+        """A note may ask for another headline: the plan, and what still waits, are read by that name afterwards."""
+        self.change(0, s01={"headline": "قهوتك ==بتطلع==\nمرّة؟"})
+        self.assertEqual(self.call("check", "--day", "sun")[0], 0)
+        self.assertEqual([s["title"] for s in self.plan()["slots"] if s.get("specId")][:2], ["قهوتك بتطلع مرّة؟", self.titles[1]])
 
     def test_a_slide_is_new_when_what_it_is_drawn_from_is(self):
         def changed(**more):
