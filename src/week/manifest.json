@@ -1,0 +1,14 @@
+{
+  "module": "week",
+  "chunk": "cs-week.js",
+  "order": 0,
+  "files": [
+    "base.js",
+    "../ui/util.js",
+    "../ui/strings.js",
+    "../ui/overlay.js",
+    "model.js",
+    "view.js",
+    "index.js"
+  ]
+}

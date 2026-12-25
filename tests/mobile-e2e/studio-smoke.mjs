@@ -24,7 +24,7 @@ const realEngine = process.argv.includes("--real-engine");
 const only = process.argv.includes("--only") ? process.argv[process.argv.indexOf("--only") + 1] : "";   // run the scenarios whose name holds this text
 
 const out = fs.mkdtempSync(path.join(os.tmpdir(), "cs-e2e-"));
-const built = spawnSync(process.platform === "win32" ? "python" : "python3", [path.join(here, "build_fixture.py"), "--out", out, ...(realEngine ? ["--real-engine"] : [])], { encoding: "utf8" });
+const built = spawnSync(process.platform === "win32" ? "python" : "python3", [path.join(here, "build_fixture.py"), "--out", out, "--week", ...(realEngine ? ["--real-engine"] : [])], { encoding: "utf8" });
 if (built.status !== 0) { console.error(built.stderr || built.stdout); process.exit(1); }
 
 const server = http.createServer((req, res) => {
@@ -1025,6 +1025,52 @@ for (const [label, viewport] of [["phone", { width: 390, height: 844 }], ["deskt
     await page.waitForSelector(".ui-phone");
     await page.evaluate(() => CS.ui.current._ctx.go("script")); await page.evaluate(() => CS.ui.current._ctx.go("preview"));
     await page.waitForSelector(".ui-phone");   // his choice stays
+  });
+}
+
+/* ---- the page a week of posts is reviewed on ---- */
+const sideways = (page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+for (const [label, viewport] of [["phone", { width: 390, height: 844 }], ["desktop", { width: 1280, height: 860 }]]) {
+  await scenario(`${label}: the week: approve one post, write on a slide and on the caption of the other, copy the answer`, viewport, async (page) => {
+    await page.addInitScript(() => Object.defineProperty(navigator, "clipboard", { value: { writeText: async (text) => { window.__copied = text; } } }));
+    await page.goto(base + "/week.html");
+    await page.waitForSelector(".wk-card");
+    eq(await page.locator(".wk-card").count(), 2, "one cover per post");
+    eq(await page.locator(".wk-bar button").isDisabled(), true, "nothing to copy before an answer");
+    if (await sideways(page) > 1) throw new Error("the covers are wider than the screen");
+    await page.locator('.wk-card[data-slot="w5-1"] [data-v="ok"]').click();
+    await page.locator('.wk-card[data-slot="w5-2"] [data-v="edit"]').click();
+    await page.waitForSelector(".wk-post");
+    if (await sideways(page) > 1) throw new Error("the post is wider than the screen");
+    const on = (n) => page.waitForFunction((want) => new RegExp("(^|\\D)" + want + " ").test(document.querySelector(".wk-count").innerText), n);
+    await on(1);
+    if (label === "phone") await page.locator(".wk-step").nth(1).click();
+    else { await page.locator(".wk-strip").focus(); await page.keyboard.press("ArrowLeft"); }      // the next slide is on the left of an Arabic page
+    await on(2);
+    await page.locator(".wk-ask textarea").fill("كبّر الرقم\nوخليه أحمر");
+    await page.locator(".wk-words textarea").fill("شيل آخر سطر");
+    eq(await page.locator(".wk-notes li").count(), 2, "both notes are listed");
+    await page.reload();                                                                         // a closed tab keeps what was written
+    await page.waitForSelector(".wk-post");
+    eq(await page.locator(".wk-notes li").count(), 2, "the notes are still there");
+    await page.locator(".wk-back").click();
+    await page.waitForSelector(".wk-card");
+    await page.locator(".wk-bar button").click();
+    await page.waitForSelector(".wk-said");
+    eq(await page.evaluate(() => window.__copied), ["ردّي على محتوى الأسبوع (27 إلى 29 ديسمبر):", "", "الأحد 27: تمام", "الثلاثاء 29: تعديل", "- سلايد 2: كبّر الرقم", "  وخليه أحمر",
+      "- الكابشن: شيل آخر سطر", "", "[2026-12-26 #1] w5-1=ok w5-2=edit"].join("\n"), "the answer");
+  });
+  await scenario(`${label}: the week after a change: it opens on what was and what is, one word approves it`, viewport, async (page) => {
+    await page.addInitScript(() => Object.defineProperty(navigator, "clipboard", { value: { writeText: async (text) => { window.__copied = text; } } }));
+    await page.goto(base + "/week-2.html");
+    await page.waitForSelector(".wk-new");
+    eq(await page.locator(".wk-pair img").evaluateAll((all) => all.map((i) => i.src).filter((s, n, list) => list.indexOf(s) === n).length), 2, "the old picture and the new one");
+    eq(await page.locator(".wk-asked").allInnerTexts(), ["كبّر الرقم", "شيل آخر سطر"], "what was asked stands beside what was done");
+    if (await sideways(page) > 1) throw new Error("the change is wider than the screen");
+    await page.locator(".wk-bar button").first().click();
+    await page.waitForSelector(".wk-card");
+    await page.locator(".wk-bar button").click();
+    eq((await page.evaluate(() => window.__copied)).split("\n").pop(), "[2026-12-26 #2] w5-1=ok w5-2=ok", "the answer names this round");
   });
 }
 

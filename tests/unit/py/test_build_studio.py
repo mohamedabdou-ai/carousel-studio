@@ -919,7 +919,7 @@ class TestShippedStudioFiles(unittest.TestCase):
 
     def test_the_chunk_list_is_the_set_of_manifests(self):
         chunks = {json.loads(p.read_text(encoding="utf-8"))["chunk"] for p in (REPO / "src").glob("*/manifest.json")}
-        self.assertEqual(chunks, {f"cs-{n}.js" for n in BUILDER.CHUNKS})
+        self.assertEqual(chunks, {f"cs-{n}.js" for n in BUILDER.CHUNKS} | {"cs-week.js"}, "the page of a week carries a chunk of its own")
         self.assertEqual(BUILDER.CHUNKS, CHUNKS)
 
     def test_engine_constant_matches_package_plugin_and_runtime_versions(self):

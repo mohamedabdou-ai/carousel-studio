@@ -7,7 +7,7 @@ base64), the UI strings, the optional icon, art and scene data blocks and the po
 Artifact tool wraps the file in its own document skeleton, so the output is a page fragment (title, meta, styles, content), not a full document.
 
 Usage (CONTRACT 9.2):
-  build_studio.py --spec FILE [--brand FILE] (--view script|design | --brand-home) [--mode full|shell]
+  build_studio.py --spec FILE [--brand FILE] (--view script|design | --brand-home | --week FILE) [--mode full|shell]
                   [--plan FILE] [--ideas FILE] [--posts FILE] [--ui-dialect eg|gulf|levant|msa-white|en]
                   [--fonts auto|current] [--credit-free] [--no-validate] [--out FILE] [--format text|json]
 Extras: --standalone wraps the fragment in a full HTML document for local use (the render lane), --skill-root DIR builds from another
@@ -194,6 +194,24 @@ def fill_template(template: str, strings: dict, dialect: str, brand_name: str = 
     out = re.sub(r"\{\{t:([a-z0-9.\-]+)\}\}", lambda m: html.escape(ui_text(strings, m.group(1), dialect), quote=False), out)
     out = re.sub(r"\{\{js:([a-z0-9.\-]+)\}\}", lambda m: json.dumps(ui_text(strings, m.group(1), dialect), ensure_ascii=False)[1:-1], out)
     return out
+
+
+def fill_markers(page: str, parts: dict) -> str:
+    """Put each part where the template marks it: <!--CS:NAME-->."""
+    for name, value in parts.items():
+        marker = f"<!--CS:{name}-->"
+        if marker not in page:
+            raise BuildError("E_USAGE", f"template is missing the marker {marker}", EX_INTERNAL)
+        page = page.replace(marker, value)
+    return page if page.endswith("\n") else page + "\n"
+
+
+def standalone(page: str, dialect: str) -> str:
+    """The page fragment as a whole HTML document, for a browser on this computer."""
+    lang = "en" if dialect == "en" else "ar"
+    viewport = '<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">'
+    return (f'<!doctype html>\n<html lang="{lang}" dir="{"ltr" if lang == "en" else "rtl"}">\n<head><meta charset="utf-8">'
+            f"{viewport}<style>body{{margin:0}}</style></head>\n<body>\n" + page.replace(viewport + "\n", "", 1) + "</body>\n</html>\n")
 
 
 def version_core(text) -> tuple | None:
@@ -648,22 +666,11 @@ def build_page(args) -> tuple[str, dict]:
     font_bytes = len(fonts_css.encode("utf-8"))
     code_bytes = sum(len(code.encode("utf-8")) for _, code in chunks)
 
-    page = fill_template(template, strings_doc["strings"], dialect, (brand or {}).get("name", ""))
-    for marker, value in (
-        ("<!--CS:NOTICE-->", html_comment(NOTICE)), ("<!--CS:STUDIO_CSS-->", studio_css), ("<!--CS:ICONS-->", icon_symbols(root)),
-        ("<!--CS:FONTS-->", fonts_css), ("<!--CS:BLOCKS-->", "\n".join(blocks)), ("<!--CS:CHUNKS-->", "\n".join(scripts)),
-    ):
-        if marker not in page:
-            raise BuildError("E_USAGE", f"template is missing the marker {marker}", EX_INTERNAL)
-        page = page.replace(marker, value)
-    if not page.endswith("\n"):
-        page += "\n"
+    page = fill_markers(fill_template(template, strings_doc["strings"], dialect, (brand or {}).get("name", "")), {
+        "NOTICE": html_comment(NOTICE), "STUDIO_CSS": studio_css, "ICONS": icon_symbols(root),
+        "FONTS": fonts_css, "BLOCKS": "\n".join(blocks), "CHUNKS": "\n".join(scripts)})
     if args.standalone:
-        lang = "en" if dialect == "en" else "ar"
-        viewport = '<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">'
-        page = page.replace(viewport + "\n", "", 1)
-        page = (f'<!doctype html>\n<html lang="{lang}" dir="{"ltr" if lang == "en" else "rtl"}">\n<head><meta charset="utf-8">'
-                f"{viewport}<style>body{{margin:0}}</style></head>\n<body>\n" + page + "</body>\n</html>\n")
+        page = standalone(page, dialect)
 
     pictures = [(a["id"], len(a["ref"].encode("utf-8"))) for a in (spec or {}).get("assets", [])
                 if a.get("ref", "").startswith("data:image/")]
@@ -711,6 +718,7 @@ def make_parser() -> argparse.ArgumentParser:
     group = p.add_mutually_exclusive_group()
     group.add_argument("--view", choices=["script", "design"], help="which screen opens first")
     group.add_argument("--brand-home", action="store_true", help="build Brand Home instead of a Post Studio")
+    group.add_argument("--week", metavar="FILE", help="build the page a week of posts is reviewed on (content-plan's week.py writes FILE)")
     p.add_argument("--mode", choices=["full", "shell"], default="full")
     p.add_argument("--plan", help="plan-YYYY-MM.json (Brand Home)")
     p.add_argument("--ideas", help="ideas JSON array (Brand Home); defaults to plan.ideaBank")
@@ -730,10 +738,14 @@ def main(argv=None) -> int:
     parser = make_parser()
     try:
         args = parser.parse_args(argv)
-        if not args.brand_home and not args.view:
-            raise BuildError("E_USAGE", "one of --view or --brand-home is required", EX_USAGE)
-        page, info = build_page(args)
-        out = Path(args.out or ("brand-home.html" if args.brand_home else "studio.html"))
+        if not args.brand_home and not args.view and not args.week:
+            raise BuildError("E_USAGE", "one of --view, --brand-home or --week is required", EX_USAGE)
+        if args.week:
+            from _cs import week_page
+            page, info = week_page.build(sys.modules[__name__], args)
+        else:
+            page, info = build_page(args)
+        out = Path(args.out or ("week.html" if args.week else "brand-home.html" if args.brand_home else "studio.html"))
         size = len(page.encode("utf-8"))
         if size > LIMIT_FAIL:
             raise BuildError("E_USAGE", f"the page is {size / MIB:.1f} MiB; the hard limit is 15 MiB (try --fonts current)", EX_INVALID)

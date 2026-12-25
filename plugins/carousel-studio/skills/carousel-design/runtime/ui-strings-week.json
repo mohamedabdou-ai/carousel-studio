@@ -1,0 +1,416 @@
+{
+ "schemaVersion": 1,
+ "dataVersion": "1.0.0",
+ "strings": {
+  "week.again": {
+   "eg": "تعديل تاني",
+   "gulf": "تعديل ثاني",
+   "levant": "تعديل تاني",
+   "msa-white": "تعديل آخر",
+   "en": "Another edit"
+  },
+  "week.and": {
+   "eg": "{a}، و{b}",
+   "gulf": "{a}، و{b}",
+   "levant": "{a}، و{b}",
+   "msa-white": "{a}، و{b}",
+   "en": "{a}, {b}"
+  },
+  "week.answer": {
+   "eg": "ردّك",
+   "gulf": "ردّك",
+   "levant": "ردّك",
+   "msa-white": "ردّك",
+   "en": "Your answer"
+  },
+  "week.back": {
+   "eg": "كل البوستات",
+   "gulf": "كل البوستات",
+   "levant": "كل البوستات",
+   "msa-white": "كل المنشورات",
+   "en": "All posts"
+  },
+  "week.caption": {
+   "eg": "الكابشن",
+   "gulf": "الكابشن",
+   "levant": "الكابشن",
+   "msa-white": "الوصف",
+   "en": "Caption"
+  },
+  "week.caption.now": {
+   "eg": "الكابشن بقى",
+   "gulf": "الكابشن صار",
+   "levant": "الكابشن صار",
+   "msa-white": "الوصف بعد",
+   "en": "The caption now"
+  },
+  "week.changed": {
+   "eg": {
+    "one": "سلايد واحد اتغيّر",
+    "two": "سلايدين اتغيّروا",
+    "few": "{n} سلايدات اتغيّرت",
+    "many": "{n} سلايد اتغيّر",
+    "other": "{n} سلايد اتغيّر"
+   },
+   "gulf": {
+    "one": "سلايد واحد تغيّر",
+    "two": "سلايدين تغيّرت",
+    "few": "{n} سلايدات تغيّرت",
+    "many": "{n} سلايد تغيّر",
+    "other": "{n} سلايد تغيّر"
+   },
+   "levant": {
+    "one": "سلايد واحد تغيّر",
+    "two": "سلايدين تغيّرو",
+    "few": "{n} سلايدات تغيّرت",
+    "many": "{n} سلايد تغيّر",
+    "other": "{n} سلايد تغيّر"
+   },
+   "msa-white": {
+    "one": "تغيّرت شريحة واحدة",
+    "two": "تغيّرت شريحتان",
+    "few": "تغيّرت {n} شرائح",
+    "many": "تغيّرت {n} شريحة",
+    "other": "تغيّرت {n} شريحة"
+   },
+   "en": {
+    "one": "{n} slide changed",
+    "other": "{n} slides changed"
+   }
+  },
+  "week.check": {
+   "eg": "بص على دي بنفسك",
+   "gulf": "راجع هذي بنفسك",
+   "levant": "راجع هيدي بنفسك",
+   "msa-white": "راجع هذه بنفسك",
+   "en": "Have a look at this yourself"
+  },
+  "week.copied": {
+   "eg": "ردّك اتنسخ. ارجع للشات والزقه.",
+   "gulf": "انتسخ ردّك. ارجع للمحادثة والصقه.",
+   "levant": "انتسخ ردّك. ارجع عالمحادثة ولزقه.",
+   "msa-white": "تم نسخ ردّك. عد إلى المحادثة والصقه.",
+   "en": "Your answer is copied. Go back to the chat and paste it."
+  },
+  "week.copy": {
+   "eg": "انسخ ردّك: {what}",
+   "gulf": "انسخ ردّك: {what}",
+   "levant": "انسخ ردّك: {what}",
+   "msa-white": "انسخ ردّك: {what}",
+   "en": "Copy your answer: {what}"
+  },
+  "week.copy-again": {
+   "eg": "انسخ تاني",
+   "gulf": "انسخ مرة ثانية",
+   "levant": "انسخ مرة تانية",
+   "msa-white": "انسخ مرة أخرى",
+   "en": "Copy again"
+  },
+  "week.count.edit": {
+   "eg": {
+    "one": "تعديل واحد",
+    "two": "تعديلين",
+    "few": "{n} تعديلات",
+    "many": "{n} تعديل",
+    "other": "{n} تعديل"
+   },
+   "gulf": {
+    "one": "تعديل واحد",
+    "two": "تعديلين",
+    "few": "{n} تعديلات",
+    "many": "{n} تعديل",
+    "other": "{n} تعديل"
+   },
+   "levant": {
+    "one": "تعديل واحد",
+    "two": "تعديلين",
+    "few": "{n} تعديلات",
+    "many": "{n} تعديل",
+    "other": "{n} تعديل"
+   },
+   "msa-white": {
+    "one": "تعديل واحد",
+    "two": "تعديلان",
+    "few": "{n} تعديلات",
+    "many": "{n} تعديلًا",
+    "other": "{n} تعديلًا"
+   },
+   "en": {
+    "one": "{n} edit",
+    "other": "{n} edits"
+   }
+  },
+  "week.count.ok": {
+   "eg": {
+    "one": "واحد تمام",
+    "two": "{n} تمام",
+    "few": "{n} تمام",
+    "many": "{n} تمام",
+    "other": "{n} تمام"
+   },
+   "gulf": {
+    "one": "واحد تمام",
+    "two": "{n} تمام",
+    "few": "{n} تمام",
+    "many": "{n} تمام",
+    "other": "{n} تمام"
+   },
+   "levant": {
+    "one": "واحد تمام",
+    "two": "{n} تمام",
+    "few": "{n} تمام",
+    "many": "{n} تمام",
+    "other": "{n} تمام"
+   },
+   "msa-white": {
+    "one": "موافقة واحدة",
+    "two": "موافقتان",
+    "few": "{n} موافقات",
+    "many": "{n} موافقة",
+    "other": "{n} موافقة"
+   },
+   "en": {
+    "one": "{n} approved",
+    "other": "{n} approved"
+   }
+  },
+  "week.edit": {
+   "eg": "عدّل",
+   "gulf": "عدّل",
+   "levant": "عدّل",
+   "msa-white": "عدّل",
+   "en": "Edit"
+  },
+  "week.edited": {
+   "eg": "اتعدّل",
+   "gulf": "تعدّل",
+   "levant": "تعدّل",
+   "msa-white": "معدّل",
+   "en": "Edited"
+  },
+  "week.failed": {
+   "eg": "الصفحة مافتحتش. حمّلها تاني، ولو اتكرر قول لـClaude.",
+   "gulf": "الصفحة ما فتحت. حمّلها مرة ثانية، وإذا تكرر قول لـClaude.",
+   "levant": "الصفحة ما فتحت. حمّلها مرة تانية، وإذا تكرر خبّر Claude.",
+   "msa-white": "تعذّر فتح الصفحة. أعد تحميلها، وإن تكرر الأمر فأخبر Claude.",
+   "en": "The page did not open. Reload it, and tell Claude if it happens again."
+  },
+  "week.fine": {
+   "eg": "تمام كده",
+   "gulf": "كذا تمام",
+   "levant": "هيك تمام",
+   "msa-white": "موافق على هذا",
+   "en": "This is right"
+  },
+  "week.hint": {
+   "eg": "دوس على أي بوست تشوف سلايداته والكابشن.",
+   "gulf": "اضغط على أي بوست تشوف سلايداته والكابشن.",
+   "levant": "اكبس على أي بوست بتشوف سلايداته والكابشن.",
+   "msa-white": "اضغط على أي منشور لترى شرائحه ووصفه.",
+   "en": "Tap a post to see its slides and its caption."
+  },
+  "week.keep": {
+   "eg": "كمّل باقي البوستات",
+   "gulf": "كمّل باقي البوستات",
+   "levant": "كمّل باقي البوستات",
+   "msa-white": "أكمل بقية المنشورات",
+   "en": "Go on to the other posts"
+  },
+  "week.left": {
+   "eg": "لسه من غير رد: {days}",
+   "gulf": "باقي بدون رد: {days}",
+   "levant": "لسا بلا رد: {days}",
+   "msa-white": "بلا رد حتى الآن: {days}",
+   "en": "No answer yet: {days}"
+  },
+  "week.loading": {
+   "eg": "بنفتح بوستات الأسبوع…",
+   "gulf": "نفتح بوستات الأسبوع…",
+   "levant": "عم نفتح بوستات الأسبوع…",
+   "msa-white": "يجري فتح منشورات الأسبوع…",
+   "en": "Opening the week’s posts…"
+  },
+  "week.new": {
+   "eg": "سلايد جديد",
+   "gulf": "سلايد جديد",
+   "levant": "سلايد جديد",
+   "msa-white": "شريحة جديدة",
+   "en": "New slide"
+  },
+  "week.next": {
+   "eg": "السلايد اللي بعده",
+   "gulf": "السلايد اللي بعده",
+   "levant": "السلايد اللي بعده",
+   "msa-white": "الشريحة التالية",
+   "en": "Next slide"
+  },
+  "week.noscript": {
+   "eg": "الصفحة محتاجة JavaScript متفعّل.",
+   "gulf": "الصفحة تحتاج تفعيل JavaScript.",
+   "levant": "الصفحة بدها تفعيل JavaScript.",
+   "msa-white": "تحتاج الصفحة إلى تفعيل JavaScript.",
+   "en": "This page needs JavaScript."
+  },
+  "week.note.caption": {
+   "eg": "عايز تغيّر إيه في الكابشن؟",
+   "gulf": "وش تبي تغيّر في الكابشن؟",
+   "levant": "شو بدك تغيّر بالكابشن؟",
+   "msa-white": "ما الذي تريد تغييره في الوصف؟",
+   "en": "What should change in the caption?"
+  },
+  "week.note.hint": {
+   "eg": "اكتبها بكلامك",
+   "gulf": "اكتبها بكلامك",
+   "levant": "اكتبها بكلامك",
+   "msa-white": "اكتبها بكلماتك",
+   "en": "In your own words"
+  },
+  "week.note.remove": {
+   "eg": "امسح ملاحظة {what}",
+   "gulf": "امسح ملاحظة {what}",
+   "levant": "امسح ملاحظة {what}",
+   "msa-white": "احذف ملاحظة {what}",
+   "en": "Remove the note on {what}"
+  },
+  "week.note.slide": {
+   "eg": "عايز تغيّر إيه في سلايد {n}؟",
+   "gulf": "وش تبي تغيّر في سلايد {n}؟",
+   "levant": "شو بدك تغيّر بسلايد {n}؟",
+   "msa-white": "ما الذي تريد تغييره في شريحة {n}؟",
+   "en": "What should change on slide {n}?"
+  },
+  "week.notes": {
+   "eg": "ملاحظاتك",
+   "gulf": "ملاحظاتك",
+   "levant": "ملاحظاتك",
+   "msa-white": "ملاحظاتك",
+   "en": "Your notes"
+  },
+  "week.now": {
+   "eg": "بقت",
+   "gulf": "صارت",
+   "levant": "صارت",
+   "msa-white": "بعد",
+   "en": "Now"
+  },
+  "week.ok": {
+   "eg": "تمام",
+   "gulf": "تمام",
+   "levant": "تمام",
+   "msa-white": "موافق",
+   "en": "Approve"
+  },
+  "week.open": {
+   "eg": "افتح بوست {day}",
+   "gulf": "افتح بوست {day}",
+   "levant": "افتح بوست {day}",
+   "msa-white": "افتح منشور {day}",
+   "en": "Open {day}"
+  },
+  "week.post": {
+   "eg": "بوست {day}",
+   "gulf": "بوست {day}",
+   "levant": "بوست {day}",
+   "msa-white": "منشور {day}",
+   "en": "{day}"
+  },
+  "week.prev": {
+   "eg": "السلايد اللي قبله",
+   "gulf": "السلايد اللي قبله",
+   "levant": "السلايد اللي قبله",
+   "msa-white": "الشريحة السابقة",
+   "en": "Previous slide"
+  },
+  "week.reply.edit": {
+   "eg": "تعديل",
+   "gulf": "تعديل",
+   "levant": "تعديل",
+   "msa-white": "تعديل",
+   "en": "edit"
+  },
+  "week.reply.head": {
+   "eg": "ردّي على محتوى الأسبوع ({dates}):",
+   "gulf": "ردّي على محتوى الأسبوع ({dates}):",
+   "levant": "ردّي على محتوى الأسبوع ({dates}):",
+   "msa-white": "ردّي على محتوى الأسبوع ({dates}):",
+   "en": "My answer on this week’s posts ({dates}):"
+  },
+  "week.reply.ok": {
+   "eg": "تمام",
+   "gulf": "تمام",
+   "levant": "تمام",
+   "msa-white": "موافق",
+   "en": "approved"
+  },
+  "week.reply.open": {
+   "eg": "لسه",
+   "gulf": "باقي",
+   "levant": "لسا",
+   "msa-white": "لم أقرر بعد",
+   "en": "not yet"
+  },
+  "week.rest": {
+   "eg": "باقي السلايدات زي ما هي",
+   "gulf": "باقي السلايدات مثل ما هي",
+   "levant": "باقي السلايدات متل ما هي",
+   "msa-white": "بقية الشرائح كما هي",
+   "en": "The other slides are as they were"
+  },
+  "week.slide": {
+   "eg": "سلايد {n}",
+   "gulf": "سلايد {n}",
+   "levant": "سلايد {n}",
+   "msa-white": "شريحة {n}",
+   "en": "Slide {n}"
+  },
+  "week.slide-of": {
+   "eg": "سلايد {n} من {total}",
+   "gulf": "سلايد {n} من {total}",
+   "levant": "سلايد {n} من {total}",
+   "msa-white": "شريحة {n} من {total}",
+   "en": "Slide {n} of {total}"
+  },
+  "week.start": {
+   "eg": "اختار «تمام» أو «عدّل» على كل بوست",
+   "gulf": "اختر «تمام» أو «عدّل» على كل بوست",
+   "levant": "اختار «تمام» أو «عدّل» على كل بوست",
+   "msa-white": "اختر «موافق» أو «عدّل» لكل منشور",
+   "en": "Choose Approve or Edit on each post"
+  },
+  "week.title": {
+   "eg": "محتوى الأسبوع",
+   "gulf": "محتوى الأسبوع",
+   "levant": "محتوى الأسبوع",
+   "msa-white": "محتوى الأسبوع",
+   "en": "This week’s posts"
+  },
+  "week.unsent": {
+   "eg": "اتسجّل تمام. ملاحظاتك على البوست ده مش هتتبعت.",
+   "gulf": "تسجّل تمام. ملاحظاتك على هذا البوست ما راح تنرسل.",
+   "levant": "تسجّل تمام. ملاحظاتك عهالبوست ما رح تنبعت.",
+   "msa-white": "سجّلنا موافقتك. لن ترسل ملاحظاتك على هذا المنشور.",
+   "en": "Approved. Your notes on this post will not be sent."
+  },
+  "week.was": {
+   "eg": "كانت",
+   "gulf": "كانت",
+   "levant": "كانت",
+   "msa-white": "قبل",
+   "en": "Before"
+  },
+  "week.with": {
+   "eg": "اتغيّرت مع تعديلك",
+   "gulf": "تغيّرت مع تعديلك",
+   "levant": "تغيّرت مع تعديلك",
+   "msa-white": "تغيّرت مع تعديلك",
+   "en": "Changed along with your edit"
+  },
+  "week.words": {
+   "eg": "اللي هيتنشر مع الصور",
+   "gulf": "اللي بينشر مع الصور",
+   "levant": "اللي رح ينزل مع الصور",
+   "msa-white": "ما سينشر مع الصور",
+   "en": "What goes out with the pictures"
+  }
+ }
+}

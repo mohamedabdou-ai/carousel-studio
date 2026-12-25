@@ -1,0 +1,97 @@
+/* week/model.js · what the creator answered about each post, and the text they paste back into the chat. No DOM here. */
+
+function tidy(text) { return String(text || "").replace(/\r\n?/g, "\n").replace(/[ \t]+/g, " ").replace(/ ?\n ?/g, "\n").replace(/\n{2,}/g, "\n").trim(); }
+
+/** The things of a post a note can be about: each of its slides, then its caption. */
+function noteKeys(post) { return post.slides.map(function (s) { return s.id; }).concat("caption"); }
+
+/** Where the page starts: a post approved earlier stays approved, and what this browser kept comes back on every post that still looks the same. */
+function startAnswers(week, kept) {
+  var out = {};
+  week.posts.forEach(function (post) {
+    var old = kept && kept[post.slot] || {}, notes = {};
+    if (old.v !== post.v) old = {};
+    noteKeys(post).forEach(function (key) { if (old.notes && tidy(old.notes[key])) notes[key] = String(old.notes[key]); });
+    out[post.slot] = { ok: typeof old.ok === "boolean" ? old.ok : !!post.ok, notes: notes };
+  });
+  return out;
+}
+
+function keptAnswers(week, answers) {
+  var out = {};
+  week.posts.forEach(function (post) { out[post.slot] = { v: post.v, ok: answers[post.slot].ok, notes: answers[post.slot].notes }; });
+  return out;
+}
+
+/** "ok", "edit" (at least one note is written) or "" (nothing said yet). */
+function answerOf(answer) {
+  if (answer.ok) return "ok";
+  return Object.keys(answer.notes).some(function (key) { return tidy(answer.notes[key]); }) ? "edit" : "";
+}
+
+function tally(week, answers) {
+  var out = { ok: 0, edit: 0, open: [] };
+  week.posts.forEach(function (post) {
+    var a = answerOf(answers[post.slot]);
+    if (a) out[a]++;
+    else out.open.push(post);
+  });
+  return out;
+}
+
+/** «3 تمام، وتعديل واحد» */
+function summary(count) {
+  var parts = [];
+  if (count.ok) parts.push(t("week.count.ok", { n: count.ok }));
+  if (count.edit) parts.push(t("week.count.edit", { n: count.edit }));
+  return parts.length > 1 ? t("week.and", { a: parts[0], b: parts[1] }) : parts[0] || "";
+}
+
+/** The answer as plain text. The last line names the page it answers, so an old page is never taken for the new one. */
+function replyText(week, answers) {
+  var lines = [t("week.reply.head", { dates: week.dates }), ""], marks = [];
+  week.posts.forEach(function (post) {
+    var a = answers[post.slot], said = answerOf(a);
+    lines.push(post.day + ": " + t("week.reply." + (said || "open")));
+    if (said === "edit") noteKeys(post).forEach(function (key, i) {
+      var note = tidy(a.notes[key]);
+      if (note) lines.push("- " + (key === "caption" ? t("week.caption") : t("week.slide", { n: i + 1 })) + ": " + note.replace(/\n/g, "\n  "));
+    });
+    marks.push(post.slot + "=" + (said || "?"));
+  });
+  return lines.concat("", "[" + week.week + " #" + week.round + "] " + marks.join(" ")).join("\n");
+}
+
+/** What is new in a post since the creator last saw it; null when nothing is. */
+function changesOf(post) {
+  var slides = [];
+  post.slides.forEach(function (s, i) { if (s.was || s.fresh || s.changed) slides.push({ slide: s, n: i + 1 }); });
+  var caption = !!(post.caption && typeof post.caption.was === "string");
+  return slides.length || caption ? { slides: slides, caption: caption } : null;
+}
+
+/** The new text in pieces [text, isNew], word by word, so the page can show what the change touched. */
+function newWords(was, now) {
+  function words(s) { return String(s).split(/(\s+)/).filter(Boolean); }
+  var a = words(was).filter(function (w) { return w.trim(); }), b = words(now), i, j;
+  var c = b.filter(function (w) { return w.trim(); }), table = [];
+  for (i = a.length; i >= 0; i--) {
+    table[i] = [];
+    for (j = c.length; j >= 0; j--) table[i][j] = i === a.length || j === c.length ? 0 : a[i] === c[j] ? table[i + 1][j + 1] + 1 : Math.max(table[i + 1][j], table[i][j + 1]);
+  }
+  var kept = [];
+  for (i = 0, j = 0; j < c.length;) {
+    if (i < a.length && a[i] === c[j]) { kept.push(true); i++; j++; }
+    else if (i < a.length && table[i + 1][j] >= table[i][j + 1]) i++;
+    else { kept.push(false); j++; }
+  }
+  var out = [], at = 0, gap = "";
+  b.forEach(function (w) {
+    if (!w.trim()) { gap += w; return; }
+    var fresh = !kept[at++], last = out[out.length - 1];
+    if (last && last[1] === fresh) last[0] += gap + w;
+    else { if (gap && last && !last[1]) { last[0] += gap; gap = ""; } out.push([gap + w, fresh]); }
+    gap = "";
+  });
+  return out;
+}

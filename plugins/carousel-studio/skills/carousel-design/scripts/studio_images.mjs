@@ -89,13 +89,29 @@ async function logo(src) {
   return null;
 }
 
+// The pictures of the week page: read on a phone, never exported again, so small counts more than exact.
+async function page(src) {
+  const image = new Image();
+  image.src = src;
+  await image.decode();
+  const canvas = document.createElement("canvas"), scale = Math.min(1, 1080 / image.naturalWidth);
+  canvas.width = Math.round(image.naturalWidth * scale);
+  canvas.height = Math.round(image.naturalHeight * scale);
+  const g = canvas.getContext("2d");
+  g.imageSmoothingQuality = "high";
+  g.drawImage(image, 0, 0, canvas.width, canvas.height);
+  const url = canvas.toDataURL("image/webp", .8);
+  return url.startsWith("data:image/webp;") ? url.split(",")[1] : null;
+}
+const png = file => "data:image/png;base64," + fs.readFileSync(file).toString("base64");
+
 async function webp(images) {
   const browser = await launchChromium({ chromium: process.env.CS_CHROME });
   try {
-    const page = await browser.newPage({ offline: true, serviceWorkers: "block" });
+    const tab = await browser.newPage({ offline: true, serviceWorkers: "block" }), shrink = { logos: logo, pages: page }[process.argv[2]] || convert;
     const out = {};
     for (const [key, src] of Object.entries(images)) {
-      out[key] = await page.evaluate(process.argv[2] === "logos" ? logo : convert, src).catch(() => null);
+      out[key] = await tab.evaluate(shrink, process.argv[2] === "pages" ? png(src) : src).catch(() => null);
     }
     return out;
   } finally {
@@ -104,7 +120,7 @@ async function webp(images) {
 }
 
 if (process.argv.includes("--help") || process.argv.includes("-h")) {
-  console.log("usage: node studio_images.mjs poses|webp|logos < request.json (internal Studio page helper)");
+  console.log("usage: node studio_images.mjs poses|webp|logos|pages < request.json (internal Studio page helper)");
 } else {
   const input = JSON.parse(fs.readFileSync(0, "utf8"));
   process.stdout.write(JSON.stringify(process.argv[2] === "poses" ? poses(input) : await webp(input)));

@@ -1,0 +1,33 @@
+<title>{{t:week.title}} {{brand}}</title>
+<meta name="claude:search" content="A page to review one week of Instagram posts. It shows every cover with an approve and an edit button, opens each post with its slides, its caption and a box for notes, and copies the whole answer as text to paste in the chat.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<!--CS:NOTICE-->
+<script id="cs-early">(function () { var r = document.documentElement; r.setAttribute("dir", "{{dir}}"); r.setAttribute("lang", "{{lang}}"); })();</script>
+<style id="cs-studio-css"><!--CS:STUDIO_CSS--></style>
+<svg id="cs-icons" xmlns="http://www.w3.org/2000/svg" width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+<!--CS:ICONS-->
+</svg>
+<div id="cs-app" class="ui-app" dir="{{dir}}" lang="{{lang}}">
+<div class="ui-boot" role="status">
+<p>{{t:week.loading}}</p>
+<div class="ui-boot-bar"></div>
+<noscript><p>{{t:week.noscript}}</p></noscript>
+</div>
+</div>
+<style id="cs-fonts"><!--CS:FONTS--></style>
+<!--CS:BLOCKS-->
+<!--CS:CHUNKS-->
+<script id="cs-boot">
+(function () {
+  function fail(e) {
+    var app = document.getElementById("cs-app"), p = document.createElement("p");
+    p.className = "ui-boot";
+    p.setAttribute("role", "alert");
+    p.textContent = "{{js:week.failed}}";
+    app.textContent = "";
+    app.appendChild(p);
+    try { console.error("[carousel-studio] boot failed", e); } catch (x) { /* no console */ }
+  }
+  try { CS.week.start(document.getElementById("cs-app")); } catch (e) { fail(e); }
+})();
+</script>

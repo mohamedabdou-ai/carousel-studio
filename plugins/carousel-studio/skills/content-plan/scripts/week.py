@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """A week of posts from one message (references/week.md): the days, the topics, the creator's yes, and where a stopped week goes on.
 
-  week.py open   --brand B [--posts N | --days sun,tue] [--from DATE]   the week, what is saved to write about, and the next step
+  week.py open   --brand B [--posts N | --days sun,tue] [--from DATE | --next]   the week, what is saved to write about, and the next step
   week.py topics --brand B --file T.json      set the topics and print the list to show the creator (exit 1: what to change first)
   week.py ok     --brand B                    the creator said yes: open one post folder per day
   week.py build  --brand B [--style NAME]     every post's script.md and fill.json become a post in the creator's look
@@ -10,9 +10,11 @@
   week.py brief  --brand B art --draw sun=THING --draw tue=THING   one brief per post for its pictures, each cover with its own thing to draw
   week.py export --brand B [--day sun,tue]    the pictures of the posts, side by side; one that fails does not stop the others
   week.py check  --brand B [--day sun,tue]    is each post ready to send, and do the neighbours differ
+  week.py page   --brand B                    the page the creator reviews the week on, one picture of its covers, and what to say with them
+  week.py reply  --brand B --file F           what the creator answered: the text the page copies, or their words from the chat as JSON
   week.py budget --brand B [--day sun] WORDS  the same team_budget.py command on every open post: dispatch ROLE, round fix, clock wait
   week.py mark   --brand B (--slot ID | --day sun) --status scripted|designed|exported|posted [--studio-url URL]
-  week.py find   --brand B --day sun          the post of that day
+  week.py find   --brand B --day sun          the post of that day, and what publishing it needs
 
 T.json is {"slots": {"w5-1": TOPIC, "w5-2": null, "w5-3": "spare"}, "spare": TOPIC}. A TOPIC is {"title", "family", "hook" or "free",
 "others", "why" or "idea", "intent", "architecture", "cta"}: null drops the day, "spare" gives it the spare topic, and a day left out keeps
@@ -20,6 +22,7 @@ what it has. "hook" is the library entry the headline follows, "free" one line o
 same topic, each {"title", "family", "hook" or "free"}.
 "why" is {"source": "audience-faq|user|occasion|news|repurposed|claude", "text"}: the question as the brand keeps it, the creator's own idea,
 the occasion's id, or what happened; news also needs "name", "url" and "date" from the page itself. "idea" is an id from the idea bank.
+An answer from the chat is {"ok": ["sun"] or "all", "edits": [{"day", "slide" or "caption": true, "note"}]}.
 
 A week is the posting days of the next seven days. It lives in the month plans (plan-YYYY-MM.json), so one across two months sits in both.
 Exit codes: 0 ok, 1 something to change, 64 usage, 65 unreadable data, 66 missing file, 73 cannot write, 75 the brand is busy.
@@ -48,6 +51,7 @@ from _cs import usage  # noqa: E402  first: it also sees a failure to load the r
 from _cs import CSError, paths, text as cstext  # noqa: E402
 
 import plan as P  # noqa: E402  the month planner next to this script
+import week_review as R  # noqa: E402  the page, the answers and the day of publishing
 
 paths.ensure_utf8_stdio()
 
@@ -121,6 +125,7 @@ class Week:
         home = self.file.parents[2] if self.file.parent.parent.name == "brands" else paths.workspace_dir()
         self.home, self.posts = home, home / "posts" / self.slug
         self.moves: dict[str, str] = {}     # specId -> status: what a long command found, written once it is over
+        self.after = dict       # what is left to do once the brand is free again: a function that returns more of the answer
 
     def now(self) -> datetime:
         tz = ((self.brand.get("strategy") or {}).get("bestHours") or {}).get("tz")
@@ -134,8 +139,12 @@ class Week:
     def tool(self, skill: str, name: str, *args) -> tuple[int, dict, str]:
         """A script of another skill, in a process of its own: its exit code, the JSON it printed and what went wrong in one line."""
         env = {**os.environ, "CS_WORKSPACE": str(self.home), "PYTHONIOENCODING": "utf-8"}
-        run = subprocess.run([sys.executable, str(SKILLS / skill / "scripts" / (name + ".py")), *map(str, args), "--format", "json"],
-                             capture_output=True, encoding="utf-8", errors="replace", env=env)
+        start = ["node", name] if name.endswith(".mjs") else [sys.executable, name + ".py"]
+        try:
+            run = subprocess.run([start[0], str(SKILLS / skill / "scripts" / start[1]), *map(str, args), "--format", "json"],
+                                 capture_output=True, encoding="utf-8", errors="replace", env=env)
+        except FileNotFoundError:
+            return 70, {}, start[0] + " is not on this computer"
         try:
             out = json.loads(run.stdout)
         except ValueError:
@@ -146,6 +155,10 @@ class Week:
     # ---- plans
     def path(self, period: str) -> Path:
         return P.out_path(self.file, self.slug, period, None)
+
+    def folder(self, record: dict) -> Path:
+        """What belongs to the whole week, beside its posts: the words the editor reads, and the page the creator reviews it on."""
+        return self.posts / ("week-" + record["from"].replace("-", ""))
 
     def plan(self, period: str, create: bool = False) -> dict | None:
         if period not in self.plans:
@@ -205,11 +218,17 @@ class Week:
         return plan["ext"]["week"]
 
     def standing(self) -> dict | None:
-        """The week that was approved and is not finished: it goes on until its last day."""
+        """The week that was approved and still has a post to make or to publish: it goes on until its last day."""
         record = self.record()
-        if record and record["to"] >= iso(self.today) and any(s["status"] in UNFINISHED for s in self.slots(record["from"], record["to"])):
+        if record and record["to"] >= iso(self.today) and any(s["status"] in (*UNFINISHED, "exported") for s in self.slots(record["from"], record["to"])):
             return record
         return None
+
+    def first_free(self) -> date:
+        """Tomorrow, or the day after the last post of the week before: a new week never starts among posts that are made."""
+        record = self.record()
+        made = [s["date"] for s in self.slots(record["from"], record["to"]) if s.get("specId")] if record else []
+        return max([self.today, *map(date.fromisoformat, made)]) + timedelta(days=1)
 
     def need_record(self) -> dict:
         record = self.record()
@@ -344,7 +363,8 @@ def next_step(week: Week, slots: list[dict]) -> str:
     for status, step in (("idea", "approval"), ("angled", "write"), ("scripted", "design"), ("designed", "finish")):
         if any(s["status"] == status for s in slots):
             return step
-    return "publish"
+    waiting_ = [s for s in slots if s["status"] == "exported"]
+    return R.Review(week, week.need_record()).step(waiting_) if waiting_ else "done"
 
 
 def pool(week: Week, start: str, end: str) -> dict:
@@ -374,11 +394,11 @@ def shown(week: Week, slot: dict) -> dict:
 
 def cmd_open(week: Week, args) -> tuple[int, dict]:
     asked = args.days or (P.DEFAULT_DAYS[args.posts] if args.posts else None)
-    record = None if args.start else week.standing()
+    record = None if args.start or args.next else week.standing()
     if record:
         start, end = record["from"], record["to"]
     else:
-        first = P.calendar_module().parse_date(args.start, "from") if args.start else week.today + timedelta(days=1)
+        first = P.calendar_module().parse_date(args.start, "from") if args.start else week.first_free()
         start, end = iso(first), iso(first + timedelta(days=6))
         for period in week.periods(start, end):
             week.plan(period, create=True)
@@ -702,12 +722,14 @@ def pick(week: Week, args) -> dict:
 
 
 def waiting(week: Week) -> list[dict]:
-    record = week.record()
-    return [shown(week, s) for s in week.slots(record["from"], record["to"]) if s["status"] == "exported"] if record else []
+    """The posts that are made and wait for their word, of this week and the next."""
+    return [s for s in week.slots(iso(week.today - timedelta(days=6)), iso(week.today + timedelta(days=14))) if s["status"] == "exported" and s.get("specId")]
 
 
 def cmd_find(week: Week, args) -> tuple[int, dict]:
-    return 0, dict(shown(week, by_day(week, args.day)), waiting=waiting(week))
+    slot = by_day(week, args.day)
+    return 0, dict(shown(week, slot), **(R.ready(week, slot) if slot["status"] == "exported" else {}),
+                   waiting=[shown(week, s) for s in waiting(week) if s is not slot])
 
 
 # ------------------------------------------------------------------ the posts, made together
@@ -1001,8 +1023,7 @@ def cmd_brief(week: Week, args) -> tuple[int, dict]:
     if problems:
         return 1, {"problems": problems}
     look = the_look(week, None) if args.who == "art" else []
-    record = week.need_record()
-    folder = week.posts / ("week-" + record["from"].replace("-", ""))
+    folder = week.folder(week.need_record())
     blocks = [on_budget(week, slot, ["dispatch", ROLES[args.who]]) for slot in slots]
     refused = [{"slot": slot["id"], "problem": text} for slot, (code, text) in zip(slots, blocks) if code]
     if refused:
@@ -1146,6 +1167,25 @@ def cmd_budget(week: Week, args) -> tuple[int, dict]:
     return (1, {"problems": refused}) if refused else (0, {"said": done[0][2]})
 
 
+def cmd_page(week: Week, args) -> tuple[int, dict]:
+    record = week.need_record()
+    if args.link:
+        review = R.Review(week, record)
+        review.link = args.link
+        review.save()
+        return 0, {"link": args.link}
+    every = [s for s in week.slots(record["from"], record["to"]) if s.get("specId")]
+    ready = [s for s in every if s["status"] == "exported"]
+    if not ready:
+        raise P.Fail("E_NO_POST", "no post of this week is ready to show; run week.py check first", 1)
+    return R.page(week, record, ready, [s for s in every if s["status"] in UNFINISHED], args.standalone)
+
+
+def cmd_reply(week: Week, args) -> tuple[int, dict]:
+    record = week.need_record()
+    return R.reply(week, record, week.slots(record["from"], record["to"]), args.file)
+
+
 def cmd_mark(week: Week, args) -> tuple[int, dict]:
     slot = pick(week, args)
     if not slot.get("specId"):
@@ -1155,7 +1195,11 @@ def cmd_mark(week: Week, args) -> tuple[int, dict]:
         slot["studioUrl"] = args.studio_url
     week.touch(slot)
     week.save()
-    return 0, dict(shown(week, slot), waiting=waiting(week))
+    out, left = shown(week, slot), waiting(week)
+    if args.status == "posted":
+        out["say"] = R.after_posting(week, slot, left, not week.standing())
+        week.after = lambda: R.draw_waiting(week, slot, left)
+    return 0, dict(out, waiting=[shown(week, s) for s in left])
 
 
 # ------------------------------------------------------------------ CLI
@@ -1184,7 +1228,9 @@ def parser() -> argparse.ArgumentParser:
     size = o.add_mutually_exclusive_group()
     size.add_argument("--posts", type=int, choices=range(1, 8), metavar="N", help="how many posts this week, 1 to 7")
     size.add_argument("--days", type=weekdays, help="the weekdays the creator named, e.g. sun,tue,thu")
-    o.add_argument("--from", dest="start", metavar="YYYY-MM-DD", help="first day (default: tomorrow, or the unfinished week)")
+    first = o.add_mutually_exclusive_group()
+    first.add_argument("--from", dest="start", metavar="YYYY-MM-DD", help="first day (default: tomorrow, or the unfinished week)")
+    first.add_argument("--next", action="store_true", help="a new week after the last post that is made, while this one waits for its word")
     o.set_defaults(run=cmd_open)
     t = commands.add_parser("topics", parents=[common], help="set the topics and print the list for the creator")
     t.add_argument("--file", type=Path, required=True, help="the topics (see above)")
@@ -1204,6 +1250,13 @@ def parser() -> argparse.ArgumentParser:
     w.set_defaults(run=cmd_words)
     commands.add_parser("export", parents=[common, some], help="the pictures of the posts, side by side").set_defaults(run=cmd_export, long=True)
     commands.add_parser("check", parents=[common, some], help="is each post ready to send").set_defaults(run=cmd_check, long=True)
+    g = commands.add_parser("page", parents=[common], help="the page the creator reviews the week on")
+    g.add_argument("--standalone", action="store_true", help="a whole HTML file, for a browser on this computer")
+    g.add_argument("--link", metavar="URL", help="only keep the address the page was published at, for the next round")
+    g.set_defaults(run=cmd_page, long=True)
+    a = commands.add_parser("reply", parents=[common], help="record what the creator answered")
+    a.add_argument("--file", type=Path, required=True, help="the text they pasted, or " + R.FORM.replace("%", "%%"))
+    a.set_defaults(run=cmd_reply, long=True)
     u = commands.add_parser("budget", parents=[common, some], help="one team_budget.py command on every open post")
     u.add_argument("words", nargs="+", help="its command, e.g. dispatch cs-arabic-editor")
     u.set_defaults(run=cmd_budget)
@@ -1261,7 +1314,9 @@ def main(argv=None) -> int:
                 out["next"] = move(Week(args.brand, args.today), week.moves)
         else:
             with held(args.brand):
-                code, out = args.run(Week(args.brand, args.today), args)
+                week = Week(args.brand, args.today)
+                code, out = args.run(week, args)
+            out.update(week.after())
     except (P.Fail, CSError) as exc:
         code = getattr(exc, "exit_code", None) or {"E_CONFLICT": 75, "E_USAGE": 64}.get(exc.code, 65)
         sys.stderr.write(f"cs-error: {exc.code}: {exc}\n")

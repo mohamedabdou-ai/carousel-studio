@@ -1,0 +1,443 @@
+"""week_review.py - the page the creator reviews a week on, what they answered, and what publishing a post needs (week.py page, reply, find,
+mark). A part of week.py, not a command of its own.
+
+week-<first day>/ beside the posts holds page.json (what every round showed, and what was answered), week.json (what the page is made of),
+week.html, covers.png and pages/ (the pictures of every round, so that a change is shown beside what was there).
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+import shutil
+from concurrent.futures import ThreadPoolExecutor
+from datetime import date
+from pathlib import Path
+
+from _cs import paths, text as cstext
+
+import plan as P
+
+DESIGN = Path(__file__).resolve().parents[2] / "carousel-design"
+
+# What the creator reads in the chat, in their own dialect. {ok}, {edit}, {fine} and {again} are the page's own buttons.
+SAY = {
+    "eg": dict(ready="أسبوعك جاهز في صفحة واحدة. دوس «{ok}» أو «{edit}» على كل بوست، وفي الآخر انسخ ردّك والزقه هنا.",
+               again="عدّلت اللي طلبته، والصفحة بتفتح على اللي اتغيّر. دوس «{fine}» أو «{again}»، وانسخ ردّك والزقه هنا.",
+               chat="ولو مش عايز تفتح الصفحة، قول هنا «كله تمام»، أو «عدّل {day}» واكتب عايز إيه.",
+               alone="مفيش حاجة بتتنشر لوحدها: كل بوست بينزل لما تقول «انشر» ويومه.",
+               approved="اتسجلت موافقتك على {days}.", go="قول «انشر بوست {day}» وقت ما تحب.", edits="هعدّل دلوقتي {days}.",
+               open="لسه من غير رد: {days}.", moved="{days}: اتغيّر بعد ما شفته، هعرضه عليك تاني.",
+               posted="بوست {day} اتنشر.", waiting="الباقي جاهز ومستني كلمتك: {days}.", done="كده أسبوعك كله اتنشر.",
+               clock=("الصبح", "الضهر", "العصر", "بالليل"), to="إلى"),
+    "gulf": dict(ready="أسبوعك جاهز في صفحة وحدة. اضغط «{ok}» أو «{edit}» على كل بوست، وفي الآخر انسخ ردّك والصقه هنا.",
+                 again="عدّلت اللي طلبته، والصفحة تفتح على اللي تغيّر. اضغط «{fine}» أو «{again}»، وانسخ ردّك والصقه هنا.",
+                 chat="وإذا ما تبي تفتح الصفحة، قول هنا «كله تمام»، أو «عدّل {day}» واكتب وش تبي.",
+                 alone="ما في شي ينزل لحاله: كل بوست ينزل لما تقول «انشر» ويومه.",
+                 approved="تسجلت موافقتك على {days}.", go="قول «انشر بوست {day}» وقت ما تحب.", edits="بعدّل الحين {days}.",
+                 open="باقي بدون رد: {days}.", moved="{days}: تغيّر بعد ما شفته، بعرضه عليك مرة ثانية.",
+                 posted="بوست {day} نزل.", waiting="الباقي جاهز وينتظر كلمتك: {days}.", done="كذا أسبوعك كله نزل.",
+                 clock=("الصبح", "الظهر", "العصر", "بالليل"), to="إلى"),
+    "levant": dict(ready="أسبوعك جاهز بصفحة وحدة. اكبس «{ok}» أو «{edit}» على كل بوست، وبالآخر انسخ ردّك ولزقه هون.",
+                   again="عدّلت اللي طلبته، والصفحة بتفتح على اللي تغيّر. اكبس «{fine}» أو «{again}»، وانسخ ردّك ولزقه هون.",
+                   chat="وإذا ما بدك تفتح الصفحة، قول هون «كله تمام»، أو «عدّل {day}» واكتب شو بدك.",
+                   alone="ما في شي بينزل لحاله: كل بوست بينزل لما تقول «انشر» ويومه.",
+                   approved="تسجلت موافقتك على {days}.", go="قول «انشر بوست {day}» وقت ما بدك.", edits="رح عدّل هلق {days}.",
+                   open="لسا بلا رد: {days}.", moved="{days}: تغيّر بعد ما شفته، رح اعرضه عليك مرة تانية.",
+                   posted="بوست {day} نزل.", waiting="الباقي جاهز وناطر كلمتك: {days}.", done="هيك أسبوعك كله نزل.",
+                   clock=("الصبح", "الضهر", "العصر", "بالليل"), to="إلى"),
+    "msa-white": dict(ready="أسبوعك جاهز في صفحة واحدة. اضغط «{ok}» أو «{edit}» على كل منشور، ثم انسخ ردّك والصقه هنا.",
+                      again="نُفّذ ما طلبته، وتفتح الصفحة على ما تغيّر. اضغط «{fine}» أو «{again}»، ثم انسخ ردّك والصقه هنا.",
+                      chat="وإن لم ترد فتح الصفحة، فاكتب هنا «موافق على الكل»، أو «عدّل {day}» مع ما تريده.",
+                      alone="لا يُنشر شيء من تلقاء نفسه: يُنشر كل منشور حين تقول «انشر» مع يومه.",
+                      approved="سُجّلت موافقتك على {days}.", go="قل «انشر منشور {day}» متى شئت.", edits="سأعدّل الآن {days}.",
+                      open="بلا رد حتى الآن: {days}.", moved="{days}: تغيّر بعد أن رأيته، وسأعرضه عليك من جديد.",
+                      posted="نُشر منشور {day}.", waiting="البقية جاهزة وتنتظر كلمتك: {days}.", done="نُشر أسبوعك كله.",
+                      clock=("صباحًا", "ظهرًا", "عصرًا", "مساءً"), to="إلى"),
+    "en": dict(ready="Your week is ready on one page. Choose “{ok}” or “{edit}” on each post, then copy your answer and paste it here.",
+               again="Your edits are done, and the page opens on what changed. Choose “{fine}” or “{again}”, then copy your answer and paste it here.",
+               chat="If you’d rather not open the page, say “all good” here, or “edit {day}” and what you want.",
+               alone="Nothing goes out by itself: a post is published when you say “publish” and its day.",
+               approved="Approved: {days}.", go="Say “publish {day}” whenever you like.", edits="Editing now: {days}.",
+               open="No answer yet: {days}.", moved="{days}: it changed after you saw it, so I’ll show it to you again.",
+               posted="{day} is published.", waiting="The rest is ready and waits for your word: {days}.", done="Your whole week is published.",
+               clock=("AM", "PM", "PM", "PM"), to="to"),
+}
+FORM = '{"ok": ["sun", "tue"] or "all", "edits": [{"day": "wed", "slide": 6, "note": "..."}, {"day": "wed", "caption": true, "note": "..."}]}'
+MARK = re.compile(r"\[(\d{4}-\d{2}-\d{2}) #(\d+)\]((?: +[\w-]+=(?:ok|edit|\?))+)")
+WORDS = ("headline", "sub", "kicker", "title", "body", "bridge", "number", "items", "bullets", "sides", "demo", "attribution", "cta")   # what a note can be about
+ENGLISH = dict(zip(P.WEEKDAYS, ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")))      # the month plan shortens them
+CAPTION = ("firstLine", "keywordLine", "body", "cta", "hashtags")
+
+
+def digest(raw: bytes) -> str:
+    return hashlib.sha256(raw).hexdigest()[:16]
+
+
+def strings() -> dict:
+    return paths.read_json(DESIGN / "runtime" / "ui-strings-week.json")["strings"]
+
+
+def button(week, name: str) -> str:
+    return strings()["week." + name][week.dialect if week.dialect in SAY else "eg"]
+
+
+def words(week) -> dict:
+    return SAY.get(week.dialect, SAY["eg"])
+
+
+# ------------------------------------------------------------------ names
+def day(week, slot: dict) -> str:
+    """«الأحد 27»"""
+    d = date.fromisoformat(slot["date"])
+    names = ENGLISH if week.lang == "en" else P.LABELS["ar"]["weekday"]
+    return cstext.convert_digits(f"{names[P.weekday_code(d)]} {d.day}", week.digits)
+
+
+def days(week, slots: list[dict]) -> str:
+    return ("، ", ", ")[week.lang == "en"].join(day(week, s) for s in slots)
+
+
+def clock(week, slot: dict) -> str:
+    """«8:30 بالليل»"""
+    hour, _, minutes = (slot.get("time") or "").partition(":")
+    if not hour.isdigit():
+        return ""
+    hour, morning = int(hour), 0 if week.lang == "en" else 4
+    part = words(week)["clock"][0 if morning <= hour < 12 else 1 if 12 <= hour < 15 else 2 if 15 <= hour < 18 else 3]
+    return cstext.convert_digits(f"{hour % 12 or 12}{':' + minutes if minutes not in ('', '00') else ''} {part}", week.digits)
+
+
+def dates(week, slots: list[dict]) -> str:
+    """«27 إلى 31 ديسمبر», «29 ديسمبر إلى 2 يناير»"""
+    a, b = slots[0]["date"], slots[-1]["date"]
+    if a == b:
+        return week.short_day(a)
+    first = cstext.convert_digits(str(date.fromisoformat(a).day), week.digits) if a[:7] == b[:7] else week.short_day(a)
+    return f"{first} {words(week)['to']} {week.short_day(b)}"
+
+
+# ------------------------------------------------------------------ one post
+def look(week, slot: dict) -> dict:
+    """A post as its creator sees it now: its pictures, its caption, and the card of what will be published. `v` changes when any of them does."""
+    post = week.post(slot)
+    spec, handoff, card = (paths.read_json(post / name) for name in ("spec.json", "publish/handoff.json", "publish/card.json"))
+    pictures, slides = sorted((post / "kit" / "3x4").glob("*.png")), spec["slides"]
+    if len(pictures) != len(slides):
+        raise P.Fail("E_NO_POST", f"{slot['id']}: {len(pictures)} pictures for {len(slides)} slides; run week.py export and week.py check on it again", 1)
+    caption, tags = handoff["caption"]["text"], handoff.get("hashtags") or []
+    body = caption.rpartition("\n")[0].rstrip() if tags and caption.rpartition("\n")[2].split() == list(tags) else caption
+    before, _, after = card["text"].partition(body)
+    after = after.strip("\n").split("\n")[body != caption:-1]       # without the hashtags, which the caption shows, and the question, which is for the chat
+    film = next((post / "publish" / f["path"] for f in handoff["files"][:1] if f["kind"] == "video"), None)
+    cover = next((s for s in slides if s.get("type") == "cover"), slides[0])
+    seen = [[s["id"], digest(p.read_bytes())] for s, p in zip(slides, pictures)]
+    alt = (handoff.get("altText") or {}).get("perFile") or [""] * len(slides)
+    return {"id": slot["specId"], "v": digest(json.dumps([seen, card["text"]], ensure_ascii=False).encode()), "slides": seen, "caption": caption,
+            "code": card["code"], "card": card["text"], "manual": ((handoff.get("route") or {}).get("kind") or "manual") == "manual",
+            "page": {"title": " ".join(cstext.strip_markup(str(cover.get("headline") or slot.get("title") or "")).split()),
+                     "check": (spec.get("ext") or {}).get("openNotes") or [],
+                     "caption": {"before": before.strip("\n"), "text": caption, "after": "\n".join(line for line in after if line not in studio_lines())},
+                     "slides": [{"id": s["id"], "alt": a, "file": str(p), **({"clip": str(film)} if film and not n else {})}
+                                for n, (s, p, a) in enumerate(zip(slides, pictures, alt))]}}
+
+
+def studio_lines() -> tuple:
+    """The card's line about the picture descriptions names the Studio, which a week does not open."""
+    return tuple(paths.read_json(DESIGN / "data" / "publish-card.json")["labels"]["altReady"].values())
+
+
+def seen_now(week, slot: dict) -> str:
+    """`v` of the post as it is on the disk, or nothing while something of it is missing."""
+    try:
+        return look(week, slot)["v"]
+    except (OSError, ValueError, KeyError, P.Fail):
+        return ""
+
+
+class Review:
+    """What the page of one week showed, round by round, and what the creator answered."""
+
+    def __init__(self, week, record: dict):
+        self.week, self.record, self.home = week, record, week.folder(record)
+        self.file = self.home / "page.json"
+        data = paths.read_json(self.file) if self.file.is_file() else {}
+        self.rounds, self.link = data.get("rounds") or [], data.get("link") or ""
+
+    @classmethod
+    def of(cls, week, slot: dict) -> Review | None:
+        """The page that showed this post: its week may not be the newest one."""
+        for file in sorted(week.posts.glob("week-*/page.json"), reverse=True):
+            data = paths.read_json(file)
+            if any((r["posts"].get(slot["id"]) or {}).get("id") == slot.get("specId") for r in data["rounds"]):
+                return cls(week, {"from": data["week"], "to": data["to"]})
+        return None
+
+    def save(self) -> None:
+        self.home.mkdir(parents=True, exist_ok=True)
+        paths.write_json(self.file, {"week": self.record["from"], "to": self.record["to"], **({"link": self.link} if self.link else {}), "rounds": self.rounds})
+
+    def rows(self, slot: dict) -> list[dict]:
+        """Every time this post was shown, newest first."""
+        found = [r["posts"].get(slot["id"]) or {} for r in reversed(self.rounds)]
+        return [r for r in found if r.get("id") == slot["specId"]]
+
+    def shown(self, slot: dict) -> dict:
+        return next(iter(self.rows(slot)), {})
+
+    def base(self, slot: dict) -> dict:
+        """What the round on top is compared with: the post as it was when the creator last answered about it, else as the round before showed it."""
+        rows = self.rows(slot)
+        return next((r for r in rows if r.get("answer")), rows[1] if len(rows) > 1 else {})
+
+    def step(self, slots: list[dict]) -> str:
+        """What the exported posts of the week wait for."""
+        with ThreadPoolExecutor(max_workers=len(slots)) as pool:
+            now = list(pool.map(lambda s: seen_now(self.week, s), slots))
+        if not all(now):
+            return "finish"
+        rows = [self.shown(s) for s in slots]
+        if [r.get("v") for r in rows] != now:
+            return "page"
+        said = [r.get("answer") for r in rows]
+        return "edit" if "edit" in said else "reply" if not all(said) else "publish"
+
+
+# ------------------------------------------------------------------ the page
+def compare(row: dict, now: dict, old: dict) -> tuple[list[str], dict[str, str]]:
+    """Mark on the page what is new since the creator answered, each with the note that asked for it. Returns what changed and the notes left over."""
+    notes, new = dict(old.get("notes") or {}), []
+    if not old or old["v"] == now["v"]:
+        return [], notes
+    was = dict(map(tuple, old["slides"]))
+    for slide, (sid, name) in zip(row["slides"], now["slides"]):
+        if was.get(sid) != name:
+            slide.update({"was": was[sid]} if sid in was else {"fresh": True}, note=notes.pop(sid, ""))
+            new.append(slide)
+    whole = notes.pop("post", "")
+    if new and not any(s["note"] for s in new):
+        new[0]["note"] = whole
+    changed = [s["id"] for s in new]
+    if old["caption"] != now["caption"]:
+        row["caption"].update(was=old["caption"], note=notes.pop("caption", "") or ("" if new else whole))
+        changed.append("caption")
+    return changed, notes
+
+
+def page(week, record: dict, slots: list[dict], left: list[dict], standalone: bool) -> tuple[int, dict]:
+    review = Review(week, record)
+    with ThreadPoolExecutor(max_workers=len(slots)) as pool:
+        looks = list(pool.map(lambda s: look(week, s), slots))
+    last = {name: (r["id"], r["v"]) for name, r in review.rounds[-1]["posts"].items()} if review.rounds else None
+    if last != {s["id"]: (now["id"], now["v"]) for s, now in zip(slots, looks)}:
+        kept = {}
+        for slot, now in zip(slots, looks):
+            old = review.shown(slot)
+            said = {k: old[k] for k in ("answer", "notes", "via") if k in old} if old.get("v") == now["v"] else {}
+            kept[slot["id"]] = {**{k: now[k] for k in ("id", "v", "slides", "caption")}, **said}
+        review.rounds.append({"at": week.now().isoformat(timespec="seconds"), "posts": kept})
+    number, posts, told, undone = len(review.rounds), [], [], []
+    for slot, now in zip(slots, looks):
+        row, ok = now["page"], review.rounds[-1]["posts"][slot["id"]].get("answer") == "ok"
+        row.update(slot=slot["id"], v=now["v"], day=day(week, slot), when=clock(week, slot), ok=ok)
+        changed, notes = compare(row, now, review.base(slot))
+        undone += [{"slot": slot["id"], "where": key, "note": note} for key, note in notes.items() if note and not ok]
+        told.append({"slot": slot["id"], "day": row["day"], **({"changed": changed} if changed else {}), **({"approved": True} if ok else {})})
+        posts.append(row)
+    paths.write_json(review.home / "week.json", {"week": record["from"], "round": number, "dates": dates(week, slots), "posts": posts})
+    file, covers = review.home / "week.html", review.home / "covers.png"
+    code, out, why = week.tool("carousel-design", "build_studio", "--week", review.home / "week.json", "--brand", week.file, "--out", file,
+                               *(["--standalone"] if standalone else []))
+    if code:
+        raise P.Fail("E_NO_PAGE", why or f"build_studio.py ended with {code}", 70)
+    review.save()
+    drawn = not week.tool("carousel-design", "review_sheet.mjs", "--page", file, "--out", covers)[0]
+    say, names = words(week), {k: button(week, k) for k in ("ok", "edit", "fine", "again")}
+    first = not any(t.get("changed") for t in told)
+    lines = [say["ready" if first else "again"].format(**names), say["chat"].format(day=day(week, slots[len(slots) // 2]))] + ([say["alone"]] if first else [])
+    return 0, {k: v for k, v in {
+        "page": str(file), "link": review.link, "picture": str(covers) if drawn else "", "say": "\n\n".join(lines), "round": number, "posts": told,
+        "undone": undone, "left": [{"slot": s["id"], "day": day(week, s), "status": s["status"]} for s in left]}.items() if v}
+
+
+# ------------------------------------------------------------------ the answer
+def plain(line: str) -> str:
+    return " ".join(cstext.convert_digits(cstext.render_input(line), "western").split())
+
+
+def read_page_reply(week, mark, text: str, slots: list[dict], order: dict[str, list[str]]) -> dict[str, dict]:
+    """The text the page copies: each day with its answer, its notes under it, and in the last line the round it answers."""
+    names = {plain(day(week, s)): s["id"] for s in slots}
+    label = strings()
+    captions = {plain(v) for v in label["week.caption"].values()}
+    numbers = {plain(v.replace("{n}", str(n))): n for v in label["week.slide"].values() for n in range(1, 21)}
+    found = {name: {"answer": said.strip("?"), "notes": {}} for name, _, said in (pair.partition("=") for pair in mark[3].split())}
+    slot = key = None
+    for line in text[:mark.start()].splitlines():
+        head, colon, rest = line.partition(":")
+        item = re.match(r"\s*[-–•*]\s+(.+)", head)
+        what = plain(item[1]) if item and colon else ""
+        if colon and plain(head) in names:
+            slot, key = names[plain(head)], None
+        elif slot in found and (what in captions or numbers.get(what, 99) <= len(order.get(slot) or [])):
+            key = "caption" if what in captions else order[slot][numbers[what] - 1]
+            found[slot]["notes"][key] = rest.strip()
+        elif key and line.strip():
+            found[slot]["notes"][key] += "\n" + line.strip()
+    return found
+
+
+def read_chat_reply(text: str, slots: list[dict], order: dict[str, list[str]]) -> dict[str, dict]:
+    """The same answer, written by the assistant from what the creator said in the chat."""
+    try:
+        data = json.loads(text)
+    except ValueError:
+        raise P.Fail("E_SCHEMA", "this is not the text the page copies; put what the creator said in the chat as " + FORM, 65) from None
+    edits = data.get("edits", []) if isinstance(data, dict) and set(data) <= {"ok", "edits"} else None
+    if not isinstance(edits, list) or not all(isinstance(e, dict) for e in edits) or not isinstance(data.get("ok") or [], (list, str)):
+        raise P.Fail("E_SCHEMA", "the answer is " + FORM, 65)
+    by = {**{P.weekday_code(date.fromisoformat(s["date"])): s["id"] for s in slots}, **{s["id"]: s["id"] for s in slots}}
+    approved, found = [s["id"] for s in slots] if data.get("ok") == "all" else data.get("ok") or [], {}
+    unknown = [str(name) for name in [e.get("day") for e in edits] + list(approved) if name not in by]
+    if unknown:
+        raise P.Fail("E_SCHEMA", f"{', '.join(unknown)}: not a day on the page, which shows {', '.join(k for k in by if k in P.WEEKDAYS)}. The answer is {FORM}", 65)
+    for edit in edits:
+        name, note, n = by[edit["day"]], str(edit.get("note") or "").strip(), edit.get("slide")
+        ids = order.get(name) or []
+        if not note or n is not None and not (isinstance(n, int) and 0 < n <= len(ids)):
+            raise P.Fail("E_SCHEMA", f"{edit['day']}: an edit needs the creator's own note, and a slide between 1 and {len(ids)}, caption: true, or neither for the whole post", 65)
+        key, notes = ids[n - 1] if n else "caption" if edit.get("caption") else "post", found.setdefault(name, {"answer": "edit", "notes": {}})["notes"]
+        notes[key] = f"{notes[key]}\n{note}" if key in notes else note
+    for name in approved:
+        found.setdefault(by[name], {"answer": "ok", "notes": {}})
+    return found
+
+
+def approve(week, slot: dict, code: str) -> tuple[str, str]:
+    """The creator's yes on one post, recorded on exactly what they saw: ("approved" or "moved", what is wrong)."""
+    post, brand = week.post(slot), week.file
+    ended, out, why = week.tool("carousel-design", "publish_kit", "status", "--post", post, "--brand", brand)
+    if out.get("state") != "current":       # its words changed after these pictures were made
+        return "moved", "" if out else why or f"publish_kit.py ended with {ended}"
+    for stage in ("script", "design"):
+        ended, out, why = week.tool("carousel-create", "spec_edit", "approve", stage, "--spec", post / "spec.json", "--brand", brand)
+        if not out.get("approval"):
+            return "moved", why or f"spec_edit.py approve {stage} ended with {ended}"
+    ended, out, why = week.tool("carousel-design", "publish_kit", "card", "--same", code, "--post", post, "--brand", brand)
+    return "approved", "" if not ended else "; ".join(r["message"] for r in out.get("refusals") or []) or why or f"publish_kit.py card ended with {ended}"
+
+
+def reply(week, record: dict, slots: list[dict], file: Path) -> tuple[int, dict]:
+    review, text = Review(week, record), paths.read_text(file)
+    if not review.rounds:
+        raise P.Fail("E_NO_PAGE", "nothing was shown yet; run week.py page first", 1)
+    last = review.rounds[-1]["posts"]
+    slots = [s for s in slots if (last.get(s["id"]) or {"id": ""})["id"] == s.get("specId") and s["status"] != "posted"]
+    mark, number = MARK.search(cstext.render_input(text)), len(review.rounds)
+    if mark and (mark[1] != record["from"] or not 0 < int(mark[2]) <= number):
+        raise P.Fail("E_STALE", f"this is the answer to page {mark[2]} of the week of {mark[1]}, and the open one is page {number} of {record['from']}: show it again", 1)
+    on_page = review.rounds[int(mark[2]) - 1 if mark else -1]["posts"]
+    order = {s["id"]: [sid for sid, _ in (on_page.get(s["id"]) or {}).get("slides", [])] for s in slots}
+    answers = read_page_reply(week, mark, cstext.render_input(text), slots, order) if mark else read_chat_reply(text, slots, order)
+
+    def settle(slot: dict) -> tuple[str, str]:
+        """What became of one post, and what is wrong with it."""
+        said, row, via = answers.get(slot["id"]) or {}, last[slot["id"]], "page" if mark else "chat"
+        now = seen_now(week, slot)
+        answer = said.get("answer") if said.get("answer") != "edit" or said["notes"] else ""
+        if not answer:
+            return "" if row.get("answer") == "ok" and row["v"] == now else "open", ""
+        if not now or slot["status"] != "exported" or (on_page.get(slot["id"]) or {}).get("v") != now:
+            return "moved", ""
+        if answer == "edit":
+            row.update(answer="edit", notes=said["notes"], via=via)
+            return "edits", ""
+        if row.get("answer") != "ok":
+            result, wrong = approve(week, slot, look(week, slot)["code"])
+            if wrong or result == "moved":
+                return result, wrong
+        row["via"] = "page" if row.get("answer") == "ok" and row.get("via") == "page" else via
+        row["answer"] = "ok"
+        row.pop("notes", None)
+        return "approved", ""
+
+    with ThreadPoolExecutor(max_workers=max(1, len(slots))) as pool:
+        settled = list(pool.map(settle, slots))
+    review.save()
+    wrong = [{"slot": s["id"], "problem": text} for s, (_, text) in zip(slots, settled) if text]
+    if wrong:
+        return 1, {"problems": wrong}
+    groups = {key: [s for s, (what, _) in zip(slots, settled) if what == key] for key in ("approved", "edits", "moved", "open")}
+    say = [words(week)[key].format(days=days(week, some)) for key, some in groups.items() if some]
+    if groups["approved"] and not any(groups[k] for k in ("edits", "moved", "open")):
+        say.append(words(week)["go"].format(day=day(week, slots[0])))
+    return 0, {"say": "\n".join(say), **{key: [s["id"] for s in some] if key != "edits" else [asked(week, s, last[s["id"]]["notes"]) for s in some]
+                                         for key, some in groups.items() if some}}
+
+
+def asked(week, slot: dict, notes: dict) -> dict:
+    """What the creator wants changed on one post, beside the words that are there now."""
+    spec, rows = paths.read_json(week.post(slot) / "spec.json"), []
+    slides = {s["id"]: (n, s) for n, s in enumerate(spec["slides"], 1)}
+    for key, note in notes.items():
+        if key in slides:
+            n, slide = slides[key]
+            rows.append({"slide": key, "n": n, "note": note, "now": {k: slide[k] for k in WORDS if slide.get(k)}, **({"free": True} if (slide.get("free") or {}).get("html") else {})})
+        else:
+            pack = spec.get("captionPack") or {}
+            rows.append({"about": "the whole post" if key == "post" else key, "note": note, **({"now": {k: pack[k] for k in CAPTION if pack.get(k)}} if key == "caption" else {})})
+    return {"slot": slot["id"], "day": P.weekday_code(date.fromisoformat(slot["date"])), "post": str(week.post(slot)), "notes": rows}
+
+
+# ------------------------------------------------------------------ publishing one of them
+def ready(week, slot: dict) -> dict:
+    """What publishing this post needs. "approved" with the code of its card when the creator approved exactly this on the page; else the card, to
+    show them first. "folder" holds its files in order for whoever posts by hand."""
+    review = Review.of(week, slot)
+    try:
+        now = look(week, slot)
+    except (OSError, ValueError, KeyError, P.Fail):
+        return {"approved": False}
+    row = review.shown(slot) if review else {}
+    yes = (row.get("v"), row.get("answer")) == (now["v"], "ok")
+    return {"approved": yes, "code": now["code"], **({} if yes and row.get("via") == "page" else {"card": now["card"]}),
+            **({"folder": by_hand(week, slot, review.record if review else None)} if now["manual"] else {})}
+
+
+def by_hand(week, slot: dict, record: dict | None) -> str:
+    """The files of one post in a folder named by its place in the week and its day, 1-sun-27: the pictures in order, the caption, the descriptions."""
+    source, d = week.post(slot) / "publish", date.fromisoformat(slot["date"])
+    made = [s["id"] for s in week.slots(record["from"], record["to"]) if s.get("specId")] if record else [slot["id"]]
+    folder = (week.folder(record) if record else week.post(slot)) / f"{made.index(slot['id']) + 1}-{P.weekday_code(d)}-{d.day}"
+    shutil.rmtree(folder, ignore_errors=True)
+    folder.mkdir(parents=True)
+    for row in paths.read_json(source / "handoff.json")["files"]:
+        file = paths.confine(source / row["path"], source)
+        shutil.copy2(file, folder / file.name)
+    for name in ("caption.txt", "alt-text.txt"):
+        if (source / name).is_file():
+            shutil.copy2(source / name, folder / name)
+    return str(folder)
+
+
+def after_posting(week, slot: dict, waiting: list[dict], finished: bool) -> str:
+    """One post is out: what to say about it and about the rest."""
+    more = [words(week)["waiting"].format(days=days(week, waiting))] if waiting else [words(week)["done"]] if finished else []
+    return "\n".join([words(week)["posted"].format(day=day(week, slot)), *more])
+
+
+def draw_waiting(week, slot: dict, waiting: list[dict]) -> dict:
+    """The covers that still wait for their word, as one picture for the chat."""
+    review = Review.of(week, slot)
+    on_page = review.rounds[-1]["posts"] if review else {}
+    names = [s["id"] for s in waiting if (on_page.get(s["id"]) or {}).get("id") == s["specId"]]
+    if not names:
+        return {}
+    out = review.home / "waiting.png"
+    code = week.tool("carousel-design", "review_sheet.mjs", "--page", review.home / "week.html", "--out", out, "--only", ",".join(names))[0]
+    return {} if code else {"picture": str(out)}
+
+
+if __name__ == "__main__":
+    import argparse
+    argparse.ArgumentParser(usage="python week.py page | reply | find | mark ... (this file is a part of week.py)").parse_args()

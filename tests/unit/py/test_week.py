@@ -309,7 +309,17 @@ class Going(WeekCase):
         for i in ids[1:]:
             self.call("mark", "--slot", i, "--status", "exported")
         got = self.call("open", today="2026-12-28")[1]
-        self.assertEqual(got["week"]["from"], "2026-12-29", "a finished week does not hold the next one")
+        self.assertEqual((got["week"]["from"], got["next"]), ("2026-12-26", "finish"), "posts that wait for their word keep their week open")
+        got = self.call("open", "--next", today="2026-12-28")[1]
+        self.assertEqual(got["week"], {"from": "2027-01-01", "to": "2027-01-07"}, "another week starts after the last post that is made")
+        self.assertEqual([s["status"] for s in got["slots"]], ["idea"] * len(got["slots"]))
+        self.assertEqual(self.call("find", "--day", "thu", today="2026-12-28")[1]["slot"], ids[3], "and the first one is still there to publish")
+
+    def test_a_week_that_is_out_makes_room_for_the_next(self):
+        for i in self.started():
+            self.call("mark", "--slot", i, "--status", "posted")
+        got = self.call("open", today="2026-12-28")[1]
+        self.assertEqual((got["week"]["from"], got["next"]), ("2027-01-01", "topics"))
 
     def test_find_a_post_by_its_day(self):
         ids = self.started()
@@ -328,8 +338,8 @@ class Going(WeekCase):
         self.assertEqual(self.call("mark", "--day", "sun", "--status", "done", today="2026-12-28")[0], 64)
 
 
-class Making(WeekCase):
-    """The posts of an approved week, made together: what one post lacks never holds the others."""
+class Posts(WeekCase):
+    """An approved week whose words are written, and the other scripts as far as these tests need them."""
 
     def setUp(self):
         super().setUp()
@@ -381,6 +391,37 @@ class Making(WeekCase):
 
     def spec(self, n):
         return json.loads((self.folders[n] / "spec.json").read_text(encoding="utf-8"))
+
+    def built(self):
+        self.assertEqual(self.call("build")[0], 0)
+        self.ran.clear()
+
+    def kit(self, folder, *rows):
+        self.put(folder / "kit" / "qa-report.json", {"results": [dict(zip(("sev", "slide", "rule"), r), msg={"en": "why"}) for r in rows]})
+
+    def ready(self, **board):
+        """The other scripts, on posts that have nothing wrong."""
+        def kit(words):
+            if words[0] == "status":
+                return (0, {"state": "current"}, "")
+            return 0, {"ok": True, "code": "c-" + Path(words[words.index("--post") + 1]).name}, ""
+
+        self.read_by_editor()
+        self.answers.update(publish_kit=kit, board_check=lambda words: (0, {"findings": board.get(Path(words[words.index("--spec") + 1]).parent.name, [])}, ""))
+
+    def words(self, **posts):
+        """The editor's answer: PASS for every post that is not named."""
+        answer = {slot: {"verdict": "PASS", "fixes": []} for slot in self.slots}
+        answer.update({slot.replace("_", "-"): a for slot, a in posts.items()})
+        return self.call("words", "--file", self.put(self.root / "words.json", {"posts": {k: v for k, v in answer.items() if v}}))
+
+    def read_by_editor(self):
+        self.assertEqual(self.words()[0], 0)
+        self.ran.clear()
+
+
+class Making(Posts):
+    """The posts of an approved week, made together: what one post lacks never holds the others."""
 
     def test_the_words_become_posts_in_the_order_of_their_days(self):
         brand = json.loads(json.dumps(BRAND))
@@ -435,13 +476,6 @@ class Making(WeekCase):
         self.assertFalse((self.folders[2] / "spec.json").exists(), "a first import with another headline is not a post yet")
         self.assertEqual([s["status"] for s in self.plan()["slots"] if s.get("specId")], ["scripted", "angled", "angled", "angled"])
 
-    def built(self):
-        self.assertEqual(self.call("build")[0], 0)
-        self.ran.clear()
-
-    def kit(self, folder, *rows):
-        self.put(folder / "kit" / "qa-report.json", {"results": [dict(zip(("sev", "slide", "rule"), r), msg={"en": "why"}) for r in rows]})
-
     def test_one_export_that_fails_does_not_stop_the_others(self):
         self.built()
 
@@ -465,16 +499,6 @@ class Making(WeekCase):
         self.assertEqual(limits, ["120"] * 4 + ["360"] * 2, "a second try comes after the others, with more time")
         self.assertEqual([s["status"] for s in self.plan()["slots"] if s.get("specId")], ["designed", "designed", "scripted", "designed"])
         self.assertEqual(self.call("export", "--day", "wed")[1]["posts"][0]["slot"], self.slots[2])
-
-    def ready(self, **board):
-        """The other scripts, on posts that have nothing wrong."""
-        def kit(words):
-            if words[0] == "status":
-                return (0, {"state": "current"}, "")
-            return 0, {"ok": True, "code": "c-" + Path(words[words.index("--post") + 1]).name}, ""
-
-        self.read_by_editor()
-        self.answers.update(publish_kit=kit, board_check=lambda words: (0, {"findings": board.get(Path(words[words.index("--spec") + 1]).parent.name, [])}, ""))
 
     def test_a_clean_post_is_ready_and_the_rest_say_what_they_lack(self):
         self.built()
@@ -618,12 +642,6 @@ class Making(WeekCase):
         for f in self.folders:
             self.assertEqual([d["role"] for d in json.loads((f / "team-budget.json").read_text(encoding="utf-8"))["dispatches"]], ["cs-arabic-editor"])
 
-    def words(self, **posts):
-        """The editor's answer: PASS for every post that is not named."""
-        answer = {slot: {"verdict": "PASS", "fixes": []} for slot in self.slots}
-        answer.update({slot.replace("_", "-"): a for slot, a in posts.items()})
-        return self.call("words", "--file", self.put(self.root / "words.json", {"posts": {k: v for k, v in answer.items() if v}}))
-
     def test_the_editors_corrections_land_on_their_posts(self):
         self.built()
         spec = self.spec(1)
@@ -656,10 +674,6 @@ class Making(WeekCase):
         self.assertEqual([bool((self.spec(n).get("ext") or {}).get("teamLog")) for n in range(4)], [False] * 4, "no PASS is written over an open question")
         self.assertEqual(self.spec(1)["slides"][0]["headline"], self.titles[1])
         self.assertEqual(self.words(**{"w9-9": {"verdict": "PASS"}})[0], 65, "a post of another week")
-
-    def read_by_editor(self):
-        self.assertEqual(self.words()[0], 0)
-        self.ran.clear()
 
     def test_every_cover_of_the_week_is_given_its_own_thing_to_draw(self):
         self.built()
@@ -705,6 +719,216 @@ class Making(WeekCase):
         self.assertEqual([len(record(f)["rounds"]) for f in self.folders], [2, 1, 1, 1])
         code, got, _ = self.call("budget", "round", "fix")
         self.assertEqual((code, [p["slot"] for p in got["problems"]]), (1, [self.slots[0]]), "the first post is at its ceiling")
+
+
+class Showing(Posts):
+    """The page a creator reviews the week on, what they answer, and the day each post goes out."""
+
+    TAGS = "#قهوة #بن"
+
+    def setUp(self):
+        super().setUp()
+        self.built()
+        self.read_by_editor()
+        for folder in self.folders:
+            self.ship(folder)
+        for slot in self.slots:
+            self.call("mark", "--slot", slot, "--status", "exported")
+        self.approvals, self.stale = [], set()
+        self.answers.update({"build_studio": self.page, "review_sheet.mjs": {"covers": 4}, "publish_kit": self.kit_says, "spec_edit": self.signs})
+        self.ran.clear()
+
+    def ship(self, folder, pictures=None, caption="كلام الكابشن\nوآخر سطر", **handoff):
+        """What an export and a check leave behind, as small as it can be."""
+        slides = json.loads((folder / "spec.json").read_text(encoding="utf-8"))["slides"]
+        for n, slide in enumerate(slides, 1):
+            file = folder / "kit" / "3x4" / f"{n:02}-{slide['type']}.png"
+            file.parent.mkdir(parents=True, exist_ok=True)
+            file.write_bytes(f"{folder.name} {slide['id']} {(pictures or {}).get(slide['id'], '')}".encode())
+        film = folder / "publish" / "3x4" / "01-cover.mp4"
+        film.parent.mkdir(parents=True, exist_ok=True)
+        film.write_bytes(b"film")
+        (film.parent / "02-x.png").write_bytes(b"two")
+        (folder / "publish" / "caption.txt").write_text(caption, encoding="utf-8")
+        self.put(folder / "publish" / "handoff.json", {
+            "files": [{"order": 1, "path": "3x4/01-cover.mp4", "kind": "video"}, {"order": 2, "path": "3x4/02-x.png", "kind": "image"}],
+            "caption": {"text": f"{caption}\n{self.TAGS}"}, "hashtags": self.TAGS.split(), "altText": {"perFile": [f"وصف {s['id']}" for s in slides]}, "route": None, **handoff})
+        alt = json.loads((week.R.DESIGN / "data" / "publish-card.json").read_text(encoding="utf-8"))["labels"]["altReady"]["eg"]
+        self.put(folder / "publish" / "card.json", {"code": "c-" + folder.name, "at": "2026-12-25T10:00:00Z", "text":
+                 f"الحساب: @raihan.coffee\nالكابشن (20 حرف):\n{caption}\nالهاشتاجات (2): {self.TAGS}\nأول كومنت: «أهلًا»\n{alt}\nقول «انشر»"})
+
+    def page(self, words):
+        self.put(Path(words[words.index("--out") + 1]), {"a page": "here"})
+        return 0, {"out": words[words.index("--out") + 1], "bytes": 9}, ""
+
+    def kit_says(self, words):
+        folder = words[words.index("--post") + 1]
+        if words[0] == "status":
+            return 0, {"state": "stale" if folder in self.stale else "current"}, ""
+        return (0, {"ok": True}, "") if words[words.index("--same") + 1] == "c-" + Path(folder).name else (2, {"refusals": [{"message": "changed"}]}, "")
+
+    def signs(self, words):
+        if words[0] == "approve":
+            self.approvals.append((Path(words[words.index("--spec") + 1]).parent.name, words[1]))
+            return 1, {"approval": {"at": "now"}}, ""       # an open FIX does not stop an approval
+        return self.hook(words)
+
+    @property
+    def folder(self):
+        return self.root / "posts" / "raihan" / "week-20261226"
+
+    def drawn(self):
+        """What the page was made of."""
+        return json.loads((self.folder / "week.json").read_text(encoding="utf-8"))
+
+    def show(self):
+        code, got, err = self.call("page")
+        self.assertEqual((code, err), (0, ""), got)
+        return got
+
+    def answer(self, text, **kw):
+        file = self.root / "reply.txt"
+        file.write_text(text if isinstance(text, str) else json.dumps(text, ensure_ascii=False), encoding="utf-8")
+        return self.call("reply", "--file", file, **kw)
+
+    def pasted(self, *said, notes="", number=1):
+        """The text the page copies."""
+        days = ["الأحد 27", "الثلاثاء 29", "الأربعاء 30", "الخميس 31"]
+        names = {"ok": "تمام", "edit": "تعديل", "?": "لسه"}
+        lines = [f"{day}: {names[s]}" + ("\n" + notes if s == "edit" else "") for day, s in zip(days, said)]
+        marks = " ".join(f"{slot}={s}" for slot, s in zip(self.slots, said))
+        return "ردّي على محتوى الأسبوع (27 إلى 31 ديسمبر):\n\n" + "\n".join(lines) + f"\n\n[2026-12-26 #{number}] {marks}"
+
+    def test_the_page_shows_what_will_go_out(self):
+        self.assertEqual(self.call("open")[1]["next"], "page")
+        got = self.show()
+        self.assertEqual((got["next"], got["round"], Path(got["page"]).name, Path(got["picture"]).name), ("reply", 1, "week.html", "covers.png"))
+        self.assertEqual([p["day"] for p in got["posts"]], ["الأحد 27", "الثلاثاء 29", "الأربعاء 30", "الخميس 31"])
+        self.assertIn("«تمام»", got["say"], "the message names the page's own buttons")
+        self.assertIn("عدّل الأربعاء 30", got["say"])
+        page = self.drawn()
+        self.assertEqual((page["week"], page["round"], page["dates"]), ("2026-12-26", 1, "27 إلى 31 ديسمبر"))
+        post = page["posts"][0]
+        self.assertEqual((post["slot"], post["title"], post["when"], post["ok"]), (self.slots[0], self.titles[0], "8:30 بالليل", False))
+        self.assertEqual(post["caption"], {"before": "الحساب: @raihan.coffee\nالكابشن (20 حرف):", "text": "كلام الكابشن\nوآخر سطر\n" + self.TAGS, "after": "أول كومنت: «أهلًا»"})
+        self.assertEqual([s["id"] for s in post["slides"]], ["s01", "s02", "s03", "s04", "s05", "s06"])
+        self.assertEqual((Path(post["slides"][0]["clip"]).name, "clip" in post["slides"][1], post["slides"][1]["alt"]), ("01-cover.mp4", False, "وصف s02"))
+        self.assertNotIn("c-post", json.dumps([got, page]), "the card's code stays in its file")
+
+    def test_the_same_page_again_is_the_same_round(self):
+        self.show()
+        self.assertEqual(self.show()["round"], 1)
+        self.assertEqual(self.call("page", "--link", "https://claude.ai/x")[0], 0)
+        self.assertEqual(self.show()["link"], "https://claude.ai/x", "the next round goes to the address the creator has")
+
+    def test_a_post_that_is_not_ready_is_named_and_the_rest_are_shown(self):
+        self.call("mark", "--slot", self.slots[3], "--status", "designed")
+        got = self.show()
+        self.assertEqual(([p["slot"] for p in got["posts"]], [p["slot"] for p in got["left"]], got["next"]), (self.slots[:3], [self.slots[3]], "finish"))
+        self.assertEqual(self.drawn()["dates"], "27 إلى 30 ديسمبر")
+        for slot in self.slots[:3]:
+            self.call("mark", "--slot", slot, "--status", "designed")
+        self.assertIn("week.py check", self.call("page")[2])
+
+    def test_the_answer_from_the_page(self):
+        self.show()
+        code, got, err = self.answer(self.pasted("ok", "ok", "edit", "?", notes="- سلايد ٣: اكتب المقاسات: كيلو\n  وربع كيلو\n- الكابشن: شيل آخر سطر"))
+        self.assertEqual((code, err, got["next"]), (0, "", "edit"))
+        self.assertEqual((got["approved"], got["open"]), (self.slots[:2], [self.slots[3]]))
+        notes = got["edits"][0]
+        self.assertEqual((notes["day"], Path(notes["post"]).name), ("wed", self.folders[2].name))
+        self.assertEqual([(n.get("slide") or n["about"], n["note"]) for n in notes["notes"]], [("s03", "اكتب المقاسات: كيلو\nوربع كيلو"), ("caption", "شيل آخر سطر")])
+        self.assertEqual(sorted(self.approvals), sorted((f.name, stage) for f in self.folders[:2] for stage in ("script", "design")), "both approvals, on those two posts only")
+        self.assertIn("الأحد 27، الثلاثاء 29", got["say"])
+
+    def test_what_changed_after_the_page_is_never_approved(self):
+        self.show()
+        self.ship(self.folders[0], {"s02": "new"})      # another picture than the one they saw
+        self.stale.add(str(self.folders[1]))            # other words than the ones on the pictures
+        code, got, _ = self.answer(self.pasted("ok", "ok", "ok", "ok"))
+        self.assertEqual((code, got["moved"], got["approved"], got["next"]), (0, self.slots[:2], self.slots[2:], "page"))
+        self.assertEqual({name for name, _ in self.approvals}, {f.name for f in self.folders[2:]})
+
+    def test_after_an_edit_the_page_shows_what_was_and_what_is(self):
+        self.show()
+        self.answer(self.pasted("ok", "edit", "?", "?", notes="- سلايد 3: كبّر الرقم\n- سلايد 5: غيّر اللون\n- الكابشن: شيل آخر سطر"))
+        self.assertEqual([(u["where"], u["note"]) for u in self.show()["undone"]], [("s03", "كبّر الرقم"), ("s05", "غيّر اللون"), ("caption", "شيل آخر سطر")], "nothing was done yet")
+        before = json.loads((self.folder / "page.json").read_text(encoding="utf-8"))["rounds"][0]["posts"][self.slots[1]]["slides"]
+        self.ship(self.folders[1], {"s03": "bigger", "s04": "moved with it"}, caption="كلام الكابشن")
+        got = self.show()
+        self.assertEqual((got["round"], got["next"]), (2, "reply"))
+        self.assertEqual(got["posts"][:2], [{"slot": self.slots[0], "day": "الأحد 27", "approved": True}, {"slot": self.slots[1], "day": "الثلاثاء 29", "changed": ["s03", "s04", "caption"]}])
+        self.assertEqual([(u["where"], u["note"]) for u in got["undone"]], [("s05", "غيّر اللون")], "a note nobody carried out is not lost")
+        self.assertIn("«تمام كده»", got["say"])
+        sunday, tuesday = self.drawn()["posts"][:2]
+        self.assertTrue(sunday["ok"])
+        slides = {s["id"]: s for s in tuesday["slides"]}
+        self.assertEqual((slides["s03"]["was"], slides["s03"]["note"], slides["s04"]["note"]), (dict(before)["s03"], "كبّر الرقم", ""))
+        self.assertNotIn("was", slides["s05"])
+        self.assertEqual((tuesday["caption"]["was"], tuesday["caption"]["note"]), ("كلام الكابشن\nوآخر سطر\n" + self.TAGS, "شيل آخر سطر"))
+        self.approvals.clear()
+        code, got, _ = self.answer(self.pasted("ok", "ok", "ok", "ok"))
+        self.assertEqual((code, got["moved"], got["approved"]), (0, [self.slots[1]], [self.slots[0], *self.slots[2:]]), "the answer to the first page says nothing about the change")
+        self.assertNotIn(self.folders[0].name, {name for name, _ in self.approvals}, "Sunday was approved already")
+        code, got, _ = self.answer(self.pasted("ok", "ok", "ok", "ok", number=2))
+        self.assertEqual((code, got["next"]), (0, "publish"))
+        self.assertIn("انشر بوست الأحد 27", got["say"])
+
+    def test_an_answer_in_the_chat(self):
+        self.show()
+        code, got, err = self.answer({"ok": "all", "edits": [{"day": "wed", "slide": 2, "note": "أقصر"}, {"day": "wed", "note": "خليه أخف"}]})
+        self.assertEqual((code, err, got["approved"]), (0, "", [self.slots[0], self.slots[1], self.slots[3]]))
+        self.assertEqual([(n.get("slide") or n["about"], n["note"]) for n in got["edits"][0]["notes"]], [("s02", "أقصر"), ("the whole post", "خليه أخف")])
+        for wrong in ({"ok": ["fri"]}, {"edits": [{"day": "sun", "slide": 9, "note": "x"}]}, {"edits": [{"day": "sun"}]}, {"yes": 1}, "كله تمام", []):
+            with self.subTest(wrong):
+                self.assertEqual(self.answer(wrong)[0], 65)
+
+    def test_an_answer_to_another_page_is_refused(self):
+        self.assertEqual(self.answer(self.pasted("ok", "ok", "ok", "ok"))[0], 1, "nothing was shown yet")
+        self.show()
+        for text in (self.pasted("ok", "ok", "ok", "ok", number=2), self.pasted("ok", "ok", "ok", "ok").replace("[2026-12-26", "[2026-12-19")):
+            code, _, err = self.answer(text)
+            self.assertEqual((code, "E_STALE" in err), (1, True))
+        self.assertEqual(self.approvals, [])
+
+    def test_publishing_needs_exactly_what_was_approved(self):
+        self.show()
+        got = self.call("find", "--day", "sun")[1]
+        self.assertEqual((got["approved"], got["code"], "انشر" in got["card"]), (False, "c-" + self.folders[0].name, True), "no answer yet: the card is shown first")
+        self.answer(self.pasted("ok", "ok", "?", "?"))
+        got = self.call("find", "--day", "sun")[1]
+        self.assertEqual((got["approved"], "card" in got, len(got["waiting"])), (True, False, 3))
+        self.assertEqual((Path(got["folder"]).name, sorted(p.name for p in Path(got["folder"]).iterdir())), ("1-sun-27", ["01-cover.mp4", "02-x.png", "caption.txt"]))
+        self.answer({"ok": ["wed"]})
+        got = self.call("find", "--day", "wed")[1]
+        self.assertEqual((got["approved"], "card" in got), (True, True), "they said it in the chat: they may not have seen the page")
+        self.ship(self.folders[1], caption="كلام تاني", route={"kind": "tool"})
+        got = self.call("find", "--day", "tue")[1]
+        self.assertEqual((got["approved"], "كلام تاني" in got["card"], "folder" in got), (False, True, False))
+
+    def test_after_one_post_goes_out_the_rest_wait(self):
+        self.show()
+        self.answer(self.pasted("ok", "ok", "ok", "ok"))
+        self.ran.clear()
+        code, got, _ = self.call("mark", "--day", "sun", "--status", "posted")
+        self.assertEqual((code, got["say"]), (0, "بوست الأحد 27 اتنشر.\nالباقي جاهز ومستني كلمتك: الثلاثاء 29، الأربعاء 30، الخميس 31."))
+        self.assertEqual(self.calls("review_sheet.mjs")[0][-1], ",".join(self.slots[1:]))
+        self.assertEqual(Path(got["picture"]).name, "waiting.png")
+        self.assertEqual(self.call("open")[1]["next"], "publish")
+        for day in ("tue", "wed", "thu"):
+            code, got, _ = self.call("mark", "--day", day, "--status", "posted")
+        self.assertIn("كده أسبوعك كله اتنشر.", got["say"])
+        self.assertNotIn("picture", got)
+
+    def test_the_names_of_the_days_in_every_dialect(self):
+        slot = {"date": "2026-12-27", "time": "20:30"}
+        for dialect, name, time in (("eg", "الأحد 27", "8:30 بالليل"), ("msa-white", "الأحد 27", "8:30 مساءً"), ("en", "Sunday 27", "8:30 PM")):
+            self.put(self.brand, dict(BRAND, locale=dict(BRAND["locale"], dialect=dialect)))
+            one = week.Week(self.brand, "2026-12-25")
+            self.assertEqual((week.R.day(one, slot), week.R.clock(one, slot)), (name, time))
+            self.assertEqual(week.R.dates(one, [{"date": "2026-12-29"}, {"date": "2027-01-02"}]), "29 Dec to 2 Jan" if dialect == "en" else "29 ديسمبر إلى 2 يناير")
+            for hour, part in ((9, 0), (13, 1), (16, 2), (23, 3), (0, 0 if dialect == "en" else 3)):
+                self.assertTrue(week.R.clock(one, {"time": f"{hour:02}:00"}).endswith(week.R.SAY[dialect]["clock"][part]))
 
 
 if __name__ == "__main__":

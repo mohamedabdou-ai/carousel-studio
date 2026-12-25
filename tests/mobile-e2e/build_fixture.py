@@ -9,13 +9,14 @@ integration beat; they are real only with --real-engine, or, for cs-visual-ui al
 fonts package has not landed) a registry is generated from the font files.
 
 Usage: python tests/mobile-e2e/build_fixture.py --out DIR [--dialect eg|gulf|levant|msa-white|en] [--spec FILE] [--brand FILE] [--view script|design]
-       [--real-engine] [--visual-ui] [--runtime DIR]
+       [--real-engine] [--visual-ui] [--runtime DIR] [--week]
 --real-engine keeps the shipped engine chunks (cs-core, cs-qa, cs-paint, ...) instead of the stub, so the same flows run against the real thing.
 --visual-ui keeps the real cs-visual-ui.js on a stub page: the items and demo editors (and so the grid and timeline types) work over the stub
 engine; the plan section needs CS.visual and stays out until that is real.
 --runtime DIR takes the cs-*.js chunks from DIR (a private build: node tools/build.mjs --out DIR) instead of the shipped runtime/, so a package
 can look at its own chunk in a browser without touching the shipped files.
-Writes DIR/studio.html, DIR/studio-en.html and DIR/brand-home.html (full documents) and prints the folder.
+Writes DIR/studio.html, DIR/studio-en.html and DIR/brand-home.html (full documents) and prints the folder. --week adds DIR/week.html, the page a
+week of posts is reviewed on, and DIR/week-2.html, the same page after one slide and one caption were changed (plain coloured pictures).
 """
 from __future__ import annotations
 
@@ -24,9 +25,11 @@ import hashlib
 import json
 import os
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
+import zlib
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
@@ -116,6 +119,36 @@ def build(root: Path, out: Path, args: list[str]) -> None:
         raise SystemExit(f"build failed ({result.returncode}): {result.stderr.strip()}")
 
 
+def picture(file: Path, colour: tuple[int, int, int]) -> str:
+    """A slide of one colour. Returns the name the page gives a picture: a hash of its bytes."""
+    w, h = 270, 360
+    chunk = lambda kind, data: struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+    file.write_bytes(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress((b"\0" + bytes(colour) * w) * h)) + chunk(b"IEND", b""))
+    return hashlib.sha256(file.read_bytes()).hexdigest()[:16]
+
+
+def build_week(tmp: Path, out: Path, brand: str) -> None:
+    """Two posts of three slides, then the second round: the second slide and the caption of the second post are not what they were."""
+    posts = []
+    for number, (slot, day) in enumerate((("w5-1", "الأحد 27"), ("w5-2", "الثلاثاء 29"))):
+        slides = []
+        for n in range(3):
+            file = tmp / f"{slot}-{n + 1}.png"
+            picture(file, (40 + 60 * n, 90 + 80 * number, 120))
+            slides.append({"id": f"s0{n + 1}", "alt": f"سلايد {n + 1}", "file": str(file)})
+        posts.append({"slot": slot, "v": f"v{number}", "day": day, "when": "8:30 بالليل", "title": f"عنوان بوست {day}", "caption": {"before": "الحساب: @demo", "text": "أول سطر\nوآخر سطر"}, "slides": slides})
+    week, file = {"week": "2026-12-26", "round": 1, "dates": "27 إلى 29 ديسمبر", "posts": posts}, tmp / "week.json"
+    file.write_text(json.dumps(week, ensure_ascii=False), encoding="utf-8")
+    build(SKILL, out / "week.html", ["--week", str(file), "--brand", brand, "--ui-dialect", "eg"])
+    changed = posts[1]["slides"][1]
+    changed.update(was=hashlib.sha256(Path(changed["file"]).read_bytes()).hexdigest()[:16], note="كبّر الرقم", file=str(tmp / "new.png"))
+    picture(tmp / "new.png", (200, 60, 60))
+    posts[1].update(v="v2", caption={"before": "الحساب: @demo", "text": "أول سطر", "was": "أول سطر\nوآخر سطر", "note": "شيل آخر سطر"})
+    posts[0]["ok"] = True
+    file.write_text(json.dumps({**week, "round": 2}, ensure_ascii=False), encoding="utf-8")
+    build(SKILL, out / "week-2.html", ["--week", str(file), "--brand", brand, "--ui-dialect", "eg"])
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--out", required=True)
@@ -127,6 +160,7 @@ def main() -> int:
     parser.add_argument("--real-engine", action="store_true", help="use the shipped engine chunks instead of the stub")
     parser.add_argument("--visual-ui", action="store_true", help="with the stub engine, keep the real cs-visual-ui.js (items and demo editors) instead of blanking it")
     parser.add_argument("--runtime", help="take the cs-*.js chunks from this folder (a private build) instead of the shipped runtime/")
+    parser.add_argument("--week", action="store_true", help="also write the page a week of posts is reviewed on")
     options = parser.parse_args()
     out = Path(options.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -137,6 +171,8 @@ def main() -> int:
         build(root, out / "studio.html", common + ["--ui-dialect", options.dialect])
         build(root, out / "studio-en.html", common + ["--ui-dialect", "en"])
         build(root, out / "brand-home.html", ["--brand-home", "--brand", options.brand, "--plan", options.plan, "--ui-dialect", options.dialect])
+        if options.week:
+            build_week(Path(tmp), out, options.brand)
     print(out)
     return 0
 
