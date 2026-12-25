@@ -7,7 +7,7 @@
     plan.py show FILE [--brand FILE] [--lang ar|en] [--format text|json]
     plan.py lint FILE [--brand FILE] [--lang ar|en] [--format text|json]
     plan.py set-status FILE --slot ID --status STATUS [--spec-id ID] [--studio-url URL] [--format text|json]
-    plan.py add-idea FILE --text T [--pillar P] [--intent save,send] [--source user|audience-faq|occasion|repurposed|claude]
+    plan.py add-idea FILE --text T [--pillar P] [--intent save,send] [--source user|audience-faq|occasion|repurposed|claude|news]
 
 A plan is a scaffold: dates, intent, architecture, a suggested hook family, a call-to-action kind and a pillar per slot,
 all chosen by fixed rules (no randomness). Claude then angles each slot with the user. Dates of occasions come from
@@ -37,7 +37,7 @@ EXIT_FIX, EXIT_BLOCK, EXIT_USAGE, EXIT_DATA, EXIT_MISSING, EXIT_INTERNAL = 1, 2,
 INTENTS = ("save", "send", "reach", "sell")
 GOALS = ("followers", "clients", "sales")
 STATUSES = ("idea", "angled", "scripted", "designed", "exported", "posted")
-SOURCES = ("user", "audience-faq", "occasion", "repurposed", "claude")
+SOURCES = ("user", "audience-faq", "occasion", "repurposed", "claude", "news")
 WEEKDAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")  # index = date.weekday()
 
 # Share of posts per intent by goal. A brand's own intentMix wins unless --goal is given.

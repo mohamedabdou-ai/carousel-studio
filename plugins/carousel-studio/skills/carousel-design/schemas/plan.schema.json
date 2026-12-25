@@ -107,7 +107,8 @@
               "audience-faq",
               "occasion",
               "repurposed",
-              "claude"
+              "claude",
+              "news"
             ]
           },
           "createdAt": {
@@ -380,6 +381,43 @@
           "type": "string",
           "pattern": "^[a-z0-9][a-z0-9-]{2,47}$",
           "description": "The occasion pack the slot's date falls in (occasions/index.json): carousel-create sets style.occasionId to it."
+        },
+        "why": {
+          "type": "object",
+          "description": "Where the topic came from (week.py). The creator reads it beside the topic, so it is never a guess.",
+          "properties": {
+            "source": {
+              "type": "string",
+              "enum": [
+                "user",
+                "audience-faq",
+                "occasion",
+                "repurposed",
+                "claude",
+                "news"
+              ]
+            },
+            "text": {
+              "type": "string",
+              "maxLength": 300
+            },
+            "name": {
+              "type": "string",
+              "maxLength": 80,
+              "description": "News: the publication."
+            },
+            "url": {
+              "type": "string",
+              "maxLength": 500
+            },
+            "date": {
+              "$ref": "#/$defs/isoDate"
+            }
+          },
+          "required": [
+            "source"
+          ],
+          "additionalProperties": false
         }
       },
       "required": [
