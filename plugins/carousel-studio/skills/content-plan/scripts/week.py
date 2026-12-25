@@ -29,6 +29,7 @@ from __future__ import annotations
 import argparse
 import contextlib
 import functools
+import hashlib
 import importlib.util
 import io
 import json
@@ -889,10 +890,11 @@ def editor_brief(week: Week, slots: list[dict], folder: Path) -> str:
         f"Copy rules file: {proof / 'copy.json'}",
         "Both lints ran on every post and are clean. Do not run them again.",
         "The creator approved every s01.headline: correct a mistake in one, never its words. The same opening, joke or closing line in two posts is a finding.",
-        "Write one thing, the answer file, with Bash. It is JSON, an entry for every post:",
+        "May write: the answer file and nothing else, with Bash. Pen holder: the main session, which sets your corrections. The answer is JSON, an entry for every post:",
         '{"posts": {"' + slots[0]["id"] + '": {"verdict": "PASS", "fixes": [{"field": "s03.body", "from": "the line in the copy file", "to": "the whole line corrected", "why": "…"}]}}}',
-        '" / " is a line break: keep it. Leave "to" out only when the writer has to find new words. VETO: the post cannot go out even with your corrections.',
-        "Then reply with one line: how many posts passed, and how many corrections."])
+        '" / " is a line break and ==word== a highlighted word: keep both. "from" and "to" are the whole line after the field\'s name. Leave "to" out only when the '
+        "writer has to find new words. VETO: the post cannot go out even with your corrections.",
+        "Then reply with one line, no card: how many posts passed, and how many corrections."])
 
 
 def correct(week: Week, slot: dict, answer) -> tuple[list[str], list[str]]:
@@ -1062,13 +1064,27 @@ def sign_log(week: Week, slot: dict) -> list[str]:
     return [wrong] if wrong else []
 
 
+SEALED = re.compile(r"([\w-]+\.png):([0-9a-f]{12})")
+
+
+def unseen(post: Path) -> list[str] | None:
+    """The pictures made since the review opened them, by the hashes in its own list. None while there is no such list."""
+    review = post / "review-one.md"
+    seen = dict(SEALED.findall(review.read_text(encoding="utf-8-sig"))) if review.is_file() else {}
+    return [p.name for p in sorted((post / "kit" / "3x4").glob("*.png")) if seen.get(p.name) != hashlib.sha256(p.read_bytes()).hexdigest()[:12]] if seen else None
+
+
 def finish(week: Week, slot: dict) -> list[str]:
     """Everything one post needs before it is shown: its descriptions, the last check, and the card the creator will say yes to."""
     post = week.post(slot)
     spec, words, manifest = post / "spec.json", post / "alt.json", post / "kit" / "kit-manifest.json"
     kit = lambda *step: week.tool("carousel-design", "publish_kit", *step, "--post", post, "--brand", week.file)
+    new = unseen(post)
+    if new:
+        return [f"{', '.join(new)} changed: open each one, correct its words in alt.json, then board_check.py --seal review-one.md"]
     state, why = kit("status")[1], ""
-    if state.get("state") == "pending" and words.is_file() and (not manifest.is_file() or words.stat().st_mtime_ns >= manifest.stat().st_mtime_ns):
+    described = new == [] or not manifest.is_file() or words.is_file() and words.stat().st_mtime_ns >= manifest.stat().st_mtime_ns
+    if state.get("state") == "pending" and words.is_file() and described:
         why = kit("alt", "--file", words)[2]
         state = kit("status")[1]
     if state.get("state") == "pending":

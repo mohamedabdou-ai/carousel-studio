@@ -4,8 +4,10 @@ Run: python -m unittest discover -s tests/unit/py -p "test_week.py"
 """
 
 import contextlib
+import hashlib
 import io
 import json
+import os
 import re
 import tempfile
 import unittest
@@ -521,6 +523,37 @@ class Making(WeekCase):
         self.assertIn("alt.json", got["posts"][0]["problems"][0])
         self.assertIn("s06", got["posts"][0]["problems"][0])
         self.put(self.folders[0] / "alt.json", {"slides": {"s06": "صورة"}})
+        self.assertEqual(self.call("check", "--day", "sun")[0], 0)
+
+    def test_after_a_change_only_the_new_picture_is_looked_at_again(self):
+        self.built()
+        self.ready()
+        folder, states, clean = self.folders[0], {"now": "pending"}, self.answers["publish_kit"]
+
+        def kit(words):
+            if words[0] == "alt":
+                states["now"] = "current"
+            return (0, {"state": states["now"], "needsAlt": ["s01", "s02"]}, "") if words[0] == "status" else clean(words)
+
+        self.answers["publish_kit"] = kit
+        self.put(folder / "alt.json", {"slides": {"s01": "غلاف", "s02": "صورة"}})
+        pictures = folder / "kit" / "3x4"
+        pictures.mkdir(parents=True)
+        for name in ("01-cover.png", "02.png"):
+            (pictures / name).write_bytes(name.encode())
+        seal = lambda: (folder / "review-one.md").write_text("فتحت: " + "، ".join(
+            f"{p.name}:{hashlib.sha256(p.read_bytes()).hexdigest()[:12]}" for p in sorted(pictures.iterdir())), encoding="utf-8")
+        seal()
+        self.put(folder / "kit" / "kit-manifest.json", {})      # exported again, and every picture came out as it was
+        os.utime(folder / "alt.json", (1, 1))
+        self.assertEqual(self.call("check", "--day", "sun")[0], 0, "the descriptions still hold")
+        states["now"] = "pending"
+        (pictures / "02.png").write_bytes(b"changed")
+        problem = self.call("check", "--day", "sun")[1]["posts"][0]["problems"][0]
+        self.assertIn("02.png", problem)
+        self.assertNotIn("01-cover.png", problem)
+        self.assertIn("alt.json", problem)
+        seal()
         self.assertEqual(self.call("check", "--day", "sun")[0], 0)
 
     def test_neighbours_do_not_wear_the_same_cover(self):
