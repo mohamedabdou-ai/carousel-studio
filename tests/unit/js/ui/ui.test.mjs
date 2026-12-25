@@ -201,6 +201,8 @@ test("bidi() escapes text and isolates LTR runs without eating punctuation", () 
   assert.equal(U.bidi("حمّل ملف MP4."), 'حمّل ملف <bdi dir="ltr">MP4</bdi>.');
   assert.equal(U.bidi("ChatGPT Plus و Claude"), '<bdi dir="ltr">ChatGPT Plus</bdi> و <bdi dir="ltr">Claude</bdi>');
   assert.equal(U.bidi("a < b & c"), '<bdi dir="ltr">a</bdi> &lt; <bdi dir="ltr">b</bdi> &amp; <bdi dir="ltr">c</bdi>');
+  assert.equal(U.bidi("الحساب: @warsha.tarek"), 'الحساب: <bdi dir="ltr">@warsha.tarek</bdi>', "a handle keeps its @ in front");
+  assert.equal(U.bidi("#قهوة #coffee"), '#قهوة <bdi dir="ltr">#coffee</bdi>');
   assert.equal(U.bidi("3 من 8"), '<bdi dir="ltr">3</bdi> من <bdi dir="ltr">8</bdi>');
   assert.equal(U.bidi("<img src=x onerror=1>"), '&lt;<bdi dir="ltr">img src</bdi>=<bdi dir="ltr">x onerror</bdi>=<bdi dir="ltr">1</bdi>&gt;');
   assert.equal(U.bidi("Claude for Google Workspace: التفعيل"), '<bdi dir="ltr">Claude for Google Workspace:</bdi> التفعيل');

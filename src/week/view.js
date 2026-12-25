@@ -186,6 +186,8 @@ function mountWeek(app, data) {
   /* ---- the bar at the bottom: one thing to do next ---- */
   async function send() {
     var words = replyText(week, answers);
+    week.posts.forEach(function (p) { if (answers[p.slot].ok) answers[p.slot].sent = true; });
+    keep();
     if (await copyText(words)) { copied = true; drawBar(); } else await showManualCopy(t("week.answer"), words);
   }
   function drawBar() {

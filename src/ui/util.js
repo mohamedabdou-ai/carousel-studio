@@ -86,9 +86,9 @@ function esc(s) {
     .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }
 
-var LTR_RUN = /[A-Za-z0-9][A-Za-z0-9._+\-\/%:@#'&×]*(?: [A-Za-z0-9][A-Za-z0-9._+\-\/%:@#'&×]*)*/g;
+var LTR_RUN = /[@#]?[A-Za-z0-9][A-Za-z0-9._+\-\/%:@#'&×]*(?: [A-Za-z0-9][A-Za-z0-9._+\-\/%:@#'&×]*)*/g;
 
-/** Escape text and isolate every LTR run (Latin words, numbers, handles) with <bdi dir="ltr">. */
+/** Escape text and isolate every LTR run (Latin words, numbers, handles with their @, Latin hashtags) with <bdi dir="ltr">. */
 function bidi(s) {
   s = String(s === undefined || s === null ? "" : s);
   var out = "", last = 0, m;

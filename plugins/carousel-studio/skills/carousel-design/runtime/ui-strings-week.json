@@ -328,6 +328,13 @@
    "msa-white": "الشريحة السابقة",
    "en": "Previous slide"
   },
+  "week.reply.back": {
+   "eg": "رجعت في موافقتي",
+   "gulf": "تراجعت عن موافقتي",
+   "levant": "رجعت عن موافقتي",
+   "msa-white": "تراجعت عن موافقتي",
+   "en": "I take back my approval"
+  },
   "week.reply.edit": {
    "eg": "تعديل",
    "gulf": "تعديل",

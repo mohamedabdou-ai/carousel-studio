@@ -5,21 +5,29 @@ function tidy(text) { return String(text || "").replace(/\r\n?/g, "\n").replace(
 /** The things of a post a note can be about: each of its slides, then its caption. */
 function noteKeys(post) { return post.slides.map(function (s) { return s.id; }).concat("caption"); }
 
-/** Where the page starts: a post approved earlier stays approved, and what this browser kept comes back on every post that still looks the same. */
+/** Where the page starts: a post approved earlier stays approved, and what this browser kept comes back on every post that still looks the same.
+    `sent` is on a post whose «تمام» may be in the chat already: on this page, or copied from it. What an earlier page sent counts only as far as
+    this one agrees: the chat may have taken it back since, and approved a post this browser left alone. */
 function startAnswers(week, kept) {
   var out = {};
   week.posts.forEach(function (post) {
     var old = kept && kept[post.slot] || {}, notes = {};
     if (old.v !== post.v) old = {};
     noteKeys(post).forEach(function (key) { if (old.notes && tidy(old.notes[key])) notes[key] = String(old.notes[key]); });
-    out[post.slot] = { ok: typeof old.ok === "boolean" ? old.ok : !!post.ok, notes: notes };
+    var ticked = old.ok === true, here = old.sent === week.round;
+    out[post.slot] = { ok: old.sent ? ticked && (here || !!post.ok) : ticked || !!post.ok, notes: notes };
+    if (post.ok || here) out[post.slot].sent = true;
   });
   return out;
 }
 
 function keptAnswers(week, answers) {
   var out = {};
-  week.posts.forEach(function (post) { out[post.slot] = { v: post.v, ok: answers[post.slot].ok, notes: answers[post.slot].notes }; });
+  week.posts.forEach(function (post) {
+    var a = answers[post.slot];
+    out[post.slot] = { v: post.v, ok: a.ok, notes: a.notes };
+    if (a.sent) out[post.slot].sent = week.round;
+  });
   return out;
 }
 
@@ -29,8 +37,11 @@ function answerOf(answer) {
   return Object.keys(answer.notes).some(function (key) { return tidy(answer.notes[key]); }) ? "edit" : "";
 }
 
+/** An approval the chat may have, taken off here: the answer has to say so, or that post would still go out. */
+function takenBack(answer) { return !!answer.sent && !answerOf(answer); }
+
 function tally(week, answers) {
-  var out = { ok: 0, edit: 0, open: [] };
+  var out = { ok: 0, edit: 0, back: week.posts.some(function (post) { return takenBack(answers[post.slot]); }), open: [] };
   week.posts.forEach(function (post) {
     var a = answerOf(answers[post.slot]);
     if (a) out[a]++;
@@ -39,19 +50,19 @@ function tally(week, answers) {
   return out;
 }
 
-/** «3 تمام، وتعديل واحد» */
+/** «3 تمام، وتعديل واحد», or that an approval is taken back when there is nothing else to send. */
 function summary(count) {
   var parts = [];
   if (count.ok) parts.push(t("week.count.ok", { n: count.ok }));
   if (count.edit) parts.push(t("week.count.edit", { n: count.edit }));
-  return parts.length > 1 ? t("week.and", { a: parts[0], b: parts[1] }) : parts[0] || "";
+  return parts.length > 1 ? t("week.and", { a: parts[0], b: parts[1] }) : parts[0] || (count.back ? t("week.reply.back") : "");
 }
 
 /** The answer as plain text. The last line names the page it answers, so an old page is never taken for the new one. */
 function replyText(week, answers) {
   var lines = [t("week.reply.head", { dates: week.dates }), ""], marks = [];
   week.posts.forEach(function (post) {
-    var a = answers[post.slot], said = answerOf(a);
+    var a = answers[post.slot], said = takenBack(a) ? "back" : answerOf(a);
     lines.push(post.day + ": " + t("week.reply." + (said || "open")));
     if (said === "edit") noteKeys(post).forEach(function (key, i) {
       var note = tidy(a.notes[key]);

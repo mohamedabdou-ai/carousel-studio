@@ -27,9 +27,11 @@ neighbours share no architecture, family or cta, and one post of the week is a s
 "why" is {"source": "audience-faq|user|occasion|news|repurposed|claude", "text"}: the question as the brand keeps it, the creator's own idea,
 the occasion's id, what happened, the older post, or, for a suggestion of yours (claude), what the reader gets from the post in at most ten
 words. News also needs "name", "url" and "date" from the page itself. "idea" is an id from the idea bank.
-An answer from the chat is {"ok": ["sun"] or "all", "edits": [{"day", "slide" or "caption": true, "note"}]}.
+An answer from the chat is {"ok": ["sun"] or "all", "edits": [{"day", "slide" or "caption": true, "note"}], "back": ["mon"]}: "back" are
+days whose approval they take back.
 
 A week is the posting days of the next seven days. It lives in the month plans (plan-YYYY-MM.json), so one across two months sits in both.
+Every command is about the newest week; --week DATE, on all but open and find, is about the older one that started on that day.
 Exit codes: 0 ok, 1 something to change, 64 usage, 65 unreadable data, 66 missing file, 73 cannot write, 75 the brand is busy.
 """
 from __future__ import annotations
@@ -116,8 +118,9 @@ def sibling(skill: str, name: str):
 class Week:
     """The month plans a week touches. Nothing is written before save()."""
 
-    def __init__(self, brand_file, today: str | None):
+    def __init__(self, brand_file, today: str | None, only: str | None = None):
         self.file = Path(brand_file).resolve()
+        self.only = iso(P.calendar_module().parse_date(only, "week")) if only else None     # the first day of an older week a command is about
         self.brand = P.read_json_file(self.file, "brand file")
         self.slug = self.brand.get("slug") or ""
         self.plans: dict[str, dict] = {}
@@ -214,20 +217,50 @@ class Week:
             P.write_plan(self.path(period), self.plans[period])
         self.changed.clear()
 
-    # ---- the week record: its first and last day and the spare topic, in the plan of its first month
+    # ---- the week record: its first and last day and the spare topic, in the plan of its first month as "week"; "weeks" are the made ones before it
+    def weeks(self, older: bool = True) -> list[dict]:
+        """The weeks this brand opened lately, oldest first."""
+        near = {iso(self.today + timedelta(days=n))[:7] for n in (-31, 0, 31)} | ({self.only[:7]} if self.only else set())
+        found = [(self.plan(period) or {}).get("ext") or {} for period in near]
+        return sorted((r for ext in found for r in [*(ext.get("weeks") or [] if older else []), ext.get("week")] if r), key=lambda r: r["from"])
+
     def record(self) -> dict | None:
-        """The newest week this brand opened."""
-        near = {iso(self.today + timedelta(days=n))[:7] for n in (-31, 0, 31)}
-        found = [plan["ext"]["week"] for period in near if (plan := self.plan(period)) and (plan.get("ext") or {}).get("week")]
-        return max(found, key=lambda r: r["from"], default=None)
+        """The newest week this brand opened, or the older one that was named."""
+        if self.only:
+            named = next((r for r in self.weeks() if r["from"] == self.only), None)
+            if not named:
+                raise P.Fail("E_NO_WEEK", f"no week starts on {self.only}; week.py find names the week of a post", 1)
+            return named
+        return next(reversed(self.weeks(older=False)), None)
+
+    def week_of(self, slot: dict) -> dict | None:
+        return next((r for r in reversed(self.weeks()) if r["from"] <= slot["date"] <= r["to"]), None)
 
     def keep(self, start: str, end: str) -> dict:
-        plan = self.plan(start[:7])
-        record = plan.setdefault("ext", {}).get("week")
-        if not record or (record["from"], record["to"]) != (start, end):
-            plan["ext"]["week"] = {"from": start, "to": end, **({"spare": record["spare"]} if record and record.get("spare") and record["to"] >= start else {})}
-            self.changed.add(start[:7])
-        return plan["ext"]["week"]
+        """The record of these days. A week that reaches into them ends the day before, one that starts later gives way unless its posts are made,
+        and the spare topic of either goes on here."""
+        ext = self.plan(start[:7]).setdefault("ext", {})
+        top, spares = ext.get("week"), []
+        if top and (top["from"], top["to"]) == (start, end):
+            return top
+        for old in self.weeks():
+            its, made = self.plan(old["from"][:7])["ext"], any(s.get("specId") for s in self.slots(old["from"], old["to"]))
+            leaves = old is top or its.get("week") is old and old["from"] > start and not made
+            if not leaves and (old["from"] > end or old["to"] < start):
+                continue
+            spares += [old.pop("spare")] if old.get("spare") else []
+            if old["from"] < start <= old["to"]:
+                old["to"] = iso(date.fromisoformat(start) - timedelta(days=1))
+            if leaves:
+                its.pop("week")
+                if made:        # its posts may still wait for their word
+                    its.setdefault("weeks", []).append(old)
+            self.changed.add(old["from"][:7])
+        ext["week"] = {"from": start, "to": end, **({"spare": spares[-1]} if spares else {})}
+        for spare in spares[:-1]:
+            give_back(self, spare["why"], month=start[:7])
+        self.changed.add(start[:7])
+        return ext["week"]
 
     def standing(self) -> dict | None:
         """The week that was approved and still has a post to make or to publish: it goes on until its last day."""
@@ -237,9 +270,8 @@ class Week:
         return None
 
     def first_free(self) -> date:
-        """Tomorrow, or the day after the last post of the week before: a new week never starts among posts that are made."""
-        record = self.record()
-        made = [s["date"] for s in self.slots(record["from"], record["to"]) if s.get("specId")] if record else []
+        """Tomorrow, or the day after the last post of the weeks before: a new week never starts among posts that are made."""
+        made = [s["date"] for r in self.weeks() for s in self.slots(r["from"], r["to"]) if s.get("specId")]
         return max([self.today, *map(date.fromisoformat, made)]) + timedelta(days=1)
 
     def need_record(self) -> dict:
@@ -390,14 +422,18 @@ def set_days(week: Week, start: str, end: str, days: list[str]) -> None:
 
 
 def clear_past(week: Week, start: str) -> None:
-    """A topic that was proposed for a day now gone, and never approved: the creator's own idea goes back to the bank."""
-    first = date.fromisoformat(start)
-    for slot in week.slots(iso(first - timedelta(days=14)), iso(first - timedelta(days=1))):
-        if slot["status"] == "idea" and slot.get("why"):
-            give_back(week, slot["why"], month=start[:7])
-            for key in ("why", "title"):
-                slot.pop(key, None)
-            week.touch(slot)
+    """Topics that were proposed for days now gone, and never approved: the creator's own ideas go back to the bank, however long ago it was."""
+    for month, plan in week.every_plan():
+        record = (plan.get("ext") or {}).get("week") or {}
+        if record.get("spare") and record["to"] < start:
+            give_back(week, record.pop("spare")["why"], month=start[:7])
+            week.changed.add(month)
+        for slot in plan.get("slots", []):
+            if slot["date"] < start and slot["status"] == "idea" and slot.get("why"):
+                let_go(week, slot, start[:7])
+                for key in ("why", "title"):
+                    slot.pop(key, None)
+                week.touch(slot)
 
 
 def next_step(week: Week, slots: list[dict]) -> str:
@@ -432,6 +468,9 @@ def shown(week: Week, slot: dict) -> dict:
         row.pop("title", None)
     if week.post(slot):
         row["post"] = str(week.post(slot))
+        home = week.week_of(slot)
+        if home and home is not week.record():
+            row["week"] = home["from"]
     return row
 
 
@@ -456,6 +495,8 @@ def cmd_open(week: Week, args) -> tuple[int, dict]:
     out = {"week": {"from": start, "to": end}, "next": step, "slots": [shown(week, s) for s in slots]}
     if record.get("spare"):
         out["spare"] = record["spare"]
+    if week.record() is not record:
+        out["note"] = f"a later week is made already: add --week {start} to every command about this one"
     if step in ("topics", "approval"):
         out["pool"] = pool(week, start, end)
     return 0, out
@@ -487,6 +528,14 @@ def give_back(week: Week, why: dict | None, title: str = "", month: str = "") ->
     numbers = [int(m.group(1)) for i in plan.setdefault("ideaBank", []) if (m := re.match(r"^i([0-9]+)$", i["id"]))]
     plan["ideaBank"].append({"id": f"i{max(numbers, default=0) + 1}", "text": text[:300], "source": why["source"], "createdAt": P.now_iso()})
     week.changed.add(month)
+
+
+def let_go(week: Week, slot: dict, month: str, new: dict | None = None) -> None:
+    """The topic a day had makes room for another one, or for none. A title the month plan gave the day is the creator's own idea too."""
+    why, title = week.why(slot), flat(slot.get("title"))
+    own = flat(why.get("text")) or title
+    if week.has_topic(slot) and not (new and (why == new["why"] or own in (flat(new["why"].get("text")), new["title"]))):
+        give_back(week, why, title if why["source"] == "user" else "", month)
 
 
 def read_headline(entry: dict) -> tuple[dict, list[str]]:
@@ -650,7 +699,7 @@ def cmd_topics(week: Week, args) -> tuple[int, dict]:
         elif slot["status"] != "idea" and entry is not None and not (isinstance(entry, dict) and entry.get("replace") is True):
             problems.append((name, 'is already being made: change the post itself, or add "replace": true to start again from this topic'))
         elif entry is None:
-            give_back(week, slot.get("why"), month=start[:7])
+            let_go(week, slot, start[:7])
             week.remove(slot)
         elif entry == "spare" and not record.get("spare"):
             problems.append((name, "there is no spare topic to use"))
@@ -666,8 +715,7 @@ def cmd_topics(week: Week, args) -> tuple[int, dict]:
             for key in ("hook", "others", *(("specId", "studioUrl", "live") if slot["status"] != "idea" else ())):
                 slot.pop(key, None)
             slot["status"] = "idea"
-            if slot.get("why") and slot["why"] != fields["why"]:
-                give_back(week, slot["why"], month=start[:7])
+            let_go(week, slot, start[:7], fields)
             use_idea(week, idea)
             slot.update({{"cta": "ctaKind"}.get(k, k): v for k, v in fields.items()})
             for key in ("note", "occasionId"):
@@ -760,8 +808,8 @@ def cmd_ok(week: Week, args) -> tuple[int, dict]:
 # ------------------------------------------------------------------ one day
 def by_day(week: Week, day: str) -> dict:
     """The post of a weekday: today or the next one, else the one that has just passed. One that waits for its word comes first."""
-    near = [s for s in week.slots(iso(week.today - timedelta(days=6)), iso(week.today + timedelta(days=7)))
-            if s.get("specId") and P.weekday_code(date.fromisoformat(s["date"])) == day]
+    named = week.record() if week.only else {"from": iso(week.today - timedelta(days=6)), "to": iso(week.today + timedelta(days=7))}
+    near = [s for s in week.slots(named["from"], named["to"]) if s.get("specId") and P.weekday_code(date.fromisoformat(s["date"])) == day]
     if not near:
         raise P.Fail("E_NO_POST", f"no post on {day}", 1)
     today = iso(week.today)
@@ -793,10 +841,16 @@ def cmd_find(week: Week, args) -> tuple[int, dict]:
 def chosen(week: Week, args, statuses: tuple) -> list[dict]:
     """The week's posts at this step, or only the days that were named."""
     record = week.need_record()
-    found = [s for s in week.slots(record["from"], record["to"]) if s.get("specId") and s["status"] in statuses
-             and (not args.day or P.weekday_code(date.fromisoformat(s["date"])) in args.day)]
+
+    def these(a_week: dict, at: tuple) -> list[dict]:
+        return [s for s in week.slots(a_week["from"], a_week["to"]) if s.get("specId") and s["status"] in at
+                and (not args.day or P.weekday_code(date.fromisoformat(s["date"])) in args.day)]
+
+    found = these(record, statuses)
     if not found:
-        raise P.Fail("E_NO_POST", "no post of this week is at this step; week.py open says what comes next", 1)
+        other = next((r["from"] for r in reversed(week.weeks()) if r is not record and these(r, (*UNFINISHED, "exported"))), "")
+        raise P.Fail("E_NO_POST", "no post of this week is at this step; week.py open says what comes next"
+                     + (f". For the posts of the week that started on {other} add --week {other}" if other else ""), 1)
     return found
 
 
@@ -1308,6 +1362,9 @@ def cmd_page(week: Week, args) -> tuple[int, dict]:
 
 
 def cmd_reply(week: Week, args) -> tuple[int, dict]:
+    on_page = R.week_of(args.file)
+    if any(r["from"] == on_page for r in week.weeks()):
+        args.week = week.only = on_page     # the page they answered says which week it showed
     record = week.need_record()
     return R.reply(week, record, week.slots(record["from"], record["to"]), args.file)
 
@@ -1358,11 +1415,13 @@ def parser() -> argparse.ArgumentParser:
     first.add_argument("--from", dest="start", metavar="YYYY-MM-DD", help="first day (default: tomorrow, or the unfinished week)")
     first.add_argument("--next", action="store_true", help="a new week after the last post that is made, while this one waits for its word")
     o.set_defaults(run=cmd_open)
-    t = commands.add_parser("topics", parents=[common], help="set the topics and print the list for the creator")
+    of = argparse.ArgumentParser(add_help=False)
+    of.add_argument("--week", metavar="YYYY-MM-DD", help="the first day of an older week whose posts still wait (default: the newest week)")
+    t = commands.add_parser("topics", parents=[common, of], help="set the topics and print the list for the creator")
     t.add_argument("--file", type=Path, required=True, help="the topics (see above)")
     t.set_defaults(run=cmd_topics)
-    commands.add_parser("ok", parents=[common], help="the creator approved the topics").set_defaults(run=cmd_ok)
-    some = argparse.ArgumentParser(add_help=False)
+    commands.add_parser("ok", parents=[common, of], help="the creator approved the topics").set_defaults(run=cmd_ok)
+    some = argparse.ArgumentParser(add_help=False, parents=[of])
     some.add_argument("--day", type=weekdays, help="only these weekdays, e.g. sun,tue (default: the whole week)")
     b = commands.add_parser("build", parents=[common, some], help="script.md and fill.json of every post become posts in the creator's look")
     b.add_argument("--style", help="a ready look the creator named for this week, e.g. notebook")
@@ -1378,17 +1437,17 @@ def parser() -> argparse.ArgumentParser:
     c = commands.add_parser("check", parents=[common, some], help="is each post ready to send")
     c.add_argument("--host", choices=("code", "app", "cowork"), help="where this runs: app and cowork have no browser to export with (default: as last time)")
     c.set_defaults(run=cmd_check, long=True)
-    g = commands.add_parser("page", parents=[common], help="the page the creator reviews the week on")
+    g = commands.add_parser("page", parents=[common, of], help="the page the creator reviews the week on")
     g.add_argument("--standalone", action="store_true", help="a whole HTML file, for a browser on this computer")
     g.add_argument("--link", metavar="URL", help="only keep the address the page was published at, for the next round")
     g.set_defaults(run=cmd_page, long=True)
-    a = commands.add_parser("reply", parents=[common], help="record what the creator answered")
+    a = commands.add_parser("reply", parents=[common, of], help="record what the creator answered")
     a.add_argument("--file", type=Path, required=True, help="the text they pasted, or " + R.FORM.replace("%", "%%"))
     a.set_defaults(run=cmd_reply, long=True)
     u = commands.add_parser("budget", parents=[common, some], help="one team_budget.py command on every open post")
     u.add_argument("words", nargs="+", help="its command, e.g. dispatch cs-arabic-editor")
     u.set_defaults(run=cmd_budget)
-    m = commands.add_parser("mark", parents=[common], help="move one post along")
+    m = commands.add_parser("mark", parents=[common, of], help="move one post along")
     which = m.add_mutually_exclusive_group(required=True)
     which.add_argument("--slot", help="its id, e.g. w5-1")
     which.add_argument("--day", choices=DAYS, help="its weekday")
@@ -1438,13 +1497,13 @@ def main(argv=None) -> int:
         return int(exc.code or 0)
     try:
         if getattr(args, "long", False):    # minutes of work: the brand is held only while the result is written
-            week = Week(args.brand, args.today)
+            week = Week(args.brand, args.today, args.week)
             code, out = args.run(week, args)
             with held(args.brand):
-                out["next"] = move(Week(args.brand, args.today), week.moves)
+                out["next"] = move(Week(args.brand, args.today, args.week), week.moves)
         else:
             with held(args.brand):
-                week = Week(args.brand, args.today)
+                week = Week(args.brand, args.today, getattr(args, "week", None))
                 code, out = args.run(week, args)
             out.update(week.after())
     except (P.Fail, CSError) as exc:

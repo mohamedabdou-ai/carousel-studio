@@ -93,11 +93,11 @@ class WeekCase(unittest.TestCase):
     def ids(self, **kw):
         return [s["slot"] for s in self.call("open", **kw)[1]["slots"]]
 
-    def topics(self, slots, spare=None, **kw):
+    def topics(self, slots, spare=None, more=(), **kw):
         data = {"slots": slots}
         if spare is not None:
             data["spare"] = spare
-        return self.call("topics", "--file", self.put(self.root / "topics.json", data), **kw)
+        return self.call("topics", "--file", self.put(self.root / "topics.json", data), *more, **kw)
 
     def good(self, ids):
         return dict(zip(ids, (
@@ -291,6 +291,38 @@ class Topics(WeekCase):
         self.call("open", today="2026-12-30")
         self.assertIn("ثلاث حاجات", bank(), "its day passed without a yes")
 
+    def test_what_a_week_nobody_approved_took_from_the_bank_comes_back(self):
+        """However late they return, and whichever month they return in: the idea of a day, and the idea of the spare."""
+        ids, saved = self.ids(), {"i8": "تخزين البن", "i9": "أنواع البن"}
+        plan = self.plan()
+        plan["ideaBank"] += [{"id": i, "text": text, "source": "user"} for i, text in saved.items()]
+        self.put(self.brand.parent / "plans" / "plan-2026-12.json", plan)
+        good = {**self.good(ids), ids[2]: dict(STEPS, title="3 حاجات بتسرق ريحة البن", idea="i8", others=OTHERS)}
+        self.assertEqual(self.topics(good, dict(REACH, title="أرابيكا ولا روبوستا في كيسك؟", idea="i9", others=OTHERS))[0], 0)
+        got = self.call("open", today="2027-02-10")[1]
+        self.assertLessEqual(set(saved.values()), {i["text"] for i in got["pool"]["ideas"]})
+        self.assertNotIn("spare", got)
+
+    def test_the_spare_goes_with_the_days_that_go_on(self):
+        """The first day moves into the next month before anybody answered: the topic that waited beside the list still does."""
+        ids = self.ids(today="2026-12-28")
+        self.assertEqual(self.topics(self.good(ids), topic("أرابيكا ولا روبوستا في كيسك؟", "user", REACH, text="أنواع البن"), today="2026-12-28")[0], 0)
+        self.assertEqual(self.call("open", "--from", "2027-01-02", today="2026-12-28")[1]["spare"]["title"], "أرابيكا ولا روبوستا في كيسك؟")
+        self.assertNotIn("spare", self.plan()["ext"]["week"])
+
+    def test_a_title_the_month_plan_had_is_not_lost(self):
+        """The creator gave these days a topic long before this week: one is dropped, another gets a new topic."""
+        ids, titles = self.ids(), ("البن المطحون بيموت بعد كام يوم", "ميّة الحنفية وطعم القهوة")
+        plan = self.plan()
+        for slot in plan["slots"]:
+            if slot["id"] in ids[1:3]:
+                slot["title"] = titles[ids.index(slot["id"]) - 1]
+        self.put(self.brand.parent / "plans" / "plan-2026-12.json", plan)
+        good = self.good(ids)
+        code, got, _ = self.topics({ids[0]: good[ids[0]], ids[1]: None, ids[2]: good[ids[1]], ids[3]: good[ids[3]]})
+        self.assertEqual(code, 0, got)
+        self.assertEqual([i["text"] for i in self.plan()["ideaBank"] if i["source"] == "user"], list(titles))
+
     def test_change_one_and_drop_one(self):
         ids = self.ids()
         spare = topic("أرابيكا ولا روبوستا في كيسك؟", "claude", REACH)
@@ -350,7 +382,8 @@ class Going(WeekCase):
         got = self.call("open", "--next", today="2026-12-28")[1]
         self.assertEqual(got["week"], {"from": "2027-01-01", "to": "2027-01-07"}, "another week starts after the last post that is made")
         self.assertEqual([s["status"] for s in got["slots"]], ["idea"] * len(got["slots"]))
-        self.assertEqual(self.call("find", "--day", "thu", today="2026-12-28")[1]["slot"], ids[3], "and the first one is still there to publish")
+        got = self.call("find", "--day", "thu", today="2026-12-28")[1]
+        self.assertEqual((got["slot"], got["date"]), (ids[3], "2026-12-31"), "and the first one is still there to publish")
 
     def test_a_week_that_is_out_makes_room_for_the_next(self):
         for i in self.started():
@@ -437,13 +470,16 @@ class Posts(WeekCase):
         self.put(folder / "kit" / "qa-report.json", {"results": [dict(zip(("sev", "slide", "rule"), r), msg={"en": "why"}) for r in rows]})
 
     def ready(self, **board):
-        """The other scripts, on posts that have nothing wrong."""
+        """The editor read the words, and the other scripts find nothing wrong."""
+        self.read_by_editor()
+        self.nothing_wrong(**board)
+
+    def nothing_wrong(self, **board):
         def kit(words):
             if words[0] == "status":
                 return (0, {"state": "current"}, "")
             return 0, {"ok": True, "code": "c-" + Path(words[words.index("--post") + 1]).name}, ""
 
-        self.read_by_editor()
         self.answers.update(publish_kit=kit, board_check=lambda words: (0, {"findings": board.get(Path(words[words.index("--spec") + 1]).parent.name, [])}, ""))
 
     def words(self, **posts):
@@ -889,6 +925,26 @@ class Making(Posts):
         self.assertEqual((code, [p["slot"] for p in got["problems"]]), (1, [self.slots[0]]), "the first post is at its ceiling")
 
 
+class Between(Posts):
+    def test_the_next_week_goes_on_when_it_is_asked_for_again(self):
+        """Nobody approved the next week yet: the same message again goes on with it, and never starts among the posts of the week before."""
+        first = self.call("open", "--next")[1]
+        again = self.call("open")[1]
+        self.assertGreater(first["week"]["from"], "2026-12-31")
+        self.assertEqual([again["week"], [s["slot"] for s in again["slots"]]], [first["week"], [s["slot"] for s in first["slots"]]])
+        self.assertNotIn("note", again)
+
+    def test_a_week_opened_before_one_that_is_made_is_named(self):
+        when = {"today": "2026-11-26"}
+        got = self.call("open", "--from", "2026-11-27", "--days", "sun,tue", **when)[1]
+        self.assertIn("--week 2026-11-27", got["note"])
+        ids = [s["slot"] for s in got["slots"]]
+        good = self.good(self.slots)
+        code, got, err = self.topics({ids[0]: good[self.slots[0]], ids[1]: None}, more=("--week", "2026-11-27"), **when)
+        self.assertEqual((code, err), (0, ""), got)
+        self.assertEqual([s["date"] for s in self.plan("2026-11")["slots"] if s.get("why")], ["2026-11-29"])
+
+
 class Answers(Posts):
     """A week made, and somebody to answer about it."""
 
@@ -956,15 +1012,15 @@ class Answers(Posts):
         self.assertEqual((code, err), (0, ""), got)
         return got
 
-    def answer(self, text, **kw):
+    def answer(self, text, more=(), **kw):
         file = self.root / "reply.txt"
         file.write_text(text if isinstance(text, str) else json.dumps(text, ensure_ascii=False), encoding="utf-8")
-        return self.call("reply", "--file", file, **kw)
+        return self.call("reply", "--file", file, *more, **kw)
 
     def pasted(self, *said, notes="", number=1):
         """The text the page copies."""
         days = ["الأحد 27", "الثلاثاء 29", "الأربعاء 30", "الخميس 31"]
-        names = {"ok": "تمام", "edit": "تعديل", "?": "لسه"}
+        names = {"ok": "تمام", "edit": "تعديل", "back": "رجعت في موافقتي", "?": "لسه"}
         lines = [f"{day}: {names[s]}" + ("\n" + notes if s == "edit" else "") for day, s in zip(days, said)]
         marks = " ".join(f"{slot}={s}" for slot, s in zip(self.slots, said))
         return "ردّي على محتوى الأسبوع (27 إلى 31 ديسمبر):\n\n" + "\n".join(lines) + f"\n\n[2026-12-26 #{number}] {marks}"
@@ -1139,6 +1195,63 @@ class Showing(Answers):
         for dialect, lines in week.R.SAY.items():
             self.assertIn(f'look="{lines["look"]}"', said, f"{dialect}: the words one post uses")
 
+    def test_an_approval_can_be_taken_back(self):
+        self.show()
+        self.answer(self.pasted("ok", "ok", "ok", "ok"))
+        self.assertEqual(self.answer(self.pasted("?", "ok", "ok", "ok"))[1]["approved"], self.slots[1:], "a page opened again in another browser knows of no answer")
+        self.assertTrue(self.call("find", "--day", "sun")[1]["approved"])
+        code, got, err = self.answer(self.pasted("back", "ok", "ok", "ok"))
+        self.assertEqual((code, err, got["open"], got["next"]), (0, "", [self.slots[0]], "reply"))
+        got = self.call("find", "--day", "sun")[1]
+        self.assertEqual((got["approved"], "card" in got), (False, True))
+        self.assertEqual(self.answer({"back": ["tue"]})[1]["open"], self.slots[:2])
+        self.assertFalse(self.call("find", "--day", "tue")[1]["approved"])
+        self.assertTrue(self.call("find", "--day", "wed")[1]["approved"])
+
+    def test_words_around_the_answer_are_handed_over(self):
+        self.show()
+        said = self.pasted("ok", "ok", "edit", "?", notes="- سلايد 3: اكتب المقاسات\nكيلو وربع")
+        got = self.answer("صباح الخير\n" + said.replace("الثلاثاء 29: تمام", "الثلاثاء 29: تمام\nبس كبّر اللوجو") + "\n\nوغيّر صورة الأحد")[1]
+        self.assertEqual(got["also"], ["صباح الخير", "بس كبّر اللوجو", "وغيّر صورة الأحد"])
+        self.assertEqual([n["note"] for n in got["edits"][0]["notes"]], ["اكتب المقاسات\nكيلو وربع"], "a line under a note is still that note")
+        self.assertNotIn("also", self.answer(said)[1])
+
+    def test_notes_on_a_page_that_is_behind_come_back_with_the_words_of_today(self):
+        self.show()
+        self.ship(self.folders[2], {"s03": "new"})
+        said = self.pasted("?", "edit", "edit", "?", notes="- سلايد 3: اكتب المقاسات")
+        got = self.answer(said)[1]
+        self.assertEqual((got["moved"], [p["slot"] for p in got["edits"]], [p["slot"] for p in got["older"]]), ([self.slots[2]], [self.slots[1]], [self.slots[2]]))
+        self.assertEqual([(n["slide"], n["note"], "now" in n) for n in got["older"][0]["notes"]], [("s03", "اكتب المقاسات", True)])
+        self.call("mark", "--slot", self.slots[2], "--status", "designed")
+        self.assertEqual(self.show()["round"], 2, "the third post is being made again: this page shows the others")
+        got = self.answer(said)[1]
+        self.assertEqual((got["moved"], [p["slot"] for p in got["older"]]), ([self.slots[2]], [self.slots[2]]))
+        self.assertNotIn("moved", self.answer({"ok": ["sun"]})[1], "nothing was said about it")
+
+    def test_a_post_of_the_week_before_is_changed_by_its_week(self):
+        """The next week is being made while two posts of this one wait: a change to one of them never lands on the same day of the other week."""
+        self.show()
+        self.answer(self.pasted("ok", "ok", "ok", "ok"))
+        when = {"today": "2026-12-30"}
+        ids = [s["slot"] for s in self.call("open", "--next", "--days", "tue,thu", **when)[1]["slots"]]
+        code, got, _ = self.topics({ids[0]: topic("البن المحمص بيعيش قد إيه؟", "claude", STEPS), ids[1]: topic("أرابيكا ولا روبوستا في كيسك؟", "claude", REACH)}, **when)
+        self.assertEqual(code, 0, got)
+        self.assertEqual(self.call("ok", **when)[0], 0)
+        got = self.call("find", "--day", "thu", **when)[1]
+        self.assertEqual((got["date"], got["week"]), ("2026-12-31", "2026-12-26"))
+        self.assertIn("--week", self.call("check", "--day", "thu", **when)[2], "the week on top has no post to check that day")
+        this = ("--week", got["week"])
+        self.answer({"edits": [{"day": "thu", "slide": 3, "note": "أقصر"}]}, more=this, **when)
+        self.ship(self.folders[3], {"s03": "shorter"})
+        self.nothing_wrong()
+        code, got, err = self.call("check", "--day", "thu", *this, **when)
+        self.assertEqual((code, err, [Path(p["post"]).name for p in got["posts"]]), (0, "", [self.folders[3].name]))
+        got = self.call("page", *this, **when)[1]
+        self.assertEqual((got["round"], [p.get("changed") for p in got["posts"]]), (2, [None, None, None, ["s03"]]))
+        self.assertEqual(self.call("open", **when)[1]["week"]["from"], "2027-01-01", "the new week is still the one on top")
+        self.assertNotIn("week", self.call("find", "--day", "tue", today="2027-01-04")[1])
+
     def test_an_answer_in_the_chat(self):
         self.show()
         code, got, err = self.answer({"ok": "all", "edits": [{"day": "wed", "slide": 2, "note": "أقصر"}, {"day": "wed", "note": "خليه أخف"}]})
@@ -1303,7 +1416,9 @@ class Drawn(Answers):
         self.assertTrue(Path(got["studio"]).is_file())
         self.assertIn("«التصدير»", got["say"], "the message names the Studio's own page")
         self.change(1, s02={"headline": "كلام تاني"})
-        self.assertFalse(self.call("find", "--day", "tue")[1]["approved"], "not what they said yes to")
+        got = self.call("find", "--day", "tue")[1]
+        self.assertFalse(got["approved"], "not what they said yes to")
+        self.assertTrue(got["say"].startswith("الثلاثاء 29: اتغيّر بعد ما شفته"), got["say"])
         code, got, _ = self.call("mark", "--day", "sun", "--status", "posted", "--studio-url", "https://claude.ai/x")
         self.assertEqual((code, "الباقي جاهز" in got["say"], "picture" in got), (0, True, False))
         self.assertEqual(self.calls("publish_kit"), [])

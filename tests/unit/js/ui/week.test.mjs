@@ -69,9 +69,36 @@ test("a page opened again keeps the answers, and a post approved in an earlier r
   const P = load(), w = week();
   w.posts[0].ok = true;
   assert.equal(P.answerOf(P.startAnswers(w, null)["w5-1"]), "ok");
-  const back = P.startAnswers(w, { "w5-1": { ok: false, notes: {} }, "w5-3": { ok: false, notes: { s06: "اكتب المقاسات", s99: "سلايد مش موجود" } }, "w9-9": { ok: true } });
-  assert.deepEqual(plain(back), { "w5-1": { ok: false, notes: {} }, "w5-3": { ok: false, notes: { s06: "اكتب المقاسات" } }, "w5-4": { ok: false, notes: {} } });
+  const back = P.startAnswers(w, { "w5-1": { ok: false, notes: {}, sent: 1 }, "w5-3": { ok: false, notes: { s06: "اكتب المقاسات", s99: "سلايد مش موجود" } }, "w9-9": { ok: true } });
+  assert.deepEqual(plain(back), { "w5-1": { ok: false, notes: {}, sent: true }, "w5-3": { ok: false, notes: { s06: "اكتب المقاسات" } }, "w5-4": { ok: false, notes: {} } });
   for (const junk of ["x", 5, [], { "w5-1": null }, { "w5-1": { ok: "yes", notes: "no" } }]) assert.equal(P.answerOf(P.startAnswers(w, junk)["w5-1"]), "ok");
+});
+
+test("an approval that is taken off is said in the answer, when the chat may have it already", () => {
+  const P = load(), w = week(), last = (a) => P.replyText(w, a).split("\n").pop(), a = P.startAnswers(w, null);
+  a["w5-1"].ok = true;
+  a["w5-1"].ok = false;
+  assert.equal(last(a), "[2026-12-26 #1] w5-1=? w5-3=? w5-4=?", "a tick nobody was told of is nothing to take back");
+  assert.equal(P.summary(P.tally(w, a)), "");
+  a["w5-1"].sent = true;                                                                        // it was copied, then taken off
+  assert.equal(last(a), "[2026-12-26 #1] w5-1=back w5-3=? w5-4=?");
+  assert.ok(P.replyText(w, a).includes("الأحد 27: رجعت في موافقتي"));
+  assert.equal(P.summary(P.tally(w, a)), "رجعت في موافقتي", "there is something to copy, though nothing is approved");
+  assert.deepEqual(plain(P.tally(w, a)).open.length, 3);
+  const kept = plain(P.keptAnswers(w, a));
+  assert.equal(last(P.startAnswers(w, kept)), "[2026-12-26 #1] w5-1=back w5-3=? w5-4=?", "a closed tab keeps it");
+  w.round = 2;
+  assert.equal(last(P.startAnswers(w, kept)), "[2026-12-26 #2] w5-1=? w5-3=? w5-4=?", "a new page knows itself what the chat has");
+  w.posts[0].ok = true;
+  assert.equal(last(P.startAnswers(w, null)), "[2026-12-26 #2] w5-1=ok w5-3=? w5-4=?");
+  assert.equal(last(P.startAnswers(w, kept)), "[2026-12-26 #2] w5-1=back w5-3=? w5-4=?");
+  w.posts[1].ok = true;
+  assert.equal(last(P.startAnswers(w, kept)), "[2026-12-26 #2] w5-1=back w5-3=ok w5-4=?", "approved in the chat, and this browser had only left it alone");
+  const ticked = { "w5-1": { ...kept["w5-1"], ok: true }, "w5-4": { ...kept["w5-4"], ok: true } };
+  w.posts[0].ok = false;
+  assert.equal(last(P.startAnswers(w, ticked)), "[2026-12-26 #2] w5-1=? w5-3=ok w5-4=ok", "the chat took back what it had; a tick it never heard of stays");
+  a["w5-1"].notes.s02 = "كبّر الرقم";
+  assert.equal(last(a), "[2026-12-26 #2] w5-1=edit w5-3=? w5-4=?", "a note says more than taking it back");
 });
 
 test("a new page brings back the notes of the posts that still look the same, never those of a post that changed", () => {
