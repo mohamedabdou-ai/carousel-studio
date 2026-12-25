@@ -19,7 +19,7 @@ import hook_features as hooks
 from team_budget import CREATOR_HEADING, CREATOR_ID, read_notes, read_record as budget_record
 import script_to_spec as lane
 from _cs import CSError, paths, schema, text as cstext
-from _cs import approval, claims as csclaims
+from _cs import approval, claims as csclaims, lint as cslint
 
 PRESETS = ("creator", "notebook", "poster", "swiss", "interface", "heritage", "presence")
 FONT_IDS = ("ibm-plex-sans-arabic", "readex-pro", "alexandria", "playpen-sans-arabic", "noto-kufi-arabic", "reem-kufi",
@@ -96,6 +96,8 @@ def parser():
     check = command("check-hook", "print the final one-line hook check without changing the spec")
     check.add_argument("--checks", required=True, help="review for the current hook id")
     check.add_argument("--lab", required=True, help="cover lab JSON for the current cover and style")
+    proof = command("proof", "every word of the post by field, or --file to set an editor's corrections in one go")
+    proof.add_argument("--file", help='[{"field": "s03.body", "from": "the words there now", "to": "the corrected words"}]')
     text = command("text", "change a slide's title, body or bridge")
     text.add_argument("slide")
     text.add_argument("--field", required=True, choices=("title", "body", "bridge"))
@@ -664,6 +666,74 @@ def edit_for(args, spec, brand_ext=None):
     usage("unknown command")
 
 
+READ = ("kicker", "headline", "title", "sub", "number", "body", "items", "bullets", "sides", "demo", "visual", "attribution", "cta", "bridge",
+        "firstLine", "keywordLine", "hashtags", "perSlide")
+
+
+def words_of(spec):
+    """Every field a reader sees, in reading order: ``{name: (slide id, path, text)}``. Names look like s03.body and caption.firstLine. A
+    slide's own caption is listed only when it says something the slide does not."""
+    order, rows, on_slide = [s["id"] for s in spec["slides"]] + [None], [], {}
+    single = lambda text: {cstext.skeleton(w) for w in cstext.strip_markup(text).split()} - {""}
+    for sid, path, text, _ in cslint.iter_spec_fields(spec):
+        caption = path.startswith("captionPack.")
+        if not text.strip() or path.startswith(("hook.", "captionPack.alt")) or not cslint.copy_field(sid, path):
+            continue
+        if not caption:
+            on_slide.setdefault(sid, set()).update(single(text))
+        key = path.removeprefix("captionPack.")
+        rows.append((order.index(None if caption else sid), READ.index(key.split(".")[0]), ("caption." if caption else sid + ".") + key, sid, path, text))
+    return {name: (None if at == len(order) - 1 else sid, path, text) for at, _, name, sid, path, text in sorted(rows, key=lambda r: r[:2])
+            if not (name.startswith("caption.perSlide.") and single(text) <= on_slide.get(sid, set()))}
+
+
+def corrections(args, spec):
+    """``(edits, names)`` of the rows of --file. All of them are set or none: a row whose words are not there now stops the list."""
+    rows = lane.read_json(Path(args.file))
+    keys = ("field", "from", "to")
+    if not isinstance(rows, list) or not all(isinstance(r, dict) and all(isinstance(r.get(k), str) and r[k].strip() for k in keys) for r in rows):
+        usage('proof --file expects [{"field": "s03.body", "from": "...", "to": "..."}]')
+    words, new, names, wrong = words_of(spec), copy.deepcopy(spec), [], []
+    cover = next((s["id"] for s in spec["slides"] if s["type"] in ("cover", "poster")), None)
+    same = lambda a, b: a.replace(" / ", " ").split() == b.replace(" / ", " ").split()      # a line break is read as " / "
+    for row in rows:
+        sid, path, now = words.get(row["field"]) or (None, None, None)
+        value = cstext.convert_digits(row["to"].strip(), spec["locale"]["digits"])
+        breaks = re.findall(r"\s*\n\s*", now or "")      # an empty line between two paragraphs stays one
+        value = re.sub(r" / ", lambda _: breaks.pop(0) if breaks else "\n", value) if breaks else value
+        if now is None:
+            wrong.append("%s: no such field" % row["field"])
+        elif same(now, value):
+            continue
+        elif not same(now, row["from"]):
+            wrong.append("%s: the words there now are «%s»" % (row["field"], lane.one_line(now)))
+        else:
+            cslint.set_spec_field(new, sid, path, value)
+            names.append(row["field"])
+            if sid and sid != cover:        # its caption and its description repeat the words
+                n, old = next(i for i, x in enumerate(spec["slides"]) if x["id"] == sid), plain_title(now)
+                for quoted in ("perSlide", "alt"):
+                    lines = (new.get("captionPack") or {}).get(quoted) or []
+                    if len(lines) > n and isinstance(lines[n], str):
+                        lines[n] = lines[n].replace(old, plain_title(value))
+    if wrong:
+        raise CSError("E_INPUT", "nothing was changed. " + "; ".join(wrong))
+    if not names:
+        return [], []
+    moved = lambda old, now: {k: v for k, v in now.items() if v != old.get(k)}
+    pack = moved(spec.get("captionPack") or {}, new.get("captionPack") or {})
+    fields = {"kind": "fields", "slides": {}, **({"post": {"captionPack": pack}} if pack else {})}
+    edits = [fields]
+    for old, slide in zip(spec["slides"], new["slides"]):
+        changed = moved(old, slide)
+        front = {k: changed.pop(k) for k in ("headline", "sub", "kicker") if k in changed and slide["id"] == cover}
+        if changed:
+            fields["slides"][slide["id"]] = changed
+        if front:       # the caption and the descriptions quote it
+            edits.append({"kind": "cover", "fields": front, "original": {k: old[k] for k in ("headline", "sub", "kicker") if old.get(k)}})
+    return edits, names
+
+
 def board_path(spec_path):
     return spec_path.parent / "board.md"
 
@@ -750,6 +820,7 @@ def main(argv=None):
             if args.command == "check-hook":
                 return check_current_hook(args, spec)
             notes = []
+            fixes = corrections(args, spec) if args.command == "proof" and args.file else ([], [])
             if args.command == "reset-record":
                 lane.discard_record(spec_path, spec.get("locale"))
                 paths.write_json(lane.record_path(spec_path), lane.new_record(spec))
@@ -799,7 +870,7 @@ def main(argv=None):
                     raise CSError("E_CONFLICT", "spec changed before approval; review it again")
                 paths.write_json(spec_path, spec)
                 notes.append("approved %s at %s" % (args.stage, spec["approvals"][args.stage]["at"]))
-            elif args.command != "show":
+            elif args.command != "show" and (args.command != "proof" or fixes[0]):
                 previous = copy.deepcopy(spec)
                 if "claims" not in spec:
                     csclaims.seed(spec)  # the words the post already had
@@ -811,10 +882,10 @@ def main(argv=None):
                 else:
                     lane.reconcile_fill(spec, record, managed)
                     lane.capture_design(spec, spec, record, managed=managed)
-                edit = edit_for(args, spec, (brand or {}).get("ext"))
-                if edit.get("kind") == "keep-cta" or (args.command == "cta" and args.kind):
+                edits = fixes[0] or [edit_for(args, spec, (brand or {}).get("ext"))]
+                if edits[0].get("kind") == "keep-cta" or (args.command == "cta" and args.kind):
                     record["edits"] = [e for e in record["edits"] if e.get("kind") != "keep-cta"]
-                record["edits"].append(edit)
+                record["edits"].extend(edits)
                 notes = lane.replay_edits(spec, record, managed)
                 lane.bind_all(spec)
                 lane.bump(spec, previous, brand, spec_path.parent)
@@ -831,6 +902,8 @@ def main(argv=None):
         if args.command == "claim":
             result.update(claim_result(args, spec))
         result["notes"] = notes
+        if args.command == "proof":
+            result.update({"changed": fixes[1]} if args.file else {"fields": [{"field": k, "text": v[2]} for k, v in words_of(spec).items()]})
         if args.command == "choose-hook":
             result["hookCheck"] = args.hook_check_line
         status = 2 if rep["structure"] else rep["qa"]["exitCode"]
@@ -846,6 +919,8 @@ def main(argv=None):
             if args.command == "show":
                 lines += ["%s %-12s %d words · %s · sources %s" % (s["id"], s["type"], s["words"], s["text"], ", ".join(s["sourceIds"]) or "none") for s in result["slides"]]
                 lines += ["source %s %s %s" % (s["id"], s["kind"], s.get("ref", "")) for s in result["sources"]]
+            if args.command == "proof":
+                lines += ["changed " + n for n in result["changed"]] if args.file else ["%s: %s" % (r["field"], lane.one_line(r["text"])) for r in result["fields"]]
             lines += ["note: " + n for n in notes]
             lines += lane.report(status, rep)
             if args.command == "choose-hook":

@@ -6,6 +6,7 @@
   week.py ok     --brand B                    the creator said yes: open one post folder per day
   week.py build  --brand B [--style NAME]     every post's script.md and fill.json become a post in the creator's look
   week.py brief  --brand B editor             one page with the week's words, and the brief of whoever proofreads them
+  week.py words  --brand B --file words.json  the editor's corrections, set on every post
   week.py brief  --brand B art --draw sun=THING --draw tue=THING   one brief per post for its pictures, each cover with its own thing to draw
   week.py export --brand B [--day sun,tue]    the pictures of the posts, side by side; one that fails does not stop the others
   week.py check  --brand B [--day sun,tue]    is each post ready to send, and do the neighbours differ
@@ -765,15 +766,24 @@ def write_post(week: Week, slot: dict, style: str | None) -> list[str]:
                 file.unlink(missing_ok=True)
         return [f"s01: the creator approved «{flat(slot['title'])}» and the cover says «{flat(cover.get('headline'))}»: "
                 "in script.md the headline stands alone, with an empty line before the line under it"]
+    return keep_hook(week, slot, post)
+
+
+def edit_post(week: Week, slot: dict, command: str, data, *more) -> tuple[int, dict, str]:
+    """One spec_edit.py command that reads a file."""
+    with tempfile.TemporaryDirectory() as temp:
+        file = Path(temp) / "edit.json"
+        paths.write_json(file, data)
+        code, out, why = week.tool("carousel-create", "spec_edit", command, "--spec", week.post(slot) / "spec.json", "--brand", week.file, "--file", file, *more)
+    return code, out, (why or f"spec_edit.py ended with {code}") if code > 2 else ""
+
+
+def keep_hook(week: Week, slot: dict, post: dict) -> list[str]:
+    """The headline the creator chose and the two beside it, on the post's own record."""
     ref = lambda n, h, title: {"id": f"h{n}", "family": h["family"], "cover": title, **({"templateId": h["hook"]} if h.get("hook") else {})}
     hook = dict(ref(1, slot, flat(slot["title"])), alternates=[ref(n, o, o["title"]) for n, o in enumerate(slot.get("others") or [], 2)])
-    if post.get("hook") != hook:
-        with tempfile.TemporaryDirectory() as temp:
-            paths.write_json(Path(temp) / "hook.json", {"post": {"hook": hook}})
-            code, _, why = week.tool("carousel-create", "spec_edit", "apply", "--spec", spec, "--brand", week.file, "--file", Path(temp) / "hook.json")
-        if code > 2:
-            return [why or f"spec_edit.py ended with {code}"]
-    return []
+    wrong = edit_post(week, slot, "apply", {"post": {"hook": hook}})[2] if post.get("hook") != hook else ""
+    return [wrong] if wrong else []
 
 
 def the_look(week: Week, style: str | None) -> list:
@@ -794,13 +804,14 @@ def the_look(week: Week, style: str | None) -> list:
 
 
 def dress(week: Week, slot: dict, row: dict, look: list, before: str | None) -> str | None:
-    """The look on one post. The slide somebody designs by hand is the one the script marked, else one in the middle, never where the
-    post before has its own. Returns that slide."""
+    """The look on one post. The slide somebody designs by hand is the one the script marked, else one of plain words (the look has only an
+    icon for it), else one in the middle, and never where the post before has its own. Returns that slide."""
     spec = week.post(slot) / "spec.json"
     inner = [s for s in paths.read_json(spec)["slides"] if s.get("type") not in ("cover", "cta")]
     ids = [s["id"] for s in inner]
     marked = [s["id"] for s in inner if (s.get("visual") or {}).get("signature")]
-    row["signature"] = (marked or [i for i in ids[1:] if i != before] or ids or [None])[0]
+    plain = [s["id"] for s in inner if s.get("title") and s.get("body") and not any(s.get(k) for k in ("items", "bullets", "sides", "demo", "number", "media"))]
+    row["signature"] = (marked or [i for i in plain if i != before and i != ids[0]] or [i for i in ids[1:] if i != before] or ids or [None])[0]
     if look and ids:
         code, out, why = week.tool("carousel-design", "identity", "compile", "--spec", spec, *look, "--signature", row["signature"])
         if code:
@@ -849,25 +860,18 @@ def lint(week: Week, slot: dict) -> list[str]:
 
 # ---- the briefs: whoever does a pass gets one file with everything it needs
 ROLES = {"editor": "cs-arabic-editor", "art": "cs-art-director"}
+UNREAD = "nobody has proofread these words yet: week.py brief editor, then week.py words"
 
 
-def copy_page(week: Week, slots: list[dict]) -> str:
-    """Every word of the week under the name of its field, and nothing else: no pictures, no design, no reasons."""
-    one, out = lambda value: " / ".join(" ".join(part.split()) for part in str(value).splitlines() if part.strip()), []
-    for slot in slots:
-        spec = paths.read_json(week.post(slot) / "spec.json")
-        out.append(f"\n# {week.day(slot['date'])} ({slot['specId']})\n")
-        for s in spec["slides"]:
-            number = s.get("number") or {}
-            fields = [(k, s.get(k)) for k in ("kicker", "headline", "title", "sub", "body", "attribution")]
-            fields += [(f"bullets.{n}", b) for n, b in enumerate(s.get("bullets") or [])]
-            fields += [(f"sides.{n}.{k}", side.get(k)) for n, side in enumerate(s.get("sides") or []) for k in ("label", "text")]
-            fields += [("number", " ".join(str(number[k]) for k in ("value", "unit") if number.get(k))), ("cta.text", (s.get("cta") or {}).get("text"))]
-            out += [f"{s['id']}.{k}: {one(v)}" for k, v in [*fields, *cstext.visual_fields(s), ("bridge", s.get("bridge"))] if v]
-        pack = spec.get("captionPack") or {}
-        out += [f"caption.{k}: {one(pack[k])}" for k in ("firstLine", "keywordLine", "body", "cta") if pack.get(k)]
-        out += ["caption.hashtags: " + " ".join(pack["hashtags"])] if pack.get("hashtags") else []
-        out += [f"other headline: {o['title']}" for o in slot.get("others") or []]
+def copy_page(week: Week, slots: list[dict], others: bool = True) -> str:
+    """Every word of these posts under the name of its field, and nothing else: no pictures, no design, no reasons."""
+    read, out = side_by_side(lambda s: week.tool("carousel-create", "spec_edit", "proof", "--spec", week.post(s) / "spec.json"), slots), []
+    for slot, (code, found, why) in zip(slots, read):
+        if code > 2:
+            raise P.Fail("E_SCHEMA", f"{slot['id']}: {why}", 65)
+        out.append(f"\n# {slot['id']} ({week.day(slot['date'])})\n")
+        out += [f"{r['field']}: " + " / ".join(" ".join(part.split()) for part in r["text"].splitlines() if part.strip()) for r in found.get("fields") or []]
+        out += [f"other headline: {o['title']}" for o in slot.get("others") or []] if others else []
     return "\n".join(out).lstrip() + "\n"
 
 
@@ -876,46 +880,115 @@ def editor_brief(week: Week, slots: list[dict], folder: Path) -> str:
     dialect, proof = locale.get("dialect") or "eg", SKILLS / "arabic-proofread" / "data" / "rules"
     allowed = "، ".join(voice.get("allow") or []) or "none"
     return "\n".join([
-        f"Pass: review. {len(slots)} posts of one week, read together. You write nothing.",
+        f"Pass: review. {len(slots)} posts of one week, read together, as a follower reads them.",
         f"Copy file: {folder / 'copy.md'}",
+        f"Answer file: {folder / 'words.json'}",
         f"Dialect: {dialect}. Digits: {week.digits}. Allowed words: {allowed}." + (f" Strength: {voice['dialectStrength']}." if voice.get("dialectStrength") else ""),
         f"Dialect file: {SKILLS / 'carousel-create' / 'references' / 'dialects' / (dialect + '.md')}",
         f"Spelling rules file: {proof / 'ortho.json'}",
         f"Copy rules file: {proof / 'copy.json'}",
         "Both lints ran on every post and are clean. Do not run them again.",
-        "The creator approved every s01.headline: only a spelling mistake changes one.",
-        "Answer with one heading per post, PASS or VETO under it, then a row per finding: field, original, fix, why."])
+        "The creator approved every s01.headline: correct a mistake in one, never its words. The same opening, joke or closing line in two posts is a finding.",
+        "Write one thing, the answer file, with Bash. It is JSON, an entry for every post:",
+        '{"posts": {"' + slots[0]["id"] + '": {"verdict": "PASS", "fixes": [{"field": "s03.body", "from": "the line in the copy file", "to": "the whole line corrected", "why": "…"}]}}}',
+        '" / " is a line break: keep it. Leave "to" out only when the writer has to find new words. VETO: the post cannot go out even with your corrections.',
+        "Then reply with one line: how many posts passed, and how many corrections."])
 
 
-def art_brief(week: Week, slot: dict, draw: dict[str, str], look: list) -> str:
+def correct(week: Week, slot: dict, answer) -> tuple[list[str], list[str]]:
+    """The editor's answer on one post: ``(problems, the fields that changed)``. PASS is written only when nothing is left open."""
+    if not isinstance(answer, dict) or answer.get("verdict") not in ("PASS", "VETO"):
+        return ["no verdict from the editor"], []
+    fixes = [f for f in answer.get("fixes") or [] if isinstance(f, dict)]
+    ready = [f for f in fixes if flat(f.get("to"))]
+    for f in ready:
+        if f.get("field") == "s01.headline" and cstext.similarity(f.get("from"), f["to"]) < 0.7:
+            return [f"s01.headline: the creator approved «{flat(slot['title'])}»; a correction may not say something else"], []
+    left = [f"{f.get('field')}: {f.get('why') or 'needs other words'}" for f in fixes if f not in ready]
+    if answer["verdict"] == "VETO" and not fixes:
+        left = ["VETO from the editor, and no line named"]
+    changed = []
+    if ready:
+        _, out, wrong = edit_post(week, slot, "proof", ready)
+        if wrong:
+            return [wrong, *left], []
+        changed = out.get("changed") or []
+    if changed:
+        post = paths.read_json(week.post(slot) / "spec.json")
+        if "s01.headline" in changed:
+            slot["title"] = flat(next(s for s in post["slides"] if s.get("type") == "cover")["headline"])
+            left += keep_hook(week, slot, post)
+        slot["status"] = "scripted"     # pictures made before this show the old words
+        left += lint(week, slot)
+    if not left:
+        said_ = f"PASS: read every word, corrected {len(ready)}" if week.lang == "en" else f"PASS: قرأ كل الكلمات وصحّح {len(ready)}"
+        code, _, why = week.tool("carousel-create", "spec_edit", "log", "editor", said_, "--spec", week.post(slot) / "spec.json", "--brand", week.file)
+        left += [why or f"spec_edit.py ended with {code}"] if code > 2 else []
+    return left, changed
+
+
+def cmd_words(week: Week, args) -> tuple[int, dict]:
+    slots, data = chosen(week, args, MADE), P.read_json_file(args.file, "the editor's answer")
+    answers = data.get("posts") if isinstance(data, dict) else None
+    if not isinstance(answers, dict) or not set(answers) <= {s["id"] for s in slots}:
+        raise P.Fail("E_SCHEMA", 'the answer is {"posts": {"' + slots[0]["id"] + '": {"verdict": "PASS", "fixes": []}}}, with the posts of this week', 65)
+    found = side_by_side(lambda s: correct(week, s, answers.get(s["id"])), slots)
+    posts = rows(week, slots, [problems for problems, _ in found])
+    for slot, row, (_, changed) in zip(slots, posts, found):
+        if changed:
+            row["changed"] = changed
+            week.touch(slot)
+    week.save()
+    record = week.need_record()
+    return outcome(posts, next=next_step(week, week.slots(record["from"], record["to"])))
+
+
+def team_log(spec: dict) -> dict:
+    return {r.get("k"): r.get("t") for r in (spec.get("ext") or {}).get("teamLog") or [] if isinstance(r, dict)}
+
+
+def compact(found: dict, *without: str) -> str:
+    return json.dumps({k: v for k, v in found.items() if k not in ("ok", "needed", "post", *without)}, ensure_ascii=False)
+
+
+def art_brief(week: Week, slot: dict, draw: dict[str, str], look: list, cover: dict) -> str:
     post, guide = week.post(slot), Path(__file__).resolve().parents[1] / "references" / "week-art.md"
-    spec, design = paths.read_json(post / "spec.json"), SKILLS / "carousel-design"
-    inner = [s for s in spec["slides"] if s.get("type") not in ("cover", "cta")]
+    file, design = post / "spec.json", SKILLS / "carousel-design"
+    spec = paths.read_json(file)
+    by_hand = [s["id"] for s in spec["slides"] if s.get("type") not in ("cover", "cta") and not s.get("free")]
     pages = [f"{s['id']}={s['free']['from'].split(':')[0]}" for s in spec["slides"] if (s.get("free") or {}).get("from")]
     thing, others = draw.get(slot["id"]), [v for k, v in draw.items() if k != slot["id"]]
+    scenes = side_by_side(lambda sid: week.tool("carousel-design", "draw", "brief", "--spec", file, "--slide", sid)[1], by_hand) if by_hand else []
     return "\n".join([
         f"One post of a week: «{flat(slot['title'])}», {week.day(slot['date'])}. Do all of the guide, in its order.",
         f"Guide file: {guide}",
         f"Drawings guide file: {design / 'references' / 'drawings.md'}",
         f"Free design guide file: {design / 'references' / 'free-design.md'}",
-        f"W: {post}", f"F: {post / 'spec.json'}", f"BFILE: {week.file}",
+        f"W: {post}", f"F: {file}", f"BFILE: {week.file}",
         f"C: {SKILLS / 'carousel-create' / 'scripts'}", f"D: {design / 'scripts'}",
         f"Cover: draw {thing}." + (f" The other covers of this week draw: {'، '.join(others)}." if others else "") if thing else "Cover: nothing to draw.",
-        "By hand: " + (" ".join(s["id"] for s in inner if not s.get("free")) or "nothing"),
+        *([f"Cover brief: {compact(cover, 'headline', 'sub', 'topic', 'drawn')}"] if thing else []),
+        "By hand: " + (" ".join(by_hand) or "nothing"),
+        *(f"{sid} brief: {compact(scene, 'cover', 'title', 'body', 'use')}" for sid, scene in zip(by_hand, scenes) if scene.get("needed")),
         "Pages of the look: " + (" ".join(pages) or "none"),
         "LOOK: " + (f'{look[0]} "{look[1]}"' if look else "none"),
-        "Write only inside W. The words are final."])
+        "Write only inside W. The words are final:",
+        "", copy_page(week, [slot], others=False).rstrip()])
 
 
 def cmd_brief(week: Week, args) -> tuple[int, dict]:
     slots, problems = [s for s in chosen(week, args, MADE) if (week.post(s) / "spec.json").is_file()], []
-    draw = {}
+    draw, covers = {}, {}
     if args.who == "art":
         given = {day: thing for day, thing in args.draw or []}
-        needs = side_by_side(lambda s: week.tool("carousel-design", "draw", "brief", "--spec", week.post(s) / "spec.json")[1].get("needed"), slots)
-        for slot, needed in zip(slots, needs):
+        unread = [s for s in slots if "editor" not in team_log(paths.read_json(week.post(s) / "spec.json"))]
+        if unread:
+            return 1, {"problems": [{"slot": s["id"], "problem": UNREAD} for s in unread]}
+        briefs = side_by_side(lambda s: week.tool("carousel-design", "draw", "brief", "--spec", week.post(s) / "spec.json")[1], slots)
+        for slot, brief in zip(slots, briefs):
+            covers[slot["id"]] = brief
             thing = given.get(P.weekday_code(date.fromisoformat(slot["date"])))
-            if not needed:
+            if not brief.get("needed"):
                 continue
             if not thing:
                 problems.append({"slot": slot["id"], "problem": f"name one thing to draw on the cover of «{flat(slot['title'])}»: --draw DAY=THING"})
@@ -937,7 +1010,7 @@ def cmd_brief(week: Week, args) -> tuple[int, dict]:
         (folder / "copy.md").write_text(copy_page(week, slots), encoding="utf-8", newline="\n")
         files = [(None, folder / "editor-brief.md", blocks[0][1], editor_brief(week, slots, folder))]
     else:
-        files = [(slot, week.post(slot) / "art-brief.md", block, art_brief(week, slot, draw, look)) for slot, (_, block) in zip(slots, blocks)]
+        files = [(slot, week.post(slot) / "art-brief.md", block, art_brief(week, slot, draw, look, covers[slot["id"]])) for slot, (_, block) in zip(slots, blocks)]
     briefs = []
     for slot, file, block, text in files:
         file.write_text(block.partition("---\n")[2].strip() + "\n\n" + text + "\n", encoding="utf-8", newline="\n")
@@ -969,6 +1042,26 @@ def cmd_export(week: Week, args) -> tuple[int, dict]:
     return outcome([dict(row, state=r["state"]) for row, r in zip(rows(week, slots, [r["problems"] for r in results]), results)])
 
 
+def sign_log(week: Week, slot: dict) -> list[str]:
+    """The three lines the Studio shows about how this post was made: the topic the creator approved, the proofread, and what was drawn."""
+    spec = paths.read_json(week.post(slot) / "spec.json")
+    log, en = team_log(spec), week.lang == "en"
+    if "editor" not in log:
+        return [UNREAD]
+    cover = next((s for s in spec["slides"] if s.get("type") == "cover"), {})
+    drawn = next((a.get("alt") for a in spec.get("assets") or [] if a["id"] == (cover.get("media") or {}).get("assetId")), None)
+    by_hand = [str(n) for n, s in enumerate(spec["slides"], 1) if (s.get("free") or {}).get("html") and not s["free"].get("from")]
+    parts = [("Cover: " if en else "الغلاف: ") + flat(drawn)] if drawn else []
+    parts += [("designed for this post: slide " if en else "تصميم خاص: شريحة ") + ("، ", ", ")[en].join(by_hand)] if by_hand else []
+    want = {"director": ("Topic approved: “%s”" if en else "موضوع وافق عليه صاحب الحساب: «%s»") % flat(slot["title"]), "editor": log["editor"],
+            "design": ("، ", ", ")[en].join(parts) or ("The brand's look" if en else "شكل البراند")}
+    want = [{"k": k, "t": t[:160]} for k, t in want.items()]
+    if (spec.get("ext") or {}).get("teamLog") == want:
+        return []
+    wrong = edit_post(week, slot, "apply", {"post": {"ext": {"teamLog": want}}})[2]
+    return [wrong] if wrong else []
+
+
 def finish(week: Week, slot: dict) -> list[str]:
     """Everything one post needs before it is shown: its descriptions, the last check, and the card the creator will say yes to."""
     post = week.post(slot)
@@ -980,6 +1073,9 @@ def finish(week: Week, slot: dict) -> list[str]:
         state = kit("status")[1]
     if state.get("state") == "pending":
         return [f"alt.json: describe the new pictures of {', '.join(state.get('needsAlt') or ['every slide'])}. {why}".strip()]
+    found = sign_log(week, slot)
+    if found:
+        return found
     code, out, why = week.tool("carousel-create", "board_check", "--stage", LANE, "--spec", spec, "--brand", week.file)
     found = [f"{f['where']}: {f['message']}" for f in out.get("findings") or []] or ([] if not code else [why or f"board_check.py ended with {code}"])
     if found:
@@ -1087,6 +1183,9 @@ def parser() -> argparse.ArgumentParser:
     r.add_argument("who", choices=tuple(ROLES), help="editor: one page with the week's words; art: one brief per post")
     r.add_argument("--draw", type=drawing, action="append", metavar="DAY=THING", help="art: the one thing a cover shows, e.g. \"sun=a kettle\"; all different")
     r.set_defaults(run=cmd_brief)
+    w = commands.add_parser("words", parents=[common, some], help="set the editor's corrections on every post")
+    w.add_argument("--file", type=Path, required=True, help='{"posts": {"w5-1": {"verdict": "PASS", "fixes": [{"field", "from", "to", "why"}]}}}')
+    w.set_defaults(run=cmd_words)
     commands.add_parser("export", parents=[common, some], help="the pictures of the posts, side by side").set_defaults(run=cmd_export, long=True)
     commands.add_parser("check", parents=[common, some], help="is each post ready to send").set_defaults(run=cmd_check, long=True)
     u = commands.add_parser("budget", parents=[common, some], help="one team_budget.py command on every open post")

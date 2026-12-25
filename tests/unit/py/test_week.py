@@ -352,12 +352,27 @@ class Making(WeekCase):
         return 0, {"exit": 0}, ""
 
     def hook(self, words):
-        if "apply" in words:
-            spec = Path(words[words.index("--spec") + 1])
-            data = json.loads(spec.read_text(encoding="utf-8"))
-            data["hook"] = json.loads(Path(words[words.index("--file") + 1]).read_text(encoding="utf-8"))["post"]["hook"]
-            self.put(spec, data)
-        return 0, {}, ""
+        """spec_edit.py, on a spec too small for the real one."""
+        spec, out = Path(words[words.index("--spec") + 1]), {}
+        data = json.loads(spec.read_text(encoding="utf-8"))
+        file = json.loads(Path(words[words.index("--file") + 1]).read_text(encoding="utf-8")) if "--file" in words else None
+        slides = {s["id"]: s for s in data["slides"]}
+        if words[0] == "apply":
+            for key, value in file["post"].items():
+                data[key] = {**data.get(key, {}), **value} if key == "ext" else value
+        elif words[0] == "log":
+            data.setdefault("ext", {}).setdefault("teamLog", []).append({"k": words[1], "t": words[2]})
+        elif words[0] == "proof" and file is None:
+            out["fields"] = [{"field": f"{s['id']}.{k}", "text": s[k]} for s in data["slides"] for k in ("headline", "title", "body", "bridge") if s.get(k)]
+        elif words[0] == "proof":
+            for row in file:
+                sid, _, key = row["field"].partition(".")
+                if slides[sid].get(key) != row["from"]:
+                    return 65, {}, f"{row['field']}: the words there now are «{slides[sid].get(key)}»"
+                slides[sid][key] = row["to"]
+            out["changed"] = [row["field"] for row in file]
+        self.put(spec, data)
+        return 0, out, ""
 
     def calls(self, name, *having):
         return [words for n, words in self.ran if n == name and set(having) <= set(words)]
@@ -456,6 +471,7 @@ class Making(WeekCase):
                 return (0, {"state": "current"}, "")
             return 0, {"ok": True, "code": "c-" + Path(words[words.index("--post") + 1]).name}, ""
 
+        self.read_by_editor()
         self.answers.update(publish_kit=kit, board_check=lambda words: (0, {"findings": board.get(Path(words[words.index("--spec") + 1]).parent.name, [])}, ""))
 
     def test_a_clean_post_is_ready_and_the_rest_say_what_they_lack(self):
@@ -467,6 +483,27 @@ class Making(WeekCase):
         self.assertEqual(self.calls("publish_kit", "card")[0][:2], ["card", "--for-approval"])
         self.assertEqual([s["status"] for s in self.plan()["slots"] if s.get("specId")], ["exported", "scripted", "exported", "exported"])
         self.assertNotIn("c-post", json.dumps(got), "the card's code is never printed")
+
+    def test_the_team_log_is_written_from_what_happened(self):
+        self.built()
+        self.ready()
+        spec = self.spec(0)
+        spec["slides"][0]["media"] = {"slot": "photo", "assetId": "draw-1"}
+        spec["slides"][2]["free"] = {"html": "x"}
+        spec["slides"][3]["free"] = {"html": "x", "from": "step-a:0"}
+        spec["assets"] = [{"id": "draw-1", "alt": "غلاية بتبخّر"}]
+        self.put(self.folders[0] / "spec.json", spec)
+        self.assertEqual(self.call("check", "--day", "sun")[0], 0)
+        log = {r["k"]: r["t"] for r in self.spec(0)["ext"]["teamLog"]}
+        self.assertEqual(list(log), ["director", "editor", "design"])
+        self.assertIn(self.titles[0], log["director"])
+        self.assertIn("غلاية بتبخّر", log["design"])
+        self.assertIn("3", log["design"])
+        self.assertNotIn("4", log["design"])
+        spec = self.spec(1)
+        spec["ext"]["teamLog"] = []
+        self.put(self.folders[1] / "spec.json", spec)
+        self.assertIn("week.py words", self.call("check", "--day", "tue")[1]["posts"][0]["problems"][0], "nobody read them")
 
     def test_new_pictures_need_new_descriptions(self):
         self.built()
@@ -512,44 +549,117 @@ class Making(WeekCase):
         self.assertEqual((code, got["posts"][0]["problems"]), (1, ["s03.body: «انت» → «إنت» (ORTH.hamza)"]))
         self.assertEqual([bool(p.get("problems")) for p in got["posts"]], [True, False, False, False])
 
+    def test_the_slide_made_by_hand_is_one_the_look_has_only_an_icon_for(self):
+        def write(words):
+            answer = self.write(words)
+            if "--script" in words:
+                folder = Path(words[words.index("--out") + 1])
+                spec = json.loads((folder / "spec.json").read_text(encoding="utf-8"))
+                spec["slides"][2]["items"] = [{"title": "صف"}]
+                spec["slides"][3].update(title="عنوان", body="كلام")
+                spec["slides"][4]["sides"] = [{"label": "أ"}, {"label": "ب"}]
+                self.put(folder / "spec.json", spec)
+            return answer
+
+        self.answers["script_to_spec"] = write
+        got = self.call("build", "--day", "sun")[1]
+        self.assertEqual(got["posts"][0]["signature"], "s04")
+
     def test_the_editor_reads_the_whole_week_on_one_page(self):
         self.assertEqual(self.call("brief", "editor")[0], 1, "there are no words yet")
         self.built()
         spec = self.spec(0)
-        spec["slides"][2].update(title="سيب الميّة تهدى", items=[{"title": "ميزان"}], bridge="وبعدين")
-        spec["captionPack"] = {"firstLine": "أول سطر", "hashtags": ["#قهوة"], "alt": ["وصف طويل"]}
-        spec["assets"] = [{"id": "a", "ref": "data:image/png;base64,AAAA"}]
+        spec["slides"][2].update(title="سيب الميّة\nتهدى", bridge="وبعدين")
         self.put(self.folders[0] / "spec.json", spec)
         code, got, err = self.call("brief", "editor")
         self.assertEqual((code, err, len(got["briefs"])), (0, "", 1), got)
         brief = Path(got["briefs"][0]["file"]).read_text(encoding="utf-8")
         copy = (Path(got["briefs"][0]["file"]).parent / "copy.md").read_text(encoding="utf-8")
-        for words in ("الأحد 27 ديسمبر", "الخميس 31 ديسمبر", "s03.title: سيب الميّة تهدى", "s03.items.0: ميزان", "s03.bridge: وبعدين", "caption.firstLine: أول سطر", OTHERS[0]["title"]):
+        for words in (f"# {self.slots[0]} (الأحد 27 ديسمبر)", f"# {self.slots[3]} (الخميس 31 ديسمبر)", "s03.title: سيب الميّة / تهدى", "s03.bridge: وبعدين", OTHERS[0]["title"]):
             self.assertIn(words, copy)
-        self.assertNotIn("base64", copy)
-        self.assertNotIn("وصف طويل", copy)
-        for file in re.findall(r"(?m)^[^:\n]+ file: (.+)$", brief):
+        files = dict(re.findall(r"(?m)^([^:\n]+) file: (.+)$", brief))
+        self.assertEqual(Path(files.pop("Answer")), Path(got["briefs"][0]["file"]).parent / "words.json")
+        self.assertEqual(len(files), 4, "the copy, the dialect and both rule files")
+        for file in files.values():
             self.assertTrue(Path(file).is_file(), file)
-        self.assertEqual(brief.count(".json"), 2, "both rule files")
         for f in self.folders:
             self.assertEqual([d["role"] for d in json.loads((f / "team-budget.json").read_text(encoding="utf-8"))["dispatches"]], ["cs-arabic-editor"])
 
+    def words(self, **posts):
+        """The editor's answer: PASS for every post that is not named."""
+        answer = {slot: {"verdict": "PASS", "fixes": []} for slot in self.slots}
+        answer.update({slot.replace("_", "-"): a for slot, a in posts.items()})
+        return self.call("words", "--file", self.put(self.root / "words.json", {"posts": {k: v for k, v in answer.items() if v}}))
+
+    def test_the_editors_corrections_land_on_their_posts(self):
+        self.built()
+        spec = self.spec(1)
+        spec["slides"][2].update(title="عنوان", body="انت تعبان؟")
+        self.put(self.folders[1] / "spec.json", spec)
+        fixes = [{"field": "s03.body", "from": "انت تعبان؟", "to": "إنت تعبان؟", "why": "همزة"},
+                 {"field": "s01.headline", "from": self.titles[1], "to": self.titles[1].replace("يومك", "يومَك"), "why": "تشكيل"}]
+        code, got, err = self.words(**{self.slots[1]: {"verdict": "VETO", "fixes": fixes}})
+        self.assertEqual((code, err, got["next"]), (0, "", "design"), got)
+        self.assertEqual([p.get("changed") for p in got["posts"]], [None, ["s03.body", "s01.headline"], None, None])
+        spec = self.spec(1)
+        self.assertEqual((spec["slides"][2]["body"], spec["hook"]["cover"]), ("إنت تعبان؟", "قول لي يومَك أقولك بنك"))
+        self.assertEqual([s["title"] for s in self.plan()["slots"] if s.get("specId")][1], "قول لي يومَك أقولك بنك", "the plan keeps the headline as it is written now")
+        self.assertEqual({w[1] for w in self.calls("ortho_lint")}, {str(self.folders[1] / "spec.json")}, "only a post that changed is checked again")
+        for n in range(4):
+            row = self.spec(n)["ext"]["teamLog"][0]
+            self.assertEqual((row["k"], row["t"][:4]), ("editor", "PASS"))
+
+    def test_what_the_editor_could_not_settle_comes_back(self):
+        self.built()
+        first, second, third, fourth = self.slots
+        code, got, _ = self.words(**{
+            first: {"verdict": "VETO", "fixes": [{"field": "s02.body", "from": "x", "why": "وعد كبير"}]},
+            second: {"verdict": "PASS", "fixes": [{"field": "s01.headline", "from": self.titles[1], "to": "عنوان جديد خالص", "why": "أحلى"}]},
+            third: None, fourth: {"verdict": "VETO", "fixes": []}})
+        self.assertEqual(code, 1)
+        said = [" ".join(p.get("problems", [])) for p in got["posts"]]
+        for text, words in zip(said, ("s02.body: وعد كبير", "approved", "no verdict", "VETO")):
+            self.assertIn(words, text)
+        self.assertEqual([bool((self.spec(n).get("ext") or {}).get("teamLog")) for n in range(4)], [False] * 4, "no PASS is written over an open question")
+        self.assertEqual(self.spec(1)["slides"][0]["headline"], self.titles[1])
+        self.assertEqual(self.words(**{"w9-9": {"verdict": "PASS"}})[0], 65, "a post of another week")
+
+    def read_by_editor(self):
+        self.assertEqual(self.words()[0], 0)
+        self.ran.clear()
+
     def test_every_cover_of_the_week_is_given_its_own_thing_to_draw(self):
         self.built()
-        self.answers["draw"] = lambda words: (0, {"needed": str(self.folders[2]) not in words[2]}, "")
+        self.assertIn("words", self.call("brief", "art", "--draw", "sun=غلاية بتبخّر")[1]["problems"][0]["problem"], "the words are read before anything is drawn")
+        self.read_by_editor()
+
+        def draw(words):
+            if "--slide" in words:
+                return 0, {"needed": True, "slide": words[-1], "viewBox": "0 0 900 560"}, ""
+            return 0, {"needed": str(self.folders[2]) not in words[2], "viewBox": "0 0 900 540", "colors": {"line": "#111111"}}, ""
+
+        self.answers["draw"] = draw
         code, got, _ = self.call("brief", "art", "--draw", "sun=غلاية بتبخّر")
         self.assertEqual((code, [p["slot"] for p in got["problems"]]), (1, [self.slots[1], self.slots[3]]), "Wednesday has a picture of its own")
         code, got, _ = self.call("brief", "art", "--draw", "sun=كيسين بن", "--draw", "tue=كيسين  بن", "--draw", "thu=كنكة")
         self.assertEqual((code, [p["slot"] for p in got["problems"]]), (1, [self.slots[1]]))
         self.assertFalse((self.folders[0] / "art-brief.md").exists(), "nothing is sent before every cover has its own")
+        spec = self.spec(0)
+        for n in (1, 3, 4):
+            spec["slides"][n]["free"] = {"html": "x", "from": "step-a:0"}
+        spec["slides"][3]["title"] = "وزن البن"
+        self.put(self.folders[0] / "spec.json", spec)
         code, got, err = self.call("brief", "art", "--draw", "sun=غلاية بتبخّر", "--draw", "tue=كيسين بن", "--draw", "thu=كنكة")
         self.assertEqual((code, err, len(got["briefs"])), (0, "", 4), got)
         first, third = (Path(got["briefs"][n]["file"]).read_text(encoding="utf-8") for n in (0, 2))
         self.assertIn("draw غلاية بتبخّر", first)
         self.assertIn("كيسين بن", first, "what the others draw")
+        self.assertIn('Cover brief: {"viewBox": "0 0 900 540", "colors": {"line": "#111111"}}\n', first, "what to draw with is in the brief already")
+        self.assertIn('By hand: s03\ns03 brief: {"slide": "s03", "viewBox": "0 0 900 560"}\n', first)
         self.assertIn("nothing to draw", third)
-        self.assertIn(self.titles[0], first)
-        self.assertIn("By hand: s02 s03 s04 s05\n", first)
+        self.assertNotIn("Cover brief", third)
+        self.assertIn("s04.title: وزن البن", first, "the words of the post, so nobody has to open its file")
+        self.assertNotIn(OTHERS[0]["title"], first)
         self.assertTrue(got["briefs"][0]["prompt"].startswith("Read " + got["briefs"][0]["file"]))
         self.assertEqual([[d["role"] for d in json.loads((f / "team-budget.json").read_text(encoding="utf-8"))["dispatches"]] for f in self.folders], [["cs-art-director"]] * 4)
 

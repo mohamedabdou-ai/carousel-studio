@@ -868,6 +868,54 @@ class TeamEditTests(unittest.TestCase):
         self.edit("accept-note", "not a rule", "--reason", "x", status=64)
         self.edit("accept-note", "D6.orphan-connector@s99", "--reason", "x", status=64)
 
+    def test_an_editor_reads_the_words_by_field_and_corrects_them_in_one_go(self):
+        rows = json.loads(self.edit("proof", "--format", "json").stdout)["fields"]
+        names = [r["field"] for r in rows]
+        self.assertEqual(names[:4], ["s01.headline", "s01.sub", "s02.title", "s02.body"])
+        self.assertLess(names.index("s02.body"), names.index("s02.bridge"), "in the order they are read")
+        self.assertEqual({n for n in names if n.startswith("caption.")}, {"caption.firstLine", "caption.keywordLine", "caption.body", "caption.cta",
+                                                                          "caption.hashtags.0"}, "a slide's caption that repeats the slide is not read twice")
+        self.assertFalse([n for n in names if "alt" in n or "hook" in n], "descriptions are written from the final pictures")
+        text = {r["field"]: r["text"] for r in rows}
+        fixes = [{"field": "s01.headline", "from": text["s01.headline"], "to": "موعدٌ واضح", "why": "x"},
+                 {"field": "s02.title", "from": text["s02.title"], "to": "نتيجة الورش"},
+                 {"field": "s03.title", "from": text["s03.title"], "to": "نتيجة تانية"}]
+        file = self.root / "fixes.json"
+        file.write_text(json.dumps(fixes, ensure_ascii=False), encoding="utf-8")
+        out = json.loads(self.edit("proof", "--file", str(file), "--format", "json").stdout)
+        spec = self.read()
+        self.assertEqual(out["changed"], [f["field"] for f in fixes])
+        self.assertEqual((spec["slides"][0]["headline"], spec["slides"][2]["title"]), ("موعدٌ واضح", "نتيجة تانية"))
+        self.assertIn("موعدٌ واضح", spec["captionPack"]["firstLine"], "the caption quotes the cover as it is now")
+        self.assertEqual(spec["captionPack"]["alt"][1], "نتيجة الورش", "and a description quotes its slide")
+        spec["captionPack"]["perSlide"][1] = "تفاصيل أكتر عن الورش"
+        self.spec.write_text(json.dumps(spec, ensure_ascii=False), encoding="utf-8")
+        self.assertIn("caption.perSlide.1: تفاصيل أكتر", self.edit("proof").stdout)
+        again = json.loads(self.edit("proof", "--file", str(file), "--format", "json").stdout)
+        self.assertEqual((again["changed"], again["rev"]), ([], spec["rev"]), "the same list twice changes nothing")
+        self.parse()    # a rebuild replays the edits
+        self.assertEqual(self.read()["slides"][2]["title"], "نتيجة تانية")
+
+    def test_a_correction_keeps_the_empty_line_between_two_paragraphs(self):
+        spec = self.read()
+        spec["captionPack"]["body"] = "أول فقرة هنا\nوسطرها التاني\n\nوالفقرة التانية"
+        self.spec.write_text(json.dumps(spec, ensure_ascii=False), encoding="utf-8")
+        file = self.root / "fixes.json"
+        file.write_text(json.dumps([{"field": "caption.body", "from": "أول فقرة هنا / وسطرها التاني / والفقرة التانية",
+                                     "to": "أول فقرة هنا / وسطرها الثاني / والفقرة الثانية"}], ensure_ascii=False), encoding="utf-8")
+        self.edit("proof", "--file", str(file))
+        self.assertEqual(self.read()["captionPack"]["body"], "أول فقرة هنا\nوسطرها الثاني\n\nوالفقرة الثانية")
+
+    def test_a_correction_of_words_that_are_not_there_is_refused(self):
+        before, file = self.spec.read_bytes(), self.root / "fixes.json"
+        for rows, status in (([{"field": "s02.title", "from": "نتيجة الورشة", "to": "نتيجة"}, {"field": "s03.title", "from": "كلام تاني", "to": "نتيجة"}], 65),
+                             ([{"field": "s09.title", "from": "a", "to": "b"}], 65), ([{"field": "s02.title", "to": "b"}], 64), ({"s02.title": "b"}, 64)):
+            file.write_text(json.dumps(rows, ensure_ascii=False), encoding="utf-8")
+            err = self.edit("proof", "--file", str(file), status=status).stderr
+            self.assertEqual(self.spec.read_bytes(), before, err)
+        file.write_text(json.dumps([{"field": "s03.title", "from": "كلام تاني", "to": "نتيجة"}], ensure_ascii=False), encoding="utf-8")
+        self.assertIn("نتيجة ثانية", self.edit("proof", "--file", str(file), status=65).stderr, "it says what stands there")
+
     def test_apply_accepts_the_hook_record_so_no_script_patches_it(self):
         patch = self.root / "hook.json"
         patch.write_text(json.dumps({"post": {"hook": {"freeReason": "الغلاف كتبه المبدع"}}}, ensure_ascii=False), encoding="utf-8", newline="\n")
