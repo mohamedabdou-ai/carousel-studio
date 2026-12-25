@@ -1229,30 +1229,32 @@ def capture_design(previous: dict, fresh: dict, record: dict, explicit_style: bo
               if live["checks"].get(k) != then["checks"].get(k)}
     if checks:
         change["post"]["ext"] = {"assetChecks": checks}
-    # Style, cover motion and compat are generated too, so only what changed since the last save is a new choice.
-    current = design_state(previous, managed)["post"]
+    # Style, cover motion and compat are generated too, so only what changed since the last save is a new choice. Where an edit set the field
+    # before, it is one as soon as the record would give back something else: a look compiled again must not lose to the first one.
+    current, replayed = design_state(previous, managed)["post"], design_state(predicted, managed)["post"]
     baseline = (record.get("designState") or design_state(fresh, managed))["post"]
-    covered = {"post": {}, "slides": {}}
+    covered, newest = {"post": {}, "slides": {}}, {}
     for edit in record["edits"]:
         if edit.get("kind") == "fields":
             merge_fields(covered, {k: edit[k] for k in ("post", "slides") if k in edit})
     if (record["fill"].get("motion")):
-        merge_fields(covered, {"post": {"cover": {"motion": record["fill"]["motion"]}}})
+        newest["cover"] = {"motion": record["fill"]["motion"]}
     if explicit_style:
-        covered["post"].setdefault("style", {})["presetId"] = True
-    def uncovered(now_fields, old_fields, owned):
+        newest["style"] = {"presetId": True}
+    def uncovered(now_fields, old_fields, given, owned, final):
         out = {}
         for key in sorted(now_fields.keys() | old_fields.keys()):
-            value, old = now_fields.get(key), old_fields.get(key)
-            if isinstance(value, dict) and isinstance(old, dict) and isinstance(owned.get(key, {}), dict):
-                nested = uncovered(value, old, owned.get(key, {}))
+            value, old, again = now_fields.get(key), old_fields.get(key), given.get(key)
+            if all(isinstance(v, dict) for v in (value, old, owned.get(key, {}), final.get(key, {}))):
+                nested = uncovered(value, old, again if isinstance(again, dict) else {}, owned.get(key, {}), final.get(key, {}))
                 if nested:
                     out[key] = nested
-            elif key not in owned and value != old:
+            elif value != old and key not in final and (key not in owned or value != again):
                 out[key] = copy.deepcopy(value)
         return out
     wanted = ("style", "cover", "compat")
-    moved = uncovered({k: current[k] for k in wanted if k in current}, {k: baseline[k] for k in wanted if k in baseline}, covered["post"])
+    now, old = ({k: state[k] for k in wanted if k in state} for state in (current, baseline))
+    moved = uncovered(now, old, replayed, covered["post"], newest)
     change["post"].update(moved)
     edit = {"kind": "fields", **{k: v for k, v in change.items() if v}}
     dropped = sorted(then["assets"].keys() - live["assets"].keys())

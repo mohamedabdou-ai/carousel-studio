@@ -499,6 +499,25 @@ class EditorTests(unittest.TestCase):
             self.assertEqual(self.read()["slides"][1][field], spec["slides"][1][field])
         self.assertEqual(self.read()["ext"]["assetChecks"], spec["ext"]["assetChecks"])
 
+    def test_the_second_look_a_tool_puts_on_a_post_is_the_one_that_stays(self):
+        """A look compiled again, or changed in the Studio, writes the post itself. A word corrected after it brought the first look back."""
+        def put(accent, recipe):
+            spec = self.read()
+            spec["style"]["overrides"] = {"roles.accent": accent}
+            spec["cover"]["motion"]["recipe"] = recipe
+            self.spec.write_text(json.dumps(spec, ensure_ascii=False), encoding="utf-8", newline="\n")
+        for accent, recipe, word in (("#2468AC", "reorder", "النتيجة"), ("#0B6E4F", "stamp", "الخلاصة"), ("#7A1FA2", "calm", "الفكرة")):
+            put(accent, recipe)
+            self.edit("text", "s02", "--field", "title", word)
+            self.assertEqual((self.read()["style"]["overrides"], self.read()["cover"]["motion"]["recipe"]), ({"roles.accent": accent}, recipe))
+        spec = self.read()
+        spec["style"]["overrides"] = {}
+        self.spec.write_text(json.dumps(spec, ensure_ascii=False), encoding="utf-8", newline="\n")
+        self.edit("text", "s02", "--field", "title", "النهاية")
+        self.assertEqual(self.read()["style"]["overrides"], {}, "a colour taken off stays off")
+        self.parse()
+        self.assertEqual((self.read()["style"]["overrides"], self.read()["cover"]["motion"]["recipe"]), ({}, "calm"), "and a rebuild keeps both")
+
     def test_a_restyled_post_written_again_keeps_the_way_its_cover_moves(self):
         again = ("--script", str(self.script), "--out", str(self.post), "--no-split", "--architecture", "news")
         made = self.read()["cover"]["motion"]
