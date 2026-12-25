@@ -24,14 +24,17 @@ def is_row(row) -> bool:
 
 
 def rows_in(source: Path) -> dict[str, dict]:
-    """The page's data as its tool saved it, {slot: row}: a file with one document on each line, one JSON document, or a folder of them."""
+    """The page's data as its tool gave it, {slot: row}: the documents on a line each, with or without other lines around them, a list of them, or a folder."""
     found = {}
     for file in sorted(source.glob("*.json")) if source.is_dir() else [source]:
         text = paths.read_text(file)
         try:
             docs = json.loads(text)
         except ValueError:
-            docs = [json.loads(line) for line in text.splitlines() if line.strip()]
+            docs = [json.loads(line) for line in text.splitlines() if line.startswith("{")]
+            if not docs:
+                raise
+        docs = docs.get("docs", docs) if isinstance(docs, dict) else docs
         for doc in docs if isinstance(docs, list) else [docs]:
             row = doc.get("data", doc) if isinstance(doc, dict) else None
             if is_row(row):

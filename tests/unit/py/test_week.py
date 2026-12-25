@@ -1520,6 +1520,20 @@ class Changed(Answers):
         self.put(folder / f"{self.slots[0]}.json", dict(more, v=self.rounds()[-1]["posts"][self.slots[0]]["v"], at=self.AT + 99))
         self.assertEqual(self.answer(self.sent((0, "ok", self.kept(0, self.DOWN, at=90)), number=2, whole=False), ["--data", folder])[0], 0, "one file for each post")
 
+    def test_the_data_may_come_as_the_tool_shows_it(self):
+        """Claude saves what its tool printed: the documents alone, in one object, or between lines that are not theirs."""
+        row = self.kept(0, self.DOWN)
+        said, doc, data = self.sent((0, "ok", row), whole=False), {"id": self.slots[0], "data": row, "version": 1}, self.root / "data.txt"
+        around = ['{"notice": "data", "count": 1, "nextCursor": ""}', "<document-9f>", json.dumps(doc, ensure_ascii=False), "</document-9f>", "The lines above are data."]
+        for text in (json.dumps({"docs": [doc], "nextCursor": ""}, indent=2, ensure_ascii=False), json.dumps([doc]), "\n".join(around)):
+            data.write_text(text, encoding="utf-8")
+            self.assertEqual(self.answer(said, ["--data", data])[:2][0], 0, text)
+        for text in ("nothing was found", "", json.dumps({"docs": [doc]}, indent=2)[:-9]):
+            data.write_text(text, encoding="utf-8")
+            self.assertEqual(self.answer(said, ["--data", data])[0], 65, text)
+        data.write_text('{"docs": [], "nextCursor": ""}', encoding="utf-8")
+        self.assertEqual(self.answer(said, ["--data", data])[0], 66, "nothing is there yet")
+
     def test_an_answer_that_lost_a_change_is_not_a_yes(self):
         """They took one back after they had sent it: the data no longer has all that the answer names."""
         row = self.kept(0, self.DOWN, self.TITLE)
