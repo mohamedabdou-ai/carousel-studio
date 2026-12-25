@@ -43,10 +43,11 @@ No brand yet: ask once for three things together, their field, the dialect and t
 Read once: section 3 of carousel-create's `references/one-message.md` (the pages, their fields, script.md and fill.json), its `references/dialects/L.md`, and `python B/brand_io.py memory --slug S`. Write W/script.md and W/fill.json of every post before you build any.
 
 - Under «Slide 1 — الغلاف» the approved headline stands alone, word for word; a line break and ==one mark== are yours. Then an empty line, then the line under it.
-- Slide 2 and the closing slide hold at most 12 words in all.
+- Slide 2 and the closing slide hold at most 12 words in all. The closing title is what they gain, and the ask stands alone in the line under it.
 - One inner slide has only a title and a body: it is the one drawn by hand for this post. Every other inner slide is a page of the table, and no slide repeats the kind of the one before it.
 - The posts are read one after another: no two share an opening, a joke, a closing line or the first line of the caption.
 - A number, a date or a comparison comes from a page you opened or from the creator's own words. Else write without it.
+- No hooks.json: the headlines were checked with the topics. In fill.json every `value` is text in quotes, and in a list it holds at most 12 characters.
 
 A brand without a saved look that sent a logo, a photo or colours: before the first build, `python D/identity.py propose --slug S --count 1 --out W/look` with `--logo FILE`, `--photo FILE --photo-kind person` or `object`, `--colors "#0F4C5C,#E36414"` for what they sent, where W is the week's first post. The whole week wears it.
 
@@ -68,7 +69,7 @@ No agents here: be each of them in turn. Read the brief as if you had never seen
 
 `WEEK page` makes one page for the whole week. Open its `picture` first: covers that look like one post, or one that says nothing at that size, go back to step 4. Publish `page` as an Artifact, named after the week and its days, and keep its address with `WEEK page --link URL`. No Artifact tool: `WEEK page --standalone`, and give the file.
 
-Send one message: `say`, the link and `picture`. Under it one sentence for each post in `left`, on what it still lacks. Then `WEEK budget clock deliver`.
+Send one message: `say`, the link and `picture`. Under it one sentence for each post in `left`, on what it still lacks; and with a brand's first posts in Gulf or Levantine, once, that this dialect is in beta and somebody from there should read the words. Then `WEEK budget clock deliver`.
 
 ## 7. The answer, and two rounds of changes
 

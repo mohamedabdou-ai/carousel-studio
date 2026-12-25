@@ -246,9 +246,10 @@ class Review:
         return next(iter(self.rows(slot)), {})
 
     def base(self, slot: dict) -> dict:
-        """What the round on top is compared with: the post as it was when the creator last answered about it, else as the round before showed it."""
-        rows = self.rows(slot)
-        return next((r for r in rows if r.get("answer")), rows[1] if len(rows) > 1 else {})
+        """What the round on top is compared with: the post as it was when the creator last answered about it, else on the last page they answered.
+        Nothing before their first answer: a fault may have been put right before they saw the page."""
+        seen = [r["posts"].get(slot["id"]) or {} for r in reversed(self.rounds[:-1]) if r.get("answered")]
+        return next((r for r in self.rows(slot) if r.get("answer")), next((r for r in seen if r.get("id") == slot["specId"]), {}))
 
     def step(self, slots: list[dict]) -> str:
         """What the exported posts of the week wait for."""
@@ -334,7 +335,7 @@ def page(week, record: dict, slots: list[dict], left: list[dict], standalone: bo
     lines = [say["ready" if first else "again"].format(**names), say["chat"].format(day=day(week, slots[len(slots) // 2]))]
     if first:
         lines.append(say["byhand" if any(now.get("live") for now in looks) else "alone"])
-    if number == 1 and any((paths.read_json(week.post(s) / "spec.json").get("ext") or {}).get("lookDraft") is True for s in slots):
+    if not any(r.get("answered") for r in review.rounds) and any((paths.read_json(week.post(s) / "spec.json").get("ext") or {}).get("lookDraft") is True for s in slots):
         lines.append(say["look"])
     return 0, {k: v for k, v in {
         "page": str(file), "link": review.link, "picture": str(covers) if drawn else "", "say": "\n\n".join(lines), "round": number, "posts": told,
@@ -395,11 +396,12 @@ def read_chat_reply(text: str, slots: list[dict], order: dict[str, list[str]]) -
     if unknown:
         raise P.Fail("E_SCHEMA", f"{', '.join(unknown)}: not a day on the page, which shows {', '.join(k for k in by if k in P.WEEKDAYS)}. The answer is {FORM}", 65)
     for edit in edits:
-        name, note, n = by[edit["day"]], str(edit.get("note") or "").strip(), edit.get("slide")
-        ids = order.get(name) or []
-        if not note or n is not None and not (isinstance(n, int) and 0 < n <= len(ids)):
-            raise P.Fail("E_SCHEMA", f"{edit['day']}: an edit needs the creator's own note, and a slide between 1 and {len(ids)}, caption: true, or neither for the whole post", 65)
-        key, notes = ids[n - 1] if n else "caption" if edit.get("caption") else "post", found.setdefault(name, {"answer": "edit", "notes": {}})["notes"]
+        name, note, slide = by[edit["day"]], str(edit.get("note") or "").strip(), edit.get("slide")
+        places = {str(n): sid for n, sid in enumerate(order.get(name) or [], 1)}        # "5" is the fifth slide on the page, "s05" the one of that name
+        places.update({sid: sid for sid in places.values()})
+        if not note or slide is not None and str(slide) not in places:
+            raise P.Fail("E_SCHEMA", f"{edit['day']}: an edit needs the creator's own note, and a slide (a number between 1 and {len(places) // 2}), caption: true, or neither for the whole post", 65)
+        key, notes = places[str(slide)] if slide is not None else "caption" if edit.get("caption") else "post", found.setdefault(name, {"answer": "edit", "notes": {}})["notes"]
         notes[key] = f"{notes[key]}\n{note}" if key in notes else note
     for name in approved:
         found.setdefault(by[name], {"answer": "ok", "notes": {}})
@@ -432,7 +434,8 @@ def reply(week, record: dict, slots: list[dict], file: Path) -> tuple[int, dict]
     mark, number = MARK.search(cstext.render_input(text)), len(review.rounds)
     if mark and (mark[1] != record["from"] or not 0 < int(mark[2]) <= number):
         raise P.Fail("E_STALE", f"this is the answer to page {mark[2]} of the week of {mark[1]}, and the open one is page {number} of {record['from']}: show it again", 1)
-    on_page = review.rounds[int(mark[2]) - 1 if mark else -1]["posts"]
+    answered = review.rounds[int(mark[2]) - 1 if mark else -1]
+    on_page = answered["posts"]
     order = {s["id"]: [row[0] for row in (on_page.get(s["id"]) or {}).get("slides", [])] for s in slots}
     answers = read_page_reply(week, mark, cstext.render_input(text), slots, order) if mark else read_chat_reply(text, slots, order)
     pages: dict[str, str] = {}      # nothing stays on the disk where the page draws the posts: an approved one gets its own page at once
@@ -462,6 +465,7 @@ def reply(week, record: dict, slots: list[dict], file: Path) -> tuple[int, dict]
 
     with ThreadPoolExecutor(max_workers=max(1, len(slots))) as pool:
         settled = list(pool.map(settle, slots))
+    answered["answered"] = True
     review.save()
     wrong = [{"slot": s["id"], "problem": text} for s, (_, text) in zip(slots, settled) if text]
     if wrong:

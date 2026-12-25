@@ -1067,6 +1067,17 @@ class Showing(Answers):
         self.assertEqual((code, got["next"]), (0, "publish"))
         self.assertIn("انشر بوست الأحد 27", got["say"])
 
+    def test_what_was_fixed_before_anybody_answered_is_not_a_change(self):
+        """The assistant may find a fault in the pictures before the creator has seen the page."""
+        self.show()
+        self.ship(self.folders[1], {"s03": "fixed"})
+        got = self.show()
+        self.assertEqual((got["round"], [p.get("changed") for p in got["posts"]]), (2, [None] * 4))
+        self.assertIn("أسبوعك جاهز", got["say"])
+        self.answer(self.pasted("ok", "?", "?", "?", number=2))
+        self.ship(self.folders[1], {"s03": "fixed again"})
+        self.assertEqual(self.show()["posts"][1]["changed"], ["s03"], "they answered on that page, so they saw what was there")
+
     def test_a_slide_that_left_is_gone_from_the_page_and_a_new_number_is_no_change(self):
         self.show()
         self.answer(self.pasted("ok", "edit", "?", "?", notes="- سلايد 3: احذف السلايد ده\n- سلايد 5: كبّر الكلام"))
@@ -1103,6 +1114,7 @@ class Showing(Answers):
         spec = self.spec(0)
         self.put(self.folders[0] / "spec.json", dict(spec, ext=dict(spec.get("ext") or {}, lookDraft=True)))
         self.assertIn("«ثبّت الشكل ده»", self.show()["say"])
+        self.answer(self.pasted("ok", "edit", "?", "?", notes="- سلايد 3: كبّر الرقم"))
         self.ship(self.folders[1], {"s03": "bigger"})
         self.assertNotIn("ثبّت الشكل", self.show()["say"])
         said = (week.SKILLS / "carousel-create" / "scripts" / "delivery.py").read_text(encoding="utf-8")
@@ -1114,7 +1126,12 @@ class Showing(Answers):
         code, got, err = self.answer({"ok": "all", "edits": [{"day": "wed", "slide": 2, "note": "أقصر"}, {"day": "wed", "note": "خليه أخف"}]})
         self.assertEqual((code, err, got["approved"]), (0, "", [self.slots[0], self.slots[1], self.slots[3]]))
         self.assertEqual([(n.get("slide") or n["about"], n["note"]) for n in got["edits"][0]["notes"]], [("s02", "أقصر"), ("the whole post", "خليه أخف")])
-        for wrong in ({"ok": ["fri"]}, {"edits": [{"day": "sun", "slide": 9, "note": "x"}]}, {"edits": [{"day": "sun"}]}, {"yes": 1}, "كله تمام", []):
+        wednesday = [s for s in self.plan()["slots"] if s["id"] == self.slots[2]]
+        for written, slide in ((3, "s04"), ("3", "s04"), ("s03", "s03")):       # s02 left this post: the third slide is s04
+            said = json.dumps({"edits": [{"day": "wed", "slide": written, "note": "أقصر"}]})
+            self.assertEqual(week.R.read_chat_reply(said, wednesday, {self.slots[2]: ["s01", "s03", "s04"]})[self.slots[2]]["notes"], {slide: "أقصر"}, repr(written))
+        for wrong in ({"ok": ["fri"]}, {"edits": [{"day": "sun", "slide": 9, "note": "x"}]}, {"edits": [{"day": "sun", "slide": "s", "note": "x"}]},
+                      {"edits": [{"day": "sun", "slide": True, "note": "x"}]}, {"edits": [{"day": "sun"}]}, {"yes": 1}, "كله تمام", []):
             with self.subTest(wrong):
                 self.assertEqual(self.answer(wrong)[0], 65)
 
@@ -1240,6 +1257,7 @@ class Drawn(Answers):
     def test_a_slide_is_new_when_what_it_is_drawn_from_is(self):
         def changed(**more):
             before = self.show()["round"]
+            self.answer({"edits": [{"day": "sun", "note": "غيّره"}]})
             self.change(0, **more)
             got = self.show()
             return got["posts"][0].get("changed") if got["round"] > before else "the same page"
