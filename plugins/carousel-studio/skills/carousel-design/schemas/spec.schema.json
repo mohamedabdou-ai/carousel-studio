@@ -2665,6 +2665,29 @@
       ],
       "additionalProperties": false
     },
+    "moved": {
+      "type": "object",
+      "description": "x: px to the right. y: px down. On a canvas 1080 px wide; a line of a title only moves down or up. scale: pictures only (1 is the size the look gives).",
+      "properties": {
+        "x": {
+          "type": "integer",
+          "minimum": -400,
+          "maximum": 400
+        },
+        "y": {
+          "type": "integer",
+          "minimum": -400,
+          "maximum": 400
+        },
+        "scale": {
+          "type": "number",
+          "minimum": 0.4,
+          "maximum": 2
+        }
+      },
+      "minProperties": 1,
+      "additionalProperties": false
+    },
     "msg": {
       "type": "object",
       "properties": {
@@ -3335,29 +3358,6 @@
           "additionalProperties": false
         }
       },
-      "additionalProperties": false
-    },
-    "moved": {
-      "type": "object",
-      "description": "x: px to the right. y: px down. On a canvas 1080 px wide; a line of a title only moves down or up. scale: pictures only (1 is the size the look gives).",
-      "properties": {
-        "x": {
-          "type": "integer",
-          "minimum": -400,
-          "maximum": 400
-        },
-        "y": {
-          "type": "integer",
-          "minimum": -400,
-          "maximum": 400
-        },
-        "scale": {
-          "type": "number",
-          "minimum": 0.4,
-          "maximum": 2
-        }
-      },
-      "minProperties": 1,
       "additionalProperties": false
     },
     "world": {

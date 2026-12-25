@@ -1711,8 +1711,8 @@ CS.visual._.register("settle",settle)})();
  *
  *   {"headline-2": {y: 26}, "media": {y: 40, scale: 1.1}}
  *
- * A part is named by its slot; headline-2 is the second line of the headline. Words move before the fit: what stands under them moves with them, and
- * the text gives way when there is no room. A picture moves after it, alone; it grows from its middle, a person from the ground under their feet. */
+ * A part is named by its slot; headline-2 is the second line of the headline, items the whole list. Words move before the fit: what stands under them moves
+ * with them, and the text gives way when there is no room. A picture moves after it, alone; it grows from its middle, a person from the ground under their feet. */
 (function () {
   var PICTURES = ["media", "presenter", "anchor", "logo"];
 
@@ -1723,10 +1723,16 @@ CS.visual._.register("settle",settle)})();
       var m = /^([a-z]+)(?:-([2-9]))?$/.exec(name), p = place[name];
       if (!m || !p || PICTURES.includes(m[1]) !== pictures) return;
       var node = root.querySelector('.cs-content [data-slot="' + m[1] + '"], .cs-free [data-field="' + m[1] + '"], :scope > [data-slot="' + m[1] + '"]') ||
-        (m[1] === "media" ? root.querySelector(".cs-free [data-picture]") : null);
+        (m[1] === "media" ? root.querySelector(".cs-free [data-picture]") : group(root.querySelectorAll('.cs-free [data-slot^="' + m[1] + '."]')));
       if (node) out.push({ node: node, x: p.x || 0, y: p.y || 0, scale: p.scale || 1, line: +m[2] || 0 });
     });
     return out;
+  }
+  /** What holds the pieces of a list (items.0.title, items.1.text) on a page drawn by hand. */
+  function group(list) {
+    var n = list[0], last = list[list.length - 1];
+    while (n && !n.contains(last)) n = n.parentElement;
+    return n && n.matches(".cs-free, .cs-free *") ? n : null;
   }
   function px(v) { return parseFloat(v) || 0; }
 
@@ -1734,10 +1740,12 @@ CS.visual._.register("settle",settle)})();
     parts(root, slide, false).forEach(function (p) {
       var n = p.node, cs = getComputedStyle(n);
       if (p.line) {
-        // fit.wrapLinesBy gives the room to the line once it is a block of its own; until then it stands after the break before the line.
+        // fit.wrapLinesBy gives the room to the line once it is a block of its own; until then it stands after the break before the line,
+        // or under the words when only the fit will say where that line begins.
         n.dataset.drop = (n.dataset.drop ? n.dataset.drop + " " : "") + p.line + ":" + p.y;
-        var br = n.querySelectorAll("br")[p.line - 2], gap = br && document.createElement("i");
-        if (br) { gap.style.cssText = "display:block;height:0;margin-block-start:" + p.y + "px"; br.after(gap); }
+        var br = n.querySelectorAll("br")[p.line - 2], gap = document.createElement("i"), high = br ? 0 : Math.max(p.y, 0);
+        gap.style.cssText = "display:block;height:" + high + "px;margin-block-start:" + (p.y - high) + "px";
+        if (br) br.after(gap); else n.append(gap);
         return;
       }
       n.style.marginBlockStart = px(cs.marginBlockStart) + p.y + "px";

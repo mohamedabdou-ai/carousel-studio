@@ -4285,6 +4285,7 @@ CS.core.format = function format(template, params) {
     if (s.variant) b.variant = s.variant;
     if (s.overrides) b.overrides = Object.assign({}, s.overrides);
     delete a.cta;
+    if (b.visual) delete b.visual.place;
     slides[i] = a;
     slides.splice(i + 1, 0, b);
     return renumber(stampIds(withSlides(spec, slides), parseInt(id.slice(1), 10)));

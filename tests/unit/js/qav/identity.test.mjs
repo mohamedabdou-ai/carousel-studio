@@ -189,6 +189,31 @@ test('the creator\'s identity', { concurrency: 4 }, async t => {
       }
     });
 
+    await t.test('a part moved by hand on a page drawn by hand, and a line that breaks by itself', async () => {
+      const rows = await page.evaluate(async looks => {
+        const rows = [];
+        for (const { name, brand, spec, ids } of looks) {
+          const list = spec.slides[ids.indexOf('menu-a:least') + 1], cover = { ...spec.slides[0], headline: 'ليه عجينتك مش بتخمر حتى لما تسيبها يوم كامل', sub: 'والحل في خطوة واحدة' };
+          const draw = async (slide, place, lines) => {
+            const one = { ...slide, visual: { ...slide.visual, ...(place && { place }) } };
+            const r = await CS.core.render.slide({ ...spec, slides: lines ? [one, list] : [cover, one] }, brand, lines ? 0 : 1, { mode: 'export', useFrozen: false }), top = r.el.getBoundingClientRect().top;
+            const at = q => Math.round(r.el.querySelector(q)?.getBoundingClientRect().top - top);
+            const out = lines ? CS.core.fit.measureLines(r.el.querySelector('[data-slot="headline"]')).rects.map(b => Math.round(b.y)) : [at('[data-slot="title"]'), at('[data-slot^="items.0."]')];
+            r.el.remove();
+            return [...out, r.fit.ok];
+          };
+          rows.push({ name, list: [await draw(list), await draw(list, { items: { y: 20 } }), await draw(list, { title: { y: 20 } })], cover: [await draw(cover, null, true), await draw(cover, { 'headline-2': { y: 30 } }, true)] });
+        }
+        return rows;
+      }, looks.slice(0, 5));
+      for (const { name, list: [was, items, title], cover: [before, after] } of rows) {
+        const down = items[1] - was[1], under = title[1] - was[1];      // the rows of a list share the room that is left, so each gives some of it
+        assert.ok(items[0] === was[0] && items[2] && down >= 10 && down <= 20, `${name}: the list alone, ${was} -> ${items}`);
+        assert.ok(title[0] === was[0] + 20 && title[2] && under >= 10 && under <= 20, `${name}: the title, and the list under it, ${was} -> ${title}`);
+        assert.ok(after.length === before.length && after.at(-1) === before.at(-1) && Math.abs(after[1] - after[0] - (before[1] - before[0]) - 30) <= 2, `${name}: ${before} -> ${after}`);
+      }
+    });
+
     await t.test('a creator\'s own look draws the topic on its cover itself, once', async () => {
       const rows = await page.evaluate(async looks => {
         const rows = [], cover = { id: 's01', n: 1, type: 'cover', headline: 'ليه عجينتك\nمش بتخمر؟', visual: { anchor: { kind: 'icon', icon: 'croissant' } } };
