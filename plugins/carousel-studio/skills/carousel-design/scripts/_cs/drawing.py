@@ -42,8 +42,8 @@ def art(slide, dialect="eg", topic=(), subject=False):
         return {"object": a["object"]}
     if a.get("icon") and icons.has(a["icon"]):
         return {"icon": a["icon"]}
-    words = said(slide)
-    found = hits(words, dialect, topic=topic) if words else []
+    words, subjects = said(slide), [t for t in ([topic] if isinstance(topic, str) else topic or ()) if t != "arrows-ui"]     # an arrow is no subject
+    found = hits(words, dialect, topic=subjects) if words else []
     found = [h for h in found if (h["name"], str(h["via"]).lower()) != ("turkish-lira", "try")]   # TRY is a currency code; a title means the verb
     if not found:
         return {}
@@ -53,12 +53,14 @@ def art(slide, dialect="eg", topic=(), subject=False):
     if subject and not named:
         return {}
     named = named or strong or found
-    line, drawn = " ".join(w["text"] for w in words), {c["id"]: c["icons"] for c in icons.concepts(words, dialect, topic)}
+    line, drawn = " ".join(w["text"] for w in words), {c["id"]: c["icons"] for c in icons.concepts(words, dialect, subjects)}
 
     def order(hit):
-        """The strongest match; of equals, the word the reader meets first, then the drawing that shows it best."""
+        """The strongest match; of equals, the word the reader meets first (no word: what the post is about most), then the drawing that shows it best."""
         at, own = line.find(hit["via"]) if hit["via"] else -1, drawn.get(hit["concept"]) or []
-        return -hit["score"], at if at >= 0 else len(line), own.index(hit["name"]) if hit["name"] in own else 0
+        if at < 0:
+            at = len(line) + (subjects.index(hit["via"]) if hit["via"] in subjects else 0)
+        return -hit["score"], at, own.index(hit["name"]) if hit["name"] in own else 0
 
     return {"icon": min(named, key=order)["name"]}
 

@@ -398,6 +398,13 @@ class Identity(unittest.TestCase):
         found, html = guesses()
         self.assertEqual((found, "brick-wall" in html, "coffee" in html), ([], False, False), "no drawing is an answer too")
 
+    def test_a_drawing_that_only_fills_a_row_is_named_at_that_row(self):
+        slide = {"id": "s05", "type": "timeline", "title": "ساعة المطبخ", "items": [{"title": "نشّفه", "text": "بالفرن"}, {"title": "اطحنه", "text": "دقّه ناعم"}]}
+        asked = I._Slide(slide, {"dialect": "levant"})
+        rows = [asked.drawing("@row", row)["data-icon"] for row in asked.rows]
+        self.assertEqual(rows[1], asked.art["data-icon"], "its own words name nothing: the slide's drawing stands there")
+        self.assertEqual([g.get("at") for g in asked.guessed], ["items.0", "items.1"])
+
     def test_a_box_that_only_held_a_drawing_goes_with_it(self):
         ctx = {"dialect": "eg", "digits": "western", "base": ""}
         for t in I.shipped()["templates"]:
@@ -623,6 +630,9 @@ class Identity(unittest.TestCase):
         self.assertEqual(drawing.cover_art({"slides": [cover]}), {"icon": "coffee"}, "the line under a headline names the subject the headline leaves out")
         self.assertEqual(drawing.cover_art({"slides": [dict(cover, sub="")]}), {"icon": "triangle-alert"})
         self.assertEqual(drawing.art({"title": "المسمار مش بيقطع الخشب"}), {}, "what a slide says does not happen is not its subject")
+        for topic, name in ((["food", "productivity"], "utensils"), (["productivity", "food"], "clock"), (["food", "arrows-ui"], "utensils"), ("food", "utensils")):
+            self.assertEqual(drawing.art({"title": "بقسماط من إيدك"}, "eg", topic), {"icon": name}, f"{topic}: no word names a thing, so what the post is about first")
+        self.assertEqual(drawing.art({"title": "بقسماط من إيدك"}, "eg", ["arrows-ui"]), {}, "an arrow is no subject")
         self.assertEqual([drawn(t) for t in ("الكرسي بيميل", "امسك المقص", "وصلة مفكوكة", "القهوة")], [None, "scissors", "link", "coffee"], "an icon's own word counts in a noun, not inside a verb")
         self.assertIsNone(I.topic_art({"title": "القهوة", "visual": {"anchor": {"kind": "none"}}}).get("data-icon"))
         self.assertIsNone(drawn("الرف"))

@@ -280,7 +280,7 @@ class _Slide:
         if ref == "@row" and row and not row.get("icon"):
             words = " ".join(str(free.field_value(self.slide, row[k]) or "") for k in ("title", "text") if row.get(k))
             own = topic_art({"title": words, "visual": self.slide.get("visual") if not self.art else None}, self.ctx.get("dialect", "eg"))
-            return self.guess(own, ".".join((row.get("title") or row.get("text")).split(".")[:2])) if own else whole or self.guess(self.art)
+            return (not own and whole) or self.guess(own or self.art, ".".join((row.get("title") or row.get("text")).split(".")[:2]))
         if ref == "@next":
             return {"data-icon": "arrow-right" if self.ctx.get("dir") == "ltr" else "arrow-left"}
         if ref in ("@sideA", "@sideB"):
