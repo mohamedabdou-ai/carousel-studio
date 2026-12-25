@@ -286,6 +286,8 @@ def apply_post(args, doc, images, brand):
             for sl in spec["slides"]:
                 if sl["id"] == args.signature:
                     sl.setdefault("visual", {})["signature"] = True
+                    if not I.by_hand(sl):       # a page of the look is no hand-made one
+                        sl.pop("free", None)
                 elif (sl.get("visual") or {}).get("signature"):
                     del sl["visual"]["signature"]
         avoid = {}
@@ -325,7 +327,9 @@ def apply_post(args, doc, images, brand):
             paths.write_json(file, out)
         matched = {row["id"]: row for row in report["slides"]}
         left = {row["id"]: row for row in report["left"]}
-        guesses = {row["id"]: row["icon"] for row in report["guessed"]}
+        guesses: dict = {}
+        for row in report["guessed"]:
+            guesses.setdefault(row["id"], []).append(row["icon"])
         report["pages"] = []
         for sl in out["slides"]:
             sid = sl["id"]
@@ -341,7 +345,7 @@ def apply_post(args, doc, images, brand):
             else:
                 row.update(matched[sid])
             if sid in guesses:
-                row["guessed"] = guesses[sid]
+                row["guessed"] = " ".join(dict.fromkeys(guesses[sid]))
             report["pages"].append(row)
         report["rev"] = out["rev"]
         report["cover"] = I.cover_of(doc).get("variant", "auto")
@@ -1017,7 +1021,7 @@ def run(args, profile, brand):
     for sid in report["kept"] + ([report["signature"]] if report["signature"] else []):
         lines.append(say(lang, "kept", num(sid)))
     for key in ("left", "guessed"):
-        lines.extend(say(lang, "native" if key == "left" and "look" in doc else key, num(row["id"])) for row in report[key])
+        lines.extend(say(lang, "native" if key == "left" and "look" in doc else key, num(sid)) for sid in dict.fromkeys(row["id"] for row in report[key]))
     if report["product"]:
         name = report["product"]["name"]
         lines.append(say(lang, "missing", name) if report["missingLogo"] else name)

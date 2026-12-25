@@ -305,6 +305,55 @@ class Identity(unittest.TestCase):
             got = marks(*pair)
             self.assertFalse({"x", "check"} & set(got), pair)
             self.assertNotEqual(got[0], got[1])
+        lone = {"type": "compare", "sides": [{"label": "حيطة طوب", "text": "محتاجة شنيور"}, {"label": "بخرم", "text": "المسمار داخل واللوح سليم"}]}
+        self.assertEqual(I.side_marks(lone, "eg"), [None, None], "one side with a drawing and one without look like a mistake")
+        self.assertEqual(I.side_marks(lone, "eg", ["brick-wall"])[0], "brick-wall", "what somebody named stays")
+        self.assertEqual(I.side_marks({"type": "compare", "sides": [{"label": "أول", "text": "الرجل بتلف"}, {"label": "ثاني", "text": "الكرسي بيميل لناحية"}]}, "eg"),
+                         [None, None], "a chair that leans is not mail")
+
+    def test_every_drawing_the_words_chose_is_named_so_that_somebody_checks_it(self):
+        self.propose()
+        doc, spec = read(self.draft), read(self.post)
+        page = next(s for s in spec["slides"] if s["type"] == "compare")
+        page["sides"] = [{"label": "حيطة طوب", "text": "فيشر عادي"}, {"label": "الصبح بدري", "text": "القهوة على الرف"}]
+
+        def guesses():
+            out, report = I.compile_post(spec, doc, avoid={page["id"]: [t["id"] for t in I.shipped()["templates"] if t["kind"] == "versus" and "@sideA" not in t["html"]]})
+            html = next(s for s in out["slides"] if s["id"] == page["id"])["free"]["html"]
+            rows = [g for g in report["guessed"] if g["id"] == page["id"]]
+            self.assertTrue(all('data-icon="%s"' % g["icon"] in html for g in rows))
+            return [(g["at"], g["icon"]) for g in rows], html
+
+        self.assertEqual(guesses()[0], [("sides.0", "brick-wall"), ("sides.1", "coffee")])
+        page["visual"] = {"anchor": {"kind": "icon", "icons": ["brick-wall", "coffee"]}}
+        self.assertEqual(guesses()[0], [], "somebody chose these")
+        page["visual"] = {"anchor": {"kind": "none"}}
+        found, html = guesses()
+        self.assertEqual((found, "brick-wall" in html, "coffee" in html), ([], False, False), "no drawing is an answer too")
+
+    def test_a_box_that_only_held_a_drawing_goes_with_it(self):
+        ctx = {"dialect": "eg", "digits": "western", "base": ""}
+        for t in I.shipped()["templates"]:
+            if t["kind"] == "statement":
+                page = {"id": "s02", "type": "rehook", "headline": "الغلطة مش في إيدك", "bridge": "شوف ليه"}
+                self.assertIn("f-tile", I.expand(t, dict(page, visual={"anchor": {"kind": "icon", "icon": "coffee"}}), ctx)["html"])
+                for slide in (page, {k: v for k, v in page.items() if k != "bridge"}):
+                    html = I.expand(t, dict(slide, visual={"anchor": {"kind": "none"}}), ctx)["html"]
+                    self.assertNotIn("f-tile", html, t["id"])
+                    self.assertNotRegex(html, r'<div class="[^"]*"[^>]*></div>', "nothing empty is left standing")
+                    self.assertEqual("f-foot" in html, "bridge" in slide)
+
+    def test_a_page_that_becomes_the_hand_made_one_leaves_its_template(self):
+        self.propose()
+        self.cli("compile", "--file", self.draft, "--spec", self.post, "--signature", "s02")
+        self.assertIn("free", read(self.post)["slides"][2])
+        self.cli("compile", "--file", self.draft, "--spec", self.post, "--signature", "s03")
+        slides = read(self.post)["slides"]
+        self.assertEqual(["free" in s for s in slides[1:3]], [True, False])
+        slides[2]["free"] = {"html": '<div class="f-root"><h2 data-field="title"></h2><p data-field="body"></p></div>'}
+        put(self.post, dict(read(self.post), slides=slides))
+        self.cli("compile", "--file", self.draft, "--spec", self.post, "--signature", "s03")
+        self.assertEqual(read(self.post)["slides"][2]["free"], slides[2]["free"], "what a hand made is never thrown away")
 
     def test_refusals(self):
         a = self.propose("--logo", self.logo)
@@ -493,6 +542,9 @@ class Identity(unittest.TestCase):
         cover = {"type": "cover", "headline": "3 أخطاء بتكررها كل يوم", "sub": "والقهوة بتطلع مرّة"}
         self.assertEqual(drawing.cover_art({"slides": [cover]}), {"icon": "coffee"}, "the line under a headline names the subject the headline leaves out")
         self.assertEqual(drawing.cover_art({"slides": [dict(cover, sub="")]}), {"icon": "triangle-alert"})
+        self.assertEqual(drawing.art({"title": "المسمار مش بيقطع الخشب"}), {}, "what a slide says does not happen is not its subject")
+        self.assertEqual([drawn(t) for t in ("الكرسي بيميل", "امسك المقص", "وصلة مفكوكة", "القهوة")], [None, "scissors", "link", "coffee"], "an icon's own word counts in a noun, not inside a verb")
+        self.assertIsNone(I.topic_art({"title": "القهوة", "visual": {"anchor": {"kind": "none"}}}).get("data-icon"))
         self.assertIsNone(drawn("الرف"))
         spec = read(self.post)
         for slide, title in zip(spec["slides"], ("إزاي تختاري الفستان؟", "القصة أهم من اللون", "القماش والمقاس")):

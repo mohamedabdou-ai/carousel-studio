@@ -165,6 +165,9 @@ class CopyJsonBehaviour(unittest.TestCase):
         self.assertTrue(self.hits("numberWords", "ثلاثة أدوات بتغنيك"))
         self.assertTrue(self.hits("numberWords", "خمس خطوات"))
         self.assertFalse(self.hits("numberWords", "نبدأ يوم الاثنين"))        # Monday is not the number two
+        self.assertTrue(self.hits("numberWords", "واحد من كل 5 بيغلط هنا"))
+        for single in ("أول رف ليك… من لوح واحد", "غلطة واحدة بتضيع البوست"):      # after its noun it says "a single one": no digit goes there
+            self.assertFalse(self.hits("numberWords", single), single)
 
     def test_clitics_on_abstract_words(self):
         self.assertTrue(self.hits("abstractWords", "طريقك للنجاح"))

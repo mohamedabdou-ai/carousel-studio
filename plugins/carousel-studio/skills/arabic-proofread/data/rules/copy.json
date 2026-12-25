@@ -2615,15 +2615,15 @@
       "entries": [
         {
           "id": "NW-001",
-          "text": "واحد",
-          "match": "word",
+          "text": "واحد من كل",
+          "match": "phrase",
           "clitics": true,
           "value": 1
         },
         {
           "id": "NW-002",
-          "text": "واحدة",
-          "match": "word",
+          "text": "واحدة من كل",
+          "match": "phrase",
           "clitics": true,
           "value": 1
         },

@@ -111,6 +111,17 @@ def stem_candidates(word, dialect=None):
     return _cands(t[0]["n"], dialect) if t else []
 
 
+def in_a_verb(word, dialect=None):
+    """Whether an icon's own word is in this one only without what makes it a verb: mail is the end of the Arabic for "it leans". For Python's callers alone."""
+    T, K, t = _tables(), _kit(), _tok(word)
+    todo = [(t[0]["n"], 0, 0)] if t else []
+    for step in todo:       # the order of _cands, so this is the stem the search used
+        if K.kt.get(step[0]):
+            return bool(step[2] & 8)
+        todo += [y for y in _steps(*step, T, dialect) if y[0] not in {s[0] for s in todo}] if len(todo) < 40 else []
+    return False
+
+
 def _neg_in(n):
     m = re.fullmatch("\u0645\u0627(.{2,})\u0634", n) or re.fullmatch("\u0645(.{3,})\u0634", n)
     return m.group(1) if m else None

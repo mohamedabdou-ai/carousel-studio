@@ -1385,7 +1385,12 @@ def merge_fill(record: dict, incoming: dict, stored: dict) -> None:
             else:
                 out[key] = value
         return out
-    merge_fields(record["fill"], changed(incoming, stored, record["fill"]))
+    fresh = changed(incoming, stored, record["fill"])
+    merge_fields(record["fill"], fresh)
+    for sid, fields in (fresh.get("edits") or {}).items():
+        for key, value in fields.items() if isinstance(fields, dict) else ():
+            if value is None:       # "take this field out" is an edit too: the next rebuild has to do it again
+                record["fill"]["edits"][sid][key] = None
 
 
 def migrate_record(spec: dict, record: dict, managed=()) -> None:

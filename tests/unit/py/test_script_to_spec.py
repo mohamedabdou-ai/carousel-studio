@@ -894,6 +894,19 @@ class RebuildAndStandingAnswersTests(unittest.TestCase):
             self.assertEqual(first["ext"]["lighterTeam"], {"v": 1})
             self.assertTrue((root / "team-budget.json").exists(), "the post starts with its budget record")
 
+    def test_a_field_the_fill_took_out_stays_out_however_often_the_post_is_written_again(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            sid = self.run_step1(root)["slides"][1]["id"]
+            fill = root / "fill.json"
+            fill.write_text(json.dumps({"edits": {sid: {"type": "rehook", "headline": "رتّب الأدوات", "title": None, "body": None}}}, ensure_ascii=False), encoding="utf-8")
+            for round_ in range(3):
+                subprocess.run([sys.executable, str(SCRIPT), "--spec", str(root / "spec.json"), "--fill", str(fill), "--brand", str(root / "brand.json")],
+                               capture_output=True, text=True, encoding="utf-8", env=ENV)
+                slide = json.loads((root / "spec.json").read_text(encoding="utf-8"))["slides"][1]
+                self.assertEqual((slide["headline"], slide.get("title"), slide.get("body")), ("رتّب الأدوات", None, None), "time %d" % (round_ + 1))
+                self.run_step1(root)
+
     def test_an_old_post_with_the_two_lines_in_the_headline_is_not_changed_by_a_rebuild(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

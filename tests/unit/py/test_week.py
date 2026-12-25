@@ -46,7 +46,8 @@ OTHERS = [{"title": "كوباية الصبح ناقصها إيه؟", "family": "
 
 
 def topic(title, source="claude", kind=SAVE, **why):
-    return dict(kind, title=title, free="من سؤال الزباين", others=OTHERS, why=dict({"source": source}, **why))
+    said = {"text": "يعمل كوباية تعجب ضيوفه"} if source == "claude" else {}
+    return dict(kind, title=title, free="من سؤال الزباين", others=OTHERS, why=dict({"source": source}, **said, **why))
 
 
 class WeekCase(unittest.TestCase):
@@ -177,7 +178,7 @@ class Topics(WeekCase):
             "1. **الأحد 27 ديسمبر:** ليه قهوتك بتطلع مرة؟  ", "   سؤال بيتكرر من زباينك",
             "2. **الثلاثاء 29 ديسمبر:** قول لي يومك أقولك بنك  ", "   سؤال زباينك: آخد أنهي بن؟",
             "3. **الأربعاء 30 ديسمبر:** 3 حاجات بتسرق ريحة البن  ", "   من أفكارك: تخزين البن",
-            "4. **الخميس 31 ديسمبر:** سهرة الليلة القهوة عليك  ", "   اقتراح مني", "",
+            "4. **الخميس 31 ديسمبر:** سهرة الليلة القهوة عليك  ", "   اقتراح مني: يعمل كوباية تعجب ضيوفه", "",
             "**احتياطي:** أرابيكا ولا روبوستا في كيسك؟  ", "خبر: تصدير الروبوستا عدّى 50 مليون شوال  ",
             "المصدر: Daily Coffee News، يوم 18 ديسمبر"])
         self.assertEqual({s["status"] for s in self.plan()["slots"] if s.get("why")}, {"idea"}, "nothing is approved yet")
@@ -190,6 +191,18 @@ class Topics(WeekCase):
 
     def test_a_question_nobody_recorded_is_refused(self):
         self.refused(lambda ids, g: g.update({ids[0]: topic("إزاي أنضف الطاحونة؟", "audience-faq", text="إزاي أنضف الطاحونة؟")}), "audience.faq")
+
+    def test_a_suggestion_nobody_took_is_kept_by_its_headline(self):
+        self.topics(self.good(self.ids()), topic("أرابيكا ولا روبوستا في كيسك؟", kind=REACH))
+        self.assertEqual(self.call("ok")[0], 0)
+        kept = [i["text"] for i in self.plan()["ideaBank"]]
+        self.assertIn("أرابيكا ولا روبوستا في كيسك؟", kept)
+        self.assertNotIn("يعمل كوباية تعجب ضيوفه", kept)
+
+    def test_a_suggestion_says_what_the_reader_gets_and_claims_nothing(self):
+        for text in ("", "الموضوع ده تريند دلوقتي", "أكتر سؤال بيوصل للمحمصات", "everyone is asking about it", "كلام " * 11):
+            self.refused(lambda ids, g, text=text: g.update({ids[3]: dict(topic("سهرة الليلة القهوة عليك", kind=REACH), why={"source": "claude", "text": text})}),
+                         "what the reader gets")
 
     def test_an_occasion_outside_the_week_is_refused(self):
         self.refused(lambda ids, g: g.update({ids[3]: topic("قهوة أول يوم رمضان", "occasion", REACH, text="ramadan-2027")}), "occasion")
@@ -624,6 +637,41 @@ class Making(Posts):
         got = self.call("build", "--day", "sun")[1]
         self.assertEqual(got["posts"][0]["signature"], "s04")
 
+    def test_two_posts_with_one_plain_slide_in_the_same_place_both_have_it_made_by_hand(self):
+        def write(words):
+            answer = self.write(words)
+            if "--script" in words:
+                file = Path(words[words.index("--out") + 1]) / "spec.json"
+                spec = json.loads(file.read_text(encoding="utf-8"))
+                for slide in spec["slides"][1:-1]:
+                    slide.update(title="عنوان", body="كلام") if slide["id"] == "s03" else slide.update(items=[{"title": "صف"}])
+                self.put(file, spec)
+            return answer
+
+        self.answers["script_to_spec"] = write
+        self.assertEqual({p["signature"] for p in self.call("build")[1]["posts"]}, {"s03"}, "the only slide of plain words is never left with an icon")
+
+    def test_words_written_again_choose_the_hand_made_slide_again(self):
+        def write(words):
+            answer = self.write(words)
+            if "--script" in words:
+                file = Path(words[words.index("--out") + 1]) / "spec.json"
+                spec = json.loads(file.read_text(encoding="utf-8"))
+                spec["slides"][2].update(title="عنوان", body="كلام")
+                spec["slides"][3].update(items=[{"title": "صف"}], visual={"signature": True})     # where the build before had it
+                self.put(file, spec)
+            return answer
+
+        self.answers["script_to_spec"] = write
+        self.assertEqual(self.call("build", "--day", "sun")[1]["posts"][0]["signature"], "s03")
+        self.put(self.folders[1] / "fill.json", {"edits": {"s04": {"visual": {"signature": True}}}})
+        self.assertEqual(self.call("build", "--day", "tue")[1]["posts"][0]["signature"], "s04", "the writer may name it")
+
+    def test_a_guessed_icon_says_which_name_was_not_found(self):
+        self.answers["identity"] = lambda words: (0, {"pages": [], "guessed": [{"id": "s02", "icon": "scissors"}, {"id": "s03", "icon": "mail", "at": "sides.1"}]}, "")
+        self.put(self.folders[0] / "fill.json", {"edits": {"s02": {"visual": {"anchor": {"kind": "icon", "icon": "hammer"}}}}})
+        self.assertEqual(self.call("build", "--day", "sun")[1]["posts"][0]["guessed"], ["s02: scissors, there is no icon hammer", "s03.sides.1: mail"])
+
     def test_the_editor_reads_the_whole_week_on_one_page(self):
         self.assertEqual(self.call("brief", "editor")[0], 1, "there are no words yet")
         self.built()
@@ -711,6 +759,12 @@ class Making(Posts):
         self.assertNotIn(OTHERS[0]["title"], first)
         self.assertTrue(got["briefs"][0]["prompt"].startswith("Read " + got["briefs"][0]["file"]))
         self.assertEqual([[d["role"] for d in json.loads((f / "team-budget.json").read_text(encoding="utf-8"))["dispatches"]] for f in self.folders], [["cs-art-director"]] * 4)
+
+    def test_the_help_names_every_value_a_topic_may_have(self):
+        shown = "".join(week.__doc__.split())
+        for values in (week.P.INTENTS, week.P.AR["cta"], week.P.FAMILIES_BY_ARCH, week.P.SOURCES):
+            for value in values:
+                self.assertRegex(shown, rf'[|"]{re.escape(value)}[|,.:"]')
 
     def test_a_made_post_starts_again_from_another_topic_or_goes(self):
         self.built()

@@ -179,17 +179,19 @@ JUDGED = (
 
 
 def side_marks(slide: dict, dialect: str = "eg", subjects=()) -> list:
-    """The drawing of each side of a comparison: ✗ and ✓ only when its words say which side is right, else what each side is about."""
+    """The drawing of each side of a comparison: ✗ and ✓ only when its words say which side is right, else what each side is about, or none."""
     sides = slide.get("sides") or []
+    if ((slide.get("visual") or {}).get("anchor") or {}).get("kind") == "none":
+        return [None] * len(sides)
     if slide.get("type") == "myth-fact" or len(sides) == 2 and all(
             icons.normalize(side.get("label")) in words for side, words in zip(sides, JUDGED)):
         return ["x", "check"]
     out: list = []
     for n, side in enumerate(sides):
         words = text.strip_markup(" ".join(str(side.get(k) or "") for k in ("label", "text")))
-        names = list(subjects)[n:n + 1] + [hit["name"] for hit in icons.find(words, dialect, 4)]
+        names = list(subjects)[n:n + 1] + [hit["name"] for hit in drawing.hits(words, dialect, 8)]
         out.append(next((name for name in names if name not in out), None))
-    return out
+    return out if all(out) or subjects else [None] * len(out)
 
 
 class _Slide:
@@ -199,7 +201,10 @@ class _Slide:
         self.slide, self.ctx, self.rows = slide, ctx, rows_of(slide)
         self.art = topic_art(slide, ctx.get("dialect", "eg"), ctx.get("topic") or ())
         visual = slide.get("visual") or {}
-        subjects = (visual.get("anchor") or {}).get("icons") or visual.get("rowIcons") or []
+        anchor = visual.get("anchor") or {}
+        self.chosen = bool(anchor.get("object") or anchor.get("icon") and icons.has(anchor["icon"]))     # somebody named the slide's drawing
+        self.guessed: list = []
+        subjects = anchor.get("icons") or visual.get("rowIcons") or []
         self.named = [name for name in subjects if icons.has(name)]
         self.subjects = iter(self.named)
         self.lines = (slide.get("demo") or {}).get("lines") or []
@@ -247,19 +252,28 @@ class _Slide:
             return bool(self.rows if ref == "rows" else (row or {}).get("icon"))
         return self.path(ref, row) is not None
 
+    def guess(self, art: dict, at: str = "") -> dict:
+        """A drawing the words chose and nobody named: noted, so that somebody looks at it."""
+        note = dict({"icon": next(iter(art.values()))}, **({"at": at} if at else {})) if art else None
+        if note and note not in self.guessed:
+            self.guessed.append(note)
+        return art
+
     def drawing(self, ref: str, row: dict | None = None) -> dict:
+        whole = self.art if self.chosen else None
         if ref == "@topic":
             name = next(self.subjects, None)
-            return {"data-icon": name} if name else self.art
+            return {"data-icon": name} if name else whole or self.guess(self.art)
         if ref == "@row" and row and not row.get("icon"):
             words = " ".join(str(free.field_value(self.slide, row[k]) or "") for k in ("title", "text") if row.get(k))
-            return topic_art({"title": words}, self.ctx.get("dialect", "eg")) or self.art
+            own = topic_art({"title": words, "visual": self.slide.get("visual") if not self.art else None}, self.ctx.get("dialect", "eg"))
+            return self.guess(own, ".".join((row.get("title") or row.get("text")).split(".")[:2])) if own else whole or self.guess(self.art)
         if ref == "@next":
             return {"data-icon": "arrow-right" if self.ctx.get("dir") == "ltr" else "arrow-left"}
         if ref in ("@sideA", "@sideB"):
-            marks = side_marks(self.slide, self.ctx.get("dialect", "eg"), self.named)
-            name = marks[ref == "@sideB"] if len(marks) == 2 else None
-            return {"data-icon": name} if name else {}
+            marks, n = side_marks(self.slide, self.ctx.get("dialect", "eg"), self.named), int(ref == "@sideB")
+            art = {"data-icon": marks[n]} if len(marks) == 2 and marks[n] else {}
+            return art if marks == ["x", "check"] or self.named[n:n + 1] == [marks[n]] else self.guess(art, "sides.%d" % n)
         name = (row or {}).get("icon") if ref == "@row" else CTA_ICONS.get((self.slide.get("cta") or {}).get("kind")) if ref == "@cta" else ref
         return {"data-icon": name} if name and icons.has(name) else {}
 
@@ -267,7 +281,8 @@ class _Slide:
 # ---- a template on a slide ----------------------------------------------------------------------------------------------
 
 def expand(template: dict, slide: dict, ctx: dict) -> dict:
-    """``{"html", "css", "fields"}``: the template filled for this slide. The result holds only what the free lane allows."""
+    """``{"html", "css", "fields", "guessed"}``: the template filled for this slide. The result holds only what the free lane allows; ``guessed`` names
+    the drawings the words chose, with the point or the side each one stands at."""
     s, digits, used, rules = _Slide(slide, ctx), ctx.get("digits", "western"), [], []
 
     def walk(node: _Node, row, index, out: list) -> None:
@@ -323,6 +338,8 @@ def expand(template: dict, slide: dict, ctx: dict) -> dict:
         kids: list = []
         for kid in node.kids:
             walk(kid, row, index, kids)
+        if node.kids and not kids:      # a box whose drawing or words are not there goes with them
+            return
         node.kids = kids
         out.append(node)
 
@@ -335,7 +352,7 @@ def expand(template: dict, slide: dict, ctx: dict) -> dict:
         root.kids[0].add_class("f-n%d" % len(s.rows))
     if s.person:
         root.kids[0].add_class("f-person")  # a cut-out person stands on the edge of the panel; an object floats in it
-    return {"html": root.html(), "css": ctx.get("base", "") + template["css"] + "".join(rules) + _measured(template, s), "fields": used}
+    return {"html": root.html(), "css": ctx.get("base", "") + template["css"] + "".join(rules) + _measured(template, s), "fields": used, "guessed": s.guessed}
 
 
 def _measured(template: dict, s: _Slide) -> str:
@@ -547,7 +564,6 @@ def compile_post(spec: dict, identity: dict, *, product: dict | None = None, ass
         visual = slide.get("visual") or {}
         anchor = visual.get("anchor") or {}
         named = anchor.get("object") or (anchor.get("icon") and icons.has(anchor["icon"]))
-        art = {} if named or slide.get("type") == "cover" else topic_art(slide, ctx["dialect"], ctx["topic"])
         if slide.get("type") == "cover":
             if preset:
                 apply_cover(slide, cover)
@@ -594,6 +610,5 @@ def compile_post(spec: dict, identity: dict, *, product: dict | None = None, ass
         previous = t.get("shape", t["id"])
         report["slides"].append({"id": slide["id"], "kind": t["kind"], "template": t["id"]})
         report["templates"].append(t["id"])
-        if art and ("@topic" in t["html"]):
-            report["guessed"].append({"id": slide["id"], "icon": next(iter(art.values()))})
+        report["guessed"] += [dict(g, id=slide["id"]) for g in made["guessed"]]
     return out, report

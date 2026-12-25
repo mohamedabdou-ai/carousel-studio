@@ -6,7 +6,7 @@ The creator sends one message and gets a finished week. They meet you three time
 
 ## 0. Open the week, or go on with it
 
-No brand yet: ask once for three things together, their field, the dialect and the handle. Then `python B/brand_io.py new --slug S --name N --dialect L --handle H` and `python B/brand_io.py set --slug S --path identity.niche --value FIELD`.
+No brand yet: ask once for three things together, their field, the dialect and the handle, and say that a logo, a photo of theirs or colours may come with the answer. Then `python B/brand_io.py new --slug S --name N --dialect L --handle H` and `python B/brand_io.py set --slug S --path identity.niche --value FIELD`.
 
 `WEEK open` finds the posting days of the next seven days. Add `--posts 3` or `--days sun,tue,thu` when the creator named them, `--from DATE` for another first day. `next` says where the week stands, so «كمّل الأسبوع» is this same command:
 
@@ -22,9 +22,9 @@ No brand yet: ask once for three things together, their field, the dialect and t
 
 `pool` is what is saved to write about, `recent` what went out lately. Fill the days in this order: what came with the message, a day that already has a title, the creator's ideas, their audience's questions, the occasions, news of their field, your own suggestions. Add one `spare`.
 
-- A topic is the headline that will stand on the cover, and two more for the same topic from other families. Take ids from `python C/hook_features.py --catalog --brand BFILE --dialect L`, or say in `free` why none fits. All fields and their values: `WEEK --help`.
+- A topic is the headline that will stand on the cover, and two more for the same topic from other families, each of 3 to 6 words. Take ids from `python C/hook_features.py --catalog --brand BFILE --dialect L`, or say in `free` why none fits. All fields and their values: `WEEK --help`.
 - The headline promises what the post can show, and the post fills five to nine slides from what is known for certain.
-- `why` is what the record says. Nothing is "trending", and nobody "keeps asking", unless the brand's own record says so.
+- `why` is what the record says. Your own suggestion says what the reader gets from the post. Nothing is "trending", and nobody "keeps asking", unless the brand's own record says so.
 - News needs a search tool, is at most two weeks old, and its page was opened for its name, address and day. With no search tool leave news out and say nothing about it.
 
 `WEEK topics --file T.json`, then send `card` alone and wait. Their answer:
@@ -43,11 +43,14 @@ No brand yet: ask once for three things together, their field, the dialect and t
 Read once: section 3 of carousel-create's `references/one-message.md` (the pages, their fields, script.md and fill.json), its `references/dialects/L.md`, and `python B/brand_io.py memory --slug S`. Write W/script.md and W/fill.json of every post before you build any.
 
 - Under «Slide 1 — الغلاف» the approved headline stands alone, word for word; a line break and ==one mark== are yours. Then an empty line, then the line under it.
+- Slide 2 and the closing slide hold at most 12 words in all.
 - One inner slide has only a title and a body: it is the one drawn by hand for this post. Every other inner slide is a page of the table, and no slide repeats the kind of the one before it.
 - The posts are read one after another: no two share an opening, a joke, a closing line or the first line of the caption.
 - A number, a date or a comparison comes from a page you opened or from the creator's own words. Else write without it.
 
-`WEEK build` (`--style NAME` only for a look they named). `problems` stop a post, `fix` is worth a change, `guessed` are icons to check against their words. Correct script.md or fill.json and build again. When the words are final, bind what you took from a page: `python C/spec_edit.py claim list --spec F`, then `python C/spec_edit.py claim source ID --spec F --type third-party --url URL --title NAME --quote SENTENCE --page-date DATE`; for the creator's own words `python C/spec_edit.py claim attest ID --spec F --creator --words EXACT`.
+A brand without a saved look that sent a logo, a photo or colours: before the first build, `python D/identity.py propose --slug S --count 1 --out W/look` with `--logo FILE`, `--photo FILE --photo-kind person` or `object`, `--colors "#0F4C5C,#E36414"` for what they sent, where W is the week's first post. The whole week wears it.
+
+`WEEK build` (`--style NAME` only for a look they named). `problems` stop a post and `fix` is worth a change. `guessed` are icons the words chose, at the slide or the side it names: look at each beside its words, and in `edits` name a better one from `icon_search.py` (`visual.anchor`: `icon`, or `icons` for the two sides) or say `{"kind": "none"}`. Correct script.md or fill.json and build again. When the words are final, bind what you took from a page: `python C/spec_edit.py claim list --spec F`, then `python C/spec_edit.py claim source ID --spec F --type third-party --url URL --title NAME --quote SENTENCE --page-date DATE`; for the creator's own words `python C/spec_edit.py claim attest ID --spec F --creator --words EXACT`.
 
 ## 4. One proofread, then the pictures
 
@@ -75,6 +78,7 @@ They paste the text the page copied: save it as it is, `WEEK reply --file R`. Th
 
 - Words: `python C/spec_edit.py apply --spec F --brand BFILE --file CHANGE.json` with `{"slides":{"s06":{"body":"…"}}}` or `{"post":{"captionPack":{"body":"…","cta":"…"}}}`. The caption's closing line may not be empty: for «شيل آخر سطر» the line before it moves from `body` to `cta`.
 - A drawing, or a slide marked `free`: sections 3 to 6 of `drawings.md`, `put` again.
+- «ثبّت الشكل ده»: section 2 of brand-setup's `references/identity.md`, with the week's first post.
 - Another topic in place of a post: `WEEK topics` with that day and `"replace": true`, then from step 2 for that day.
 
 Then `WEEK export --day wed` and `WEEK check --day wed`. It names the pictures that changed: open each one, correct its words in W/alt.json, `python C/board_check.py --seal W/review-one.md`, and check again. `WEEK page`, publish at the same address, send `say`: the page opens on what changed. `undone` lists notes that changed nothing: carry them out, or say why not.

@@ -19,10 +19,14 @@
 
 T.json is {"slots": {"w5-1": TOPIC, "w5-2": null, "w5-3": "spare"}, "spare": TOPIC}. A TOPIC is {"title", "family", "hook" or "free",
 "others", "why" or "idea", "intent", "architecture", "cta"}: null drops the day, "spare" gives it the spare topic, and a day left out keeps
-what it has; a post that is made already starts again only with "replace": true beside its new topic. "hook" is the library entry the headline follows, "free" one line on why it follows none, and "others" two more headlines for the
-same topic, each {"title", "family", "hook" or "free"}.
+what it has; a post that is made already starts again only with "replace": true beside its new topic. "hook" is the library entry the
+headline follows, "free" one line on why it follows none, and "others" two more headlines for the same topic, each {"title", "family",
+"hook" or "free"}. "intent" is save|send|reach|sell, "cta" save|send|question|keyword-dm|follow, and "architecture" listicle|steps|
+framework|comparison|myth-fact|opinion|story|news|case-study|offer|results|lead-magnet: left out, the day keeps what open gave it. Two
+neighbours share no architecture, family or cta, and one post of the week is a save with one of the first four architectures.
 "why" is {"source": "audience-faq|user|occasion|news|repurposed|claude", "text"}: the question as the brand keeps it, the creator's own idea,
-the occasion's id, or what happened; news also needs "name", "url" and "date" from the page itself. "idea" is an id from the idea bank.
+the occasion's id, what happened, the older post, or, for a suggestion of yours (claude), what the reader gets from the post in at most ten
+words. News also needs "name", "url" and "date" from the page itself. "idea" is an id from the idea bank.
 An answer from the chat is {"ok": ["sun"] or "all", "edits": [{"day", "slide" or "caption": true, "note"}]}.
 
 A week is the posting days of the next seven days. It lives in the month plans (plan-YYYY-MM.json), so one across two months sits in both.
@@ -63,6 +67,7 @@ MADE = ("scripted", "designed", "exported")
 NEWS_DAYS = 14                  # older than this is not news for a week that starts tomorrow
 EXPORT_SECONDS = 120            # one post's pictures; a second try, alone on the computer, gets three times as long
 DAYS = tuple(P.WEEKDAYS)
+CLAIMED = re.compile(r"تريند|ترند|رائج|منتشر|سؤال|بيسأل|بتسأل|يسأل|عم يسأل|trend|viral|popular|\bask", re.I)    # what only a record may say
 
 
 def platform() -> dict:
@@ -300,7 +305,7 @@ class Week:
             return [occasion["names"][self.lang] if occasion else about]
         if source in ("user", "repurposed") and about:
             return [words[source].format(text=about)]
-        return [words["plan" if source == "user" else "claude"]]
+        return [words["plan"] if source == "user" else ": ".join(filter(None, (words["claude"], about)))]
 
     def why(self, slot: dict) -> dict:
         return slot.get("why") or {"source": "user"}
@@ -436,7 +441,7 @@ def find_idea(week: Week, ref: str, main: list[str]):
 
 def give_back(week: Week, why: dict | None, title: str = "", month: str = "") -> None:
     """The creator's own idea goes back to the bank when its day is dropped or given to another topic."""
-    text = flat((why or {}).get("text") or title)
+    text = flat(title if (why or {}).get("source") == "claude" else (why or {}).get("text") or title)
     if not why or why["source"] not in ("user", "claude", "repurposed") or not text or (why["source"] != "user" and not title):
         return
     if any(flat(i["text"]) == text for _, plan in week.every_plan() for i in plan.get("ideaBank", [])):
@@ -528,6 +533,8 @@ def to_score(name: str, entry: dict, fields: dict) -> list[tuple[str, dict]]:
 
 def check_why(week: Week, why: dict, start: str, end: str, intent) -> list[str]:
     source, about = why["source"], why.get("text") or ""
+    if source == "claude" and (not about or cstext.word_count(about) > 10 or CLAIMED.search(about)):
+        return ["why.text must say what the reader gets from this post, in at most 10 words, and never that people ask for it or that it is trending"]
     if source == "audience-faq":
         recorded = [flat(q) for q in (week.brand.get("audience") or {}).get("faq") or []]
         if about not in recorded:
@@ -834,19 +841,22 @@ def the_look(week: Week, style: str | None) -> list:
 
 def dress(week: Week, slot: dict, row: dict, look: list, before: str | None) -> str | None:
     """The look on one post. The slide somebody designs by hand is the one the script marked, else one of plain words (the look has only an
-    icon for it), else one in the middle, and never where the post before has its own. Returns that slide."""
+    icon for it), else one in the middle; of two that would do, not the place the post before has. Returns that slide."""
     spec = week.post(slot) / "spec.json"
     inner = [s for s in paths.read_json(spec)["slides"] if s.get("type") not in ("cover", "cta")]
     ids = [s["id"] for s in inner]
-    marked = [s["id"] for s in inner if (s.get("visual") or {}).get("signature")]
+    written = {i: (e or {}).get("visual") or {} for i, e in (paths.read_json(spec.with_name("fill.json")).get("edits") or {}).items()}
+    marked = [i for i in ids if written.get(i, {}).get("signature")]
     plain = [s["id"] for s in inner if s.get("title") and s.get("body") and not any(s.get(k) for k in ("items", "bullets", "sides", "demo", "number", "media"))]
-    row["signature"] = (marked or [i for i in plain if i != before and i != ids[0]] or [i for i in ids[1:] if i != before] or ids or [None])[0]
+    row["signature"] = (marked or [i for i in plain if i != before and i != ids[0]] or plain[::-1] or [i for i in ids[1:] if i != before] or ids or [None])[0]
     if look and ids:
         code, out, why = week.tool("carousel-design", "identity", "compile", "--spec", spec, *look, "--signature", row["signature"])
         if code:
             row["problems"].append("the look: " + str(out.get("detail") or out.get("message") or why))
         row["toDraw"] = [p["id"] for p in out.get("pages") or [] if p.get("status") == "needs-design"]
-        row["guessed"] = [f"{g['id']}: {g['icon']}" for g in out.get("guessed") or []]
+        wanted = {i: (v.get("anchor") or {}).get("icon") for i, v in written.items()}
+        row["guessed"] = [f"{g['id']}.{g['at']}: {g['icon']}" if g.get("at") else f"{g['id']}: {g['icon']}" + (f", there is no icon {wanted[g['id']]}" if wanted.get(g["id"]) else "")
+                          for g in out.get("guessed") or []]
     else:
         row["toDraw"] = [i for i in ids if i != row["signature"]]
     return row["signature"]

@@ -24,6 +24,11 @@ def _names_a_thing(hit):
     return str(hit["via"]).lower() not in FRAME_WORDS
 
 
+def hits(words, dialect="eg", k=30, topic=()):
+    """The search's answers that may be drawn unasked. A lone word an icon carries is no subject when the sentence denies it («مش بيقطع») or it is a verb."""
+    return [h for h in icons.find(words, dialect, k, topic=topic) if h["concept"] or not (h["neg"] or icons.in_a_verb(h["via"], dialect))]
+
+
 def art(slide, dialect="eg", topic=(), subject=False):
     """The drawing of a slide's subject: the plan's own choice, else the pack's best match for its words. {} when nothing fits.
 
@@ -31,21 +36,23 @@ def art(slide, dialect="eg", topic=(), subject=False):
     ``subject=True`` answers only when the words name a thing: no sign, no frame.
     """
     a = (slide.get("visual") or {}).get("anchor") or {}
+    if a.get("kind") == "none":
+        return {}
     if a.get("object"):
         return {"object": a["object"]}
     if a.get("icon") and icons.has(a["icon"]):
         return {"icon": a["icon"]}
     words = said(slide)
-    hits = icons.find(words, dialect, 30, topic=topic) if words else []
-    hits = [h for h in hits if (h["name"], str(h["via"]).lower()) != ("turkish-lira", "try")]   # TRY is a currency code; a title means the verb
-    if not hits:
+    found = hits(words, dialect, topic=topic) if words else []
+    found = [h for h in found if (h["name"], str(h["via"]).lower()) != ("turkish-lira", "try")]   # TRY is a currency code; a title means the verb
+    if not found:
         return {}
-    top = max(h["score"] for h in hits)
-    strong = [h for h in hits if h["name"] not in SIGNS and h["score"] >= 0.4 * top]
+    top = max(h["score"] for h in found)
+    strong = [h for h in found if h["name"] not in SIGNS and h["score"] >= 0.4 * top]
     named = [h for h in strong if _names_a_thing(h)]
     if subject and not named:
         return {}
-    named = named or strong or hits
+    named = named or strong or found
     line, drawn = " ".join(w["text"] for w in words), {c["id"]: c["icons"] for c in icons.concepts(words, dialect, topic)}
 
     def order(hit):
