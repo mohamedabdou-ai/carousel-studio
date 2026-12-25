@@ -1626,24 +1626,40 @@ class Changed(Answers):
         self.exported(0)
         self.assertEqual((self.show()["posts"][0].get("changed"), self.approvals), (["s01"], []), "they have not seen the two together")
 
+    def one_of(self, at, by, read, *made, n=0, **more):
+        """What the page keeps about a post when it is open on two devices: each change also has the one it is from, and `read` is what this one knew of the other."""
+        one = self.kept(n, *(m[:4] for m in made), at=at, **more)
+        return dict(one, by=by, read={page: self.AT + n for page, n in read.items()}, made=[dict(m, by=its[4]) for m, its in zip(one["made"], made)])
+
+    def answer_with(self, row, there):
+        """The answer in `row` was sent, and the page's data has `there` by the time it is read."""
+        return self.answer(self.sent((0, "ok", row), whole=False), ["--data", self.put(self.root / "data.json", {"id": self.slots[0], "data": there})])
+
+    def test_a_yes_is_for_the_changes_it_names(self):
+        """Another device's change comes in between the sending and the reading. It is older than the answer, and whoever gave that never saw it."""
+        down, up = (*self.DOWN, "phone"), ("s02", "ارفعها", place("s02", media=-48), 5, "computer")
+        there = self.one_of(50, "phone", {"computer": 6}, down, up), self.one_of(50, "computer", {"phone": 9}, up, n=1)      # on Tuesday it also took back what the phone did
+        data = self.put(self.root / "data.json", [{"id": slot, "data": dict(row, ok=False)} for slot, row in zip(self.slots, there)])
+        code, got, _ = self.answer(self.sent(*((n, "ok", self.one_of(9, "phone", {}, down, n=n)) for n in (0, 1)), whole=False), ["--data", data])
+        self.assertEqual((code, got["made"]), (0, ["sun", "tue"]), "nothing gets lost")
+        self.exported(0, 1)
+        self.approvals.clear()
+        self.assertEqual(([p.get("changed") for p in self.show()["posts"][:2]], self.approvals), ([["s01", "s02"], ["s02"]], []), "they see it before it is approved")
+
     def test_a_change_from_another_device_that_the_answer_did_not_have(self):
         """The phone sends its answer while the computer, without a connection, has a change that nobody read. It is older than the answer, and still to be made."""
-        def row(at, by, read, *made, **more):
-            one = self.kept(0, *(m[:4] for m in made), at=at, **more)
-            return dict(one, by=by, read={page: self.AT + n for page, n in read.items()}, made=[dict(m, by=its[4]) for m, its in zip(one["made"], made)])
-        def answer(said, there):
-            return self.answer(self.sent(said, whole=False), ["--data", self.put(self.root / "data.json", {"id": self.slots[0], "data": there})])
+        row, answer = self.one_of, self.answer_with
         down, up = (*self.DOWN, "phone"), ("s02", "ارفعها", place("s02", media=-48), 5, "computer")
         gone = ("s03", "أقصر", {"slides": {"s03": {"title": "أقصر"}}}, 2, "computer")
         phone, first = row(9, "phone", {"computer": 3}, down), self.rounds()[0]["posts"][self.slots[0]]["v"]
-        self.assertEqual(answer((0, "ok", phone), dict(phone, at=self.AT + 50, read={"computer": self.AT + 40}))[0], 0)
+        self.assertEqual(answer(phone, dict(phone, at=self.AT + 50, read={"computer": self.AT + 40}))[0], 0)
         self.exported(0)
         self.show()
         self.assertEqual(self.drawn()["posts"][0]["from"], {"v": first, "at": self.AT + 9, "notes": {}, "read": {"phone": self.AT + 9, "computer": self.AT + 9}}, "no more than the answer")
-        self.assertEqual(answer((0, "ok", phone), phone)[1].get("made"), None, "the same answer once more")
+        self.assertEqual(answer(phone, phone)[1].get("made"), None, "the same answer once more")
         self.rounds_with(read={"phone": self.AT + 9, "computer": self.AT + 3})
         both = row(30, "computer", {"phone": 9}, down, gone, up, v=first)
-        code, got, _ = answer((0, "ok", both), both)
+        code, got, _ = answer(both, both)
         self.assertEqual((code, got["made"]), (0, ["sun"]))
         slides = {s["id"]: s for s in self.spec(0)["slides"]}
         self.assertEqual((slides["s01"]["visual"], slides["s02"]["visual"], slides["s03"]["title"]), ({"place": {"media": {"y": 48}}}, {"place": {"media": {"y": -48}}}, "عنوان"),

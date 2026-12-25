@@ -917,6 +917,15 @@ class TeamEditTests(unittest.TestCase):
         self.assertEqual(editor.plain_title("خطوة  أولى…\nثم ==الثانية=="), "خطوة أولى… ثم الثانية")
         self.assertEqual(editor.plain_title(None), "")
 
+    def test_a_refused_change_prints_no_json_and_a_blocked_one_does(self):
+        """Both end with 2, and week.py tells them apart by this: what was refused is not in the post."""
+        before = self.spec.read_bytes()
+        res = self.edit("apply", "--file", self.change({"slides": {"s01": {"visual": {"place": {"media": {"y": 9000}}}}}}), "--format", "json", status=2)
+        self.assertEqual((res.stdout.strip(), "E_SCHEMA" in res.stderr, self.spec.read_bytes() == before), ("", True, True))
+        clip = {"file": "clip.mp4", "in": 2, "out": 1, "fit": "cover", "focus": {"x": 0.5, "y": 0.5}, "ending": "auto"}
+        res = self.edit("apply", "--file", self.change({"post": {"cover": {"motion": {"clip": clip}}}}), "--format", "json", status=2)
+        self.assertEqual((json.loads(res.stdout)["id"], self.read()["cover"]["motion"]["clip"]), (self.read()["id"], clip))
+
     def test_a_known_note_is_accepted_once_and_replaced_not_repeated(self):
         self.edit("accept-note", "V1.still-hold", "--reason", "the loop is short on purpose")
         self.edit("accept-note", "D6.orphan-connector@s03", "--reason", "seen on the phone")

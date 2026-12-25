@@ -428,13 +428,18 @@ def read_page_reply(week, mark, text: str, slots: list[dict], order: dict[str, l
     answers = edit | {plain(v) for name in ("ok", "back", "open") for v in label["week.reply." + name].values()}
     heads = tuple(plain(v.partition("{dates}")[0]) for v in label["week.reply.head"].values())
     done = {plain(v) for v in label["week.reply.done"].values()}
-    found = {name: {"answer": said.partition("+")[0].strip("?"), "notes": {}, "at": int(said.partition("+")[2] or "0", 36), "done": 0}
+    found = {name: {"answer": said.partition("+")[0].strip("?"), "notes": {}, "at": int(said.partition("+")[2] or "0", 36), "done": []}
              for name, _, said in (pair.partition("=") for pair in mark[3].split())}
     slot, key, also = None, None, []
+
+    def part(name: str) -> str:
+        """The slide a line of this post is about, or its caption."""
+        return "caption" if name in captions else order[slot][numbers[name] - 1] if numbers.get(name, 99) <= len(order[slot]) else ""
+
     for line in text[:mark.start()].splitlines():
         head, colon, rest = line.partition(":")
         if line.startswith("\u2713 ") and slot in order and slot in found:      # done on the page already: the change itself is in its data
-            found[slot]["done"] += 1
+            found[slot]["done"].append((part(plain(head[1:])), plain(rest)))
             key = None
             continue
         item = re.match(r"\s*[-–•*]\s+(.+)", head)
@@ -443,8 +448,8 @@ def read_page_reply(week, mark, text: str, slots: list[dict], order: dict[str, l
             slot, key = names[plain(head)], None
             if plain(rest) not in answers | done or plain(rest) in edit | done and slot not in order:
                 also.append(line.strip())
-        elif slot in order and (found.get(slot) or {}).get("answer") == "edit" and (what in captions or numbers.get(what, 99) <= len(order[slot])):
-            key = "caption" if what in captions else order[slot][numbers[what] - 1]
+        elif slot in order and (found.get(slot) or {}).get("answer") == "edit" and part(what):
+            key = part(what)
             found[slot]["notes"][key] = rest.strip()
         elif key and line.strip():
             found[slot]["notes"][key] += "\n" + line.strip()
@@ -576,7 +581,7 @@ def reply(week, record: dict, slots: list[dict], file: Path, data: Path | None =
             row.update(answer="edit", notes=joined(notes, row.get("chat") or {}), via="page")
             return "edits", ""
         row.pop("chat", None)
-        if said["answer"] == "ok" and not late and len(made) == said["done"]:
+        if said["answer"] == "ok" and not late and sorted(said["done"]) == sorted((m["key"], plain(m["note"])) for m in made):      # all they saw, and nothing else
             row["yes"] = content_now(week, slot)
         week.moves[slot["specId"]] = {"status": "designed"}     # its pictures are the ones before
         return "made", ""
