@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import hashlib
 import json
 import os
 import re
@@ -154,15 +155,15 @@ def seats():
 
 
 @contextlib.contextmanager
-def seat(wait, limit=None):
-    """One of those places, for a week of posts exported side by side. After ``wait`` seconds the export goes on without one."""
-    folder, until, held = Path(tempfile.gettempdir()) / "carousel-studio-exports", time.monotonic() + wait, None
-    limit = limit or seats()
+def one_of(names, wait):
+    """Holds the first of these locks that nobody else holds and yields True, or False when none came free within ``wait`` seconds. The system frees the
+    lock of a command that died. Without a temporary folder to write in there is nothing to queue with: True."""
+    folder, until, held, free = Path(tempfile.gettempdir()) / "carousel-studio-exports", time.monotonic() + wait, None, True
     try:
         folder.mkdir(exist_ok=True)
         while held is None:
-            for n in range(limit):
-                handle = (folder / ("%d.lock" % n)).open("a+b")
+            for name in names:
+                handle = (folder / (name + ".lock")).open("a+b")
                 try:
                     paths._try_os_lock(handle)
                     held = handle
@@ -171,15 +172,31 @@ def seat(wait, limit=None):
                     handle.close()
             else:
                 if time.monotonic() >= until:
+                    free = False
                     break
                 time.sleep(0.2)
     except OSError:
-        pass    # no temporary folder to write in: nothing to queue with
+        pass
     try:
-        yield
+        yield free
     finally:
         if held is not None:
-            held.close()    # releases the place
+            held.close()    # releases it
+
+
+def seat(wait, limit=None):
+    """One of those places, for a week of posts exported side by side. After ``wait`` seconds the export goes on without one."""
+    return one_of([str(n) for n in range(limit or seats())], wait)
+
+
+@contextlib.contextmanager
+def alone(post, wait):
+    """The post's kit for one command at a time. A command that was given up on often goes on in the background, and both would write one folder."""
+    name = hashlib.sha256(os.path.normcase(os.path.realpath(post)).encode("utf-8")).hexdigest()[:16]
+    with one_of(["post-" + name], wait) as free:
+        if not free:
+            raise CSError("E_CONFLICT", "this post is still being exported by an earlier command; wait for that one to end, then export again", {"exit": EXIT["block"]})
+        yield
 
 
 def run_render(args, post, spec_file, brand_file, staging):
@@ -281,6 +298,8 @@ def main(argv=None):
         post = Path(args.post).resolve()
         spec_file = Path(args.spec).resolve() if args.spec else post / "spec.json"
         paths.refuse_foreign_link(Path(args.spec) if args.spec else post / "spec.json", "the spec")
+        if args.command in ("export", "seal"):
+            guard.enter_context(alone(post, args.timeout))
         if args.command in ("seal", "alt", "handoff", "after", "card"):
             guard.enter_context(paths.post_lock(spec_file, wait=3.0))
         if args.command == "card" and (args.for_approval or args.same is not None):

@@ -1619,6 +1619,40 @@ class FixRound1(unittest.TestCase):
         finally:
             publish_kit.subprocess.run, publish_kit.shutil.which, publish_kit.usage.step = orig_run, orig_which, orig_step
 
+    def test_two_exports_of_one_post_do_not_write_over_each_other(self):
+        """A command that was given up on goes on in the background while another one takes its place: both write the same folder."""
+        post = Post(self)
+        (post.dir / "spec.json").write_text(json.dumps(post.spec, ensure_ascii=False), encoding="utf-8")
+        brand = post.dir / "brand.json"
+        brand.write_text(json.dumps(post.brand, ensure_ascii=False), encoding="utf-8")
+        now, most, guard = [0], [0], threading.Lock()
+
+        def render(cmd, **kw):
+            with guard:
+                now[0] += 1
+                most[0] = max(most[0], now[0])
+            stage, written = post.kit_files()
+            time.sleep(0.3)
+            with guard:
+                now[0] -= 1
+            return subprocess.CompletedProcess(cmd, 0, json.dumps({"ok": True, "exitCode": 0, "files": [{"path": w} for w in written], "video": {"requested": False}}) + "\n", "")
+
+        def export(seconds):
+            return kit_tool.main(["export", "--post", str(post.dir), "--brand", str(brand), "--video", "none", "--formats", "png,jpeg,qa", "--timeout", str(seconds)])
+
+        with patch.object(kit_tool.tempfile, "gettempdir", return_value=str(post.dir.parent)), patch.object(kit_tool.subprocess, "run", render), \
+                patch.object(kit_tool.shutil, "which", return_value="node"), patch.object(kit_tool.usage, "step"):
+            codes, workers = [], [threading.Thread(target=lambda: codes.append(export(30))) for _ in range(2)]
+            for w in workers:
+                w.start()
+            for w in workers:
+                w.join(60)
+            self.assertEqual((most[0], codes), (1, [1, 1]), "each one only lacks the descriptions of its pictures")
+            self.assertEqual(publish.load_manifest(post.dir)["status"], "current")
+            self.assertEqual(len(list((post.dir / "kit" / "3x4").glob("*.png"))), len(post.spec["slides"]))
+            with kit_tool.alone(post.dir, 1):
+                self.assertEqual(export(1), 2, "one that never ends is not written over")
+
     def test_an_export_that_could_not_run_gives_the_renderers_own_reason(self):
         import publish_kit
         post = Post(self)
