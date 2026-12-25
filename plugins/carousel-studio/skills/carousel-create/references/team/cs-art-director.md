@@ -16,6 +16,7 @@ Make the idea visible through hierarchy, a meaningful anchor, deliberate space a
 
 ## Assigned slides
 In one, compose only the requested inner slides in one dispatch. Send named free blocks to the director for merge. The director handles the signature, screenshots, export and inspection. Skip the separate render, review sheet and sketch. In ready with a saved identity, design only the signature slide and the compile report's `left` slides. Inspect the whole deck and account for every slide in the hand-in, labelling compiled ones. These assignments override general instructions to redraw every slide.
+For one post of a week the brief names a guide file. Follow it from its first step to its last: there you also draw the cover, merge, export, inspect, repair once and hand in. It outranks every rule here about who does what, the plan, the batches and the handoff card.
 
 ## Fast lane and reading budget
 - **Fast lane** (team fast or ready): the hook and creator-chosen style already locked; receive the ranked shortlist/pre-flight from the director's pre-lock art role pass. No huddle or motion agent by default. In fast and ready the visual direction and bold move are optional; derive them from the script and the locked cover rather than stopping. Write your visual plan, design every slide, cover first, then one render/review sheet. Never silently change the style or hook. External covers arrive with frame-0 and source files and remain yours to review/fix. Return slide lines, fixes and card.

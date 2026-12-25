@@ -6,6 +6,7 @@ Run: python -m unittest discover -s tests/unit/py -p "test_week.py"
 import contextlib
 import io
 import json
+import re
 import tempfile
 import unittest
 from pathlib import Path
@@ -414,6 +415,7 @@ class Making(WeekCase):
         self.assertEqual(said[self.slots[0]], "")
         for slot, words in zip(self.slots[1:], ("script.md", "3 حاجات بتسرق ريحة البن", "s03")):
             self.assertIn(words, said[slot])
+        self.assertFalse((self.folders[2] / "spec.json").exists(), "a first import with another headline is not a post yet")
         self.assertEqual([s["status"] for s in self.plan()["slots"] if s.get("specId")], ["scripted", "angled", "angled", "angled"])
 
     def built(self):
@@ -501,6 +503,55 @@ class Making(WeekCase):
             self.put(self.folders[n] / "spec.json", spec)
         code, got, _ = self.call("check")
         self.assertEqual((code, len(got["notes"])), (0, 1), got)
+
+    def test_a_spelling_mistake_is_found_before_any_picture(self):
+        wrong = {"issues": [{"rule": "ORTH.hamza", "sev": "FIX", "original": "انت", "fix": "إنت", "slide": "s03", "el": "body"},
+                            {"rule": "ORTH.x", "sev": "NOTE", "original": "a", "fix": "b", "slide": "s03", "el": "body"}]}
+        self.answers["ortho_lint"] = lambda words: (1, wrong, "") if str(self.folders[0]) in words[1] else (0, {"issues": []}, "")
+        code, got, _ = self.call("build")
+        self.assertEqual((code, got["posts"][0]["problems"]), (1, ["s03.body: «انت» → «إنت» (ORTH.hamza)"]))
+        self.assertEqual([bool(p.get("problems")) for p in got["posts"]], [True, False, False, False])
+
+    def test_the_editor_reads_the_whole_week_on_one_page(self):
+        self.assertEqual(self.call("brief", "editor")[0], 1, "there are no words yet")
+        self.built()
+        spec = self.spec(0)
+        spec["slides"][2].update(title="سيب الميّة تهدى", items=[{"title": "ميزان"}], bridge="وبعدين")
+        spec["captionPack"] = {"firstLine": "أول سطر", "hashtags": ["#قهوة"], "alt": ["وصف طويل"]}
+        spec["assets"] = [{"id": "a", "ref": "data:image/png;base64,AAAA"}]
+        self.put(self.folders[0] / "spec.json", spec)
+        code, got, err = self.call("brief", "editor")
+        self.assertEqual((code, err, len(got["briefs"])), (0, "", 1), got)
+        brief = Path(got["briefs"][0]["file"]).read_text(encoding="utf-8")
+        copy = (Path(got["briefs"][0]["file"]).parent / "copy.md").read_text(encoding="utf-8")
+        for words in ("الأحد 27 ديسمبر", "الخميس 31 ديسمبر", "s03.title: سيب الميّة تهدى", "s03.items.0: ميزان", "s03.bridge: وبعدين", "caption.firstLine: أول سطر", OTHERS[0]["title"]):
+            self.assertIn(words, copy)
+        self.assertNotIn("base64", copy)
+        self.assertNotIn("وصف طويل", copy)
+        for file in re.findall(r"(?m)^[^:\n]+ file: (.+)$", brief):
+            self.assertTrue(Path(file).is_file(), file)
+        self.assertEqual(brief.count(".json"), 2, "both rule files")
+        for f in self.folders:
+            self.assertEqual([d["role"] for d in json.loads((f / "team-budget.json").read_text(encoding="utf-8"))["dispatches"]], ["cs-arabic-editor"])
+
+    def test_every_cover_of_the_week_is_given_its_own_thing_to_draw(self):
+        self.built()
+        self.answers["draw"] = lambda words: (0, {"needed": str(self.folders[2]) not in words[2]}, "")
+        code, got, _ = self.call("brief", "art", "--draw", "sun=غلاية بتبخّر")
+        self.assertEqual((code, [p["slot"] for p in got["problems"]]), (1, [self.slots[1], self.slots[3]]), "Wednesday has a picture of its own")
+        code, got, _ = self.call("brief", "art", "--draw", "sun=كيسين بن", "--draw", "tue=كيسين  بن", "--draw", "thu=كنكة")
+        self.assertEqual((code, [p["slot"] for p in got["problems"]]), (1, [self.slots[1]]))
+        self.assertFalse((self.folders[0] / "art-brief.md").exists(), "nothing is sent before every cover has its own")
+        code, got, err = self.call("brief", "art", "--draw", "sun=غلاية بتبخّر", "--draw", "tue=كيسين بن", "--draw", "thu=كنكة")
+        self.assertEqual((code, err, len(got["briefs"])), (0, "", 4), got)
+        first, third = (Path(got["briefs"][n]["file"]).read_text(encoding="utf-8") for n in (0, 2))
+        self.assertIn("draw غلاية بتبخّر", first)
+        self.assertIn("كيسين بن", first, "what the others draw")
+        self.assertIn("nothing to draw", third)
+        self.assertIn(self.titles[0], first)
+        self.assertIn("By hand: s02 s03 s04 s05\n", first)
+        self.assertTrue(got["briefs"][0]["prompt"].startswith("Read " + got["briefs"][0]["file"]))
+        self.assertEqual([[d["role"] for d in json.loads((f / "team-budget.json").read_text(encoding="utf-8"))["dispatches"]] for f in self.folders], [["cs-art-director"]] * 4)
 
     def test_a_shared_pass_is_recorded_on_every_post(self):
         code, got, err = self.call("budget", "dispatch", "cs-arabic-editor")
