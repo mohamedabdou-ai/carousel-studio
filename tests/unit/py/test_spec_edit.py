@@ -518,6 +518,35 @@ class EditorTests(unittest.TestCase):
         self.parse()
         self.assertEqual((self.read()["style"]["overrides"], self.read()["cover"]["motion"]["recipe"]), ({}, "calm"), "and a rebuild keeps both")
 
+    def test_words_changed_in_the_studio_after_an_edit_are_not_taken_back(self):
+        """The Studio saves the post itself, not the record. The next command replayed the older edit over the creator's newer words."""
+        file = self.root / "change.json"
+        file.write_text(json.dumps({"post": {"captionPack": {"body": "نص من الشات."}}, "slides": {"s02": {"title": "من الشات", "items": [{"title": "أول"}, {"title": "تاني"}]}}},
+                                   ensure_ascii=False), encoding="utf-8")
+        self.edit("apply", "--file", str(file))
+        self.edit("cover", "--headline", "غلاف من الشات")
+        self.edit("caption", "--field", "firstLine", "«غلاف من الشات» أول سطر")
+        self.edit("caption", "--field", "perSlide", "--slide", "s02", "تعليق من الشات")
+        self.edit("text", "s03", "--field", "body", "جملة من الشات")
+        spec = self.read()
+        spec["rev"] += 1
+        spec["captionPack"].update(body="نص من الاستوديو.", firstLine="«غلاف من الاستوديو» أول سطر")
+        spec["captionPack"]["perSlide"][1] = "تعليق من الاستوديو"
+        spec["slides"][0]["headline"] = "غلاف من الاستوديو"
+        spec["slides"][1].update(title="من الاستوديو", items=[{"title": "تاني"}])
+        del spec["slides"][2]["body"]
+        self.spec.write_text(json.dumps(spec, ensure_ascii=False), encoding="utf-8", newline="\n")
+        words = lambda post: (post["captionPack"], [{k: s.get(k) for k in ("headline", "sub", "title", "body", "items", "bridge")} for s in post["slides"]])
+        self.edit("log", "design", "سطر في السجل")
+        for field in ("perSlide", "alt"):       # what quotes the cover follows it
+            spec["captionPack"][field][0] = spec["captionPack"][field][0].replace("غلاف من الشات", "غلاف من الاستوديو")
+        self.assertEqual(words(self.read()), words(spec))
+        self.parse()
+        self.assertEqual(words(self.read()), words(spec), "and a rebuild keeps them")
+        edits = len(json.loads(self.record.read_text(encoding="utf-8"))["edits"])
+        self.edit("log", "design", "سطر تاني")
+        self.assertEqual(len(json.loads(self.record.read_text(encoding="utf-8"))["edits"]), edits + 1, "nothing changed since: nothing more to record")
+
     def test_a_restyled_post_written_again_keeps_the_way_its_cover_moves(self):
         again = ("--script", str(self.script), "--out", str(self.post), "--no-split", "--architecture", "news")
         made = self.read()["cover"]["motion"]
@@ -914,6 +943,29 @@ class TeamEditTests(unittest.TestCase):
         self.assertEqual((again["changed"], again["rev"]), ([], spec["rev"]), "the same list twice changes nothing")
         self.parse()    # a rebuild replays the edits
         self.assertEqual(self.read()["slides"][2]["title"], "نتيجة تانية")
+
+    def test_a_slides_own_caption_follows_its_words(self):
+        file, spec = self.root / "change.json", self.read()
+        send = lambda slides: file.write_text(json.dumps({"slides": slides}, ensure_ascii=False), encoding="utf-8") and \
+            json.loads(self.edit("apply", "--file", str(file), "--format", "json").stdout)["notes"]
+        tools = [{"title": "لوح خشب"}, {"title": "زاويتين حديد"}]
+        send({"s02": {"title": "حضّر دول الأول", "body": None, "items": tools}})
+        spec = self.read()
+        spec["captionPack"]["perSlide"][1:3] = ["حضّر دول الأول. لوح خشب. زاويتين حديد", "اللي بيستعجل بيدفع مرتين"]
+        spec["captionPack"]["alt"][1] = "صفحة 2: حضّر دول الأول. لوح خشب. زاويتين حديد"
+        self.spec.write_text(json.dumps(spec, ensure_ascii=False), encoding="utf-8")
+        notes = send({"s02": {"title": "حضّر دول", "items": tools + [{"title": "شنيور وريشة"}]}, "s03": {"title": "جاهز؟"}})
+        pack = self.read()["captionPack"]
+        self.assertEqual(pack["perSlide"][1], "حضّر دول. لوح خشب. زاويتين حديد. شنيور وريشة")
+        self.assertEqual(pack["alt"][1].replace("\u00a0", " "), "صفحة 2: حضّر دول. لوح خشب. زاويتين حديد. شنيور وريشة")
+        self.assertEqual(pack["perSlide"][2], "اللي بيستعجل بيدفع مرتين", "one that says something else is the writer's")
+        self.assertEqual([n[:3] for n in notes if "own caption" in n], ["s03"], notes)
+        self.parse()    # a rebuild replays the edits
+        self.assertEqual(self.read()["captionPack"]["perSlide"][1], pack["perSlide"][1])
+        long = [{"title": "حاجة طويلة جدًا رقمها %d" % n} for n in range(1, 7)]
+        send({"s02": {"items": long}})
+        line = self.read()["captionPack"]["perSlide"][1]
+        self.assertTrue(line.startswith("حضّر دول. حاجة طويلة") and len(line) <= 100, line)
 
     def test_a_correction_keeps_the_empty_line_between_two_paragraphs(self):
         spec = self.read()

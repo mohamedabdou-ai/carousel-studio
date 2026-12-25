@@ -1179,6 +1179,9 @@ def legacy_edit(spec: dict, managed=()) -> dict:
     return without_plates({"kind": "fields", "post": post, "slides": {sid: fields for sid, fields in slides.items() if fields}}, managed)
 
 
+WORDS = ("kicker", "headline", "sub", "title", "body", "bridge", "attribution", "quote", "bullets", "items", "sides", "demo", "number", "cta")
+
+
 def design_state(spec: dict, managed=()) -> dict:
     """Only replayable design fields; no copy, approvals, hashes or managed plate bytes."""
     fields = legacy_edit(spec, managed)
@@ -1200,9 +1203,51 @@ def authored_design(spec: dict, managed=()) -> dict:
             "checks": (state["post"].get("ext") or {}).get("assetChecks") or {}}
 
 
+def newer_words(live: dict, then: dict, record: dict) -> list[dict]:
+    """Edits for the words a recorded edit once set and somebody changed since, in the Studio or with another tool. ``then`` is what the record would
+    make of them. Words no edit set are the script's and the fill's."""
+    then, given, pack, edits = copy.deepcopy(then), {}, set(), []
+    bind_all(then)
+    cover = next((s["id"] for s in live["slides"] if s["type"] in ("cover", "poster")), None)
+    for edit in record["edits"]:
+        if edit.get("kind") == "fields":
+            for sid, fields in (edit.get("slides") or {}).items():
+                given.setdefault(sid, set()).update(fields)
+            pack |= set((edit.get("post") or {}).get("captionPack") or {})
+        elif edit.get("kind") == "cover":
+            given.setdefault(cover, set()).update(edit["fields"])
+        elif edit.get("kind") == "caption":
+            pack.add(edit["field"])
+
+    def change(now, old):
+        if isinstance(now, dict) and isinstance(old, dict):     # a merge keeps what is not named
+            return {k: change(now.get(k), old.get(k)) for k in sorted(now.keys() | old.keys()) if now.get(k) != old.get(k)}
+        return copy.deepcopy(now)
+
+    was = {s["id"]: s for s in then["slides"]}
+    slides = {}
+    for slide in live["slides"]:
+        old = was.get(slide["id"], slide)
+        moved = {k: change(slide.get(k), old.get(k)) for k in WORDS if k in given.get(slide["id"], ()) and slide.get(k) != old.get(k)}
+        front = {k: moved.pop(k) or "" for k in ("headline", "sub", "kicker") if k in moved and slide["id"] == cover}
+        if front:       # the caption quotes it
+            edits.append({"kind": "cover", "fields": front, "original": {k: old[k] for k in ("headline", "sub", "kicker") if old.get(k)}})
+        if moved:
+            slides[slide["id"]] = moved
+    now, old = live.get("captionPack") or {}, then.get("captionPack") or {}
+    texts = {k: change(now.get(k), old.get(k)) for k in sorted(pack - {"perSlide", "alt"}) if now.get(k) != old.get(k)}
+    if slides or texts:
+        edits.append({"kind": "fields", **({"slides": slides} if slides else {}), **({"post": {"captionPack": texts}} if texts else {})})
+    for field in sorted(pack & {"perSlide", "alt"}):
+        for slide, line, before in zip(live["slides"], now.get(field) or [], old.get(field) or []):
+            if line != before:
+                edits.append({"kind": "caption", "field": field, "slide": slide["id"], "value": line})
+    return edits
+
+
 def capture_design(previous: dict, fresh: dict, record: dict, explicit_style: bool = False, managed=()) -> None:
     """A recorded edit must never undo a newer choice. Anything on the live post that the record would not
-    reproduce, a picture, a free design or a removal, is recorded again as the newest edit."""
+    reproduce, a picture, a free design, a removal or newer words, is recorded again as the newest edit."""
     if record.get("savedRev", 0) > previous.get("rev", 0):
         return  # an interrupted save: the record already holds the newer intent
     predicted = copy.deepcopy(fresh)
@@ -1260,8 +1305,10 @@ def capture_design(previous: dict, fresh: dict, record: dict, explicit_style: bo
     dropped = sorted(then["assets"].keys() - live["assets"].keys())
     if dropped:
         edit["dropAssets"] = dropped
+    words = newer_words(previous, predicted, record)
     if len(edit) > 1:
         record["edits"].append(edit)
+    record["edits"].extend(words)
 
 
 def carry_pictures(previous: dict | None, spec: dict, managed) -> None:

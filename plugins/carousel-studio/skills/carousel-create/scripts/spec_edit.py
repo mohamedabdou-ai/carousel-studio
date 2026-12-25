@@ -710,12 +710,6 @@ def corrections(args, spec):
         else:
             cslint.set_spec_field(new, sid, path, value)
             names.append(row["field"])
-            if sid and sid != cover:        # its caption and its description repeat the words
-                n, old = next(i for i, x in enumerate(spec["slides"]) if x["id"] == sid), plain_title(now)
-                for quoted in ("perSlide", "alt"):
-                    lines = (new.get("captionPack") or {}).get(quoted) or []
-                    if len(lines) > n and isinstance(lines[n], str):
-                        lines[n] = lines[n].replace(old, plain_title(value))
     if wrong:
         raise CSError("E_INPUT", "nothing was changed. " + "; ".join(wrong))
     if not names:
@@ -732,6 +726,51 @@ def corrections(args, spec):
         if front:       # the caption and the descriptions quote it
             edits.append({"kind": "cover", "fields": front, "original": {k: old[k] for k in ("headline", "sub", "kicker") if old.get(k)}})
     return edits, names
+
+
+def own_captions(old, new):
+    """The slides' own captions and descriptions once the words on the slides changed: one that repeats its slide repeats the new words, any other
+    is named. ``(edits, notes)``"""
+    def shown(spec):
+        rows = {}
+        for sid, path, text in words_of(spec).values():
+            if sid:
+                rows.setdefault(sid, {})[path] = plain_title(text)
+        return rows
+
+    bag = lambda text: {cstext.skeleton(w) for w in text.split()} - {""}
+    row = lambda spec, field, n: (((spec.get("captionPack") or {}).get(field) or []) + [""] * (n + 1))[n]
+    before, after, edits, notes = shown(old), shown(new), [], []
+    for n, slide in enumerate(new["slides"]):
+        was, now, left = before.get(slide["id"]) or {}, after.get(slide["id"]) or {}, []
+        if not was or was == now:
+            continue
+        for field in ("perSlide", "alt"):
+            line = row(new, field, n)
+            if not line or line != row(old, field, n):      # none, or a new one came with the words
+                continue
+            label = re.match(r"(?:\D{1,12}\d{1,2}\s*:\s*)?", line)[0]       # «صفحة 2: »
+            says, fresh = bag(line[len(label):]), line
+            if says <= set().union(*map(bag, was.values())):
+                kinds = {path.split(".")[0] for path, text in was.items() if bag(text) <= says}
+                texts = [text for path, text in now.items() if path.split(".")[0] in kinds]
+                while texts:
+                    fresh = label + "".join(t + ("" if t is texts[-1] else " " if t[-1] in ".؟?!…" else ". ") for t in texts)
+                    if field == "alt" or len(fresh) <= 100 or len(texts) == 1:
+                        break
+                    texts.pop()
+            else:
+                for path in was.keys() & now.keys():
+                    fresh = fresh.replace(was[path], now[path])
+                if was.keys() != now.keys() or any(text not in line for path, text in was.items() if now[path] != text):
+                    left.append((field, line))
+            if fresh != line:
+                edits.append({"kind": "caption", "field": field, "slide": slide["id"], "value": fresh})
+        if left:
+            notes.append("%s: its own caption still speaks of the old words: %s. If it no longer fits: %s" % (
+                slide["id"], " / ".join("«%s»" % line for _, line in left),
+                ", ".join(("alt" if field == "alt" else "caption --field perSlide") + " --slide %s \"…\"" % slide["id"] for field, _ in left)))
+    return edits, notes
 
 
 def board_path(spec_path):
@@ -887,6 +926,9 @@ def main(argv=None):
                     record["edits"] = [e for e in record["edits"] if e.get("kind") != "keep-cta"]
                 record["edits"].extend(edits)
                 notes = lane.replay_edits(spec, record, managed)
+                follow, stale = own_captions(previous, spec)
+                record["edits"].extend(follow)
+                notes += [n for e in follow for n in lane.apply_edit(spec, e)] + stale
                 lane.bind_all(spec)
                 lane.bump(spec, previous, brand, spec_path.parent)
                 csclaims.refresh(spec, "team", previous)
