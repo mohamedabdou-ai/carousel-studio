@@ -1031,6 +1031,14 @@ for (const [label, viewport] of [["phone", { width: 390, height: 844 }], ["deskt
 /* ---- the page a week of posts is reviewed on ---- */
 const sideways = (page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 const unstamped = (answer) => answer.replace(/(=(?:ok|edit))\+[a-z0-9]{8}(?= |$)/g, "$1");         // when each post was answered
+/** A finger that moves sideways over the slides. */
+const swipe = async (page, dx) => {
+  const at = await page.locator(".wk-strip").boundingBox(), y = at.y + at.height / 2, x = at.x + (at.width - dx) / 2, cdp = await page.context().newCDPSession(page);
+  const touch = (type, by) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x: x + by, y }] });
+  await touch("touchStart", 0);
+  for (let i = 1; i <= 8; i++) { await touch("touchMove", dx * i / 8); await page.waitForTimeout(16); }
+  await touch("touchEnd");
+};
 /** The phone's keyboard goes away: the slide is big again and the rest of the page is back. */
 const putAway = async (page) => { await page.evaluate(() => document.activeElement.blur()); await page.waitForFunction(() => !document.querySelector(".is-typing")); };
 for (const [label, viewport] of [["phone", { width: 390, height: 844 }], ["desktop", { width: 1280, height: 860 }]]) {
@@ -1047,9 +1055,10 @@ for (const [label, viewport] of [["phone", { width: 390, height: 844 }], ["deskt
     if (await sideways(page) > 1) throw new Error("the post is wider than the screen");
     const on = (n) => page.waitForFunction((want) => new RegExp("(^|\\D)" + want + " ").test(document.querySelector(".wk-count").innerText), n);
     await on(1);
-    if (label === "phone") { await putAway(page); await page.locator(".wk-step").nth(1).click(); }
+    if (label === "phone") { await page.waitForSelector(".is-typing"); await swipe(page, 170); }     // out of the box that was opened, straight to the slide they mean
     else { await page.locator(".wk-strip").focus(); await page.keyboard.press("ArrowLeft"); }      // the next slide is on the left of an Arabic page
     await on(2);
+    if (label === "phone") { await page.waitForFunction(() => !document.querySelector(".is-typing")); await page.waitForTimeout(400); await on(2); }
     await page.locator(".wk-ask textarea").fill("كبّر الرقم\nوخليه أحمر");
     await page.locator(".wk-words textarea").fill("شيل آخر سطر");
     eq(await page.locator(".wk-notes li").count(), 2, "both notes are listed");

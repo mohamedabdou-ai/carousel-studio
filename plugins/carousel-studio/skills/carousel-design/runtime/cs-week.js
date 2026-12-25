@@ -1667,22 +1667,28 @@ function mountWeek(app, data) {
     var after = h("button", { type: "button", class: "wk-step", "aria-label": t("week.next"), onclick: step(1) }, icon("chevron-right", "ui-i-dir"));
     function at(i) {
       notes.settle();
-      rest();
       view.i = i;
+      rest();
       count.innerHTML = bidi(t("week.slide-of", { n: i + 1, total: total }));
       before.disabled = i === 0; after.disabled = i === total - 1;
       clear(box).append(notes.box(post.slot, post.slides[i].id, t("week.note.slide", { n: i + 1 })));
     }
-    var waiting = false;
+    var waiting = false, held = false, ending = 0;
+    /** The slide in the middle is the one the box is about. */
+    function follow() {
+      if (!strip.isConnected) return;
+      var a = strip.getBoundingClientRect(), mid = a.left + a.width / 2, best = 0, far = Infinity;
+      Array.prototype.forEach.call(strip.children, function (f, i) { var b = f.getBoundingClientRect(), d = Math.abs(b.left + b.width / 2 - mid); if (d < far) { far = d; best = i; } });
+      if (best !== view.i) at(best);
+    }
+    /* A swipe while a note is written ends the writing, and the small slides grow again. Not under the finger: it would land on another one. */
+    function landed() { clearTimeout(ending); ending = setTimeout(function () { if (!held) follow(); }, 140); }
+    ["touchstart", "touchend", "touchcancel"].forEach(function (name) { strip.addEventListener(name, function (e) { held = e.touches.length > 0; landed(); }, { passive: true }); });
     strip.addEventListener("scroll", function () {
+      if (app.classList.contains("is-typing")) return landed();
       if (waiting) return;
       waiting = true;
-      requestAnimationFrame(function () {
-        waiting = false;
-        var a = strip.getBoundingClientRect(), mid = a.left + a.width / 2, best = 0, far = Infinity;
-        Array.prototype.forEach.call(strip.children, function (f, i) { var b = f.getBoundingClientRect(), d = Math.abs(b.left + b.width / 2 - mid); if (d < far) { far = d; best = i; } });
-        if (best !== view.i) at(best);
-      });
+      requestAnimationFrame(function () { waiting = false; follow(); });
     }, { passive: true });
     strip.addEventListener("keydown", function (e) {
       if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
