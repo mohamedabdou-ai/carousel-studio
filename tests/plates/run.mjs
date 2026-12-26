@@ -206,3 +206,45 @@ test("pose preparation bakes the inward and bottom fades only onto supplied cuto
     assert.deepEqual(bytes, expected); assert.deepEqual(fs.readFileSync(input), original);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+test("a photo for a slide stands upright, shows the part asked for and keeps nothing about its owner", { timeout: 120000 }, async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cs-photo-test-")), file = path.join(dir, "IMG_1.jpg");
+  const browser = await chromium.launch({ executablePath: process.env.CS_CHROME || process.env.CS_CHROMIUM, headless: true });
+  try {
+    const page = await browser.newPage({ offline: true });
+    // Stored lying down: red and green above, blue and white below.
+    const stored = Buffer.from(await page.evaluate(() => {
+      const canvas = document.createElement("canvas"); canvas.width = 400; canvas.height = 240;
+      const ctx = canvas.getContext("2d");
+      ["#f00", "#0f0", "#00f", "#fff"].forEach((c, i) => { ctx.fillStyle = c; ctx.fillRect(i % 2 * 200, i > 1 ? 120 : 0, 200, 120); });
+      return canvas.toDataURL("image/jpeg", .95).split(",")[1];
+    }), "base64");
+    // As a phone saves it: "turn me a quarter to the right", and a place.
+    const tiff = Buffer.from("4d4d002a000000080001011200030000000100060000" + "00000000", "hex"), place = Buffer.from("GPS 30.04N 31.23E");
+    const body = Buffer.concat([Buffer.from("Exif\0\0"), tiff, place]), head = Buffer.from([0xff, 0xe1, 0, 0]);
+    head.writeUInt16BE(body.length + 2, 2);
+    fs.writeFileSync(file, Buffer.concat([stored.subarray(0, 2), head, body, stored.subarray(2)]));
+    const run = (how, source = file) => spawnSync(process.execPath, [path.join(path.dirname(script), "pose_image.mjs"), "photo", source, JSON.stringify(how)],
+      { cwd: dir, encoding: "utf8", windowsHide: true, timeout: 60000 });
+    const made = async how => {
+      const done = run(how); assert.equal(done.status, 0, String(done.error || done.stderr));
+      const got = JSON.parse(done.stdout), bytes = Buffer.from(got.ref.split(",")[1], "base64");
+      assert.equal(got.mime, "image/webp"); assert.equal(got.bytes, bytes.length);
+      assert.ok(!bytes.includes("GPS") && !bytes.includes("EXIF"));
+      const corners = await page.evaluate(async ref => {
+        const im = new Image(); im.src = ref; await im.decode();
+        const canvas = document.createElement("canvas"); canvas.width = im.width; canvas.height = im.height;
+        const ctx = canvas.getContext("2d"); ctx.drawImage(im, 0, 0);
+        return [[.25, .1], [.75, .1], [.25, .9], [.75, .9]].map(([x, y]) => [...ctx.getImageData(Math.floor(x * im.width), Math.floor(y * im.height), 1, 1).data].slice(0, 3)
+          .map(v => v > 127 ? 1 : 0).join(""));
+      }, got.ref);
+      return [got.width, got.height, got.cut, corners.join(" ")];
+    };
+    assert.deepEqual(await made({ crop: null, room: null }), [240, 400, false, "001 100 111 010"]);
+    assert.deepEqual(await made({ crop: null, room: [1.25, 2.2, 1.6] }), [240, 150, true, "001 100 111 010"]);
+    assert.deepEqual(await made({ crop: [0, 0, 1, .5], room: null }), [240, 200, false, "001 100 001 100"]);
+    assert.deepEqual(await made({ crop: [.5, 0, .5, .5], room: [1.25, 2.2, 1.6] }), [120, 200, false, "100 100 100 100"]);
+    const broken = path.join(dir, "IMG_2.jpg"); fs.writeFileSync(broken, "no picture");
+    assert.equal(run({ crop: null, room: null }, broken).status, 65);
+  } finally { await browser.close(); fs.rmSync(dir, { recursive: true, force: true }); }
+});

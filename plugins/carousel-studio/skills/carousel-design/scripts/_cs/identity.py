@@ -431,7 +431,14 @@ def choose(slide: dict, templates: list, ctx: dict, previous: str | None = None,
     """``(template, reasons)``: the one that fits, is not the page before it again nor ``beside`` (the same page of the post before), and was used
     least. The same input always gives the same answer.
 
-    ``templates`` are the identity's own; when none of them fits, the shipped ones of the same kind are tried, then the kinds in ``OTHER``."""
+    ``templates`` are the identity's own; when none of them fits, the shipped ones of the same kind are tried, then the kinds in ``OTHER``. A photo the
+    creator took goes on the page made for its shape while that one fits: a wide one above the words, an upright one behind them."""
+    taken = (ctx.get("assets") or {}).get((slide.get("media") or {}).get("assetId")) or {}
+    unlike = {"photo-b" if taken["width"] >= taken["height"] else "photo-a"} if taken.get("tool") == "photo" else set()
+    if unlike - set(avoid):
+        found = choose(slide, templates, ctx, previous, used, unlike.union(avoid), beside)
+        if found[0]:
+            return found
     used, reasons, own = used or {}, {}, [t["id"] for t in templates]
     pool = list(templates)
     if not ctx.get("preset"):

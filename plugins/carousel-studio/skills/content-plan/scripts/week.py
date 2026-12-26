@@ -18,6 +18,7 @@
   week.py mark   --brand B (--slot ID | --day sun) --status scripted|designed|exported|posted [--studio-url URL]
   week.py asked  --brand B --messages M.txt [--mine NAME] [--file Q.json [--keep]]   what people write to the creator: the messages with their
                                               numbers, then how often each question came, then the questions on the brand's record
+  week.py shoot  --brand B [--file S.json]    the slides of the week a photo of the creator's can stand on, then the list of photos to take
   week.py find   --brand B --day sun          the post of that day, what publishing it needs, and its words about a day when it goes out on another
 
 T.json is {"slots": {"w5-1": TOPIC, "w5-2": null, "w5-3": "spare"}, "spare": TOPIC}. A TOPIC is {"title", "family", "hook" or "free",
@@ -33,6 +34,7 @@ the occasion's id, what happened, the older post, or, for a suggestion of yours 
 words. News also needs "name", "url" and "date" from the page itself. "idea" is an id from the idea bank.
 Q.json is [{"question", "messages": [1, 4, 9], "example": 4, "post": ID}]: one question in the creator's dialect, the numbers of the messages
 that ask it, the clearest of them, and the id of a post that answers it already, when "posts" has one.
+S.json is [{"shot": what the photo shows, "for": {"sun": "s01", "thu": "s03"}}]: one photo may serve several days, and each day one slide of it.
 An answer from the chat is {"ok": ["sun"] or "all", "edits": [{"day", "slide" or "caption": true, "note"}], "back": ["mon"]}: "back" are
 days whose approval they take back.
 
@@ -1004,9 +1006,13 @@ def dress(week: Week, slot: dict, row: dict, look: list, before: str | None) -> 
     written = {i: (e or {}).get("visual") or {} for i, e in (paths.read_json(spec.with_name("fill.json")).get("edits") or {}).items()}
     marked = [i for i in ids if written.get(i, {}).get("signature")]
     plain = [s["id"] for s in inner if s.get("title") and s.get("body") and not any(s.get(k) for k in ("items", "bullets", "sides", "demo", "number", "media"))]
-    row["signature"] = (marked or [i for i in plain if i != before and i != ids[0]] or plain[::-1] or [i for i in ids[1:] if i != before] or ids or [None])[0]
+    photos = [s["id"] for s in inner if (s.get("media") or {}).get("assetId")]
+    if photos:      # they came after the slide by hand was made: it stays the one it is, or a photo has its place
+        row["signature"] = next((s["id"] for s in inner if (s.get("visual") or {}).get("signature")), None)
+    else:
+        row["signature"] = (marked or [i for i in plain if i != before and i != ids[0]] or plain[::-1] or [i for i in ids[1:] if i != before] or ids or [None])[0]
     if look and ids:
-        code, out, why = week.tool("carousel-design", "identity", "compile", "--spec", spec, *look, "--signature", row["signature"])
+        code, out, why = week.tool("carousel-design", "identity", "compile", "--spec", spec, *look, *([] if photos else ["--signature", row["signature"]]))
         if code:
             row["problems"].append("the look: " + str(out.get("detail") or out.get("message") or why))
         row["toDraw"] = [p["id"] for p in out.get("pages") or [] if p.get("status") == "needs-design"]
@@ -1014,7 +1020,7 @@ def dress(week: Week, slot: dict, row: dict, look: list, before: str | None) -> 
         row["guessed"] = [f"{'.'.join(filter(None, (g['id'], g.get('at'))))} «{beside(slides[g['id']], g.get('at'))}»: {g['icon']}"
                           + (f", there is no icon {wanted[g['id']]}" if wanted.get(g["id"]) and not g.get("at") else "") for g in out.get("guessed") or []]
     else:
-        row["toDraw"] = [i for i in ids if i != row["signature"]]
+        row["toDraw"] = [i for i in ids if i != row["signature"] and i not in photos]
     return row["signature"]
 
 
@@ -1033,7 +1039,7 @@ def cmd_build(week: Week, args) -> tuple[int, dict]:
             if not row["problems"]:
                 week.moves[slot["specId"]] = {"title": slot["title"], "status": "scripted", "live": None}
     for row in posts:
-        for key in ("guessed", "fix"):
+        for key in ("guessed", "fix", "signature"):
             if not row.get(key):
                 row.pop(key, None)
     return outcome(posts, look=str(look[1]) if look and look[0] == "--file" else "")
@@ -1158,7 +1164,7 @@ def art_brief(week: Week, slot: dict, draw: dict[str, str], look: list, cover: d
     post, guide = week.post(slot), Path(__file__).resolve().parents[1] / "references" / "week-art.md"
     file, design = post / "spec.json", SKILLS / "carousel-design"
     spec = paths.read_json(file)
-    by_hand = [s["id"] for s in spec["slides"] if s.get("type") not in ("cover", "cta") and not s.get("free")]
+    by_hand = [s["id"] for s in spec["slides"] if s.get("type") not in ("cover", "cta") and not s.get("free") and not (s.get("media") or {}).get("assetId")]
     pages = [f"{s['id']}={s['free']['from'].split(':')[0]}" for s in spec["slides"] if (s.get("free") or {}).get("from")]
     thing, others = draw.get(slot["id"]), [v for k, v in draw.items() if k != slot["id"]]
     scenes = side_by_side(lambda sid: week.tool("carousel-design", "draw", "brief", "--spec", file, "--slide", sid)[1], by_hand) if by_hand else []
@@ -1530,6 +1536,9 @@ def parser() -> argparse.ArgumentParser:
     q.add_argument("--file", type=Path, help="the questions those messages come to (see above): prints the list for the creator")
     q.add_argument("--keep", action="store_true", help="after their yes: the questions without a post are the first to write about")
     q.set_defaults(run=M.asked)
+    h = commands.add_parser("shoot", parents=[common, some], help="what to photograph for the week: the slides that take a photo, then the list")
+    h.add_argument("--file", type=Path, help="the photos and their places (see above): prints the list for the creator")
+    h.set_defaults(run=lambda week, args: M.shoot(week, chosen(week, args, (*UNFINISHED, "exported")), args))
     f = commands.add_parser("find", parents=[common, of], help="the post of a weekday, and what else waits")
     f.add_argument("--day", choices=DAYS, required=True)
     f.set_defaults(run=cmd_find)

@@ -2,7 +2,7 @@
 
 A creator with a saved look has one cover picture or none. In a week of posts that makes every cover the same. So a post whose creator sent no picture for it gets its own drawing: one SVG, plain shapes, the creator's colours. You write it; no image tool, no network. A person on the cover stays, and the drawing is the small object beside them.
 
-Scripts are in the `scripts` folder of this skill; W is the post's folder. Sections 1 to 5 are the cover, section 6 a slide inside.
+Scripts are in the `scripts` folder of this skill; W is the post's folder. Sections 1 to 5 are the cover, section 6 a slide inside. A photo the creator sent for this post is no drawing: `python scripts/draw.py photo` lists the slides that take one, and with `--file` and `--alt` sets it there.
 
 ## 1. Ask what to draw with
 

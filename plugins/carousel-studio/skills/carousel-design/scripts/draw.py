@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
-"""A drawing for a post's cover, or for a slide made by hand: plain shapes in the creator's own colours (references/drawings.md).
+"""A drawing or a photo for a post's cover or one of its slides. A drawing is plain shapes in the creator's own colours (references/drawings.md).
 
   draw.py brief --spec F                       what to draw with: colours, line, corners, room, and what the last posts drew
   draw.py put   --spec F --file D.svg --alt T  check the drawing and set it on the cover (exit 1 and a list when something needs fixing)
+  draw.py photo --spec F                       the slides a photo of the creator's can stand on
+  draw.py photo --spec F --file P.jpg --alt T  set it on the cover, in place of what stood there (exit 1 says what to change in the file)
+                [--crop 10,0,80,50]            only this part of it: left, top, width and height in percent
   draw.py drop  --spec F                       take it off: the cover goes back to the creator's own picture or the pack's icon
   ... --slide s04                              the same for an inner slide. Its first drawing brings a page in the creator's look, as two files to
-                                               change: free/s04.html and free/s04.css
+                                               change: free/s04.html and free/s04.css. A photo brings the look's page for a photo
 
 No image tool, no network: Claude writes the shapes. Python 3.11, standard library only.
 """
@@ -19,6 +22,8 @@ import hashlib
 import json
 import math
 import re
+import struct
+import subprocess
 import sys
 from pathlib import Path
 from xml.etree import ElementTree
@@ -26,9 +31,10 @@ from xml.etree import ElementTree
 sys.dont_write_bytecode = True
 # ruff: noqa: E402  # Disable bytecode before loading the bundled helpers.
 from _cs import usage  # first: it also sees a failure to load the rest
-from _cs import CSError, approval, color, free, identity, paths, publish, schema
+from _cs import CSError, approval, color, free, identity, identity_art, paths, publish, schema, studio_page
 
 TOOL = "drawing"            # assets[].tool of a drawing: how the other tools know one
+PHOTO = "photo"             # and of a picture the creator took
 NS = "http://www.w3.org/2000/svg"
 MOST = 60_000               # bytes of one drawing
 ROOMS = {"main": {"viewBox": "0 0 900 540", "ratio": (1.25, 2.4), "line": 12},      # alone under the headline
@@ -70,6 +76,10 @@ def cover_slide(spec):
     return next((s for s in spec.get("slides") or [] if s.get("type") == "cover"), None)
 
 
+def on_slide(spec, sid=None):
+    return next((s for s in spec.get("slides") or [] if s["id"] == sid), None) if sid else cover_slide(spec)
+
+
 def drawing_of(spec, sid=None):
     """The drawing on this post's cover, or on one inner slide, or None."""
     used = "draw-" + sid if sid else ((cover_slide(spec) or {}).get("media") or {}).get("assetId")
@@ -84,8 +94,8 @@ def setting(spec, sid=None):
         return None, "the post has no cover"
     if not str(cover.get("variant") or "").startswith("id-"):
         return None, "this look draws its own " + ("pictures" if sid else "cover")
-    if not sid and (slide.get("media") or {}).get("assetId") and not drawing_of(spec):
-        return None, "the post has its own cover picture"
+    if ((on_slide(spec, sid) or {}).get("media") or {}).get("assetId") and not drawing_of(spec, sid):
+        return None, "the slide has a picture of the creator's" if sid else "the post has its own cover picture"
     roles, art = look["tokens"]["roles"], look["tokens"]["art"]
     # Dark lines and light fills read on every ground, so a look whose own ground is dark swaps the two.
     line = min((roles["ink"], roles["bg"]), key=color.luminance)
@@ -93,12 +103,17 @@ def setting(spec, sid=None):
     main, accent = roles.get("accent2") or roles["accent"], roles["accent"]
     colors = {"line": line, "paper": paper, "main": main, "mainDark": color.mix(main, line, 0.55), "mainLight": color.mix(main, paper, 0.5),
               "second": color.mix(accent, line, 0.6), "secondLight": color.mix(accent, paper, 0.5), "touch": accent}
-    person = (spec.get("cover") or {}).get("presenter") or (cover.get("photoKind") == "person" and cover.get("photo"))
-    place = "slide" if sid else "beside" if person else "main"
+    place = "slide" if sid else "beside" if person_on(spec) else "main"
     room = ROOMS[place]
     return {"place": place, "viewBox": room["viewBox"], "ratio": room["ratio"], "ground": color.to_hex(color.parse(roles["bg"])) if sid else accent,
             "colors": {k: color.to_hex(color.parse(v)) for k, v in colors.items()}, "line": room["line"] if art["outline"] else 0,
             "corners": "round" if art["radius"] >= 24 else "soft" if art["radius"] > 8 else "straight"}, None
+
+
+def person_on(spec):
+    """The picture of the creator on the cover, by its id: whatever else stands there is the small thing beside them."""
+    cover = ((spec.get("style") or {}).get("identity") or {}).get("cover") or {}
+    return ((spec.get("cover") or {}).get("presenter") or {}).get("assetId") or cover.get("photoKind") == "person" and cover.get("photo") or None
 
 
 def drawn_before(file, spec):
@@ -491,6 +506,254 @@ def put_on(spec, svg, alt, sid=None):
     return asset
 
 
+# ---------------------------------------------------------------------------
+# A photo of the creator's
+# ---------------------------------------------------------------------------
+
+AS_IT_IS = 600_000          # bytes of a photo no browser here can make smaller: a week of them still fits one page
+SOFT = 700                  # pixels across; a slide is 1080
+COPY = "make an upright JPG copy, 1600 px on its long side and under 600 KB, with any image program here (Pillow, sips, ImageMagick), and give that"
+READY = {"step": "media", "item": "base", "rehook": "base", "story-beat": "base"}      # slides of a ready look that show a photo, and in which variant
+HELD = ("items", "bullets", "sides", "demo", "number", "attribution")
+
+
+def photo_of(spec, sid=None):
+    """The creator's photo on the cover, or on one inner slide, or None."""
+    used = ((on_slide(spec, sid) or {}).get("media") or {}).get("assetId")
+    return next((a for a in spec.get("assets") or [] if a.get("id") == used and a.get("tool") == PHOTO), None)
+
+
+def look_of(spec, file):
+    """What lays the pages of this post: the saved look while the post wears it, else the post's own copy, with the pages the plugin ships. None: a ready look."""
+    worn = (spec.get("style") or {}).get("identity")
+    saved = file and Path(file).parent / "identity" / "identity.json"
+    if worn and saved and saved.is_file():
+        doc = paths.read_json(saved)
+        return doc if identity.look_hash(doc) == worn.get("hash") else worn
+    return worn
+
+
+def room(spec, sid=None):
+    """``[least, most, cut to]`` of width over height, where the look shows a photo whole. None: its page cuts it by itself."""
+    cover = ((spec.get("style") or {}).get("identity") or {}).get("cover") or {}
+    if sid or not str(cover.get("variant") or "").startswith("id-"):
+        return None
+    return [0.75, 1.35, 1] if person_on(spec) else None if cover["variant"] == "id-frame" else [1.25, 2.2, 1.6]
+
+
+def lay(spec, doc, sid, asset):
+    """The slide with this picture, or without one, on a page that holds its words: ``(post, page, why not)``. Nothing on the slide but its words and the place of
+    the photo outlives the page that was there."""
+    out = copy.deepcopy(spec)
+    slide, hold = on_slide(out, sid), {"slot": "photo", "assetId": asset["id"]} if asset else None
+    visual = {k: v for k, v in (slide.get("visual") or {}).items() if k not in ("signature", "place")}
+    for key, value in (("free", None), ("visual", visual), ("media", hold)):
+        slide.pop(key, None)
+        if value:
+            slide[key] = value
+    closing = "the closing slide holds the ask alone"
+    if doc is None:
+        slide.pop("variant", None)
+        if asset:
+            slide["variant"] = READY.get(slide["type"])
+            if not slide["variant"] or any(slide.get(k) for k in HELD):
+                return None, None, closing if slide["type"] == "cta" else "its page in this look has no room for a photo"
+        return out, None, None
+    out["assets"] = [a for a in out.get("assets") or [] if not asset or a["id"] != asset["id"]] + ([asset] if asset else [])
+    made, report = identity.refit(out, doc, {sid})
+    page = next((row["template"] for row in report["slides"] if row["id"] == sid), None)
+    if page or not asset:
+        return made, page, None
+    if slide["type"] == "cta":
+        return None, None, closing
+    if any(slide.get(k) for k in HELD):
+        return None, None, "its points, sides or figure need the whole page"
+    return None, None, "its words leave no room for a photo: " + next(iter(report["left"][0]["why"].values()), "no page of the look holds one")
+
+
+def cut_out(asset):
+    """A picture of somebody without its ground, by what the head of the file says."""
+    head = base64.b64decode(str((asset or {}).get("ref") or "").partition(",")[2][:4000])
+    if head[1:4] == b"PNG":
+        return head[25] in (4, 6) or b"tRNS" in head
+    return head[8:12] == b"WEBP" and (head[12:16] == b"VP8X" and bool(head[20] & 16) or head[12:16] == b"VP8L" and bool(head[24] & 16))
+
+
+def place(spec, doc, slide):
+    """``(shape, why)``: the shape of photo this slide shows well (wide, tall, square or any), or why it takes none."""
+    if slide.get("type") == "cover":
+        if (spec.get("cover") or {}).get("clip"):
+            return None, "the cover plays a clip"
+        person = person_on(spec)
+        if person and (not doc or doc["cover"]["variant"] == "id-frame" and not cut_out(next((a for a in spec.get("assets") or [] if a["id"] == person), None))):
+            return None, "the creator's own picture fills the cover"
+        return "square" if person else "wide", None
+    wide, tall = (lay(spec, doc, slide["id"], {"id": "photo-try", "tool": PHOTO, "width": w, "height": h}) for w, h in ((1200, 800), (800, 1200)))
+    return (("any" if doc and tall[0] else "wide") if wide[0] else "tall" if tall[0] else None), wide[2]
+
+
+def places(spec, doc):
+    """Every slide a photo can stand on, with its words, and why the others take none."""
+    found, rest = [], []
+    for slide in spec.get("slides") or []:
+        sid = None if slide.get("type") == "cover" else slide["id"]
+        shape, why = place(spec, doc, slide)
+        if not shape:
+            rest.append({"slide": slide["id"], "why": why})
+            continue
+        old = photo_of(spec, sid) or drawing_of(spec, sid)
+        row = {"slide": slide["id"], "title": slide.get("title") or slide.get("headline"), "body": slide.get("body") or slide.get("sub"), "shape": shape,
+               "now": old and "%s: %s" % (old["tool"], old.get("alt"))}
+        found.append({k: v for k, v in row.items() if v})
+    return {"places": found, "rest": rest}
+
+
+def shrink(file, how):
+    """The photo as a browser here makes it: upright, no bigger than a slide needs, and with nothing in it about where it was taken. None without a browser."""
+    try:
+        done = subprocess.run(["node", str(Path(__file__).with_name("pose_image.mjs")), "photo", str(file), json.dumps(how)],
+                              capture_output=True, encoding="utf-8", timeout=90)
+        if done.returncode == 65:
+            raise CSError("E_IMAGE", "no picture a browser can open")
+        return json.loads(done.stdout) if done.returncode == 0 else None
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return None
+
+
+def bare(data, mime):
+    """A photo without what its file tells about the creator: place, day, camera, names. None when the file says it lies on its side."""
+    if mime == "image/jpeg":
+        out, pos = bytearray(data[:2]), 2
+        while data[pos] == 0xFF and data[pos + 1] != 0xDA:
+            size = 2 + struct.unpack_from(">H", data, pos + 2)[0]
+            kind, body = data[pos + 1], data[pos + 4:pos + size]
+            if kind == 0xE1 and body[:6] == b"Exif\0\0":
+                order = "<" if body[6:8] == b"II" else ">"
+                at_ = 6 + struct.unpack_from(order + "I", body, 10)[0]
+                for n in range(struct.unpack_from(order + "H", body, at_)[0]):
+                    tag, _, _, value = struct.unpack_from(order + "HHIH", body, at_ + 2 + 12 * n)
+                    if tag == 0x0112 and value > 1:
+                        return None
+            if not (0xE1 <= kind <= 0xEF or kind == 0xFE) or kind == 0xEE or body.startswith(b"ICC_PROFILE\0"):
+                out += data[pos:pos + size]
+            pos += size
+        return bytes(out) + data[pos:]
+    png = mime == "image/png"
+    out, pos = bytearray(data[:8 if png else 12]), 8 if png else 12
+    while pos + 8 <= len(data):
+        size, kind = struct.unpack_from(">I4s", data, pos) if png else struct.unpack_from("<4sI", data, pos)[::-1]
+        end = pos + 8 + (size + 4 if png else size + size % 2)
+        if kind not in (b"tEXt", b"zTXt", b"iTXt", b"eXIf", b"tIME", b"EXIF", b"XMP "):
+            out += data[pos:end]
+        pos = end
+    if not png:
+        out[4:8] = struct.pack("<I", len(out) - 8)
+        if out[12:16] == b"VP8X":
+            out[20] &= ~0x0C        # no longer says that a place and a day follow
+    return bytes(out)
+
+
+def ready(file, crop, space):
+    """The photo as an asset of the post, or what to change in the file first."""
+    ext, how = file.suffix.lower(), {"crop": crop, "room": space}
+    if not file.is_file():
+        raise FileNotFoundError("no photo here: %s" % file)
+    if ext[1:] not in identity_art.MIME or ext == ".svg":
+        raise CSError("E_IMAGE", "a %s cannot go on a slide" % (ext or "file without a name ending"))
+    made = shrink(file, how)
+    if made is None:
+        try:
+            row, data, _, _ = identity_art.picture(file)
+            data = bare(data, row["mime"]) if file.stat().st_size <= identity_art.CAP else b""
+        except (identity_art.Refusal, struct.error, IndexError) as e:
+            big = file.stat().st_size > identity_art.CAP
+            raise CSError("E_IMAGE", "it is too big: %d KB" % (file.stat().st_size // 1024) if big else "it is no picture a slide can show") from e
+        wide = row["width"] / row["height"]
+        why = ("it lies on its side" if data is None else "it is too big: %d KB" % (len(data) // 1024) if len(data) > AS_IT_IS
+               else "nothing here can cut it: cut the copy" if crop else "the cover has room for one about %s times as wide as it is tall: cut the copy" % space[2]
+               if space and not space[0] <= wide <= space[1] else None)
+        if why:
+            raise CSError("E_IMAGE", why)
+        made = {"ref": "data:%s;base64,%s" % (row["mime"], base64.b64encode(data).decode("ascii")), "mime": row["mime"], "width": row["width"], "height": row["height"],
+                "bytes": len(data), "cut": False}
+    cut = made.pop("cut", False)
+    name = "photo-" + hashlib.sha256(made["ref"].encode()).hexdigest()[:16]
+    return {"id": name, "kind": "image", **made, "aiGenerated": False, "tool": PHOTO, "mirror": "never"}, cut
+
+
+def photo_on(spec, doc, sid, asset):
+    """The photo on the cover or the slide; what stood there leaves. ``(post, page of the look)``."""
+    take_off(spec, sid)
+    page = None
+    if sid:
+        spec, page, why = lay(spec, doc, sid, asset)
+        if why:
+            raise CSError("E_ROOM", "%s: %s" % (sid, why))
+    elif asset:
+        slide = cover_slide(spec)
+        slide["media"] = {"slot": "photo", "assetId": asset["id"], "calmZone": "bottom"}
+        if spec["style"]["presetId"].split("@")[0] == "presence":
+            slide.setdefault("variant", "split")        # its own cover has a small window, and the words beside it no longer fit
+        place = (slide.get("visual") or {}).get("place") or {}
+        place.pop("media", None)        # it was moved for the picture before
+        if not place and slide.get("visual"):
+            slide["visual"].pop("place", None)
+            if not slide["visual"]:
+                del slide["visual"]
+    else:
+        slide = cover_slide(spec)
+        del slide["media"]
+        if slide.get("variant") == "split":
+            del slide["variant"]
+    if asset:
+        spec["assets"] = [a for a in spec.get("assets") or [] if a["id"] != asset["id"]] + [asset]
+        if asset["aiGenerated"]:
+            on_slide(spec, sid)["media"].update(ai=True, calmZone="bottom")
+            spec.setdefault("ext", {}).setdefault("assetChecks", {})[asset["id"]] = {
+                "textChecked": True, "at": publish.now_iso(), "bytesHash": approval.image_hash(asset)}
+    shown = studio_page.asset_ids(spec)
+    for a in [a for a in spec.get("assets") or [] if a.get("tool") == PHOTO and a["id"] not in shown]:
+        spec["assets"].remove(a)
+        ((spec.get("ext") or {}).get("assetChecks") or {}).pop(a["id"], None)
+    return spec, page
+
+
+def put_photo(args, spec, inner, files):
+    """``draw.py photo``: the list of places, or the photo set on one of them."""
+    doc = look_of(spec, brand_file(args, spec))
+    if not args.file:
+        return 0, places(spec, doc)
+    alt = " ".join((args.alt or "").split())
+    if not 1 <= len(alt) <= 120:
+        raise CSError("E_USAGE", "--alt names what the photo shows in one short line (120 letters at most)")
+    sid = inner and inner["id"]
+    try:
+        slide = on_slide(spec, sid)
+        shape, why = place(spec, doc, slide)        # its words first: they decide before anybody cuts a photo
+        if not shape:
+            raise CSError("E_ROOM", "%s: %s" % (slide["id"], why))
+        asset, cut = ready(args.file.resolve(), args.crop, room(spec, sid))
+        asset.update(alt=alt, aiGenerated=bool(args.ai))
+
+        def change(s):
+            made, page = photo_on(s, doc, sid, asset)
+            if made is not s:
+                s.clear()
+                s.update(made)
+            soft = "it is only %d px wide and will look soft: ask for a bigger one" % asset["width"] if asset["width"] < SOFT else None
+            return {k: v for k, v in {"slide": slide["id"], "asset": asset["id"], "width": asset["width"], "height": asset["height"], "page": page,
+                                      "cut": cut, "note": soft}.items() if v is not None}
+
+        result = edit(args.spec.resolve(), brand_of(args, spec), change)
+    except CSError as e:
+        if e.code not in ("E_IMAGE", "E_ROOM"):
+            raise
+        return 1, {"error": "photo", "problems": [str(e.message if hasattr(e, "message") else e) + (". " + COPY[0].upper() + COPY[1:] if e.code == "E_IMAGE" else "")]}
+    for f in files:
+        f.unlink(missing_ok=True)
+    return 0, result
+
+
 def edit(file, brand, change):
     """One edit of a post under its lock, with the approvals it undoes."""
     with paths.post_lock(file, wait=3.0):
@@ -511,10 +774,15 @@ def edit(file, brand, change):
         return dict(result, rev=spec["rev"])
 
 
-def brand_of(args, spec):
+def brand_file(args, spec):
     slug = str((spec.get("brand") or {}).get("slug") or "")
     file = args.brand or paths.post_workspace(args.spec) / "brands" / slug / "brand.json"
-    return paths.read_json(file) if (args.brand or slug) and Path(file).is_file() else None
+    return Path(file) if (args.brand or slug) and Path(file).is_file() else None
+
+
+def brand_of(args, spec):
+    file = brand_file(args, spec)
+    return paths.read_json(file) if file else None
 
 
 def run(args):
@@ -525,8 +793,18 @@ def run(args):
         raise CSError("E_USAGE", "--slide needs an inner slide of the post, not " + args.slide)
     look, why = setting(spec, args.slide)
     files = [file.parent / "free" / (args.slide + kind) for kind in (".html", ".css")] if inner else []
+    if args.cmd == "photo":
+        return put_photo(args, spec, inner, files)
     if args.cmd == "drop":
+        doc = look_of(spec, brand_file(args, spec)) if photo_of(spec, args.slide) else None
+
         def off(s):
+            if photo_of(s, args.slide):
+                made, _ = photo_on(s, doc, args.slide, None)
+                if made is not s:
+                    s.clear()
+                    s.update(made)
+                return {"dropped": True}
             dropped = take_off(s, args.slide)
             if dropped and inner:       # its page shows a picture that is gone
                 slide = next(x for x in s["slides"] if x["id"] == args.slide)
@@ -574,6 +852,13 @@ def run(args):
     return 0, result
 
 
+def percent(value):
+    left, top, width, height = part = [float(v) / 100 for v in value.split(",")]
+    if min(left, top) < 0 or min(width, height) < 0.1 or left + width > 1.001 or top + height > 1.001:
+        raise ValueError(value)
+    return part
+
+
 def parser():
     common = argparse.ArgumentParser(add_help=False)
     common.add_argument("--spec", type=Path, required=True, help="the post's spec.json")
@@ -585,8 +870,13 @@ def parser():
     put = commands.add_parser("put", parents=[common], help="check a drawing and set it on the cover or the slide")
     put.add_argument("--file", type=Path, required=True, help="the SVG")
     put.add_argument("--alt", required=True, help="what is drawn, in a few words of the post's language")
-    drop = commands.add_parser("drop", parents=[common], help="take the drawing off")
-    for p in (put, drop):
+    photo = commands.add_parser("photo", parents=[common], help="set a photo of the creator's on the cover or a slide; without --file, the slides that can take one")
+    photo.add_argument("--file", type=Path, help="the photo: a JPG, PNG or WebP")
+    photo.add_argument("--alt", help="what it shows, in a few words of the post's language")
+    photo.add_argument("--crop", type=percent, metavar="L,T,W,H", help="only this part of it: left, top, width and height in percent of the picture")
+    photo.add_argument("--ai", action="store_true", help="an image tool made it, and there is no writing in it")
+    drop = commands.add_parser("drop", parents=[common], help="take the drawing or the photo off")
+    for p in (put, photo, drop):
         p.add_argument("--brand", type=Path, help="brand.json (default: the post's own brand)")
     return root
 

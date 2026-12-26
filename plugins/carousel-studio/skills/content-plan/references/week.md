@@ -59,8 +59,9 @@ A brand without a saved look that sent a logo, a photo or colours: before the fi
 ## 4. One proofread, then the pictures
 
 1. `WEEK brief editor` writes one brief for the whole week. Give its `prompt` to one `cs-arabic-editor`, then `WEEK words --file` with the words.json it wrote. `problems` are lines that need new words: put them there as `to` and run it again. After a VETO rewrite that post, `WEEK build --day wed`, and once more `WEEK brief editor --day wed`.
-2. Choose one thing to draw for each cover, no two alike: something you could point at, in at most four words, that says the topic without its headline (section 2 of carousel-design's `references/drawings.md`).
-3. `WEEK brief art --draw sun="a kettle" --draw tue="an open jar"` writes one brief per post. Give each `prompt` to its own `cs-art-director`, all in one message so that they work side by side. Each one draws, looks, exports its post and describes its pictures.
+2. They sent photos for these posts, or asked what to photograph: section 2 of `week-more.md`, now. A cover with a photo needs no drawing.
+3. Choose one thing to draw for each other cover, no two alike: something you could point at, in at most four words, that says the topic without its headline (section 2 of carousel-design's `references/drawings.md`).
+4. `WEEK brief art --draw sun="a kettle" --draw tue="an open jar"` writes one brief per post. Give each `prompt` to its own `cs-art-director`, all in one message so that they work side by side. Each one draws, looks, exports its post and describes its pictures.
 
 No agents here: be each of them in turn. Read the brief as if you had never seen the words, do all of it, then take the next.
 
@@ -90,7 +91,7 @@ Send `say`, also under their comment. «تمام» approves a post, it never pub
 - «احذف السلايد ده»: `python C/spec_edit.py slide drop s03 --spec F --brand BFILE`; `slide move s05 --after s02`, or `slide add --after s02 --file SLIDE.json` with its `title`, `body` and `bridge`. Read the leading line its notes name beside the slide after it, and take the slide out of W/alt.json, or write the new one's words there.
 - A place or a size («نزّل الرسمة شوية», «ابعد السطر التاني»): the same command with `{"slides":{"s01":{"visual":{"place":{"media":{"y":48,"scale":1.1},"title-2":{"y":26}}}}}}`. Pixels of the canvas, `y` down and `x` right; «شوية» is about 48 for a picture and 26 for words. A part goes by the name of its field (`headline-2` is the second line of the headline, `presenter` the person), and `null` puts it back.
 - «كبّر الكلام»: fewer words on that slide. The type fills the room they leave.
-- A drawing, or a slide marked `free`: sections 3 to 6 of `drawings.md`, `put` again.
+- A drawing, or a slide marked `free`: sections 3 to 6 of `drawings.md`, `put` again. A photo they sent for a place: section 2 of `week-more.md`, from its point 5.
 - «ثبّت الشكل ده»: section 2 of brand-setup's `references/identity.md`, with the week's first post.
 - Another topic in place of a post: `WEEK topics` with that day and `"replace": true`, then from step 2 for that day.
 

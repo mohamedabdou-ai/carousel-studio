@@ -731,6 +731,77 @@ class Posts(WeekCase):
         self.ran.clear()
 
 
+class Shoot(Posts):
+    """What to photograph for a whole week (``week.py shoot``): every photo of the list has a place that takes it, and the posts are whole without them."""
+    LIST = [{"shot": "إيدك وهي بتطحن البن، من قريب", "for": {"sun": "s01", "tue": "s03"}}, {"shot": "كيس البن مفتوح على الترابيزة", "for": {"tue": "s01", "wed": "s04"}},
+            {"shot": "الكنكة على النار", "for": {"wed": "s03"}}]
+
+    def setUp(self):
+        super().setUp()
+        self.answers["draw"] = lambda words: (0, {"places": [{"slide": "s01", "title": "الغلاف", "shape": "wide"}, {"slide": "s03", "title": "اطحن قبل ما تشرب", "shape": "any"},
+                                                             {"slide": "s04", "title": "على نار هادية", "shape": "tall", "now": "drawing: كنكة"}],
+                                                  "rest": [{"slide": "s02", "why": "its points, sides or figure need the whole page"}]}, "")
+
+    def shoot(self, rows=None, *more):
+        return self.call("shoot", *(("--file", self.put(self.root / "shots.json", rows)) if rows is not None else ()), *more)
+
+    def test_the_places_a_photo_can_stand_on(self):
+        code, got, _ = self.shoot()
+        self.assertEqual((code, len(got["problems"])), (1, 4), "the words come first: they say what there is to see")
+        self.assertIn("not written", got["problems"][0]["problem"])
+        self.built()
+        self.call("mark", "--day", "thu", "--status", "posted")
+        code, got, err = self.shoot()
+        self.assertEqual((code, err, [p["day"] for p in got["posts"]]), (0, "", ["sun", "tue", "wed"]), "one that is out needs none")
+        first = got["posts"][0]
+        self.assertEqual((first["title"], first["date"], [p["slide"] for p in first["places"]]), (self.titles[0], "الأحد 27 ديسمبر", ["s01", "s03", "s04"]))
+        self.assertTrue(all("--brand" in w and w[0] == "photo" for w in self.calls("draw")))
+        self.assertEqual([p["day"] for p in self.shoot(None, "--day", "tue")[1]["posts"]], ["tue"])
+
+    def test_the_list_for_the_creator(self):
+        self.built()
+        spec = self.spec(2)
+        spec["slides"].insert(1, dict(spec["slides"][1], id="s07"))      # a slide that was added: the reader counts, the id does not
+        self.put(self.folders[2] / "spec.json", spec)
+        code, got, err = self.shoot(self.LIST)
+        self.assertEqual((code, err), (0, ""), got)
+        self.assertEqual(got["card"].splitlines(), [
+            "3 صور تكفّي أسبوعك:", "",
+            "1. **إيدك وهي بتطحن البن، من قريب** (بالعرض)  ", "   الأحد 27 ديسمبر، الغلاف  ", "   الثلاثاء 29 ديسمبر، سلايد 3",
+            "2. **كيس البن مفتوح على الترابيزة** (مرة بالعرض ومرة بالطول)  ", "   الثلاثاء 29 ديسمبر، الغلاف  ", "   الأربعاء 30 ديسمبر، سلايد 5",
+            "3. **الكنكة على النار**  ", "   الأربعاء 30 ديسمبر، سلايد 4", "",
+            "من غير صور: الخميس 31 ديسمبر.", "",
+            "صوّر في نور النهار، وسيب مكان فاضي حوالين الحاجة. ابعتهم هنا وأنا أحط كل صورة في مكانها. ولو مالحقتش، البوستات بتكمّل من غيرهم."])
+        self.assertTrue(self.shoot(self.LIST[:2])[1]["card"].startswith("صورتين يكفّوا أسبوعك:"))
+        self.assertTrue(self.shoot(self.LIST[:1])[1]["card"].startswith("صورة واحدة تكفّي أسبوعك:"))
+
+    def test_a_photo_without_a_place_is_not_on_the_list(self):
+        self.built()
+        row = lambda shot="الكنكة", **where: {"shot": shot, "for": where}
+        for rows, words in (([row(sun="s02")], "whole page"), ([row(sun="s09")], "no slide s09"), ([row(fri="s01")], "no post"), ([row(sun="s01", tue="s01")], "two covers"),
+                            ([row(sun="s01"), row("كيس", sun="s01")], "photo 1"), ([row("  ", sun="s01")], "shot"), ([row("ا" * 91, sun="s01")], "90"),
+                            ([row(sun="s01"), row("الكنكه", sun="s03")], "same photo"), ([row(str(n) * 9, **{d: s}) for n, (d, s) in enumerate(
+                                [(d, s) for d in ("sun", "tue", "wed") for s in ("s01", "s03", "s04")])], "8")):
+            with self.subTest(words):
+                code, got, _ = self.shoot(rows)
+                self.assertEqual(code, 1, got)
+                self.assertIn(words, json.dumps(got["problems"], ensure_ascii=False))
+        for wrong in ({"shot": "x"}, [], [{"shot": "x"}], [row()], [row(sun=["s01"])], [dict(row(sun="s01"), how="wide")]):
+            self.assertEqual(self.shoot(wrong)[0], 64, wrong)
+
+    def test_every_dialect_says_the_whole_list(self):
+        import week_more
+        self.built()
+        for name, words in week_more.SHOOT["eg"].items():
+            for dialect, others in week_more.SHOOT.items():
+                self.assertEqual(set(others), set(week_more.SHOOT["eg"]), dialect)
+                fields = lambda value: [re.findall(r"\{\w+\}", part) for part in (value if isinstance(value, tuple) else (value,))]
+                self.assertEqual(fields(others[name]), fields(words), (dialect, name))
+        for dialect, start in (("gulf", "3 صور تكفي"), ("levant", "3 صور بيكفّوا"), ("msa-white", "3 صور تكفي"), ("en", "3 photos cover")):
+            self.put(self.brand, {**BRAND, "locale": {**BRAND["locale"], "dialect": dialect}})
+            self.assertTrue(self.shoot(self.LIST)[1]["card"].startswith(start), dialect)
+
+
 class Making(Posts):
     """The posts of an approved week, made together: what one post lacks never holds the others."""
 
@@ -993,6 +1064,41 @@ class Making(Posts):
         self.assertEqual(self.call("build", "--day", "sun")[1]["posts"][0]["signature"], "s03")
         self.put(self.folders[1] / "fill.json", {"edits": {"s04": {"visual": {"signature": True}}}})
         self.assertEqual(self.call("build", "--day", "tue")[1]["posts"][0]["signature"], "s04", "the writer may name it")
+
+    def test_a_slide_with_the_creators_photo_is_not_designed_again(self):
+        photo = {"slot": "photo", "assetId": "photo-1"}
+
+        def write(words):
+            answer = self.write(words)
+            if "--script" in words:
+                file = Path(words[words.index("--out") + 1]) / "spec.json"
+                spec = json.loads(file.read_text(encoding="utf-8"))
+                for slide in spec["slides"][1:-1]:
+                    slide.update(title="عنوان", body="كلام")
+                self.put(file, spec)
+            return answer
+
+        self.answers["script_to_spec"] = write
+        self.assertEqual(self.call("build", "--day", "sun")[1]["posts"][0]["signature"], "s03")
+        for hand, taken in (("s03", "s04"), (None, "s03")):     # beside the slide made by hand, and in its place
+            spec = self.spec(0)
+            for slide in spec["slides"]:
+                slide.pop("media", None)
+                slide["visual"] = {"signature": True} if slide["id"] == hand else {}
+                if slide["id"] == taken:
+                    slide["media"] = photo
+            self.put(self.folders[0] / "spec.json", spec)
+            self.ran.clear()
+            row = self.call("build", "--day", "sun")[1]["posts"][0]
+            self.assertEqual(row.get("signature"), hand)
+            (compiled,) = self.calls("identity", "compile")
+            self.assertNotIn("--signature", compiled, "nobody asked for another slide by hand")
+        self.put(self.brand, {**BRAND, "ext": {"styleChoice": "notebook"}})
+        self.assertEqual(self.call("build")[1]["posts"][0]["toDraw"], ["s02", "s04", "s05"])
+        self.read_by_editor()
+        self.answers["draw"] = lambda words: (0, {"needed": "--slide" in words, "slide": words[-1]}, "")
+        (brief,) = self.call("brief", "art", "--day", "sun")[1]["briefs"]
+        self.assertIn("By hand: s02 s04 s05\n", Path(brief["file"]).read_text(encoding="utf-8"))
 
     def test_a_guessed_icon_says_which_name_was_not_found(self):
         self.answers["identity"] = lambda words: (0, {"pages": [], "guessed": [{"id": "s02", "icon": "scissors"}, {"id": "s03", "icon": "mail", "at": "sides.1"},

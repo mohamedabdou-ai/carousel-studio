@@ -12,3 +12,15 @@ What people write to them becomes a list of questions, each with how often it ca
 4. Their yes: the same command with `--keep`, then `say`. The questions are then the first in the `pool` of the next week. `full` lists those that found no room among the 30 the brand holds: ask which older ones may go. They want a post on one of them now: that is a single post (carousel-create) with the question as its topic.
 
 A question says what people want to know, never what is true. The answer comes from the creator or from a source.
+
+## 2. «أصوّر إيه يكفّينا الأسبوع؟»
+
+A short list of photos they take in one go, each with its place in the week's posts. The posts are whole without them, so nothing waits: send the list and go on with the week.
+
+1. The words come first, because they say what there is to see. No open week: `week.md` from its step 1. Words not written yet: its steps 2 and 3, then this.
+2. `WEEK shoot` lists the slides that can take a photo, with their words. `shape` is how a photo stands there: `wide`, `tall`, `square` beside the creator's own picture, or `any`. `now` is what is there already.
+3. Choose 3 to 8 photos, fewer for a week of one or two posts. Each is something they own or do, that can be photographed where they work and that shows what its slide says: hands at the work, the product open, the tool beside the thing it is for. The covers first. One photo may serve two days, never two covers. A «قبل وبعد» only of a job they really did. No customer's face, no address, no papers.
+4. `WEEK shoot --file S.json` (its form: `WEEK --help`). `shot` says in their dialect, in one line, what is in the picture and from how near. Send `card`.
+5. The photos come, for this list or on their own. Open each one: is it sharp, upright, and does it show what its slide says? One that does not: say so in one line, and ask for that one again. Then `python D/draw.py photo --spec F --brand BFILE --slide s03 --file PHOTO --alt "إيد بتخرم اللوح"`, without `--slide` for the cover. `--crop 10,0,80,60` keeps a part of it (left, top, width, height in percent): for a thing that stands far from the middle, or something at the edge that nobody should see. It leaves out what the file says about place and day. `problems` say what to change in the file first; a phone's HEIC needs a JPG copy. `python D/draw.py drop --spec F --brand BFILE --slide s03` takes it off.
+6. Look at each slide that got one, as section 3 of `week-art.md` says: the thing itself is seen, and no word stands on it. Two neighbours with a wide photo look alike: move one.
+7. Before the pictures were made: `WEEK brief art` leaves these slides alone. After it: correct their words in W/alt.json, then `WEEK export` and `WEEK check` with `--day`. A post they saw already goes on the page once more, like any change.

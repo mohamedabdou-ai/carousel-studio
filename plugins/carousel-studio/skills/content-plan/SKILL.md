@@ -1,7 +1,7 @@
 ---
 name: content-plan
 user-invocable: false
-description: "Makes a whole week of Arabic Instagram posts from one message (topics approved once, every post finished, one page to review them, each published on its own day), counts what people ask in the messages they send, or only plans a week or month from a brand’s pillars, intent mix and occasions. Use اعمل محتوى الأسبوع، جهّزلي بوستات الأسبوع، سوّ لي محتوى الأسبوع، بدّي بوستات الأسبوع، كمّل الأسبوع، انشر بوست الأحد، خد الرسايل دي وقولي الناس محتاجة تعرف إيه، make this week’s posts; خطة محتوى، أفكار محتوى للأسبوع/الشهر، جدول نشر، أبي خطة شهر، بدّي خطة محتوى, weekly content plan, monthly calendar. Not for one topic’s angles (content-angles), a single post, slide design or publishing a post that has no day in a week."
+description: "Makes a whole week of Arabic Instagram posts from one message (topics approved once, every post finished, one page to review them, each published on its own day), counts what people ask in the messages they send, lists what to photograph for the week, or only plans a week or month from a brand’s pillars, intent mix and occasions. Use اعمل محتوى الأسبوع، جهّزلي بوستات الأسبوع، سوّ لي محتوى الأسبوع، بدّي بوستات الأسبوع، كمّل الأسبوع، انشر بوست الأحد، خد الرسايل دي وقولي الناس محتاجة تعرف إيه، أصوّر إيه للأسبوع، make this week’s posts; خطة محتوى، أفكار محتوى للأسبوع/الشهر، جدول نشر، أبي خطة شهر، بدّي خطة محتوى, weekly content plan, monthly calendar. Not for one topic’s angles (content-angles), a single post, slide design or publishing a post that has no day in a week."
 ---
 
 # Content plan
@@ -10,6 +10,7 @@ description: "Makes a whole week of Arabic Instagram posts from one message (top
 |---|---|
 | «اعمل محتوى الأسبوع», «جهّزلي بوستات الأسبوع», «سوّ لي محتوى الأسبوع», «بدّي بوستات الأسبوع», "make this week's posts" · «كمّل الأسبوع» · «انشر بوست الأحد» · an answer, pasted or a comment on the page, that starts «ردّي على محتوى الأسبوع» | The posts themselves. Read `references/week.md` and follow it from the step it names; nothing below applies |
 | Messages people sent them, with «الناس محتاجة تعرف إيه أكتر؟», «بيسألوا عن إيه؟» | `references/week-more.md`, section 1 |
+| «أصوّر إيه يكفّينا الأسبوع؟», or photos of theirs for the week's posts | `references/week-more.md`, section 2 |
 | «خطة الأسبوع», «أفكار محتوى للأسبوع», «خطة الشهر», «جدول نشر» | A plan: dates and ideas, no posts. This page |
 
 You turn a brand, a goal and a posting rhythm into **`plan-YYYY-MM.json`**: dated slots, each with a pillar, an intent (save, send, reach, sell), a suggested architecture, hook family and call to action, and an occasion where one applies. A slot starts a post: «اعمله دلوقتي» hands it to `carousel-create`. The plan is a scaffold that rotates sensibly; you and the user then angle each slot.
@@ -46,6 +47,6 @@ You turn a brand, a goal and a posting rhythm into **`plan-YYYY-MM.json`**: date
 | «غيّر الخطة» | edit the file, re-lint, show only what changed |
 
 ## References (read only what the step needs)
-`references/week.md` a week of finished posts, from the topics to «انشر» · `references/week-more.md` what people ask in their messages · `references/pillars.md` choosing pillars and the idea bank · `references/cadence.md` posts per week, days, hours, series, Ramadan timing · `references/intent-mix.md` goal mixes, intents, families, architectures, rotation rules · `references/occasion-rules.md` windows, ±1d, packs, tones and sensitivities per occasion.
+`references/week.md` a week of finished posts, from the topics to «انشر» · `references/week-more.md` what people ask in their messages, and what to photograph · `references/pillars.md` choosing pillars and the idea bank · `references/cadence.md` posts per week, days, hours, series, Ramadan timing · `references/intent-mix.md` goal mixes, intents, families, architectures, rotation rules · `references/occasion-rules.md` windows, ±1d, packs, tones and sensitivities per occasion.
 
 Failure modes: a date outside the data (2026–2028) → say the calendar ends and plan without occasions; an unknown country code → region-wide occasions only; `plan.py` missing `_cs` → the skill folder was copied incompletely, reinstall the plugin.

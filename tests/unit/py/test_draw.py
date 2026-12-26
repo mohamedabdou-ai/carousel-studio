@@ -1,4 +1,4 @@
-"""A drawing for the cover: what Claude is told to draw with, what is refused, and what lands on the post.
+"""A drawing or a photo for the cover: what Claude is told to draw with, what is refused, and what lands on the post.
 
 Run: python -m unittest discover -s tests/unit/py -p "test_draw.py"
 """
@@ -8,8 +8,10 @@ import contextlib
 import copy
 import io
 import json
+import struct
 import tempfile
 import unittest
+import zlib
 from pathlib import Path
 
 import b7_support as support
@@ -45,7 +47,7 @@ def post(variant="id-stage", kind=None, radius=4, outline=4, **cover):
     return spec
 
 
-class Drawing(unittest.TestCase):
+class Case(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
@@ -85,6 +87,8 @@ class Drawing(unittest.TestCase):
                '<rect x="20" y="40" width="280" height="70" fill="@paper" stroke="@line" stroke-width="12"/></g>')
         return self.svg(mug % (40, "main") + mug % (470, "mainDark"))
 
+
+class Drawing(Case):
     # -- the brief ------------------------------------------------------
 
     def test_brief_names_the_creators_colours_and_the_room(self):
@@ -306,6 +310,232 @@ class Drawing(unittest.TestCase):
         x, y = tool.at(turned, 10, 0)
         self.assertAlmostEqual(x, 100)
         self.assertAlmostEqual(y, 10)
+
+
+def part(marker, body):
+    return b"\xff" + bytes([marker]) + struct.pack(">H", len(body) + 2) + body
+
+
+def jpeg(w=1200, h=800, turned=1, fill=2000):
+    """A photo as a phone saves it: its file says where and with what it was taken, and which side is up."""
+    exif = b"Exif\0\0MM\0*\0\0\0\x08\0\x02" + struct.pack(">HHIHH", 0x0112, 3, 1, turned, 0) + struct.pack(">HHII", 0x8825, 4, 1, 26) + b"\0\0\0\0GPS 30.04N 31.23E"
+    return (b"\xff\xd8" + part(0xE0, b"JFIF\0\1\1\0\0\1\0\1\0\0") + part(0xE1, exif) + part(0xE2, b"ICC_PROFILE\0\1\1colours") + part(0xED, b"Photoshop 3.0\0a name") + part(0xFE, b"a remark")
+            + part(0xC0, struct.pack(">BHHB", 8, h, w, 3) + b"\1\x22\0\2\x11\1\3\x11\1") + part(0xDA, b"\3\1\0\2\x11\3\x11\0\x3f\0") + b"\x55" * fill + b"\xff\xd9")
+
+
+def png(w=900, h=600, kind=0):
+    chunk = lambda kind, body: struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body))
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, kind, 0, 0, 0)) + chunk(b"tEXt", b"Author\0a name") + chunk(b"eXIf", b"MM GPS")
+            + chunk(b"IDAT", zlib.compress(bytes(w * (4 if kind else 1) + 1) * h)) + chunk(b"IEND", b""))
+
+
+class Photo(Case):
+    """The creator's own photo on a cover or a slide. A browser makes it smaller; here one that only answers, or none."""
+
+    def setUp(self):
+        super().setUp()
+        self.asked, self.browser = [], lambda how: {"ref": "data:image/webp;base64,UklGRg==", "mime": "image/webp", "width": 1600, "height": 1000, "bytes": 4, "cut": False}
+        old, tool.shrink = tool.shrink, lambda file, how: (self.asked.append(how), self.browser and self.browser(how))[1]
+        self.addCleanup(setattr, tool, "shrink", old)
+
+    def picture(self, data=None, name="shop.jpg"):
+        file = self.root / name
+        file.write_bytes(data or jpeg())
+        return file
+
+    def photo(self, *args, data=None, name="shop.jpg", alt="ورشة وفيها ترابيزة"):
+        return self.call("photo", "--spec", self.file, "--file", self.picture(data, name), "--alt", alt, *args)
+
+    def tall(self, how):
+        return {"ref": "data:image/webp;base64,UklGRg==", "mime": "image/webp", "width": 1200, "height": 1600, "bytes": 4, "cut": False}
+
+    def now(self, sid="s01"):
+        spec = json.loads(self.file.read_text(encoding="utf-8"))
+        return spec, next(s for s in spec["slides"] if s["id"] == sid)
+
+    def test_without_a_file_it_lists_the_places(self):
+        self.write(post())
+        code, res, err = self.call("photo", "--spec", self.file)
+        self.assertEqual(code, 0, err)
+        places = {p["slide"]: p for p in res["places"]}
+        self.assertEqual(places["s01"]["shape"], "wide")
+        self.assertIn("بتموّت", places["s01"]["title"])
+        self.assertEqual({p["shape"] for k, p in places.items() if k != "s01"}, {"any"})
+        self.assertTrue({"s03", "s05", "s06", "s07"} <= set(places), places)
+        self.assertEqual([r["slide"] for r in res["rest"]], ["s08"])
+        self.assertIn("closing", res["rest"][0]["why"])
+        # Beside a person it is the small thing in a square; points keep their page.
+        spec = self.write(post(kind="person"))
+        spec["slides"][3].update(body="", items=[{"title": "أ"}, {"title": "ب"}])
+        spec["slides"][4]["title"] = "عنوان طويل جدًا " * 5
+        res = (self.write(spec), self.call("photo", "--spec", self.file))[1][1]
+        self.assertEqual(res["places"][0]["shape"], "square")
+        why = {r["slide"]: r["why"] for r in res["rest"]}
+        self.assertIn("points", why["s04"])
+        self.assertIn("title", why["s05"])
+
+    def test_a_photo_on_the_cover_takes_the_place_of_the_drawing(self):
+        spec = self.write(post())
+        self.call("put", "--spec", self.file, "--file", self.cups(), "--alt", "كوبايتين")
+        spec, cover = self.now()
+        self.assertIn("draw-", cover["media"]["assetId"])
+        cover.setdefault("visual", {})["place"] = {"media": {"y": 48}, "headline": {"y": 10}}
+        self.write(spec)
+        code, res, err = self.photo()
+        self.assertEqual(code, 0, err)
+        spec, cover = self.now()
+        (asset,) = spec["assets"]
+        self.assertRegex(asset["id"], "^photo-[0-9a-f]{16}$")
+        self.assertEqual((res["slide"], res["asset"], cover["media"]["assetId"]), ("s01", asset["id"], asset["id"]))
+        self.assertEqual((asset["tool"], asset["aiGenerated"], asset["mirror"], asset["alt"], asset["width"]), ("photo", False, "never", "ورشة وفيها ترابيزة", 1600))
+        self.assertEqual(cover["visual"]["place"], {"headline": {"y": 10}})
+        self.assertNotIn("assetChecks", spec.get("ext") or {})
+        self.assertEqual(self.asked, [{"crop": None, "room": [1.25, 2.2, 1.6]}])
+        # The post has a picture now: no drawing. Taken off, a drawing may come back.
+        self.assertFalse(self.call("brief", "--spec", self.file)[1]["needed"])
+        self.assertTrue(self.call("drop", "--spec", self.file)[1]["dropped"])
+        spec, cover = self.now()
+        self.assertEqual((spec["assets"], cover.get("media")), ([], None))
+        self.assertTrue(self.call("brief", "--spec", self.file)[1]["needed"])
+
+    def test_the_part_that_is_shown(self):
+        for variant, kind, room in (("id-stage", None, [1.25, 2.2, 1.6]), ("id-frame", None, None), ("id-stage", "person", [0.75, 1.35, 1]), ("id-band", "person", [0.75, 1.35, 1])):
+            self.write(post(variant, kind))
+            self.photo()
+            self.assertEqual(self.asked.pop()["room"], room, (variant, kind))
+        self.photo("--crop", "10,0,80,50")
+        self.assertEqual(self.asked.pop()["crop"], [0.1, 0, 0.8, 0.5])
+        for wrong in ("10,0,95,50", "0,0,0,50", "a,b,c,d", "1,2,3"):
+            with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit, msg=wrong):
+                self.photo("--crop", wrong)
+        self.assertEqual(self.asked, [])
+
+    def test_a_picture_of_the_creator_on_the_cover(self):
+        """Cut out, they leave room beside them; with its ground their picture fills the frame, and another one would hide their face."""
+        for variant, data, takes in (("id-frame", png(kind=6), True), ("id-frame", png(), False), ("id-frame", jpeg(), False), ("id-band", jpeg(), True)):
+            spec = post(variant, "person")
+            spec["assets"] = [{"id": "im-1", "kind": "image", "aiGenerated": False, "ref": "data:image/x;base64," + base64.b64encode(data).decode()}]
+            self.write(spec)
+            res = self.call("photo", "--spec", self.file)[1]
+            self.assertEqual(("s01" in {p["slide"] for p in res["places"]}, self.photo()[0]), (takes, 0 if takes else 1), (variant, data[:4], res))
+
+    def test_a_photo_inside_brings_its_page_in_the_look(self):
+        for browser, page in ((self.browser, "photo-a"), (self.tall, "photo-b")):
+            art, spec = self.cups(), post()
+            spec["slides"][2].update(body="كبّر الخط واقطع الجملة.", visual={"signature": True, "place": {"title": {"y": 9}}})
+            self.write(spec)
+            self.call("put", "--spec", self.file, "--slide", "s03", "--file", art, "--alt", "كوبايتين")
+            files = [self.file.parent / "free" / ("s03" + kind) for kind in (".html", ".css")]
+            self.assertTrue(files[0].is_file())
+            self.browser = browser
+            code, res, err = self.photo("--slide", "s03")
+            self.assertEqual((code, res.get("page")), (0, page), (res, err))
+            spec, slide = self.now("s03")
+            self.assertEqual([a["id"] for a in spec["assets"]], [res["asset"]])
+            self.assertIn('data-picture="%s"' % res["asset"], slide["free"]["html"])
+            self.assertTrue(slide["free"]["from"].startswith(page))
+            self.assertFalse({"signature", "place"} & set(slide.get("visual") or {}), slide)
+            self.assertFalse(any(f.exists() for f in files))
+            self.assertEqual(self.asked.pop()["room"], None)
+            self.assertFalse(self.call("brief", "--spec", self.file, "--slide", "s03")[1]["needed"])
+            again = tool.identity.compile_post(spec, spec["style"]["identity"])[0]
+            self.assertTrue(next(s for s in again["slides"] if s["id"] == "s03")["free"]["from"].startswith(page), "the whole post laid again, after other words, shows it the same way")
+            # Taken off, the slide gets a page of the look without a picture.
+            self.assertTrue(self.call("drop", "--spec", self.file, "--slide", "s03")[1]["dropped"])
+            spec, slide = self.now("s03")
+            self.assertEqual((spec["assets"], slide.get("media")), ([], None))
+            self.assertNotIn("data-picture", slide["free"]["html"])
+
+    def test_a_slide_whose_words_leave_no_room_stays_as_it_is(self):
+        spec = post()
+        spec["slides"][3].update(body="", items=[{"title": "أ"}, {"title": "ب"}])
+        self.write(spec)
+        before = self.file.read_bytes()
+        for sid in ("s04", "s08"):
+            code, res, _ = self.photo("--slide", sid)
+            self.assertEqual(code, 1, res)
+            self.assertIn(sid, res["problems"][0])
+        self.assertEqual(self.photo("--slide", "s11")[0], 64)
+        self.assertEqual((self.file.read_bytes(), self.asked), (before, []))
+
+    def test_one_photo_on_two_slides_stays_until_it_leaves_both(self):
+        self.write(post())
+        for more in ((), ("--slide", "s03")):
+            self.assertEqual(self.photo(*more)[0], 0)
+        self.assertEqual(len(self.now()[0]["assets"]), 1)
+        self.call("drop", "--spec", self.file)
+        self.assertEqual(len(self.now()[0]["assets"]), 1)
+        self.call("drop", "--spec", self.file, "--slide", "s03")
+        self.assertEqual(self.now()[0]["assets"], [])
+
+    def test_without_a_browser_a_small_upright_photo_goes_in_and_tells_nothing(self):
+        import base64
+
+        self.browser = None
+        for name, data in (("a.jpg", jpeg()), ("a.png", png())):
+            self.write(post())
+            code, res, err = self.photo(name=name, data=data)
+            self.assertEqual(code, 0, (res, err))
+            kept = base64.b64decode(self.now()[0]["assets"][0]["ref"].partition(",")[2])
+            for word in (b"GPS", b"a name", b"a remark"):
+                self.assertIn(word, data + b"a remark")
+                self.assertNotIn(word, kept, name)
+            self.assertEqual(kept[-2:], data[-2:])
+            self.assertEqual(tool.publish.jpeg_info(kept) and b"ICC_PROFILE" in kept, name == "a.jpg" or None)
+        self.write(post())
+        before = self.file.read_bytes()
+        for name, data, more, word in (("a.jpg", jpeg(turned=6), (), "side"), ("a.jpg", jpeg(fill=700_000), (), "KB"), ("a.jpg", jpeg(800, 1200), (), "1.6"),
+                                       ("a.jpg", jpeg(), ("--crop", "0,0,50,50"), "cut"), ("a.heic", b"ftypheic", (), "heic"), ("a.jpg", b"\xff\xd8 broken", (), "picture")):
+            code, res, _ = self.photo(*more, name=name, data=data)
+            self.assertEqual((code, len(res["problems"])), (1, 1), (name, res))
+            self.assertIn(word, res["problems"][0])
+            self.assertIn("1600 px", res["problems"][0])
+        self.assertEqual(self.file.read_bytes(), before)
+        self.assertEqual(self.photo("--slide", "s03", data=jpeg(800, 1200))[0], 0)      # inside there is room for every shape
+
+    def test_a_ready_look_shows_it_big_over_short_words(self):
+        spec = post()
+        spec["style"] = {"presetId": "creator@1.0"}
+        spec["slides"][2].update(type="step")
+        self.write(spec)
+        spec["slides"][3].update(body="", items=[{"title": "أ"}, {"title": "ب"}])
+        spec["slides"][4]["type"] = "setup"
+        self.write(spec)
+        res = self.call("photo", "--spec", self.file)[1]
+        self.assertEqual({p["slide"]: p["shape"] for p in res["places"]}, dict.fromkeys(("s01", "s02", "s03", "s06", "s07"), "wide"))
+        self.assertEqual(self.photo("--slide", "s03")[0], 0)
+        self.assertEqual(self.photo()[0], 0)
+        self.assertEqual([how["room"] for how in self.asked], [None, None])
+        slide = self.now("s03")[1]
+        self.assertEqual((slide["variant"], "free" in slide), ("media", False))
+        self.call("drop", "--spec", self.file, "--slide", "s03")
+        self.assertFalse({"variant", "media"} & set(self.now("s03")[1]))
+        self.assertEqual(self.photo("--slide", "s04")[0], 1)
+        self.photo("--slide", "s06")
+        self.assertEqual(self.now("s06")[1]["variant"], "base")
+        # The cover of one look has only a small window for it: there it stands across. With the creator on that cover there is no room.
+        spec["style"]["presetId"] = "presence@1.0"
+        self.write(spec)
+        self.photo()
+        self.assertEqual(self.now()[1]["variant"], "split")
+        self.call("drop", "--spec", self.file)
+        self.assertNotIn("variant", self.now()[1])
+        spec["cover"]["presenter"] = {"assetId": "im-1"}
+        self.write(spec)
+        code, res, _ = self.photo()
+        self.assertEqual((code, "fills the cover" in res["problems"][0]), (1, True), res)
+
+    def test_a_small_one_is_said_and_a_made_one_asks_for_the_label(self):
+        self.write(post())
+        self.assertNotIn("note", self.photo()[1])
+        self.browser = lambda how: {"ref": "data:image/webp;base64,UklGRg==", "mime": "image/webp", "width": 480, "height": 300, "bytes": 4, "cut": True}
+        res = self.photo("--ai")[1]
+        self.assertIn("480", res["note"])
+        self.assertTrue(res["cut"])
+        spec, cover = self.now()
+        self.assertTrue(spec["assets"][0]["aiGenerated"] and cover["media"]["ai"])
+        self.assertTrue(spec["ext"]["assetChecks"][res["asset"]]["textChecked"])
+        self.assertTrue(tool.publish.needs_ai_label(spec))
 
 
 class Label(unittest.TestCase):

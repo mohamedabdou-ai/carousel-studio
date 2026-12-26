@@ -1,5 +1,5 @@
-"""week_more.py - what a creator brings to a week besides its topics: the messages people send them (week.py asked). A part of week.py, not a
-command of its own.
+"""week_more.py - what a creator brings to a week besides its topics: the messages people send them (week.py asked) and photos of their own
+(week.py shoot). A part of week.py, not a command of its own.
 
 The messages are other people's. They are counted, and one of each kind is quoted back to the creator; no file keeps them, and no error repeats them.
 """
@@ -8,6 +8,8 @@ from __future__ import annotations
 import json
 import re
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
+from datetime import date
 from pathlib import Path
 
 from _cs import text as cstext
@@ -19,6 +21,7 @@ LISTED, ALSO = 7, 5             # the questions of a card: with an example, and 
 NAMES = 12
 QUESTION, EXAMPLE = 120, 90     # letters
 FAQ = 30                        # audience.faq of the brand
+SHOTS, SHOT = 8, 90             # photos of one list, more is no longer one sitting; letters of what one shows
 
 # What the creator reads. "many" is one message, two, three to ten, and more.
 ASKED = {
@@ -42,6 +45,25 @@ ASKED = {
                have="You have a post on it: “{title}”, {date}", also="Also: {list}", start="I’d start with “{question}”, the most asked one without a post.",
                keep="Keep them for your next topics?", covered="You already have a post on each of these.",
                kept="Saved. Say “make this week’s posts” and I’ll look at them first.", many=("1 message", "2 messages", "{n} messages", "{n} messages")),
+}
+
+# "head" is one photo, two, and more.
+SHOOT = {
+    "eg": dict(head=("صورة واحدة تكفّي أسبوعك:", "صورتين يكفّوا أسبوعك:", "{n} صور تكفّي أسبوعك:"), wide="بالعرض", tall="بالطول", both="مرة بالعرض ومرة بالطول",
+               cover="{day}، الغلاف", slide="{day}، سلايد {n}", without="من غير صور: {days}.", tip="صوّر في نور النهار، وسيب مكان فاضي حوالين الحاجة.",
+               send="ابعتهم هنا وأنا أحط كل صورة في مكانها. ولو مالحقتش، البوستات بتكمّل من غيرهم."),
+    "gulf": dict(head=("صورة وحدة تكفي أسبوعك:", "صورتين تكفي أسبوعك:", "{n} صور تكفي أسبوعك:"), wide="بالعرض", tall="بالطول", both="مرة بالعرض ومرة بالطول",
+                 cover="{day}، الغلاف", slide="{day}، سلايد {n}", without="بدون صور: {days}.", tip="صوّر في نور النهار، وخلّ مكان فاضي حول الشي.",
+                 send="أرسلها هنا وأنا أحط كل صورة في مكانها. وإذا ما لحقت، المنشورات تكمل بدونها."),
+    "levant": dict(head=("صورة وحدة بتكفّي أسبوعك:", "صورتين بيكفّوا أسبوعك:", "{n} صور بيكفّوا أسبوعك:"), wide="بالعرض", tall="بالطول", both="مرة بالعرض ومرة بالطول",
+                   cover="{day}، الغلاف", slide="{day}، سلايد {n}", without="بلا صور: {days}.", tip="صوّر بضو النهار، واترك مكان فاضي حوالين الشي.",
+                   send="ابعتهم لهون وأنا بحط كل صورة بمكانها. وإذا ما لحقت، البوستات بتكمّل بلاهم."),
+    "msa-white": dict(head=("صورة واحدة تكفي أسبوعك:", "صورتان تكفيان أسبوعك:", "{n} صور تكفي أسبوعك:"), wide="بالعرض", tall="بالطول", both="مرة بالعرض ومرة بالطول",
+                      cover="{day}، الغلاف", slide="{day}، شريحة {n}", without="بلا صور: {days}.", tip="صوّر في ضوء النهار، واترك مساحة فارغة حول الشيء.",
+                      send="أرسلها هنا وسأضع كل صورة في مكانها. وإن لم يتسع وقتك، فالمنشورات تكتمل من دونها."),
+    "en": dict(head=("One photo covers your week:", "Two photos cover your week:", "{n} photos cover your week:"), wide="landscape", tall="portrait",
+               both="once in landscape, once in portrait", cover="{day}, cover", slide="{day}, slide {n}", without="No photo: {days}.",
+               tip="Shoot in daylight, with some empty space around the subject.", send="Send them here and I’ll put each one in its place. If you don’t get to it, the posts go on without them."),
 }
 
 DIGITS = {first + i: str(i) for first in (0x660, 0x6F0) for i in range(10)}
@@ -199,8 +221,87 @@ def asked(week, args) -> tuple[int, dict]:
     return 0, {"card": card(week, groups, texts, older, posts)}
 
 
+# ------------------------------------------------------------------ what to photograph
+def places(week, slot: dict) -> dict:
+    """Where a photo of theirs can stand in one post: {"day", "date", "title", "places"}, and under "why" what keeps one off its other slides."""
+    spec = week.post(slot) / "spec.json"
+    if not spec.is_file():
+        return {"problem": "its words are not written yet, and they say what there is to photograph; --day names the posts that have theirs"}
+    code, out, why = week.tool("carousel-design", "draw", "photo", "--spec", spec, "--brand", week.file)
+    if code or "places" not in out:
+        return {"problem": why or f"draw.py ended with {code}"}
+    order = [s["id"] for s in P.read_json_file(spec, "post")["slides"]]
+    return {"day": P.weekday_code(date.fromisoformat(slot["date"])), "date": week.day(slot["date"]), "title": flat(slot["title"]), "places": out["places"],
+            "why": {r["slide"]: r["why"] for r in out.get("rest") or []}, "order": order}
+
+
+def read_shots(data, posts: dict[str, dict]) -> tuple[list[tuple], list[dict]]:
+    """(what it shows, [(day, slide, shape)]) for each photo of the list, and what is wrong with them: each has a place that takes it, and no place has two."""
+    if not (isinstance(data, list) and data and all(isinstance(s, dict) and set(s) == {"shot", "for"} and isinstance(s["for"], dict) and s["for"]
+                                                    and all(isinstance(v, str) for v in s["for"].values()) for s in data)):
+        raise P.Fail("E_USAGE", 'the list must be [{"shot": what the photo shows, "for": {"sun": "s01", "thu": "s03"}}]', P.EXIT_USAGE)
+    shots, wrong, taken, seen = [], [], {}, {}
+    if len(data) > SHOTS:
+        wrong.append({"slot": "list", "problem": f"{len(data)} photos are no longer one sitting: {SHOTS} at most, and one photo may serve several days"})
+    for n, row in enumerate(data, 1):
+        shot, at = flat(row["shot"]).rstrip("."), []
+        key = cstext.skeleton(shot)
+        problems = [] if shot else ['needs its "shot": what the photo shows']
+        problems += [f"its shot is longer than {SHOT} letters"] if len(shot) > SHOT else []
+        problems += [f"is the same photo as {seen[key]}: name both days in one"] if key in seen else []
+        seen.setdefault(key, n)
+        for day, sid in row["for"].items():
+            post = posts.get(day)
+            found = next((p for p in (post or {}).get("places", []) if p["slide"] == sid), None)
+            if not post:
+                problems.append(f"no post on {day}")
+            elif not found:
+                problems.append(f"{day} {sid}: {post['why'][sid]}" if sid in post["why"] else f"{day} has no slide {sid}")
+            elif (day, sid) in taken:
+                problems.append(f"{day} {sid} has photo {taken[day, sid]} already")
+            else:
+                taken[day, sid] = n
+                at.append((day, sid, found["shape"]))
+        if sum(posts[day]["order"][0] == sid for day, sid, _ in at) > 1:
+            problems.append("is on two covers: each cover of the week shows a photo of its own")
+        wrong += [{"slot": f"photo {n}", "problem": p} for p in problems]
+        shots.append((shot, at))
+    return shots, wrong
+
+
+def shot_card(week, shots: list[tuple], posts: dict[str, dict]) -> str:
+    w = SHOOT.get(week.dialect, SHOOT["eg"])
+    lines, used = [w["head"][min(len(shots), 3) - 1].format(n=len(shots)), ""], set()
+    for n, (shot, at) in enumerate(shots, 1):
+        ways = {shape for _, _, shape in at} & {"wide", "tall"}
+        rows = [f"{n}. **{shot}**" + (f" ({w['both' if len(ways) > 1 else ways.pop()]})" if ways else "")]
+        for day, sid, _ in sorted(at, key=lambda place: list(posts).index(place[0])):
+            place = posts[day]["order"].index(sid)
+            rows.append("   " + w["slide" if place else "cover"].format(day=posts[day]["date"], n=place + 1))
+            used.add(day)
+        lines += [row + "  " for row in rows[:-1]] + rows[-1:]
+    without = [post["date"] for day, post in posts.items() if day not in used]
+    if without:
+        lines += ["", w["without"].format(days=", ".join(without) if week.lang == "en" else "، ".join(without))]
+    return cstext.convert_digits("\n".join([*lines, "", w["tip"] + " " + w["send"]]), week.digits)
+
+
+def shoot(week, slots: list[dict], args) -> tuple[int, dict]:
+    """Without --file the slides of the week's posts a photo of theirs can stand on; with it the card of the photos to take."""
+    with ThreadPoolExecutor(max_workers=len(slots)) as pool:
+        found = list(pool.map(lambda slot: places(week, slot), slots))
+    wrong = [{"slot": slot["id"], "problem": post["problem"]} for slot, post in zip(slots, found) if "problem" in post]
+    if wrong:
+        return 1, {"problems": wrong}
+    if args.file is None:
+        return 0, {"posts": [{k: post[k] for k in ("day", "date", "title", "places")} for post in found]}
+    posts = {post["day"]: post for post in found}
+    shots, wrong = read_shots(P.read_json_file(args.file, "list of photos"), posts)
+    return (1, {"problems": wrong}) if wrong else (0, {"card": shot_card(week, shots, posts)})
+
+
 if __name__ == "__main__":
     import argparse
     from _cs import paths
     paths.ensure_utf8_stdio()
-    argparse.ArgumentParser(usage="python week.py asked ... (this file is a part of week.py)").parse_args()
+    argparse.ArgumentParser(usage="python week.py asked|shoot ... (this file is a part of week.py)").parse_args()
