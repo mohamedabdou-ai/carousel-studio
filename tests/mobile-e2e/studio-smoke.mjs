@@ -1156,6 +1156,47 @@ for (const [label, viewport] of [["phone", { width: 390, height: 844 }], ["deskt
     await page.waitForFunction(() => window.__db["w-20261226/w5-2"].made.length === 2);
     eq([await row(), await fine.isDisabled(), await fine.getAttribute("aria-pressed")], [[false, ["نزّل العنوان شوية", "خليه سؤال"], []], false, "false"], "it is done, and waits for their eyes");
   });
+  if (realEngine) await scenario(`${label}: the week: an arrow turns to a slide at once, and what is written right after it stays whole`, viewport, async (page) => {
+    await page.addInitScript(() => { window.__heard = []; window.__onNote = (note) => { window.__heard.push(note); return { chat: true }; }; });
+    const box = page.locator(".wk-ask textarea"), note = "خليه أقصر من كده بكتير";
+    const inHand = () => page.evaluate(() => [".wk-count", ".wk-ask label"].map((s) => /\d+/.exec(document.querySelector(s).innerText)[0]).join());
+    /** The strip stands still, and this slide is in its middle. */
+    const lands = (n) => page.evaluate(() => { window.__off = null; }).then(() => page.waitForFunction((n) => {
+      const strip = document.querySelector(".wk-strip"), a = strip.getBoundingClientRect(), b = strip.children[n - 1].getBoundingClientRect(), off = Math.round(b.left + b.width / 2 - a.left - a.width / 2), same = window.__off === off;
+      window.__off = off;
+      return same && Math.abs(off) < 3;
+    }, n, { polling: 120, timeout: 5000 }));
+    if (label === "phone") await page.setViewportSize({ width: 393, height: 852 });                // a slide is no whole number of pixels wide here, as on most phones
+    await page.goto(base + "/week-live.html?mock=week#w5-2");
+    await page.waitForSelector(".wk-post");
+    await page.evaluate(() => { for (let i = 0; i < 2; i++) document.querySelectorAll(".wk-step")[1].click(); });
+    eq(await inHand(), "3,3", "two quick presses are two slides, before the strip has moved");
+    await box.click();
+    await page.keyboard.type(note, { delay: 12 });
+    await lands(3);
+    eq([await box.inputValue(), await inHand()], [note, "3,3"], "the box does not change while they write in it");
+    await page.keyboard.press("Enter");
+    await page.waitForFunction(() => Object.keys((window.__db["w-20261226/w5-2"] || { notes: {} }).notes).length);
+    eq([await page.evaluate(() => window.__heard), await page.evaluate(() => window.__db["w-20261226/w5-2"].notes)], [[note], { s03: note }], "all of it, about the slide they turned to");
+    await page.evaluate(() => { document.activeElement.blur(); });
+    await page.waitForFunction(() => !document.querySelector(".is-typing"));
+    await lands(3);
+    eq(await inHand(), "3,3", "the box is left, and the page stays on that slide");
+    await page.evaluate(() => { for (let i = 0; i < 5; i++) document.querySelectorAll(".wk-step")[1].click(); });
+    eq(await inHand(), "8,8", "to the last one");
+    await page.evaluate(() => { for (let i = 0; i < 2; i++) document.querySelector(".wk-notes .wk-jump").click(); });
+    await page.waitForTimeout(120);
+    eq([await inHand(), await box.inputValue()], ["3,3", note], "a note in the list opens its slide the same way, and a second press changes nothing");
+    await lands(3);
+    await page.evaluate(() => {
+      const strip = document.querySelector(".wk-strip"), six = strip.children[5];
+      document.querySelectorAll(".wk-step")[1].click();
+      strip.dispatchEvent(new WheelEvent("wheel", { deltaX: 40 }));
+      strip.scrollBy({ left: six.getBoundingClientRect().left + six.offsetWidth / 2 - strip.getBoundingClientRect().left - strip.offsetWidth / 2, behavior: "auto" });
+    });
+    await lands(6);
+    eq(await inHand(), "6,6", "whoever moves the strip by hand is followed");
+  });
   if (realEngine) await scenario(`${label}: the week: a note changes the slide while it is typed, Claude does what takes thought, one tap sends the answer`, viewport, async (page) => {
     await page.addInitScript(() => { window.__onNote = (note, asked) => (window.__asked = asked) && (/الهامش/.test(note) ? { change: { place: { "headline-2": { x: 60 } } } } : /أطول|كلها/.test(note) ? { change: { headline: /أطول/.test(note) && /<because>.*limit is 6/.test(asked) ? "أدوات ==مجانية== لكل مصمم مبتدئ" : "أدوات ==مجانية== لكل مصمم لسه بيبدأ من البيت" } } : /سؤال/.test(note) ? { change: { title: "أداة ==الكتابة==؟" } } : /أقصر/.test(note) ? { change: { cta: "احفظ اول بوست!!" } } : { chat: true }); });
     const open = async (mock) => { await page.goto(base + "/week-live.html?mock=" + mock + "#w5-2"); await page.waitForSelector(".wk-post"); await page.waitForFunction(() => !document.querySelector(".is-loading")); };

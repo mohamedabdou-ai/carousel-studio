@@ -1673,6 +1673,7 @@ function mountWeek(app, data) {
   var pages = data.live ? liveSlides(data.live) : null, store = answerStore(week, answers, news);
   var told = "", chat = null, link = "", thread = "", place = null;      // told: what became of the answer; chat: the page can write to Claude in the chat, while link is "available"
   var notes = noteTaker({ answers: answers, live: data.live, pages: pages, store: store, link: linked, send: send, words: ownWords, changed: changed });
+  var turn = null, going = 0, ending = 0;      // turn: to another slide of the post that is open; going: the page moves the strip, and may still put it right so many times
   var head = h("header", { class: "wk-head" }), main = h("main", { class: "wk-main" }), bar = h("footer", { class: "wk-bar" });
 
   function keep(slot) { store.keep(slot); more(); }
@@ -1791,7 +1792,7 @@ function mountWeek(app, data) {
       var name = key === "caption" ? t("week.caption") : t("week.slide", { n: i + 1 }), mine = a.made.filter(function (m) { return m.key === key; });
       function row(note, done, drop) {
         list.append(h("li", { class: done ? "is-done" : "" }, done ? icon("check") : null,
-          h("button", { type: "button", class: "wk-jump", onclick: function () { if (key === "caption") main.querySelector(".wk-words textarea").focus(); else show(i); } }, text("b", "", name), text("span", "", tidy(note))),
+          h("button", { type: "button", class: "wk-jump", onclick: function () { if (key === "caption") main.querySelector(".wk-words textarea").focus(); else turn(i); } }, text("b", "", name), text("span", "", tidy(note))),
           drop ? h("button", { type: "button", class: "wk-drop", "aria-label": done ? t("week.undo") + ": " + name : t("week.note.remove", { what: name }), onclick: drop }, icon("x")) : null));
       }
       mine.forEach(function (m, n) { row(m.note, true, n === mine.length - 1 && !notes.trying(post.slot, key) ? function () { notes.undo(post.slot, key); } : null); });
@@ -1813,11 +1814,25 @@ function mountWeek(app, data) {
     if (head) head.innerHTML = bidi(lengthNow(post.caption.before, was, now));
     if (box) clear(box).append.apply(box, now === was ? [h("span", { html: bidi(was) })] : newWords(was, now).map(function (p) { return h(p[1] ? "mark" : "span", { html: bidi(p[0]) }); }));
   }
-  function show(i, now) {
-    var strip = main.querySelector(".wk-strip"), to = strip && strip.children[i];
-    if (!to) return;
-    var a = strip.getBoundingClientRect(), b = to.getBoundingClientRect(), calm = now || still();
-    strip.scrollBy({ left: b.left + b.width / 2 - a.left - a.width / 2, behavior: calm ? "auto" : "smooth" });
+  /** How far the middle of a slide is from the middle of the strip. */
+  function off(strip, i) { var a = strip.getBoundingClientRect(), b = strip.children[i].getBoundingClientRect(); return b.left + b.width / 2 - a.left - a.width / 2; }
+  /** The strip goes to the slide in hand, and is kept at it until it stands there: a smooth way that is cut short goes on for a moment, and carries it past. */
+  function show(now) { going = 6; bring(now || still()); }
+  function bring(now) {
+    var strip = main.querySelector(".wk-strip");
+    if (!strip) return;
+    strip.scrollTo({ left: strip.scrollLeft + off(strip, view.i), behavior: now ? "auto" : "smooth" });      // scrollBy half a pixel would snap to the next slide
+    arrive();
+  }
+  /** Nothing has moved for a while. */
+  function arrive() {
+    clearTimeout(ending);
+    ending = setTimeout(function () {
+      var strip = main.querySelector(".wk-strip");
+      if (!going || !strip) return;
+      going = Math.abs(off(strip, view.i)) < 2 ? 0 : going - 1;
+      if (going) bring(true);
+    }, 300);
   }
   /* Leaving the box carries out what is in it and draws the buttons again: the press that leaves it has to do its work first. */
   app.addEventListener("mousedown", function (e) { if (e.target.closest("button") && (document.activeElement || {}).tagName === "TEXTAREA") e.preventDefault(); });
@@ -1832,7 +1847,7 @@ function mountWeek(app, data) {
     app.style.setProperty("--wk-small", Math.round(Math.min(window.innerWidth * 0.6, window.innerHeight * 0.24)) + "px");      // now: the keyboard may take from the height
     app.dataset.on = box.closest(".wk-words") ? "caption" : "slide";
     app.classList.add("is-typing");
-    show(view.i, true);
+    show(true);
     window.scrollTo(0, 0);
   });
   // A tap that ends the writing lands before the page moves back.
@@ -1842,7 +1857,7 @@ function mountWeek(app, data) {
     clearTimeout(resting);
     if (!app.classList.contains("is-typing")) return;
     app.classList.remove("is-typing");
-    show(view.i, true);
+    show(true);
     window.scrollTo(0, app.dataset.on === "slide" && strip ? strip.getBoundingClientRect().top + window.scrollY - 8 : top);      // all of the slide that was worked on
   }
 
@@ -1853,7 +1868,7 @@ function mountWeek(app, data) {
       if (!s.clip) fig.as = JSON.stringify(touched(post.slot, s.id));
       return fig;
     }));
-    function step(by) { return function () { show(clamp(view.i + by, 0, total - 1)); }; }
+    function step(by) { return function () { turn(clamp(view.i + by, 0, total - 1)); }; }
     var before = h("button", { type: "button", class: "wk-step", "aria-label": t("week.prev"), onclick: step(-1) }, icon("chevron-left", "ui-i-dir"));
     var after = h("button", { type: "button", class: "wk-step", "aria-label": t("week.next"), onclick: step(1) }, icon("chevron-right", "ui-i-dir"));
     function at(i) {
@@ -1864,18 +1879,24 @@ function mountWeek(app, data) {
       before.disabled = i === 0; after.disabled = i === total - 1;
       clear(box).append(notes.box(post.slot, post.slides[i].id, t("week.note.slide", { n: i + 1 })));
     }
-    var waiting = false, held = false, ending = 0;
-    /** The slide in the middle is the one the box is about. */
+    var waiting = false, held = false;
+    going = 0;
+    /** The slide they ask for is in hand at once: what they write while the strip is still on its way there is about that one. */
+    turn = function (i) { if (i !== view.i) at(i); show(); };
+    /** Moved by hand, the slide in the middle is the one the box is about. */
     function follow() {
       if (!strip.isConnected) return;
-      var a = strip.getBoundingClientRect(), mid = a.left + a.width / 2, best = 0, far = Infinity;
-      Array.prototype.forEach.call(strip.children, function (f, i) { var b = f.getBoundingClientRect(), d = Math.abs(b.left + b.width / 2 - mid); if (d < far) { far = d; best = i; } });
+      if (going) return arrive();
+      var best = 0;
+      post.slides.forEach(function (s, i) { if (Math.abs(off(strip, i)) < Math.abs(off(strip, best))) best = i; });
       if (best !== view.i) at(best);
     }
     /* A swipe while a note is written ends the writing, and the small slides grow again. Not under the finger: it would land on another one. */
     function landed() { clearTimeout(ending); ending = setTimeout(function () { if (!held) follow(); }, 140); }
-    ["touchstart", "touchend", "touchcancel"].forEach(function (name) { strip.addEventListener(name, function (e) { held = e.touches.length > 0; landed(); }, { passive: true }); });
+    ["touchstart", "touchend", "touchcancel"].forEach(function (name) { strip.addEventListener(name, function (e) { held = e.touches.length > 0; going = 0; landed(); }, { passive: true }); });
+    strip.addEventListener("wheel", function (e) { if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) going = 0; }, { passive: true });
     strip.addEventListener("scroll", function () {
+      if (going) return arrive();
       if (app.classList.contains("is-typing")) return landed();
       if (waiting) return;
       waiting = true;
@@ -1899,7 +1920,7 @@ function mountWeek(app, data) {
     at(start);
     drawWords(post);
     drawNotes(post);
-    if (start) requestAnimationFrame(function () { show(start, true); });
+    if (start) requestAnimationFrame(function () { show(true); });
   }
 
   /* ---- after a change ---- */
