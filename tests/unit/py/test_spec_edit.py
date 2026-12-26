@@ -985,6 +985,94 @@ class TeamEditTests(unittest.TestCase):
         self.edit("apply", "--file", str(patch))
         self.assertEqual(correct("s03.body", "السرعة 4 متر / ثانية"), "السرعة 4 متر / ثانية", "a slash that was there is a slash")
 
+    def test_only_a_whole_figure_or_a_whole_word_quotes_the_cover(self):
+        """A price on the cover that changed made «135 جنيه» of the caption 150, and a short word of it was found inside longer ones."""
+        spec = self.read()
+        spec["slides"][0].update(sub="35 جنيه", kicker="سر")
+        spec["captionPack"]["body"] = "الطقم 135 جنيه، والكبير 1,35 جنيه والصغير 35\u00a0جنيه.\nكسر سريع؟ ده سر الصنعة، وأسرارها كتير."
+        spec["captionPack"]["perSlide"][1] = "الربع بـ1,350 جنيه"
+        self.spec.write_text(json.dumps(spec, ensure_ascii=False), encoding="utf-8")
+        self.edit("cover", "--headline", "موعد واضح", "--sub", "50 جنيه", "--kicker", "سبب")
+        self.assertEqual(self.read()["captionPack"]["body"].replace("\u00a0", " "),
+                         "الطقم 135 جنيه، والكبير 1,35 جنيه والصغير 50 جنيه.\nكسر سريع؟ ده سبب الصنعة، وأسرارها كتير.")
+        change = lambda number: self.edit("apply", "--file", self.change({"slides": {"s02": {"type": "stat", "title": "السعر", "body": None, "number": {"value": number, "unit": "جنيه"}}}}))
+        change("350")
+        self.edit("caption", "--field", "perSlide", "--slide", "s02", "كان 1,350 جنيه وبقى 350 جنيه، يعني أقل من 350.5")
+        change("500")
+        self.assertEqual(self.read()["captionPack"]["perSlide"][1].replace("\u00a0", " "), "كان 1,350 جنيه وبقى 500 جنيه، يعني أقل من 350.5")
+
+    def test_a_list_of_places_can_be_all_that_changes(self):
+        """``--only``: the creator said yes to these places after they saw which ones stay."""
+        spec, file = self.read(), self.root / "fixes.json"
+        spec["slides"][0]["sub"] = "35 جنيه"
+        spec["captionPack"].update(body="الكيس الصغير 35 جنيه.", perSlide=["موعد واضح 35 جنيه", "نتيجة 35 جنيه", "تقرير", "احفظ القائمة"])
+        spec["captionPack"]["alt"][:2] = ["غلاف: موعد واضح، 35 جنيه", "الكيس الصغير 35 جنيه"]
+        self.spec.write_text(json.dumps(spec, ensure_ascii=False), encoding="utf-8")
+        file.write_text(json.dumps([{"field": "s01.sub", "from": "35 جنيه", "to": "50 جنيه"}], ensure_ascii=False), encoding="utf-8")
+        flat = lambda words: words.replace("\u00a0", " ")
+
+        def pack():
+            now = self.read()["captionPack"]
+            return [flat(now["body"]), *map(flat, now["perSlide"][:2]), *map(flat, now["alt"][:2])]
+
+        self.edit("proof", "--file", str(file), "--only")
+        self.assertEqual(flat(self.read()["slides"][0]["sub"]), "50 جنيه")
+        only = ["الكيس الصغير 35 جنيه.", "موعد واضح 50 جنيه", "نتيجة 35 جنيه", "غلاف: موعد واضح، 50 جنيه", "الكيس الصغير 35 جنيه"]
+        self.assertEqual(pack(), only, "what describes the cover itself follows it")
+        self.edit("log", "design", "سطر في السجل")
+        self.assertEqual(pack(), only, "and the edits after it keep that")
+
+    def test_a_corrected_line_outlives_a_new_one_beside_it(self):
+        """A correction is recorded with the whole list it stands in. When the fill then changed another line of that list, the mistake came back."""
+        fill, fixes = self.root / "again.json", self.root / "fixes.json"
+        side = lambda label, text: {"label": label, "text": text}
+
+        def build(*sides, bullets=("سطر أول", "سطر تاني")):
+            fill.write_text(json.dumps({"edits": {"s02": {"type": "compare", "title": "الفرق", "body": None, "sides": list(sides)}, "s03": {"bullets": bullets}}}, ensure_ascii=False), encoding="utf-8")
+            self.parse("--spec", str(self.spec), "--fill", str(fill))
+            slides = self.read()["slides"]
+            return [s["text"] for s in slides[1]["sides"]] + slides[2].get("bullets", [])
+
+        before = side("قبل", "الشغل بيتاخر كل اسبوع")
+        build(before, side("بعد", "الشغل في معاده"))
+        fixes.write_text(json.dumps([{"field": "s02.sides.0.text", "from": before["text"], "to": "الشغل بيتأخر كل أسبوع"},
+                                     {"field": "s03.bullets.1", "from": "سطر تاني", "to": "سطر ثاني"}], ensure_ascii=False), encoding="utf-8")
+        self.edit("proof", "--file", str(fixes))
+        self.assertEqual(build(before, side("بعد", "كل حاجة في وقتها"), bullets=("سطر جديد", "سطر تاني")),
+                         ["الشغل بيتأخر كل أسبوع", "كل حاجة في وقتها", "سطر جديد", "سطر ثاني"])
+        self.assertEqual(build(before, side("بعد", "كل حاجة في وقتها"), bullets=None), ["الشغل بيتأخر كل أسبوع", "كل حاجة في وقتها"])
+        build(before, side("بعد", "كل حاجة في وقتها"), bullets=("سطر جديد", "سطر تاني"))
+        self.assertEqual(build(side("قبل", "كلام تاني خالص"), side("بعد", "كل حاجة في وقتها"), bullets=("سطر جديد", "سطر تاني", "سطر أخير")),
+                         ["كلام تاني خالص", "كل حاجة في وقتها", "سطر جديد", "سطر تاني", "سطر أخير"], "a new line, or a list of another length, is what the fill says")
+
+    def test_a_big_number_is_kept_the_way_its_field_holds_it(self):
+        """A brand that writes ٣٥ had the figure of a slide refused: the field takes 35, and the page draws it in their digits."""
+        spec, file = self.read(), self.root / "fixes.json"
+        spec["locale"]["digits"] = "arabic-indic"
+        spec["slides"][1].update(type="stat", title="السعر", number={"value": "35", "unit": "جنيه"})
+        self.spec.write_text(json.dumps(spec, ensure_ascii=False), encoding="utf-8")
+        for old, new, kept in (("35", "50", "50"), ("50", "٧٥", "75"), ("75", "1,250", "1250"), ("1250", "٣٥٫٥", "35.5")):
+            file.write_text(json.dumps([{"field": "s02.number.value", "from": old, "to": new}], ensure_ascii=False), encoding="utf-8")
+            self.edit("proof", "--file", str(file))
+            self.assertEqual(self.read()["slides"][1]["number"]["value"], kept)
+
+    def test_the_number_of_a_drawing_or_a_chart_is_a_place_too(self):
+        """A price can stand on a slide as a big drawn number or a bar, which are no words: a list of the words alone left them saying the old one."""
+        spec, file = self.read(), self.root / "fixes.json"
+        spec["slides"][1]["visual"] = {"anchor": {"kind": "numeral", "value": "35", "unit": "جنيه"}}
+        spec["slides"][2]["visual"] = {"anchor": {"kind": "chart", "chart": {"kind": "bars-h", "unit": "جنيه", "values": [{"label": "القاهرة", "value": 35}, {"label": "طنطا", "value": 60.5}]}}}
+        self.spec.write_text(json.dumps(spec, ensure_ascii=False), encoding="utf-8")
+        drawn, bar = "s02.visual.anchor.value", "s03.visual.anchor.chart.values.%d.value"
+        send = lambda *rows, **kw: file.write_text(json.dumps([dict(zip(("field", "from", "to"), r)) for r in rows], ensure_ascii=False), encoding="utf-8") and self.edit("proof", "--file", str(file), **kw)
+        listed = json.loads(self.edit("proof", "--format", "json", status=0).stdout)
+        self.assertEqual([(f["field"], f["text"]) for f in listed["figures"]], [(drawn, "35"), (bar % 0, "35"), (bar % 1, "60.5")])
+        self.assertNotIn(drawn, [f["field"] for f in listed["fields"]], "whoever reads the words is not asked about them")
+        self.assertIn("a number", send((drawn, "35", "50"), (bar % 0, "35", "خمسين"), status=65).stderr)
+        send((drawn, "35", "50"), (bar % 0, "35", "50"))
+        slides = self.read()["slides"]
+        self.assertEqual(slides[1]["visual"]["anchor"]["value"], "50")
+        self.assertEqual([v["value"] for v in slides[2]["visual"]["anchor"]["chart"]["values"]], [50, 60.5])
+
     def test_a_slides_own_caption_follows_its_words(self):
         file, spec = self.root / "change.json", self.read()
         send = lambda slides: file.write_text(json.dumps({"slides": slides}, ensure_ascii=False), encoding="utf-8") and \

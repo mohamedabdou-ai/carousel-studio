@@ -146,7 +146,8 @@ def run(args):
     if spec is not None:
         patched = json.loads(json.dumps(spec))
         for slide_id, el, text in iter_spec_fields(spec):
-            checked = lint.check_text(text, autofix=args.fix, checker=lambda value: [f for f in check_text(value, digits, dialect, rule_checks) if lint.copy_field(slide_id, el) or f["gateRule"] in ("O1.ortho-enc-007", "O1.ortho-enc-008")])
+            system = "western" if el == "number.value" else digits      # it is kept so, and drawn in the post's digits
+            checked = lint.check_text(text, autofix=args.fix, checker=lambda value: [f for f in check_text(value, system, dialect, rule_checks) if lint.copy_field(slide_id, el) or f["gateRule"] in ("O1.ortho-enc-007", "O1.ortho-enc-008")])
             found = checked["issues"]
             applied += [{**change, "el": el, **({"slide": slide_id} if slide_id else {})} for change in checked["applied"]]
             for f in found:

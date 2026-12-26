@@ -981,7 +981,17 @@ def pack_entry(spec: dict, field: str, sid: str, value: str) -> None:
     entries[spec["slides"].index(slide)] = value
 
 
-def cover_edit(spec: dict, fields: dict, original: dict | None = None, hook: dict | None = None) -> None:
+def quoted(words: str) -> str:
+    """A pattern for some words where another text repeats them: any space between two of them, never a piece of a longer number, and never a piece of a
+    longer word. Only two words or more may have a letter joined to their front, as «و» or «ال»."""
+    letters, parts = r"\w\u064b-\u0652", words.split()
+    first = r"(?<!\d)(?<!\d[.,٫٬])" if parts[0][0].isdigit() else rf"(?<![{letters}])" if len(parts) == 1 and parts[0][0].isalpha() else ""
+    last = r"(?!\d|[.,٫٬]\d)" if parts[-1][-1].isdigit() else rf"(?![{letters}])" if re.match(f"[{letters}]", parts[-1][-1]) else ""
+    return first + r"\s+".join(map(re.escape, parts)) + last
+
+
+def cover_edit(spec: dict, fields: dict, original: dict | None = None, hook: dict | None = None, quotes: bool = True) -> None:
+    """New words on the cover. What repeats the old ones follows: the caption and every description, or without ``quotes`` only those of the cover itself."""
     cover = next((s for s in spec["slides"] if s["type"] in ("cover", "poster")), None)
     if cover is None:
         raise CSError("E_USAGE", "the post has no cover")
@@ -1007,16 +1017,14 @@ def cover_edit(spec: dict, fields: dict, original: dict | None = None, hook: dic
         mapping = {" ".join(old.split()): new for old, new in replacements if old.strip()}
         if not mapping:
             return text
-        patterns = [r"[ \t\n\r\u00A0\u202F]+".join(re.escape(w) for w in old.split())
-                    for old in sorted(mapping, key=len, reverse=True)]
-        return re.sub("|".join(patterns), lambda m: mapping[" ".join(m.group(0).split())], text)
-    pack = spec.get("captionPack") or {}
+        return re.sub("|".join(map(quoted, sorted(mapping, key=len, reverse=True))), lambda m: mapping[" ".join(m.group(0).split())], text)
+    pack, at = spec.get("captionPack") or {}, spec["slides"].index(cover)
     for field in ("firstLine", "keywordLine", "body", "cta"):
-        if isinstance(pack.get(field), str):
+        if quotes and isinstance(pack.get(field), str):
             pack[field] = replace(pack[field])
     for field in ("alt", "perSlide"):
         if isinstance(pack.get(field), list):
-            pack[field] = [replace(s) for s in pack[field]]
+            pack[field] = [replace(s) if quotes or n == at else s for n, s in enumerate(pack[field])]
     hook = spec.setdefault("hook", {})
     visible = hook_history.cover_text(cover)
     if hook_history.cover_key(visible) != hook_history.cover_key(hook.get("cover")):
@@ -1077,7 +1085,7 @@ def apply_edit(spec: dict, edit: dict, managed=()) -> list[str]:
             # A locked one-beat cover must stay one beat when the provisional script grows.
             for key in ("sub", "kicker"):
                 fields.setdefault(key, edit["original"].get(key, ""))
-        cover_edit(spec, fields, edit.get("original"), edit.get("hook"))
+        cover_edit(spec, fields, edit.get("original"), edit.get("hook"), edit.get("quotes", True))
         for key in ("sub", "kicker"):
             if key in fields and not fields[key]:
                 spec["slides"][0].pop(key, None)
@@ -1440,12 +1448,24 @@ def reconcile_fill(spec: dict, record: dict, managed=()) -> None:
 
 def give_way(saved: dict, said: dict, before: dict, sure: bool) -> None:
     """Take out of a saved edit what the fill now names otherwise than it did ``before``. A record from before 3.0 (not ``sure``) can have the edit's own value
-    in its copy of the fill: there nobody can tell which came first, and the edit stays."""
+    in its copy of the fill: there nobody can tell which came first, and the edit stays. An edit saves a list whole: of one with as many lines as before, only
+    the lines that are new in the fill give way."""
+    def line(was, new, old):
+        if all(isinstance(v, dict) for v in (was, new, old)):
+            was = {k: v for k, v in was.items() if k in new or k not in old}
+            give_way(was, new, old, sure)
+            return {**new, **was}
+        return was if new == old or not sure and was == old else new
+
     for key in saved.keys() & said.keys():
-        new, old = said[key], before.get(key, give_way)     # a value no field has
-        if isinstance(saved[key], dict) and isinstance(new, dict):
-            give_way(saved[key], new, old if isinstance(old, dict) else {}, sure)
-        elif new != old and (sure or saved[key] != old):
+        rows = was, new, old = saved[key], said[key], before.get(key, give_way)     # a value no field has
+        if isinstance(was, dict) and isinstance(new, dict):
+            give_way(was, new, old if isinstance(old, dict) else {}, sure)
+        elif new == old or not sure and was == old:
+            continue
+        elif all(isinstance(v, list) for v in rows) and len(set(map(len, rows))) == 1:
+            saved[key] = [line(*row) for row in zip(*rows)]
+        else:
             del saved[key]
 
 

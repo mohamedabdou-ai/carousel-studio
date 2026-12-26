@@ -391,11 +391,12 @@ class Photo(Case):
         self.assertEqual(cover["visual"]["place"], {"headline": {"y": 10}})
         self.assertNotIn("assetChecks", spec.get("ext") or {})
         self.assertEqual(self.asked, [{"crop": None, "room": [1.25, 2.2, 1.6]}])
-        # The post has a picture now: no drawing. Taken off, a drawing may come back.
+        # The post has a picture now: no drawing. Taken off, the drawing is back where it stood, and may be drawn again.
         self.assertFalse(self.call("brief", "--spec", self.file)[1]["needed"])
         self.assertTrue(self.call("drop", "--spec", self.file)[1]["dropped"])
         spec, cover = self.now()
-        self.assertEqual((spec["assets"], cover.get("media")), ([], None))
+        self.assertEqual([a["id"] for a in spec["assets"]], [cover["media"]["assetId"]])
+        self.assertEqual((spec["assets"][0]["tool"], cover["visual"]["place"]), ("drawing", {"media": {"y": 48}, "headline": {"y": 10}}))
         self.assertTrue(self.call("brief", "--spec", self.file)[1]["needed"])
 
     def test_the_part_that_is_shown(self):
@@ -440,11 +441,55 @@ class Photo(Case):
             self.assertFalse(self.call("brief", "--spec", self.file, "--slide", "s03")[1]["needed"])
             again = tool.identity.compile_post(spec, spec["style"]["identity"])[0]
             self.assertTrue(next(s for s in again["slides"] if s["id"] == "s03")["free"]["from"].startswith(page), "the whole post laid again, after other words, shows it the same way")
-            # Taken off, the slide gets a page of the look without a picture.
+            # Taken off after its words changed, the slide gets a page of the look without a picture.
+            slide["body"] = "كبّر الخط."
+            self.write(spec)
             self.assertTrue(self.call("drop", "--spec", self.file, "--slide", "s03")[1]["dropped"])
             spec, slide = self.now("s03")
             self.assertEqual((spec["assets"], slide.get("media")), ([], None))
             self.assertNotIn("data-picture", slide["free"]["html"])
+
+    def test_a_photo_taken_off_brings_back_what_stood_there(self):
+        """A photo is often only tried. It took the place of a drawing or of a page somebody designed, and taken off it left a plain page of the look."""
+        art, spec, free = self.cups(), post(), self.file.parent / "free"
+        spec["slides"][3]["free"] = {"html": '<div class="f-mine"><h2 data-field="title"></h2><p data-field="body"></p></div>', "css": ".f-mine{display:grid;gap:40px}"}
+        self.write(spec)
+        places = ((), ("--slide", "s03"), ("--slide", "s04"))
+        for where in places[:2]:
+            self.assertEqual(self.call("put", "--spec", self.file, "--file", art, "--alt", "كوبايتين", *where)[0], 0)
+        (free / "s04.html").write_text(spec["slides"][3]["free"]["html"], encoding="utf-8")
+        (free / "s04.css").write_text(spec["slides"][3]["free"]["css"], encoding="utf-8")
+
+        def state():
+            spec = self.now()[0]
+            return spec["slides"], sorted(spec["assets"], key=lambda a: a["id"]), sorted(spec["ext"]["assetChecks"]), {f.name: f.read_bytes() for f in free.iterdir()}
+
+        def tried(*between):
+            for where in places:
+                self.assertEqual(self.photo(*where)[0], 0)
+                self.browser, old = lambda how: dict(old(how), ref="data:image/webp;base64,UklGRgA="), self.browser
+                self.assertEqual(self.photo(*where)[0], 0, "a second photo is no design to come back to")
+                self.browser = old
+            for change in between:
+                spec = self.now()[0]
+                change(spec)
+                self.write(spec)
+            return [self.call("drop", "--spec", self.file, *where)[1] for where in places]
+
+        before = state()
+        self.assertEqual([r["dropped"] for r in tried()], [True] * 3)
+        self.assertEqual(state(), before)
+        # Other words, or another look: what was made for the old ones does not come back by itself.
+        told = tried(lambda spec: spec["slides"][3].update(title="تعريف بنفسك"), lambda spec: spec["slides"][0].update(sub="قبل السحب"))
+        spec, slide = self.now("s04")
+        self.assertEqual([("note" in r) for r in told], [True, False, True])
+        self.assertIn("title", slide["free"]["html"])
+        self.assertNotIn("f-mine", slide["free"]["html"])
+        self.assertNotIn("media", spec["slides"][0])
+        self.assertEqual(sorted(f.name for f in free.iterdir()), ["s03.css", "s03.html"])
+        tried(lambda spec: spec["style"].update(overrides={"roles.accent": "#123456"}))
+        self.assertNotIn("draw-", json.dumps(self.now()[0]["slides"]))
+        self.assertFalse(list(free.iterdir()))
 
     def test_a_slide_whose_words_leave_no_room_stays_as_it_is(self):
         spec = post()
@@ -493,18 +538,33 @@ class Photo(Case):
         self.assertEqual(self.file.read_bytes(), before)
         self.assertEqual(self.photo("--slide", "s03", data=jpeg(800, 1200))[0], 0)      # inside there is room for every shape
 
-    def test_what_a_phone_keeps_behind_a_photo_stays_out(self):
-        """A second picture with a place of its own, a short film, or what was cut off a screenshot can follow the end of the file's own picture."""
+    def test_a_photo_brings_nothing_but_its_picture(self):
+        """What tells of the creator can stand anywhere in the file: between two scans, in a small copy, or after the end, where a phone keeps a second
+        picture with a place of its own, a short film, or what was cut off a screenshot."""
+        gps, tiff = b"http://ns.adobe.com/xap/1.0/\0 GPS", lambda turned: b"II*\0\x08\0\0\0\1\0" + struct.pack("<HHIHHI", 0x0112, 3, 1, turned, 0, 0)
         riff = lambda *parts: b"RIFF" + struct.pack("<I", 4 + sum(len(p) for p in parts)) + b"WEBP" + b"".join(parts)
-        webp = riff(b"VP8 " + struct.pack("<I", 4) + b"\1\2\3\4", b"EXIF" + struct.pack("<I", 6) + b"MM GPS")
+        chunk = lambda kind, body: kind + struct.pack("<I", len(body)) + body + b"\0" * (len(body) % 2)
+        still, look = chunk(b"VP8 ", b"\1\2\3\4"), b"\x10" + bytes(9)
         scans = part(0xDA, b"\3\1\0\2\x11\3\x11\0\x3f\0") + b"\x55\xff\0\xff\xd0\x55" * 9 + part(0xC4, b"\xff\xd9 tables") + part(0xDA, b"\1\1\0\1\5\0") + b"\x33" * 9 + b"\xff\xd9"
-        slow = jpeg(fill=0).partition(b"\xff\xda")[0] + scans      # one that comes in several scans
-        for mime, data in (("image/jpeg", jpeg()), ("image/jpeg", slow), ("image/png", png()), ("image/webp", webp)):
-            alone = tool.bare(data, mime)
-            self.assertNotIn(b"GPS", alone)
-            self.assertEqual(tool.bare(data + jpeg() + b"ftypmp42 a film", mime), alone, mime)
-        self.assertTrue(tool.bare(slow, "image/jpeg").endswith(scans))
-        self.assertTrue(tool.bare(jpeg()[:-2], "image/jpeg").endswith(b"\x55" * 9), "a file that was cut short is still a picture")
+        adobe = b"Adobe\0d" + bytes(4) + b"\1"
+        head = b"\xff\xd8" + part(0xE0, b"JFIF\0\1\1\0\0\1\0\1\0\0") + part(0xEE, adobe) + part(0xC0, struct.pack(">BHHB", 8, 800, 1200, 1) + b"\1\x22\0")
+        plain, between = head + scans, scans.replace(part(0xC4, b"\xff\xd9 tables"), part(0xE1, gps) + part(0xC4, b"\xff\xd9 tables"))
+        told = {"between two scans": head + between, "after padding": head[:2] + b"\xff" + part(0xE1, gps) + head[2:] + scans, "in a small copy": head[:2] + part(0xE0, b"JFXX\0\x10" + gps) + head[2:] + scans,
+                "in the small copy it always had": head.replace(part(0xE0, b"JFIF\0\1\1\0\0\1\0\1\0\0"), part(0xE0, b"JFIF\0\1\1\0\0\1\0\1\1\1GPS")) + scans,
+                "after the end": plain + jpeg() + b"ftypmp42 GPS", "credentials": head + part(0xEB, b"JP GPS") + scans, "of a program": head.replace(part(0xEE, adobe), part(0xEE, adobe + b"GPS")) + scans,
+                "under a name that is kept elsewhere": head + part(0xED, b"Adobe_CM GPS") + part(0xE5, b"ICC_PROFILE\0GPS") + scans}
+        self.assertEqual(tool.bare(plain, "image/jpeg"), plain)
+        for where, data in told.items():
+            self.assertIn(b"GPS", data)
+            self.assertEqual(tool.bare(data, "image/jpeg"), plain, where)
+        for cut in (b"", b"\xff\xdb", b"\xff\xdb\0"):
+            self.assertEqual(tool.bare(plain[:-2] + cut, "image/jpeg"), plain[:-2], "a file that was cut short is still a picture")
+        self.assertEqual(tool.bare(riff(chunk(b"VP8X", b"\x1c" + bytes(9)), still, chunk(b"EXIF", tiff(1) + b"GPS"), chunk(b"XMP ", gps)) + b"GPS", "image/webp"), riff(chunk(b"VP8X", look), still))
+        got = tool.bare(png().replace(b"tEXt", b"caBX") + b"GPS", "image/png")
+        self.assertEqual((b"a name" in got, b"GPS" in got, got[:8], got[-8:-4]), (False, False, b"\x89PNG\r\n\x1a\n", b"IEND"))
+        for data, mime in ((head + part(0xE1, b"Exif\0\0" + tiff(6)) + scans, "image/jpeg"), (riff(chunk(b"VP8X", bytes(10)), still, chunk(b"EXIF", tiff(8))), "image/webp"),
+                           (png().replace(b"MM GPS", tiff(6)).replace(struct.pack(">I", 6) + b"eXIf", struct.pack(">I", len(tiff(6))) + b"eXIf"), "image/png")):
+            self.assertIsNone(tool.bare(data, mime), "one that lies on its side: " + mime)
 
     def test_a_ready_look_shows_it_big_over_short_words(self):
         spec = post()

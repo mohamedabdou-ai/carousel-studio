@@ -6,7 +6,8 @@
   draw.py photo --spec F                       the slides a photo of the creator's can stand on
   draw.py photo --spec F --file P.jpg --alt T  set it on the cover, in place of what stood there (exit 1 says what to change in the file)
                 [--crop 10,0,80,50]            only this part of it: left, top, width and height in percent
-  draw.py drop  --spec F                       take it off: the cover goes back to the creator's own picture or the pack's icon
+  draw.py drop  --spec F                       take it off: the cover goes back to the creator's own picture or the pack's icon, and a photo leaves
+                                               the place to what stood there before it
   ... --slide s04                              the same for an inner slide. Its first drawing brings a page in the creator's look, as two files to
                                                change: free/s04.html and free/s04.css. A photo brings the look's page for a photo
 
@@ -31,7 +32,7 @@ from xml.etree import ElementTree
 sys.dont_write_bytecode = True
 # ruff: noqa: E402  # Disable bytecode before loading the bundled helpers.
 from _cs import usage  # first: it also sees a failure to load the rest
-from _cs import CSError, approval, color, free, identity, identity_art, paths, publish, schema, studio_page
+from _cs import CSError, approval, canon, color, free, identity, identity_art, paths, publish, schema, studio_page
 
 TOOL = "drawing"            # assets[].tool of a drawing: how the other tools know one
 PHOTO = "photo"             # and of a picture the creator took
@@ -620,41 +621,52 @@ def shrink(file, how):
         return None
 
 
-NEXT = re.compile(rb"\xff[^\0\1\xd0-\xd7\xff]")        # where the pixels of one scan of a JPEG end
+PART = re.compile(rb"\xff+([^\0\1\xd0-\xd7\xff])")        # where a part of a JPEG begins; what comes before it are the pixels of the last one
+SHOWN = {b"IHDR", b"PLTE", b"tRNS", b"IDAT", b"IEND", b"gAMA", b"cHRM", b"sRGB", b"iCCP", b"sBIT", b"cICP", b"VP8 ", b"VP8L", b"VP8X", b"ALPH", b"ICCP", b"ANIM", b"ANMF"}
+
+
+def on_its_side(note):
+    """Whether what the camera wrote says that the picture has to be turned."""
+    order = "<" if note[:2] == b"II" else ">"
+    try:
+        first = struct.unpack_from(order + "I", note, 4)[0]
+        rows = [struct.unpack_from(order + "HHIH", note, first + 2 + 12 * n) for n in range(struct.unpack_from(order + "H", note, first)[0])]
+    except struct.error:
+        return False
+    return any(tag == 0x0112 and value > 1 for tag, _, _, value in rows)
 
 
 def bare(data, mime):
-    """A photo without what its file tells about the creator: place, day, camera, names, and what a phone keeps behind the picture (a second one with a
-    place of its own, a short film). None when the file says it lies on its side."""
+    """The picture of a file and its colours, and nothing else: no place, day, camera or name, no small copy, and not what a phone keeps behind it.
+    None when the file says it lies on its side."""
     if mime == "image/jpeg":
-        out, pos = bytearray(data[:2]), 2
-        while data[pos] == 0xFF and data[pos + 1] != 0xDA:
-            size = 2 + struct.unpack_from(">H", data, pos + 2)[0]
-            kind, body = data[pos + 1], data[pos + 4:pos + size]
-            if kind == 0xE1 and body[:6] == b"Exif\0\0":
-                order = "<" if body[6:8] == b"II" else ">"
-                at_ = 6 + struct.unpack_from(order + "I", body, 10)[0]
-                for n in range(struct.unpack_from(order + "H", body, at_)[0]):
-                    tag, _, _, value = struct.unpack_from(order + "HHIH", body, at_ + 2 + 12 * n)
-                    if tag == 0x0112 and value > 1:
-                        return None
-            if not (0xE1 <= kind <= 0xEF or kind == 0xFE) or kind == 0xEE or body.startswith(b"ICC_PROFILE\0"):
-                out += data[pos:pos + size]
-            pos += size
-        end = pos
-        while data[end + 1] != 0xD9:
-            found = NEXT.search(data, end + 2 + struct.unpack_from(">H", data, end + 2)[0])
-            if not found:       # cut short: there is nothing behind it
-                return bytes(out) + data[pos:]
-            end = found.start()
-        return bytes(out) + data[pos:end + 2]
+        out, pos, pixels = bytearray(data[:2]), 2, False
+        while True:
+            found = PART.search(data, pos)
+            out += data[pos:found.start() if found else None] if pixels else b""
+            if not found or found[1] == b"\xd9" or found.end() + 2 > len(data):
+                return bytes(out) + (b"\xff\xd9" if found and found[1] == b"\xd9" else b"")
+            kind, begin = found[1][0], found.end()
+            pos, pixels = begin + struct.unpack_from(">H", data, begin)[0], kind == 0xDA
+            body = data[begin + 2:pos]
+            if kind == 0xE1 and body[:6] == b"Exif\0\0" and on_its_side(body[6:]):
+                return None
+            if kind == 0xE0 and body[:5] == b"JFIF\0":
+                body = body[:12] + b"\0\0"
+            elif (kind, body[:5]) == (0xEE, b"Adobe"):
+                body = body[:12]        # which colours the pixels are written in
+            elif 0xE0 <= kind <= 0xFE and (kind, body[:12]) != (0xE2, b"ICC_PROFILE\0"):
+                continue
+            out += bytes([0xFF, kind]) + struct.pack(">H", len(body) + 2) + body
     png = mime == "image/png"
     out, pos = bytearray(data[:8 if png else 12]), 8 if png else 12
     data = data if png else data[:8 + struct.unpack_from("<I", data, 4)[0]]
     while pos + 8 <= len(data):
         size, kind = struct.unpack_from(">I4s", data, pos) if png else struct.unpack_from("<4sI", data, pos)[::-1]
         end = pos + 8 + (size + 4 if png else size + size % 2)
-        if kind not in (b"tEXt", b"zTXt", b"iTXt", b"eXIf", b"tIME", b"EXIF", b"XMP "):
+        if kind in (b"eXIf", b"EXIF") and on_its_side(data[pos + 8:pos + 8 + size].removeprefix(b"Exif\0\0")):
+            return None
+        if kind in SHOWN:
             out += data[pos:end]
         pos = len(data) if kind == b"IEND" else end
     if not png:
@@ -729,7 +741,40 @@ def photo_on(spec, doc, sid, asset):
     return spec, page
 
 
-def put_photo(args, spec, inner, files):
+DESIGN = ("free", "visual", "variant", "media")     # of a slide: how it is shown. The rest, but its place in the post, are its words
+
+
+def made_for(spec, sid):
+    """What the design of a slide was made for: the look of the post and the words."""
+    return canon.hash16([spec["style"], {k: v for k, v in on_slide(spec, sid).items() if k not in (*DESIGN, "n")}])
+
+
+def keep(file, spec, made, sid, files):
+    """Put aside what the first photo of a slide takes the place of: a photo is often only tried."""
+    left, checks = {a["id"] for a in made.get("assets") or []}, (spec.get("ext") or {}).get("assetChecks") or {}
+    gone = [a for a in spec.get("assets") or [] if a["id"] not in left]
+    file.parent.mkdir(exist_ok=True)
+    paths.write_json(file, {"for": made_for(spec, sid), "design": {k: v for k, v in on_slide(spec, sid).items() if k in DESIGN}, "assets": gone,
+                            "assetChecks": {a["id"]: checks[a["id"]] for a in gone if a["id"] in checks},
+                            "files": {f.name: f.read_text(encoding="utf-8") for f in files if f.is_file()}})
+
+
+def put_back(file, spec, sid):
+    """What was put aside, on the slide again: the files of its page by name. None when it was made for other words or another look."""
+    was, slide = paths.read_json(file), on_slide(spec, sid)
+    if was["for"] != made_for(spec, sid):
+        return None
+    for key in DESIGN:
+        slide.pop(key, None)
+    slide.update(was["design"])
+    there = {a["id"] for a in spec.get("assets") or []}
+    spec["assets"] = (spec.get("assets") or []) + [a for a in was["assets"] if a["id"] not in there]
+    if was["assetChecks"]:
+        spec.setdefault("ext", {}).setdefault("assetChecks", {}).update(was["assetChecks"])
+    return was["files"]
+
+
+def put_photo(args, spec, inner, files, aside):
     """``draw.py photo``: the list of places, or the photo set on one of them."""
     doc = look_of(spec, brand_file(args, spec))
     if not args.file:
@@ -747,7 +792,10 @@ def put_photo(args, spec, inner, files):
         asset.update(alt=alt, aiGenerated=bool(args.ai))
 
         def change(s):
+            before = None if photo_of(s, sid) else copy.deepcopy(s)
             made, page = photo_on(s, doc, sid, asset)
+            if before:
+                keep(aside, before, made, sid, files)
             if made is not s:
                 s.clear()
                 s.update(made)
@@ -804,10 +852,11 @@ def run(args):
         raise CSError("E_USAGE", "--slide needs an inner slide of the post, not " + args.slide)
     look, why = setting(spec, args.slide)
     files = [file.parent / "free" / (args.slide + kind) for kind in (".html", ".css")] if inner else []
+    aside = file.parent / "free" / (on_slide(spec, args.slide)["id"] + ".before.json")
     if args.cmd == "photo":
-        return put_photo(args, spec, inner, files)
+        return put_photo(args, spec, inner, files, aside)
     if args.cmd == "drop":
-        doc = look_of(spec, brand_file(args, spec)) if photo_of(spec, args.slide) else None
+        doc, back = look_of(spec, brand_file(args, spec)) if photo_of(spec, args.slide) else None, {}
 
         def off(s):
             if photo_of(s, args.slide):
@@ -815,7 +864,9 @@ def run(args):
                 if made is not s:
                     s.clear()
                     s.update(made)
-                return {"dropped": True}
+                pages = put_back(aside, s, args.slide) if aside.is_file() else {}
+                back.update(pages or {})
+                return {"dropped": True, **({"note": "what stood there before the photo was made for other words or another look, and did not come back"} if pages is None else {})}
             dropped = take_off(s, args.slide)
             if dropped and inner:       # its page shows a picture that is gone
                 slide = next(x for x in s["slides"] if x["id"] == args.slide)
@@ -827,6 +878,9 @@ def run(args):
         if result["dropped"] and files and files[0].is_file() and "draw-" + args.slide in files[0].read_text(encoding="utf-8"):
             for f in files:
                 f.unlink(missing_ok=True)
+        for name, text in back.items():
+            (aside.parent / name).write_text(text, encoding="utf-8", newline="")
+        aside.unlink(missing_ok=True)
         return 0, result
     if args.cmd == "brief":
         if not look:

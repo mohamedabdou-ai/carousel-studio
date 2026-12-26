@@ -108,6 +108,18 @@ class BidiLintTests(unittest.TestCase):
         self.assertTrue(any(i["gate"] == "N1" for i in hit))
         self.assertEqual(code, 2)
 
+    def test_the_big_number_of_a_slide_is_kept_in_western_digits(self):
+        """Its field takes no others, and the slide draws it in the brand's. Told to write it in Arabic-Indic digits, a brand of these could never get past a stat slide."""
+        slide = {"id": "s02", "n": 2, "type": "stat", "title": "التوصيل بـ50", "number": {"value": "50", "unit": "جنيه"}}
+        with tempfile.TemporaryDirectory() as tmp:
+            spec, fixed = Path(tmp) / "spec.json", Path(tmp) / "fixed.json"
+            spec.write_text(json.dumps({"id": "post-20261226-0001", "locale": {"dialect": "eg", "digits": "arabic-indic"}, "slides": [slide]}, ensure_ascii=False), encoding="utf-8")
+            code, out, _ = run("--spec", str(spec), "--format", "json")
+            self.assertEqual((code, [i["el"] for i in json.loads(out)["issues"]]), (2, ["title"]))
+            run("--spec", str(spec), "--format", "json", "--fix", "--out", str(fixed))
+            now = json.loads(fixed.read_text(encoding="utf-8"))["slides"][0]
+            self.assertEqual((now["title"], now["number"]["value"]), ("التوصيل بـ٥٠", "50"))
+
     def test_usage_errors(self):
         self.assertEqual(run()[0], 64)
         self.assertEqual(run("--file", "/nonexistent/x.txt")[0], 66)

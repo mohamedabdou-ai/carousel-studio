@@ -99,6 +99,7 @@ def parser():
     check.add_argument("--lab", required=True, help="cover lab JSON for the current cover and style")
     proof = command("proof", "every word of the post by field, or --file to set an editor's corrections in one go")
     proof.add_argument("--file", help='[{"field": "s03.body", "from": "the words there now", "to": "the corrected words"}]')
+    proof.add_argument("--only", action="store_true", help="these places and no other: what the caption repeats of the cover stays")
     text = command("text", "change a slide's title, body or bridge")
     text.add_argument("slide")
     text.add_argument("--field", required=True, choices=("title", "body", "bridge"))
@@ -778,18 +779,31 @@ def words_of(spec):
             if not (name.startswith("caption.perSlide.") and single(text) <= on_slide.get(sid, set()))}
 
 
+def figures_of(spec):
+    """The numbers a slide shows as a drawing or a chart, which are no words of it. As ``words_of``."""
+    whole, rows = lambda v: int(v) if isinstance(v, float) and v.is_integer() else v, []
+    for slide in spec["slides"]:
+        anchor = (slide.get("visual") or {}).get("anchor") or {}
+        rows += [(slide["id"], "visual.anchor.value", anchor.get("value")),
+                 *((slide["id"], "visual.anchor.chart.values.%d.value" % n, v["value"]) for n, v in enumerate((anchor.get("chart") or {}).get("values") or []))]
+    return {sid + "." + path: (sid, path, str(whole(v))) for sid, path, v in rows if v not in (None, "")}
+
+
 def corrections(args, spec):
     """``(edits, names)`` of the rows of --file. All of them are set or none: a row whose words are not there now stops the list."""
     rows = lane.read_json(Path(args.file))
     keys = ("field", "from", "to")
     if not isinstance(rows, list) or not all(isinstance(r, dict) and all(isinstance(r.get(k), str) and r[k].strip() for k in keys) for r in rows):
         usage('proof --file expects [{"field": "s03.body", "from": "...", "to": "..."}]')
-    words, new, names, wrong = words_of(spec), copy.deepcopy(spec), [], []
+    words, new, names, wrong = {**words_of(spec), **figures_of(spec)}, copy.deepcopy(spec), [], []
     cover = next((s["id"] for s in spec["slides"] if s["type"] in ("cover", "poster")), None)
     same = lambda a, b: a.replace(" / ", " ").split() == b.replace(" / ", " ").split()      # a line break is read as " / "
     for row in rows:
         sid, path, now = words.get(row["field"]) or (None, None, None)
         value = cstext.convert_digits(row["to"].strip(), spec["locale"]["digits"])
+        bar = ".chart.values." in (path or "") and path.endswith(".value")
+        if bar or path in ("number.value", "visual.anchor.value"):      # a figure is kept in Western digits, and drawn in the brand's
+            value = re.sub(r"(?<=\d)[,٬](?=\d{3}(?!\d))", "", cstext.convert_digits(value, "western")).replace("٫", ".")
         breaks = re.findall(r"\s*\n\s*", now or "")      # an empty line between two paragraphs stays one
         if breaks or " / " not in (now or ""):      # one that is among the words themselves stays a slash
             value = re.sub(r" / ", lambda _: breaks.pop(0) if breaks else "\n", value)
@@ -799,8 +813,10 @@ def corrections(args, spec):
             continue
         elif not same(now, row["from"]):
             wrong.append("%s: the words there now are «%s»" % (row["field"], lane.one_line(now)))
+        elif (bar or path == "number.value") and not re.fullmatch(r"\d+(\.\d+)?", value):
+            wrong.append("%s: it takes a number alone, not «%s»" % (row["field"], lane.one_line(value)))
         else:
-            cslint.set_spec_field(new, sid, path, value)
+            cslint.set_spec_field(new, sid, path, (float if "." in value else int)(value) if bar else value)
             names.append(row["field"])
     if wrong:
         raise CSError("E_INPUT", "nothing was changed. " + "; ".join(wrong))
@@ -816,7 +832,8 @@ def corrections(args, spec):
         if changed:
             fields["slides"][slide["id"]] = changed
         if front:       # the caption and the descriptions quote it
-            edits.append({"kind": "cover", "fields": front, "original": {k: old[k] for k in ("headline", "sub", "kicker") if old.get(k)}})
+            edits.append({"kind": "cover", "fields": front, "original": {k: old[k] for k in ("headline", "sub", "kicker") if old.get(k)},
+                          **({"quotes": False} if args.only else {})})
     return edits, names
 
 
@@ -833,8 +850,7 @@ def own_captions(old, new):
                 row["number.value"] = " ".join(filter(None, (row.get("number.value"), row.pop("number.unit"))))
         return rows
 
-    # The words as a caption holds them: a no-break space between two of them, and a number never inside a longer one.
-    said = lambda text: re.compile(r"(?<!\d)" * text[:1].isdigit() + r"\s+".join(map(re.escape, text.split())) + r"(?!\d)" * text[-1:].isdigit())
+    said = lambda text: re.compile(lane.quoted(text))
     bag = lambda text: {cstext.skeleton(w) for w in text.split()} - {""}
     row = lambda spec, field, sid: dict(zip((s["id"] for s in spec["slides"]), (spec.get("captionPack") or {}).get(field) or [])).get(sid, "")
     before, after, edits, notes = shown(old), shown(new), [], []
@@ -844,7 +860,7 @@ def own_captions(old, new):
             continue
         for field in ("perSlide", "alt"):
             line = row(new, field, slide["id"])
-            if not line or line != row(old, field, slide["id"]):      # none, or a new one came with the words
+            if not line or line.split() != row(old, field, slide["id"]).split():      # none, or a new one came with the words
                 continue
             label = re.match("(?:%s)?" % LABEL, line)[0]
             says, fresh = bag(line[len(label):]), line
@@ -1051,7 +1067,8 @@ def main(argv=None):
             result.update(claim_result(args, spec))
         result["notes"] = notes
         if args.command == "proof":
-            result.update({"changed": fixes[1]} if args.file else {"fields": [{"field": k, "text": v[2]} for k, v in words_of(spec).items()]})
+            listed = lambda some: [{"field": k, "text": v[2]} for k, v in some.items()]
+            result.update({"changed": fixes[1]} if args.file else {"fields": listed(words_of(spec)), **({"figures": listed(figures_of(spec))} if figures_of(spec) else {})})
         if args.command == "choose-hook":
             result["hookCheck"] = args.hook_check_line
         status = 2 if rep["structure"] else rep["qa"]["exitCode"]
@@ -1068,7 +1085,7 @@ def main(argv=None):
                 lines += ["%s %-12s %d words · %s · sources %s" % (s["id"], s["type"], s["words"], s["text"], ", ".join(s["sourceIds"]) or "none") for s in result["slides"]]
                 lines += ["source %s %s %s" % (s["id"], s["kind"], s.get("ref", "")) for s in result["sources"]]
             if args.command == "proof":
-                lines += ["changed " + n for n in result["changed"]] if args.file else ["%s: %s" % (r["field"], lane.one_line(r["text"])) for r in result["fields"]]
+                lines += ["changed " + n for n in result["changed"]] if args.file else ["%s: %s" % (r["field"], lane.one_line(r["text"])) for r in result["fields"] + result.get("figures", [])]
             lines += ["note: " + n for n in notes]
             lines += lane.report(status, rep)
             if args.command == "choose-hook":

@@ -907,25 +907,30 @@ def vouch(week: Week, slot: dict, before: list[dict], note: str) -> None:
 
 
 def renew(week: Week, slot: dict, rows_: list[dict], note: str) -> tuple[list[str], list[str]]:
-    """The new words on one post: ``(problems, the fields that changed)``."""
+    """The new words on one post, there and nowhere else: ``(problems, the fields that changed)``."""
     spec = week.post(slot) / "spec.json" if slot.get("specId") else None
     if not spec or not spec.is_file():      # only its topic so far
         for row in rows_:
             holder, key = (slot, "title") if row["field"] == "title" else (slot["why"], "text")
             holder[key] = row["to"]
         return [], [row["field"] for row in rows_]
-    before = paths.read_json(spec).get("claims") or []
-    _, out, wrong = week.edit(slot, "proof", rows_)
+    by_hand = [f"{sid}: these words are written into the page of the slide. Put «{flat(r['to'])}» for «{flat(r['from'])}» in free/{sid}.html, then node D/merge-free.mjs, "
+               "then this command once more" for r in rows_ for sid, _, rest in [r["field"].partition(".")] if rest.startswith("free.")]
+    rows_, before = [r for r in rows_ if ".free." not in r["field"]], paths.read_json(spec).get("claims") or []
+    _, out, wrong = week.edit(slot, "proof", rows_, "--only") if rows_ else (0, {}, "")
     if wrong:
         return [wrong], []
-    vouch(week, slot, before, note)
     if slot["status"] == "exported":
         slot["status"] = "designed"     # its pictures say what it said before
-    return reworded(week, slot, out.get("changed") or []) + lint(week, slot, read=True), out.get("changed") or []
+    if not rows_:
+        return by_hand, []
+    vouch(week, slot, before, note)
+    return by_hand + reworded(week, slot, out.get("changed") or []) + lint(week, slot, read=True), out.get("changed") or []
 
 
 def cmd_fact(week: Week, args) -> tuple[int, dict]:
-    """Something the posts say is not so any more: where they say it, what the creator says yes to, and the change in every place or in none."""
+    """Something the posts say is not so any more: where they say it, what the creator says yes to, and the change in all of these places. A change that does
+    not fit stops all of them, and a post that takes none leaves the brand's record as it is: the same again does the rest."""
     record = week.record()
     review = R.Review(week, record) if record else None
     code, out, todo = M.fact(week, args, lambda slot: bool(slot.get("specId")) and review.shown(slot).get("answer") == "ok")
@@ -942,7 +947,7 @@ def cmd_fact(week: Week, args) -> tuple[int, dict]:
             if row["slot"] == slot["id"]:
                 row["changed"] = changed
     week.save()
-    if todo["brand"]:
+    if todo["brand"] and not any(problems and not changed for problems, changed in found):
         week.after = lambda: M.on_brand(week, todo["brand"])        # brand_io.py takes the brand's lock itself
     return outcome(done, next=next_step(week, week.slots(record["from"], record["to"])) if record else "")
 

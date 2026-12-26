@@ -96,17 +96,19 @@ def flat(value) -> str:
 
 
 # ------------------------------------------------------------------ what people ask
-PERSONAL = ("email", "handle", "phone")
+DASH = "./\u2010-\u2015\u2212-"
+PARTED = re.compile(rf"(?:\+\d{{1,3}} ?)?\d{{2,4}}(?: ?[{DASH}] ?\d{{3,4}}){{2,}}|\+?\d{{1,4}}(?:[{DASH}]\d{{2,4}}){{3,}}")     # numbers in a row, as no date is written
 
 
 def clean(message: str) -> str:
     """One line, without what leads to a person: phone and order numbers, addresses, account names and links."""
-    kept = "".join(" " if t["kind"] in ("url", *PERSONAL) else t["text"] for t in cstext.tokenize(message))
-    return re.sub(r"\s+([؟?!.,،؛:])", r"\1", " ".join(re.sub(r"\d{6,}", " ", kept).split()))
+    phone = lambda m: " " if m[0][0] in "+0" or sum(map(str.isdigit, m[0])) > 10 else m[0]      # and not «250/500/1000 grams»
+    kept = "".join(" " if t["kind"] in ("url", "email", "handle", "phone") else t["text"] for t in cstext.tokenize(message.translate(DIGITS)))
+    return re.sub(r"\s+([؟?!.,،؛:])", r"\1", " ".join(re.sub(r"\d{6,}", " ", PARTED.sub(phone, kept)).split()))
 
 
-def chat(lines: list[str]) -> list[tuple[str, str]]:
-    """(who, what they wrote) for each message of a WhatsApp chat; nothing when the lines are no such chat."""
+def chat(lines: list[str]) -> list[tuple[str, str]] | None:
+    """(who, what they wrote) for each message of a WhatsApp chat; None when the lines are no such chat."""
     rows = []
     for line in lines:
         head = CHAT.fullmatch(line)
@@ -115,7 +117,7 @@ def chat(lines: list[str]) -> list[tuple[str, str]]:
             rows.append([" ".join(who.split()), said.strip()] if named else ["", ""])
         elif rows:
             rows[-1][1] += " " + line
-    return [(who, said) for who, said in rows if who and not NOTICE.fullmatch(said)]
+    return [(who, said) for who, said in rows if who and not NOTICE.fullmatch(said)] if rows else None
 
 
 def read_messages(file: Path, mine: str | None) -> tuple[list[str], dict]:
@@ -134,15 +136,16 @@ def read_messages(file: Path, mine: str | None) -> tuple[list[str], dict]:
         return [str((r.get("text") if isinstance(r, dict) else r) or "") for r in rows], {}
     lines = [line.strip() for line in raw.splitlines() if line.strip()]
     said = chat(lines)
-    if not said:
+    if said is None:
         return lines, {}
     names = Counter(who for who, _ in said)
+    shown = Counter(who if re.search(r"[^\W\d_]", who) else "a number" for who, _ in said)       # that is how WhatsApp names who is not among the contacts
     if mine:
         own = {who for who in names if who.casefold() == " ".join(mine.split()).casefold()}
         if not own:
             raise P.Fail("E_USAGE", "nobody in this chat has that name; without --mine its names are listed", P.EXIT_USAGE)
         return [words for who, words in said if who not in own], {}
-    return [words for _, words in said], dict(names.most_common(NAMES)) if len(names) > 1 else {}
+    return [words for _, words in said], dict(shown.most_common(NAMES)) if len(shown) > 1 else {}
 
 
 def made(week) -> dict[str, tuple[str, str]]:
@@ -159,7 +162,7 @@ def read_groups(data, total: int, posts: dict) -> tuple[list[dict], list[dict]]:
     """The questions with the numbers of their messages, most asked first, and what is wrong with them. Nothing here repeats a message."""
     if not isinstance(data, list) or not data or not all(isinstance(g, dict) and set(g) <= {"question", "messages", "example", "post"} for g in data):
         raise P.Fail("E_USAGE", 'the questions file must be a list of {"question", "messages": [1, 4], "example": 4, "post": ID}', P.EXIT_USAGE)
-    seen, wrong = {}, []
+    seen, wrong, letters = {}, [], lambda text: re.sub(r"\s", "", text)
     for n, group in enumerate(data, 1):
         question, numbers = flat(group.get("question")), group.get("messages")
         group["question"] = question
@@ -167,7 +170,7 @@ def read_groups(data, total: int, posts: dict) -> tuple[list[dict], list[dict]]:
         key = cstext.skeleton(question)
         for bad, why in ((not question, 'needs a "question"'), (len(question) > QUESTION, f"is longer than {QUESTION} letters"),
                          (key in seen, f"is the same question as group {seen.get(key)}"),
-                         (any(t["kind"] in PERSONAL for t in cstext.tokenize(question)), "holds somebody's number, address or account name: ask it without them"),
+                         (letters(clean(question)) != letters(question.translate(DIGITS)), "holds somebody's number, address or account name: ask it without them"),
                          (not isinstance(numbers, list) or not numbers, 'needs its "messages", by their numbers'),
                          (out is not None, f"{out if type(out) is int else 'one entry'} is no number of a message; they go from 1 to {total}"),
                          (isinstance(numbers, list) and len(set(map(str, numbers))) < len(numbers), "counts one message twice"),
@@ -184,11 +187,16 @@ def many(words: dict, n: int) -> str:
     return (one if n == 1 else two if n == 2 else few if 3 <= n % 100 <= 10 else more).format(n=n)
 
 
+def on_card(groups: list[dict]) -> tuple[list[dict], list[dict]]:
+    """The questions the creator sees, and says yes to: with an example each, and only named."""
+    listed = [g for g in groups if len(g["messages"]) > 1][:LISTED] or groups[:LISTED]
+    return listed, [g for g in groups if g not in listed][:ALSO]
+
+
 def card(week, groups: list[dict], texts: list[str], older: int, posts: dict) -> str:
     """The list for the creator: each question that came back with how often, one message in its own words, and the post they have on it."""
     w = ASKED.get(week.dialect, ASKED["eg"])
-    listed = [g for g in groups if len(g["messages"]) > 1][:LISTED] or groups[:LISTED]
-    also = [g["question"] for g in groups if g not in listed][:ALSO]
+    listed, also = on_card(groups)
     total = many(w, len(texts))
     lines = [w["head"].format(total=w["last"].format(total=total) if older else total), ""]
     for n, group in enumerate(listed, 1):
@@ -200,7 +208,7 @@ def card(week, groups: list[dict], texts: list[str], older: int, posts: dict) ->
             row.append("   " + w["have"].format(title=title, date=week.day(day)))
         lines += [line + "  " for line in row[:-1]] + row[-1:]
     if also:
-        lines += ["", w["also"].format(list=" · ".join(also))]
+        lines += ["", w["also"].format(list=" · ".join(g["question"] for g in also))]
     start = next((g["question"] for g in groups if not g.get("post")), "")
     lines += ["", w["start"].format(question=start) + " " + w["keep"] if start else w["covered"]]
     return cstext.convert_digits("\n".join(lines), week.digits)
@@ -238,7 +246,7 @@ def asked(week, args) -> tuple[int, dict]:
     if wrong:
         return 1, {"problems": wrong}
     if args.keep:
-        week.after = lambda: keep(week, [g["question"] for g in groups if not g.get("post")])      # brand_io.py takes the brand's lock itself
+        week.after = lambda: keep(week, [g["question"] for some in on_card(groups) for g in some if not g.get("post")])      # brand_io.py takes the brand's lock itself
         return 0, {}
     return 0, {"card": card(week, groups, texts, older, posts)}
 
@@ -324,7 +332,7 @@ def shoot(week, slots: list[dict], args) -> tuple[int, dict]:
 
 # ------------------------------------------------------------------ something that changed, everywhere it is said
 BREAK = re.compile(r"(?<=[.!?؟۔…])\s+|\n+")       # between two sentences, as the claims of a post are told apart
-NUMBER = ".number.value"
+FIGURE = re.compile(r"\.(?:number|anchor|values\.\d+)\.value$")       # the big number of a slide, one that is drawn, a bar of a chart
 FORM = ('{"was": ["35"], "note": the creator\'s own sentence, "posts": {"sun": [{"field", "from", "to"}]}, "brand": [{"field", "from", "to"}]}')
 
 
@@ -354,9 +362,14 @@ def sentences(fields: dict[str, str], was: list[str]) -> list[tuple[str, str]]:
     return [(field, " ".join(line.split())) for field, words in fields.items() for line in BREAK.split(words) if says(line, was)]
 
 
+def beside(fields: dict[str, str], field: str) -> str:
+    """What the number in this field counts, which is a field of its own."""
+    return next(filter(None, (fields.get(field[:-5] + key) for key in ("unit", "label"))), "")
+
+
 def counted(fields: dict[str, str], field: str, text: str) -> str:
-    """The big number of a slide with its unit, which is a field of its own."""
-    return f"{text} {fields.get(field[:-5] + 'unit') or ''}".rstrip() if field.endswith(NUMBER) else text
+    what = beside(fields, field) if FIGURE.search(field) else ""
+    return text if not what else f"{text} {what}" if field[:-5] + "unit" in fields else f"{what}: {text}"
 
 
 def words_in(week, slot: dict) -> dict:
@@ -369,7 +382,9 @@ def words_in(week, slot: dict) -> dict:
     code, out, why = week.tool("carousel-create", "spec_edit", "proof", "--spec", folder / "spec.json")
     if "fields" not in out:
         return {"problem": why or f"spec_edit.py ended with {code}"}
-    return {"fields": {f["field"]: f["text"] for f in out["fields"]}, "order": [s["id"] for s in P.read_json_file(folder / "spec.json", "post")["slides"]]}
+    slides = P.read_json_file(folder / "spec.json", "post")["slides"]
+    inside = {f"{s['id']}.free.{n}": text for s in slides for n, text in enumerate(cstext.free_text(s))}      # written into a page that was designed by hand
+    return {"fields": {**{f["field"]: f["text"] for f in [*out["fields"], *(out.get("figures") or [])]}, **inside}, "order": [s["id"] for s in slides]}
 
 
 def brand_words(brand: dict) -> dict[str, str]:
@@ -454,8 +469,8 @@ def fact(week, args, approved) -> tuple[int, dict, dict]:
     out = [s for s, f in zip(slots, found) if s["status"] == "posted" and sentences(f["fields"], was)]
     if not data:
         row = lambda s: {"day": code_of(s), "date": week.day(s["date"]), "title": flat(s.get("title"))}
-        beside = lambda fields, field: " · ".join(filter(None, (fields.get(field[:-5] + "unit"), *(fields.get(field.partition(".")[0] + k) for k in (".title", ".headline")))))
-        places = lambda fields: [{"field": field, "text": text, **({"beside": beside(fields, field)} if field.endswith(NUMBER) else {})} for field, text in sentences(fields, was)]
+        around = lambda fields, field: " · ".join(filter(None, (beside(fields, field), *(fields.get(field.partition(".")[0] + k) for k in (".title", ".headline")))))
+        places = lambda fields: [{"field": field, "text": text, **({"beside": around(fields, field)} if FIGURE.search(field) else {})} for field, text in sentences(fields, was)]
         more = [{"week": r["from"], **row(s)} for (r, s), f in zip(older, found[len(slots):]) if sentences(f.get("fields") or {}, was)]
         return 0, {"posts": [{**row(s), "places": places(f["fields"])} for s, f in posts if sentences(f["fields"], was)], "brand": places(brand),
                    **({"out": list(map(row, out))} if out else {}), **({"more": more} if more else {})}, {}

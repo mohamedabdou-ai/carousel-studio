@@ -572,6 +572,22 @@ class Asked(WeekCase):
                 got = self.call("asked", "--messages", file, "--mine", "ورشة طارق")[1]
                 self.assertEqual((got["messages"], "names" in got), ({"1": "بتوصلوا للمنصورة؟ وبكام؟", "2": "عندكم فرع؟"}, False))
 
+    def test_a_number_is_nobodys_name_and_leaves_every_message(self):
+        """Who is not among the creator's contacts is written as a phone number, and people write theirs in many ways."""
+        file = self.root / "chat.txt"
+        file.write_text("[25/12/2026, 9:14:03 PM] +20 101 234 5678: بتوصلوا؟\n[25/12/2026, 9:15:00 PM] ورشة طارق: أيوه\n[25/12/2026, 9:16:00 PM] \u202a+966 50 123 4567\u202c: عندكم فرع؟", encoding="utf-8")
+        got = self.call("asked", "--messages", file)[1]
+        self.assertEqual(got["names"], {"ورشة طارق": 1, "a number": 2}, "the creator is one of them, so there is somebody to name")
+        self.assertEqual(self.call("asked", "--messages", file, "--mine", "a number")[0], 64)
+        self.assertEqual(list(self.call("asked", "--messages", file, "--mine", "ورشة طارق")[1]["messages"].values()), ["بتوصلوا؟", "عندكم فرع؟"])
+        file.write_text("[25/12/2026, 9:14 PM] +20 101 234 5678: بتوصلوا؟\n[25/12/2026, 9:16 PM] +20 101 234 9999: عندكم فرع؟", encoding="utf-8")
+        self.assertNotIn("names", self.call("asked", "--messages", file)[1], "nobody here is the creator")
+        file.write_text("[25/12/2026, 9:14 PM] Ahmed Ali: image omitted\n[25/12/2026, 9:16 PM] Mona: \u200eimage omitted", encoding="utf-8")
+        code, got, _ = self.call("asked", "--messages", file)
+        self.assertEqual((code, "Ahmed" in json.dumps(got)), (1, False), "a chat without a word in it is still a chat")
+        said = ["+20 101-234-5678 كلموني", "+20 101–234–5678 كلموني", "كلموني 010–1234–5678 بسرعة", "٠١٠-١٢٣٤-٥٦٧٨ ده رقمي", "رقمي 010.1234.5678", "رقمي 0101/234/5678", "رقمي 966–50–123–4567", "عندكم 250/500/1000 جرام؟", "الكيلو بـ1.250 ولا 1,350؟", "من 9 لـ 6 يوم 25/12/2026؟"]
+        self.assertEqual(list(self.asked(messages=said)[1]["messages"].values()), ["كلموني", "كلموني", "كلموني بسرعة", "ده رقمي", "رقمي", "رقمي", "رقمي", "عندكم 250/500/1000 جرام؟", "الكيلو بـ1.250 ولا 1,350؟", "من 9 لـ 6 يوم 25/12/2026؟"])
+
     def test_the_card_counts_each_question_and_says_where_to_start(self):
         self.post_with("post-20261220-0001", "قهوتك بتفسد امتى؟")
         groups = [{"question": "عندكم فرع؟", "messages": [6]}, {"question": "البن بيفضل صالح قد إيه؟", "messages": [3, 7], "example": 7, "post": "post-20261220-0001"},
@@ -596,7 +612,8 @@ class Asked(WeekCase):
                               ([{"question": "بكام؟", "messages": []}], "messages"), ([{"question": " ", "messages": [1]}], "question"),
                               ([{"question": "بكام " * 40, "messages": [1]}], "120"), ([{"question": "بكام؟", "messages": [1], "example": 2}], "example"),
                               ([{"question": "بكام؟", "messages": [1]}, {"question": "بكام ؟", "messages": [2]}], "same question"),
-                              ([{"question": "التوصيل لـ01012345678 بكام؟", "messages": [2]}], "account name"), ([{"question": "بتوصلوا لـ@raihan.coffee؟", "messages": [4]}], "account name"),
+                              *(([{"question": f"بتوصلوا لـ{who}؟", "messages": [2]}], "account name")
+                                for who in ("01012345678", "٠١٠-١٢٣٤-٥٦٧٨", "010–1234–5678", "@raihan.coffee", "ahmed@mail.com", "https://maps.example.com/x")),
                               ([{"question": "بكام؟", "messages": [1], "post": "post-20200101-0001"}], "post"), ({"question": "بكام؟"}, "list")):
             with self.subTest(words):
                 code, got, err = self.asked(groups)
@@ -619,6 +636,11 @@ class Asked(WeekCase):
         faq = lambda: json.loads(self.brand.read_text(encoding="utf-8"))["audience"]["faq"]
         self.assertEqual(faq(), ["التوصيل فين وبكام؟", "آخد أنهي بن؟", "عندكم فرع؟", "ليه قهوتي بتطلع مرة؟"], "a question they had already moves up, and none is lost")
         self.assertEqual([q["text"] for q in self.call("open")[1]["pool"]["questions"]][:2], ["التوصيل فين وبكام؟", "آخد أنهي بن؟"])
+        self.put(self.brand, whole)
+        many = [{"question": f"سؤال رقم {n}؟", "messages": [1, 2] if n < 9 else [3]} for n in range(1, 16)]
+        card = self.asked(many)[1]["card"]
+        self.assertEqual(self.asked(many, "--keep")[1]["kept"], 12)
+        self.assertEqual(faq()[:12], [g["question"] for g in many if g["question"] in card], "they said yes to the ones they saw")
         self.put(self.brand, {**whole, "audience": {"persona": "x", "faq": [f"سؤال قديم {n}" for n in range(28)]}})
         got = self.asked(groups, "--keep")[1]
         self.assertEqual((got["kept"], got["full"], len(faq())), (2, ["عندكم فرع؟"], 30), "a full record keeps every question they had")
@@ -2293,6 +2315,27 @@ class Fact(Answers):
         card = self.fact(sun=[{"field": "s03.number.value", "from": "35", "to": "50"}])[1]["card"].splitlines()
         self.assertEqual(card[2:5], ["1. **الأحد 27 ديسمبر، سلايد 3**  ", "   كان: «35 جنيه»  ", "   هيبقى: «50 جنيه»"])
 
+    def test_a_number_that_is_drawn_and_words_inside_a_page_are_found_too(self):
+        real, bar = self.signs, "s03.visual.anchor.chart.values.0."
+        self.answers["spec_edit"] = lambda words: (0, {"fields": [{"field": "s03.title", "text": "توصيل البن"}, {"field": bar + "label", "text": "القاهرة"}], "figures": [{"field": bar + "value", "text": "35"}]}, "") \
+            if words[0] == "proof" and self.folders[0].name in words[words.index("--spec") + 1] else real(words)
+        spec = self.spec(1)
+        spec["slides"][2]["free"] = {"html": '<div class="f-a"><h2 data-field="title"></h2><b>35 جنيه</b></div>', "css": ""}
+        self.put(self.folders[1] / "spec.json", spec)
+        self.assertEqual([p["places"] for p in self.fact()[1]["posts"][:2]], [[{"field": bar + "value", "text": "35", "beside": "القاهرة · توصيل البن"}], [{"field": "s03.free.0", "text": "35 جنيه"}]])
+        card = self.fact(sun=[{"field": bar + "value", "from": "35", "to": "50"}])[1]["card"]
+        self.assertIn("   كان: «القاهرة: 35»  \n   هيبقى: «القاهرة: 50»", card)
+        self.assertIn("- الثلاثاء 29 ديسمبر، سلايد 3: «35 جنيه»", card, "what nobody named stays, and they are told")
+        # No command writes into a page that somebody designed: the creator sees the change on the card, and after their yes the page is changed by hand.
+        inside = {"tue": [{"field": "s03.free.0", "from": "35", "to": "50"}]}
+        self.assertIn("   كان: «35 جنيه»  \n   هيبقى: «50 جنيه»", self.fact(**inside)[1]["card"])
+        code, got, _ = self.fact("--yes", brand=self.OFFER, **inside)
+        self.assertEqual((code, got["posts"][0]["changed"], "«50 جنيه» for «35 جنيه» in free/s03.html" in got["posts"][0]["problems"][0]), (1, [], True), got)
+        self.assertEqual((self.calls("spec_edit", "proof", "--file"), self.calls("brand_io", "set"), self.statuses()[1]), ([], [], "designed"))
+        spec["slides"][2]["free"]["html"] = spec["slides"][2]["free"]["html"].replace("35", "50")
+        self.put(self.folders[1] / "spec.json", spec)
+        self.assertEqual((self.fact("--yes", brand=self.OFFER, **inside)[0], len(self.calls("brand_io", "set"))), (0, 1), "the same again does the rest")
+
     def test_the_card_shows_what_changes_and_what_stays(self):
         self.show()
         self.answer({"ok": ["sun", "tue"]})
@@ -2338,6 +2381,7 @@ class Fact(Answers):
         sunday = self.spec(0)
         self.assertEqual((sunday["slides"][2]["title"], sunday["captionPack"]["body"]), ("التوصيل ==50== جنيه للباب", "الكيس طوله ٣٥ سم.\nوالتوصيل 50 جنيه بس."))
         self.assertEqual(self.statuses(), ["designed", "exported", "designed", "posted"], "their pictures show the old words")
+        self.assertEqual({w[-1] for w in self.calls("spec_edit", "--file")}, {"--only"}, "what the card said would stay stays")
         self.assertEqual([w[1:] for w in self.calls("brand_io", "set")], [["--slug", "raihan", "--path", "identity.offer", "--json", '"توصيل القاهرة 50 جنيه"']])
         self.ran.clear()
         code, again, _ = self.fact("--yes", sun=self.SUN, wed=self.WED)
@@ -2377,6 +2421,16 @@ class Fact(Answers):
         said = {w[w.index("attest") + 1]: w[w.index("--words") + 1] for w in self.calls("spec_edit", "attest", "--creator")}
         self.assertEqual(said, {"n1": "بنوصّل بـ35\n" + self.NOTE, "n2": "الطلب 200 والتوصيل 35 جنيه.\n" + self.NOTE},
                          "what they said before of the same words still counts; a number they never said does not, and nothing that did not change is vouched for")
+
+    def test_a_post_that_takes_nothing_holds_the_record_of_the_brand_back(self):
+        refused = lambda words: (65, {}, "somebody changed it") if words[0] == "proof" and "--file" in words and self.folders[0].name in words[words.index("--spec") + 1] else self.signs(words)
+        self.answers["spec_edit"] = refused
+        code, got, _ = self.fact("--yes", sun=self.SUN, wed=self.WED, brand=self.OFFER)
+        self.assertEqual((code, [(p.get("problems"), p["changed"]) for p in got["posts"]]), (1, [(["somebody changed it"], []), (None, ["s04.body"])]))
+        self.assertEqual((self.calls("brand_io", "set"), self.statuses()[0]), ([], "exported"), "the brand never says what a post of the same change does not")
+        self.answers["spec_edit"] = self.signs
+        code, got, _ = self.fact("--yes", sun=self.SUN, wed=self.WED, brand=self.OFFER)
+        self.assertEqual((code, [p["slot"] for p in got["posts"]], len(self.calls("brand_io", "set"))), (0, [self.slots[0]], 1), "the same again does the rest")
 
     def test_a_check_that_stops_at_the_new_words_is_told(self):
         self.answers["validate"] = lambda words: (0, {"qa": {"results": [{"sev": "FIX", "gate": "SRC1", "rule": "SRC1.team-claim", "slide": "s03", "msg": {"en": "nobody checked it"}}]
