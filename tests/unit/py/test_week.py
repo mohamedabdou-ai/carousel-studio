@@ -535,6 +535,108 @@ class Going(WeekCase):
         self.assertEqual(self.call("mark", "--day", "sun", "--status", "done", today="2026-12-28")[0], 64)
 
 
+class Asked(WeekCase):
+    """What the people who write to them want to know (``week.py asked``). The messages are other people's: they are counted and quoted here, and kept nowhere."""
+    SAID = ["بتوصلوا للمنصورة؟", "التوصيل بكام؟ رقمي 01012345678", "👍", "البن بيفضل قد إيه؟", "بتوصلوا طنطا @raihan.coffee؟", "تمام",
+            "عندكم فرع؟ ahmed@mail.com", "البن بيفسد امتى؟ https://example.com/x", "طلب 48213377 وصل ناقص"]
+
+    def asked(self, groups=None, *more, messages=None, **kw):
+        file = self.put(self.root / "messages.json", self.SAID if messages is None else messages)
+        return self.call("asked", "--messages", file, *(("--file", self.put(self.root / "groups.json", groups)) if groups is not None else ()), *more, **kw)
+
+    def test_the_messages_are_numbered_without_who_wrote_them(self):
+        code, got, err = self.asked()
+        self.assertEqual((code, err, got["total"]), (0, "", 8))
+        self.assertEqual(got["messages"], {"1": "بتوصلوا للمنصورة؟", "2": "التوصيل بكام؟ رقمي", "3": "البن بيفضل قد إيه؟", "4": "بتوصلوا طنطا؟", "5": "تمام",
+                                           "6": "عندكم فرع؟", "7": "البن بيفسد امتى؟", "8": "طلب وصل ناقص"})
+        self.assertFalse((self.brand.parent / "plans").exists(), "no week is needed, and none is opened")
+        plain = self.root / "said.txt"
+        plain.write_text("\ufeffبكام؟\n\n  بكام الكيلو؟  \n", encoding="utf-8")
+        self.assertEqual(self.call("asked", "--messages", plain)[1]["messages"], {"1": "بكام؟", "2": "بكام الكيلو؟"})
+        got = self.asked(messages=[f"سؤال {n}؟" for n in range(420)])[1]
+        self.assertEqual((got["total"], got["older"], got["messages"]["1"], got["messages"]["300"]), (300, 120, "سؤال 120؟", "سؤال 419؟"), "the newest ones")
+        self.assertEqual(self.asked(messages=["👍", "  "])[0], 1)
+
+    def test_a_chat_copied_from_whatsapp(self):
+        for block in ("[25/12/2026, 9:14:03 PM] Ahmed Ali: بتوصلوا للمنصورة؟\nوبكام؟\n[25/12/2026, 9:15:00 PM] ورشة طارق: أيوه\n[25/12/2026, 9:16:00 PM] Ahmed Ali: \u200eimage omitted\n[25/12/2026, 9:16:00 PM] Ahmed Ali: \u200eصورة مرفقة\n"
+                      "[26/12/2026, 9:16:00 AM] منى: عندكم فرع؟",
+                      "25/12/2026, 21:10 - Messages and calls are end-to-end encrypted.\n25/12/2026, 21:14 - Ahmed Ali: بتوصلوا للمنصورة؟\nوبكام؟\n25/12/2026, 21:15 - ورشة طارق: أيوه\n"
+                      "25/12/2026, 21:16 - Ahmed Ali: <Media omitted>\n26/12/2026, 09:16 - منى: عندكم فرع؟",
+                      "‏[٢٥/١٢/٢٠٢٦، ٩:١٤:٠٣ م] Ahmed Ali: بتوصلوا للمنصورة؟\nوبكام؟\n[٢٥/١٢/٢٠٢٦، ٩:١٥:٠٣ م] ورشة طارق: أيوه\n[٢٦/١٢/٢٠٢٦، ٩:١٦:٠٣ ص] منى: عندكم فرع؟",
+                      "[9:14 PM, 12/25/2026] Ahmed Ali: بتوصلوا للمنصورة؟\nوبكام؟\n[9:15 PM, 12/25/2026] ورشة طارق: أيوه\n[9:16 AM, 12/26/2026] منى: عندكم فرع؟"):
+            with self.subTest(block[:20]):
+                file = self.root / "chat.txt"
+                file.write_text(block, encoding="utf-8")
+                got = self.call("asked", "--messages", file)[1]
+                self.assertEqual((got["total"], set(got["names"])), (3, {"Ahmed Ali", "ورشة طارق", "منى"}), "their own answers are in it too, so who wrote is said")
+                got = self.call("asked", "--messages", file, "--mine", "ورشة طارق")[1]
+                self.assertEqual((got["messages"], "names" in got), ({"1": "بتوصلوا للمنصورة؟ وبكام؟", "2": "عندكم فرع؟"}, False))
+
+    def test_the_card_counts_each_question_and_says_where_to_start(self):
+        self.post_with("post-20261220-0001", "قهوتك بتفسد امتى؟")
+        groups = [{"question": "عندكم فرع؟", "messages": [6]}, {"question": "البن بيفضل صالح قد إيه؟", "messages": [3, 7], "example": 7, "post": "post-20261220-0001"},
+                  {"question": "التوصيل فين وبكام؟", "messages": [1, 2, 4]}]
+        self.assertIn({"post": "post-20261220-0001", "title": "قهوتك بتفسد امتى؟", "date": "2026-12-20"}, self.asked()[1]["posts"])
+        code, got, err = self.asked(groups)
+        self.assertEqual((code, err), (0, ""), got)
+        self.assertEqual(got["card"].splitlines(), [
+            "ده اللي الناس محتاجة تعرفه أكتر، من 8 رسايل:", "",
+            "1. **التوصيل فين وبكام؟** في 3 رسايل  ", "   مثال: «بتوصلوا للمنصورة؟»",
+            "2. **البن بيفضل صالح قد إيه؟** في رسالتين  ", "   مثال: «البن بيفسد امتى؟»  ", "   عندك بوست عنه: «قهوتك بتفسد امتى؟»، الأحد 20 ديسمبر", "",
+            "وكمان: عندكم فرع؟", "",
+            "أبدأ بـ«التوصيل فين وبكام؟»، أكتر سؤال لسه مالوش بوست. أحفظهم لمواضيعك الجاية؟"])
+        self.assertFalse([w for name, w in self.ran if name == "brand_io"], "nothing is kept before their yes")
+        got = self.asked([groups[1]])[1]
+        self.assertTrue(got["card"].endswith("كل الأسئلة دي ليها بوستات عندك."), got["card"])
+        got = self.asked([groups[0], {"question": "الأوردر ناقص؟", "messages": [8]}])[1]
+        self.assertIn("2. **الأوردر ناقص؟** في رسالة واحدة", got["card"], "when nothing repeats, the list is what there is")
+
+    def test_groups_that_do_not_fit_the_messages_are_refused(self):
+        for groups, words in (([{"question": "بكام؟", "messages": [1, 9]}], "9 is no number"), ([{"question": "بكام؟", "messages": [1, 1]}], "twice"),
+                              ([{"question": "بكام؟", "messages": []}], "messages"), ([{"question": " ", "messages": [1]}], "question"),
+                              ([{"question": "بكام " * 40, "messages": [1]}], "120"), ([{"question": "بكام؟", "messages": [1], "example": 2}], "example"),
+                              ([{"question": "بكام؟", "messages": [1]}, {"question": "بكام ؟", "messages": [2]}], "same question"),
+                              ([{"question": "بكام؟", "messages": [1], "post": "post-20200101-0001"}], "post"), ({"question": "بكام؟"}, "list")):
+            with self.subTest(words):
+                code, got, err = self.asked(groups)
+                self.assertIn(words, json.dumps(got.get("problems", "") if got else "", ensure_ascii=False) + err)
+                self.assertIn(code, (1, 64))
+                self.assertNotIn("المنصورة", err + json.dumps(got, ensure_ascii=False), "what somebody wrote is never in an error")
+        self.assertEqual(self.call("asked", "--messages", self.put(self.root / "m.json", ["بكام؟"]), "--keep")[0], 64, "there is nothing to keep yet")
+
+    def test_what_they_keep_is_the_first_to_write_about(self):
+        self.answers["brand_io"] = "real"
+        whole = {**BRAND, "version": 1, "onboarding": {"sections": dict.fromkeys(("identity", "audience", "voice", "visual", "strategy", "tools"), "done")}}
+        self.put(self.brand, whole)
+        self.post_with("post-20261220-0001", "قهوتك بتفسد امتى؟")
+        groups = [{"question": "عندكم فرع؟", "messages": [6]}, {"question": "آخد أنهي بن؟", "messages": [3, 7]},
+                  {"question": "البن بيفضل قد إيه؟", "messages": [3, 7], "post": "post-20261220-0001"}, {"question": "التوصيل فين وبكام؟", "messages": [1, 2, 4]}]
+        code, got, err = self.asked(groups, "--keep")
+        self.assertEqual((code, err), (0, ""))
+        self.assertEqual(got["kept"], 3, got)
+        self.assertIn("حفظتهم", got["say"])
+        faq = lambda: json.loads(self.brand.read_text(encoding="utf-8"))["audience"]["faq"]
+        self.assertEqual(faq(), ["التوصيل فين وبكام؟", "آخد أنهي بن؟", "عندكم فرع؟", "ليه قهوتي بتطلع مرة؟"], "a question they had already moves up, and none is lost")
+        self.assertEqual([q["text"] for q in self.call("open")[1]["pool"]["questions"]][:2], ["التوصيل فين وبكام؟", "آخد أنهي بن؟"])
+        self.put(self.brand, {**whole, "audience": {"persona": "x", "faq": [f"سؤال قديم {n}" for n in range(28)]}})
+        got = self.asked(groups, "--keep")[1]
+        self.assertEqual((got["kept"], got["full"], len(faq())), (2, ["عندكم فرع؟"], 30), "a full record keeps every question they had")
+
+    def test_every_dialect_says_the_whole_card(self):
+        import week_more
+        names = set(week_more.ASKED["eg"])
+        for dialect, words in week_more.ASKED.items():
+            self.assertEqual(set(words), names, dialect)
+            for name in names - {"many"}:
+                self.assertEqual(re.findall(r"\{\w+\}", words[name]), re.findall(r"\{\w+\}", week_more.ASKED["eg"][name]), (dialect, name))
+        for dialect, total in (("gulf", "8 رسايل"), ("levant", "8 رسايل"), ("msa-white", "8 رسائل"), ("en", "8 messages")):
+            self.put(self.brand, {**BRAND, "locale": {**BRAND["locale"], "dialect": dialect}})
+            self.assertIn(total, self.asked([{"question": "التوصيل بكام؟", "messages": [1, 2, 4]}])[1]["card"], dialect)
+
+    def post_with(self, name, headline):
+        self.put(self.root / "posts" / "raihan" / name / "spec.json", {"id": name, "slides": [{"id": "s01", "type": "cover", "headline": headline}]})
+
+
 class Posts(WeekCase):
     """An approved week whose words are written, and the other scripts as far as these tests need them."""
 

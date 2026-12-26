@@ -16,6 +16,8 @@
                                               there, or their words from the chat as JSON
   week.py budget --brand B [--day sun] WORDS  the same team_budget.py command on every open post: dispatch ROLE, round fix, clock wait
   week.py mark   --brand B (--slot ID | --day sun) --status scripted|designed|exported|posted [--studio-url URL]
+  week.py asked  --brand B --messages M.txt [--mine NAME] [--file Q.json [--keep]]   what people write to the creator: the messages with their
+                                              numbers, then how often each question came, then the questions on the brand's record
   week.py find   --brand B --day sun          the post of that day, what publishing it needs, and its words about a day when it goes out on another
 
 T.json is {"slots": {"w5-1": TOPIC, "w5-2": null, "w5-3": "spare"}, "spare": TOPIC}. A TOPIC is {"title", "family", "hook" or "free",
@@ -29,6 +31,8 @@ what open prints is the cta they want on every post; a keyword-dm still needs so
 "why" is {"source": "audience-faq|user|occasion|news|repurposed|claude", "text"}: the question as the brand keeps it, the creator's own idea,
 the occasion's id, what happened, the older post, or, for a suggestion of yours (claude), what the reader gets from the post in at most ten
 words. News also needs "name", "url" and "date" from the page itself. "idea" is an id from the idea bank.
+Q.json is [{"question", "messages": [1, 4, 9], "example": 4, "post": ID}]: one question in the creator's dialect, the numbers of the messages
+that ask it, the clearest of them, and the id of a post that answers it already, when "posts" has one.
 An answer from the chat is {"ok": ["sun"] or "all", "edits": [{"day", "slide" or "caption": true, "note"}], "back": ["mon"]}: "back" are
 days whose approval they take back.
 
@@ -60,6 +64,7 @@ from _cs import usage  # noqa: E402  first: it also sees a failure to load the r
 from _cs import CSError, paths, text as cstext  # noqa: E402
 
 import plan as P  # noqa: E402  the month planner next to this script
+import week_more as M  # noqa: E402  the messages people send
 import week_review as R  # noqa: E402  the page, the answers and the day of publishing
 
 paths.ensure_utf8_stdio()
@@ -325,9 +330,12 @@ class Week:
 
     @functools.cached_property
     def recent(self) -> list[tuple[str, list[str]]]:
-        """The covers of the last month, newest first: (post, its headline). First the posts on this computer, then what only the brand's record knows,
+        """The covers of the last month."""
+        return self.covers(iso(self.today - timedelta(days=30)))
+
+    def covers(self, month: str) -> list[tuple[str, list[str]]]:
+        """The covers since that day, newest first: (post, its headline). First the posts on this computer, then what only the brand's record knows,
         where the line under the headline follows it: the whole text, then its first lines."""
-        month = iso(self.today - timedelta(days=30))
         since, found = month.replace("-", ""), []
         left = {name for _, plan in self.every_plan() for name in (plan.get("ext") or {}).get("left", [])}
         for folder in sorted(self.posts.glob("post-*"), reverse=True):
@@ -1516,6 +1524,12 @@ def parser() -> argparse.ArgumentParser:
     m.add_argument("--status", required=True, choices=P.STATUSES[1:])
     m.add_argument("--studio-url", dest="studio_url", help="the link of its Studio page")
     m.set_defaults(run=cmd_mark)
+    q = commands.add_parser("asked", parents=[common], help="the messages people sent the creator: numbered, then counted by question")
+    q.add_argument("--messages", type=Path, required=True, metavar="FILE", help="one message a line, a chat copied or exported from WhatsApp, or a JSON list")
+    q.add_argument("--mine", metavar="NAME", help="the creator's own name in that chat: what they wrote is left out")
+    q.add_argument("--file", type=Path, help="the questions those messages come to (see above): prints the list for the creator")
+    q.add_argument("--keep", action="store_true", help="after their yes: the questions without a post are the first to write about")
+    q.set_defaults(run=M.asked)
     f = commands.add_parser("find", parents=[common, of], help="the post of a weekday, and what else waits")
     f.add_argument("--day", choices=DAYS, required=True)
     f.set_defaults(run=cmd_find)

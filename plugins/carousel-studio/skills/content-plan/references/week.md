@@ -23,7 +23,7 @@ After `open --next` two weeks are open, and every command is about the new one. 
 
 ## 1. The topics
 
-`pool` is what is saved to write about, `recent` what went out lately. Fill the days in this order: what came with the message, a day that already has a title, the creator's ideas, their audience's questions, the occasions, news of their field, your own suggestions. Add one `spare`.
+`pool` is what is saved to write about, `recent` what went out lately. Fill the days in this order: what came with the message, a day that already has a title, the creator's ideas, their audience's questions, the occasions, news of their field, your own suggestions. Add one `spare`. People's messages came with the request: section 1 of `week-more.md` first, and its questions lead the list.
 
 - A topic is the headline that will stand on the cover, and two more for the same topic from other families, each of 3 to 6 words. Take ids from `python C/hook_features.py --catalog --brand BFILE --dialect L`, or say in `free` why none fits. All fields and their values: `WEEK --help`. `closing`, when `open` prints it, is the call to action they want on every post: each topic's `cta` is that one, with an intent that takes it (a `keyword-dm` only where there is something to send).
 - The headline promises what the post can show, and the post fills five to nine slides from what is known for certain.
