@@ -538,7 +538,7 @@ class Going(WeekCase):
 class Asked(WeekCase):
     """What the people who write to them want to know (``week.py asked``). The messages are other people's: they are counted and quoted here, and kept nowhere."""
     SAID = ["بتوصلوا للمنصورة؟", "التوصيل بكام؟ رقمي 01012345678", "👍", "البن بيفضل قد إيه؟", "بتوصلوا طنطا @raihan.coffee؟", "تمام",
-            "عندكم فرع؟ ahmed@mail.com", "البن بيفسد امتى؟ https://example.com/x", "طلب 48213377 وصل ناقص"]
+            "عندكم فرع؟ ahmed@example.com", "البن بيفسد امتى؟ https://example.com/x", "طلب 48213377 وصل ناقص"]
 
     def asked(self, groups=None, *more, messages=None, **kw):
         file = self.put(self.root / "messages.json", self.SAID if messages is None else messages)
@@ -613,7 +613,7 @@ class Asked(WeekCase):
                               ([{"question": "بكام " * 40, "messages": [1]}], "120"), ([{"question": "بكام؟", "messages": [1], "example": 2}], "example"),
                               ([{"question": "بكام؟", "messages": [1]}, {"question": "بكام ؟", "messages": [2]}], "same question"),
                               *(([{"question": f"بتوصلوا لـ{who}؟", "messages": [2]}], "account name")
-                                for who in ("01012345678", "٠١٠-١٢٣٤-٥٦٧٨", "010–1234–5678", "@raihan.coffee", "ahmed@mail.com", "https://maps.example.com/x")),
+                                for who in ("01012345678", "٠١٠-١٢٣٤-٥٦٧٨", "010–1234–5678", "@raihan.coffee", "ahmed@example.com", "https://maps.example.com/x")),
                               ([{"question": "بكام؟", "messages": [1], "post": "post-20200101-0001"}], "post"), ({"question": "بكام؟"}, "list")):
             with self.subTest(words):
                 code, got, err = self.asked(groups)
