@@ -11,17 +11,17 @@ All notable changes to Carousel Studio (كاروسيل ستوديو) are recorde
 3. **Each post goes out on its own word.** Nothing is published by itself. «انشر بوست الأحد» means that post only, and one that changed after you approved it is shown to you again first.
 4. **A drawing on every cover of the week, in your colours.** A post that came without a picture gets a drawing made for its topic, beside your photo when your look has one, and one of its inner slides is drawn for its idea too.
 5. **A week that looks like one brand.** Every post wears your fixed look, and no two neighbours open the same way or ask for the same thing at the end.
-6. **Change slides with a sentence.** «احذف السلايد ده», «انقلها بعد التانية», «ضيف سلايد عن السعر»: the numbers and the lines that lead from one slide to the next follow. The title, the drawing or the logo of a slide can be moved, and a picture made larger or smaller.
+6. **Change slides with a sentence.** «احذف السلايد ده», «انقله بعد التاني», «ضيف سلايد عن السعر»: the numbers and the lines that lead from one slide to the next follow. The title, the drawing or the logo of a slide can be moved, and a picture made larger or smaller.
 7. **In the Claude app too.** Where no computer can export the pictures the page draws the slides itself, and once you approve you get a page for each post to download and publish from by hand.
 
 ### الجديد ليك
 
 1. **أسبوع كامل من رسالة واحدة.** قول «اعمل محتوى الأسبوع»، وهيوصلك موضوع لكل يوم بتنشر فيه (4 في الأسبوع لو ماحددتش رقم تاني)، من أفكارك وأسئلة جمهورك ومناسبات بلدك وأخبار مجالك، وجنب كل موضوع سببه. توافق على القايمة مرة واحدة، وترجع تلاقي الأسبوع كله معمول: السلايدات والأغلفة والكابشن ومصدر كل رقم.
-2. **اكتب التعديل وشوفه بيحصل.** كل بوستات الأسبوع في صفحة واحدة، على الموبايل أو الكمبيوتر. اكتب تحت أي سلايد «نزّل الرسمة شوية» أو «خلي العنوان سؤال»، والسلايد بتتغيّر قدامك، ولو ماعجبكش دوس «رجّعها». واللي توافق عليه هو اللي بينزل: الكلمة المكتوبة غلط بتتصلّح وإنت شايف، ولو حاجة مش هتنفع الصفحة بتقولك ليه. وفي الآخر دوسة واحدة تبعت ردّك، من غير نسخ.
+2. **اكتب التعديل وشوفه بيحصل.** كل بوستات الأسبوع في صفحة واحدة، على الموبايل أو الكمبيوتر. اكتب تحت أي سلايد «نزّل الرسمة شوية» أو «خلي العنوان سؤال»، والسلايد بيتغيّر قدامك، ولو ماعجبكش دوس «رجّعها». واللي توافق عليه هو اللي بينزل: الكلمة المكتوبة غلط بتتصلّح وإنت شايف، ولو حاجة مش هتنفع الصفحة بتقولك ليه. وفي الآخر دوسة واحدة تبعت ردّك، من غير نسخ.
 3. **كل بوست بينزل بكلمته.** مفيش حاجة بتتنشر لوحدها. «انشر بوست الأحد» معناها بوست الأحد بس، ولو اتغيّر بعد ما وافقت بتشوفه تاني الأول.
 4. **رسمة لكل غلاف في الأسبوع، بألوانك.** البوست اللي من غير صورة بيتعمل له رسمة عن موضوعه، جنب صورتك لو شكلك فيه صورة، وسلايد جواه مرسوم مخصوص للفكرة كمان.
 5. **أسبوع بشكل واحد.** كل البوستات بشكلك الثابت، ومفيش بوستين ورا بعض بيبدأوا بنفس الطريقة أو بيطلبوا نفس الطلب في الآخر.
-6. **عدّل السلايدات بجملة.** «احذف السلايد ده»، «انقلها بعد التانية»، «ضيف سلايد عن السعر»، والترقيم والجُمل اللي بتوصل بينهم بيتظبطوا. والعنوان والرسمة واللوجو تقدر تحرّكهم، والصورة تكبّرها أو تصغّرها.
+6. **عدّل السلايدات بجملة.** «احذف السلايد ده»، «انقله بعد التاني»، «ضيف سلايد عن السعر»، والترقيم والجُمل اللي بتوصل بينهم بيتظبطوا. والعنوان والرسمة واللوجو تقدر تحرّكهم، والصورة تكبّرها أو تصغّرها.
 7. **من تطبيق Claude كمان.** لو مفيش كمبيوتر يطلّع الصور، الصفحة بترسم السلايدات بنفسها، وبعد موافقتك بتاخد صفحة لكل بوست تنزّله منها وتنشره بإيدك.
 
 ### New
@@ -40,17 +40,17 @@ All notable changes to Carousel Studio (كاروسيل ستوديو) are recorde
 - A moving cover with thin lines in strong colours is no longer refused by the check of its loop, and neither is one set in Playpen.
 - A look put on a finished post a second time stays when its words are corrected.
 - A logo in the colour of the page behind it stands on a ground it can be seen on.
-- An icon nobody named follows what the post is about. It is no longer a plain arrow or a word the sentence denies, and it is named so that you can change it.
+- An icon nobody named follows what the post is about. It is no longer a plain arrow, or a word the sentence denies.
 - A line or a field you took out stays out when the post is written again.
-- «واحد» after its noun («لوح واحد») is no longer counted as a figure that needs a source.
+- «واحد» after its noun on a cover («لوح واحد») is no longer reported as a number to write in digits.
 - A big number shows its source on its slide, also after the post is built again.
 - In a look of your own, a chat page fills its room and the last request stays inside its card.
 - A slide's own caption that repeats its slide follows the new words.
-- A handle keeps its @ in front inside Arabic text.
+- On the pages, a handle keeps its @ in front inside Arabic text, and a Latin hashtag its #.
 
 ### Under the hood
 
-- Engine `cs-3.0.0`. The seven looks and a creator's own look draw a finished post as 2.1 did.
+- Engine `cs-3.0.0`. A finished post in one of the seven looks is drawn as 2.1 drew it.
 - The week's page is a runtime chunk of its own (`cs-week.js`). A Studio page does not carry it.
 - Exports started side by side wait for a place, so a week does not overload the computer.
 

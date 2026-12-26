@@ -22,7 +22,7 @@
 
 <p align="center">
   <a href="README.md"><b>العربية</b></a> ·
-  <a href="#new">New in 2.1</a> ·
+  <a href="#new">New in 3.0</a> ·
   <a href="#why">The story</a> ·
   <a href="#maker">The maker</a> ·
   <a href="#features">Features</a> ·
@@ -32,7 +32,7 @@
   <a href="#faq">FAQ</a>
 </p>
 
-**Write your idea in your dialect. Get an Arabic carousel that's ready to post.** A hook that stops the thumb mid-scroll, slides designed for your topic instead of a template, a cover that moves, the caption, hashtags and alt text, all from one message to Claude, without opening a design tool. In 2.1 your posts get a fixed look of your own, the whole carousel arrives at once, and you publish it the way you choose.
+**Write your idea in your dialect. Get an Arabic carousel that's ready to post.** A hook that stops the thumb mid-scroll, slides designed for your topic instead of a template, a cover that moves, the caption, hashtags and alt text, all from one message to Claude, without opening a design tool. In 3.0 the same message brings a whole week: every post in your fixed look on one page, where you write a change and watch it happen.
 
 Start from whatever you have: a one-line idea, scattered notes, an article link, a PDF or an episode transcript. The team does the rest.
 
@@ -40,7 +40,28 @@ Free and open source, and it runs in the Claude app on desktop, web and phone, i
 
 <a id="new"></a>
 
-## New in 2.1
+## New in 3.0
+
+Say «اعمل محتوى الأسبوع» (make this week's content) and review the whole week on one page:
+
+<p align="center"><img src="docs/readme/week.png" alt="An illustration with a sample brand: the message “make this week's content”, the answer “your week is ready on one page”, and four covers in one look for Sunday, Tuesday, Wednesday and Thursday. Sunday is approved, and under Tuesday a typed note, “move the drawing down a little”, has moved the drawing on the cover" width="100%"></p>
+<p align="center"><sub>A sample week for a brand we made up: four posts in one look, and a change that shows on the slide while you type it.</sub></p>
+
+1. **A whole week from one message.** You get a topic for each day you post, from your ideas, your audience's questions, your country's occasions and your field's news, each with its reason. Approve the list once and the week comes back made: slides, covers, captions and the source of each number.
+2. **Write a change and watch it happen.** Under any slide write «نزّل الرسمة شوية» (move the drawing down a little) or "make the title a question", and the slide changes in front of you. Not what you wanted? Press «رجّعها» (put it back). One tap at the end sends your answer: nothing to copy or paste.
+3. **Each post goes out on its own word.** Nothing is published by itself. «انشر بوست الأحد» (publish Sunday's post) means that post only, and one that changed after you approved it is shown to you again first.
+4. **A drawing on every cover, in your colours.** Every post of the week carries a drawing of its topic, beside your photo when your look has one, and one of its inner slides is drawn for the idea.
+5. **Change slides with a sentence.** "Delete this slide", "move it after the second", "add a slide about the price": the numbers and the lines that lead from one slide to the next follow. Move the title, the drawing or the logo, and make a picture larger or smaller.
+
+**Sharper too:**
+
+- What you change by hand in the Studio stays when you ask for the next change in the chat.
+- Icons follow what the post is about, not a passing word in the sentence.
+- A big number carries its source on the slide itself.
+- A logo in the colour of the page stands on a ground it can be seen on.
+
+<details>
+<summary><b>Everything that came in 2.1</b></summary>
 
 Four things change from your first post:
 
@@ -49,9 +70,6 @@ Four things change from your first post:
 3. **Publish the way you choose.** In Claude Code on a computer: from your own browser while you are signed in, through a publishing service you connect, or by hand. You see one card with exactly what will go out, and nothing is posted before you say «انشر».
 4. **Asked once.** Your look, how you publish, the cover's motion and how posts end are settled while you set up your brand and never asked again. Change any of them with a sentence, such as «غيّر هويتي» (change my look) or «غيّر طريقة النشر» (change how I publish).
 
-<p align="center"><img src="docs/readme/identity.png" alt="Three sample brands: a coffee roastery, a teacher and a clinic. Each row shows two covers and two slides from two different posts; the topic changes while the colours, type, header and card shapes stay" width="900"></p>
-<p align="center"><sub>Three sample brands, two different posts each. The topic changes and the look stays.</sub></p>
-
 **Sharper and lighter too:**
 
 - A Studio page is more than a third lighter and holds this post only. Your brand notes and your other pictures stay in your files.
@@ -59,6 +77,8 @@ Four things change from your first post:
 - Screenshots are cropped exactly where you say and stay that way after every edit.
 - A figure you vouched for does not come back as a warning when you reword the sentence around it.
 - English words, brackets and slashes inside an Arabic sentence sit where they should, version names included.
+
+</details>
 
 <details>
 <summary><b>Everything that came in 2.0</b></summary>
@@ -123,8 +143,12 @@ You don't type at a tool; you brief a team.
 
 <p align="center"><img src="docs/readme/card-team.png" alt="A full creative team: a creative director leading eight roles" width="49%"> <img src="docs/readme/card-arabic.png" alt="Correct Arabic on every slide" width="49%"></p>
 
+<p align="center"><img src="docs/readme/identity.png" alt="Three sample brands: a coffee roastery, a teacher and a clinic. Each row shows two covers and two slides from two different posts; the topic changes while the colours, type, header and card shapes stay" width="900"></p>
+<p align="center"><sub>Three sample brands, two different posts each. The topic changes and the look stays.</sub></p>
+
 | Feature | What it means for you |
 | --- | --- |
+| **A week from one message** | Four posts a week, or the number and the days you name, all in your look. No two neighbours open or close alike. Approve the topics once, review the week on one page, and say «كمّل الأسبوع» (go on with the week) to pick up where you stopped. |
 | **A look of your own** | Your cover, colours, type, header and card shape are kept in your brand and appear on every post. It is a look, not one repeated template: two slides in a row never share a layout, and the key slide is designed for your topic. |
 | **A full creative team** | For a post that matters say «بالفريق كله» (the whole team): a creative director pitches two directions, one safe and one bold. Then 12 or more hooks compete for the cover, and a panel of three personas cast from your audience says where they would stop and where they would keep scrolling. |
 | **Your dialect** | Egyptian, simple "white" Arabic and English, with Gulf and Levantine in beta. One dialect per post, in your own voice, learned from your brand, so it reads as if you wrote it. |
@@ -143,7 +167,7 @@ You don't type at a tool; you brief a team.
 
 1. **Install it** from the Claude app's settings (steps below).
 2. **Tell it about your brand, once.** Say «براند جديد» (new brand) and it asks about your voice, your audience, your fixed look and how you publish. Send your logo and colours, and your photo if you like.
-3. **Ask for your first post.** Write the idea in your dialect in one message, look over what arrives and answer with a word.
+3. **Ask for your first post, or your whole week.** Write the idea in your dialect in one message, or say «اعمل محتوى الأسبوع», look over what arrives and answer with a word.
 
 **Install from the Claude app, on desktop or the web:**
 
@@ -182,7 +206,8 @@ For automatic updates, open `/plugin`, go to the **Marketplaces** tab, select `m
 - **The update reaches you on its own** if you turned on **Sync automatically**, or click **Check for updates**.
 - **Your brand stays as it is.** Under your first post you find what is new and the choices you were never asked about. Answer what matters to you; the question does not come back.
 - **Your posts do not change their look on their own.** The style you chose stays until you ask for a look of your own.
-- **What you approved in 2.0 stays approved.** For posts from 1.2 the Studio asks you to approve the design again with one tap before export.
+- **What you approved in 2.0 and 2.1 stays approved.** For posts from 1.2 the Studio asks you to approve the design again with one tap before export.
+- **Have a plan for the month?** The week starts from the titles in it, and from the ideas you saved.
 - **Sharing an old Studio page?** Rebuild it first: pages made with 2.0 and earlier carry your full brand notes.
 - **The slide limit is still 10.**
 
@@ -193,6 +218,8 @@ No commands or special wording. Write the way you talk:
 - «اعملي كاروسيل عن أخطاء أول شهر في الشغل الحر» (Egyptian)
 - «سوّ لي كاروسيل من هالمقال، وخلّه للمبتدئين» (Gulf)
 - «بدّي كاروسيل من تفريغ الحلقة هاي، خمس أفكار بس» (Levantine)
+- «اعمل محتوى الأسبوع» (a whole week)
+- «احذف السلايد ده» on a finished post (delete this slide)
 - «اعمل هويتي» with your logo and colours (a look of your own)
 - «الشكل ده شكلي» after a post you like (keep this look)
 - «ده السكريبت، صمّمه بستايل دفتر الملاحظات» (a finished script)
@@ -254,7 +281,7 @@ The first three examples are posts from Mohamed Abdou's account, made end to end
 <details>
 <summary><b>Shortcuts</b></summary>
 
-You don't need them; just say what you want. For those who like shortcuts: `/carousel`, `/post`, `/brand`, `/plan`, `/audit`, `/studio`, `/news`, `/arabize` and `/ad`.
+You don't need them; just say what you want. For those who like shortcuts: `/carousel`, `/post`, `/week`, `/brand`, `/plan`, `/audit`, `/studio`, `/news`, `/arabize` and `/ad`.
 
 </details>
 
@@ -304,8 +331,8 @@ You do. You own everything you create with Carousel Studio, and nothing you expo
 
 ## Coming soon
 
-- **In the next version:** a version of the same post for each platform, and turning a carousel into a Reel.
-- **After that:** handoff to Canva, competitor analysis and a trend radar, and Maghrebi Darija.
+- A version of the same post for each platform, and turning a carousel into a Reel.
+- Handoff to Canva, competitor analysis and a trend radar, and Maghrebi Darija.
 
 Install it now and every new feature reaches you with one update. What changed in each version is in the [changelog](CHANGELOG.md).
 

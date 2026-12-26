@@ -6,7 +6,7 @@
 
 يكتب بالمصري والعربي الأبيض والإنجليزي، والخليجي والشامي في مرحلة تجريبية. وكل حرف عربي في مكانه: حروف متصلة، وأرقام لا تنفصل عن وحدتها، وكلمات إنجليزية لا تقلب الجملة.
 
-قل «ابدأ» ليتعرف الفريق على براندك، أو اطلب مباشرة: «اعملي كاروسيل عن أخطاء أول شهر في الشغل الحر».
+قل «ابدأ» ليتعرف الفريق على براندك، أو اطلب مباشرة: «اعملي كاروسيل عن أخطاء أول شهر في الشغل الحر»، أو «اعمل محتوى الأسبوع».
 
 ---
 
@@ -14,7 +14,14 @@
 
 Carousel Studio is a full writing and design team inside Claude, built for Arabic creators. Start from a one-line idea, notes, an article link, a PDF or a transcript, and get back a carousel with a hook that stops the scroll, slides designed for your topic, a looping video cover, the caption, hashtags and alt text.
 
-## New in 2.1
+## New in 3.0
+
+- **A whole week from one message:** say «اعمل محتوى الأسبوع» (`/week`), approve the topics once and get every post of the week in your fixed look, each cover with its own drawing.
+- **One page to review it on:** write a change under any slide and it happens in front of you, with a way back. One tap sends your answer to the chat.
+- **Each post goes out on its own «انشر».** A post that changed after you approved it is shown to you again first.
+- **Slides that leave, move or join** with a sentence, and a title, a drawing or a logo you can move.
+
+## Since 2.1
 
 - **A look of your own, on every post.** Send your logo, photo and colours once and pick one of two proposals, say «الشكل ده شكلي» after a post you like, or send pictures of your old posts. The words, the kind of each slide and the product's logo change with the topic; the look stays.
 - **A whole carousel from one message:** the slides in one picture, the moving cover, the caption, two alternative cover headlines and the source of each number. Answer «تمام», «غيّر كذا» or «انشر».
@@ -74,11 +81,11 @@ In Claude Code:
 
 ## Coming from an earlier version?
 
-The update arrives on its own with **Sync automatically**. Your brand and the style you chose stay as they are. Under your first post you find what is new and the choices you were never asked about, once. What you approved in 2.0 stays approved; for a post from 1.2 approve the design again with one tap. Rebuild a Studio page made with 2.0 or earlier before you share it, because it carries your full brand notes. The slide limit is still 10.
+The update arrives on its own with **Sync automatically**. Your brand and the style you chose stay as they are. Under your first post you find what is new and the choices you were never asked about, once. What you approved in 2.0 and 2.1 stays approved; for a post from 1.2 approve the design again with one tap. Rebuild a Studio page made with 2.0 or earlier before you share it, because it carries your full brand notes. The slide limit is still 10.
 
 ## How to use it
 
-Say «ابدأ» (start) to set up your brand, or ask for a carousel right away, in any dialect: «اعملي كاروسيل عن…», «سوّ لي كاروسيل من هالمقال», «بدّي كاروسيل من تفريغ الحلقة هاي», or "make a carousel about…". Say «وريني أغلفة» to choose the cover first, or «بالفريق كله» for the whole team. Shortcuts: `/carousel`, `/post`, `/brand`, `/plan`, `/audit`, `/studio`, `/news`, `/arabize`, `/ad`.
+Say «ابدأ» (start) to set up your brand, or ask for a carousel right away, in any dialect: «اعملي كاروسيل عن…», «سوّ لي كاروسيل من هالمقال», «بدّي كاروسيل من تفريغ الحلقة هاي», or "make a carousel about…". Say «وريني أغلفة» to choose the cover first, or «بالفريق كله» for the whole team. Shortcuts: `/carousel`, `/post`, `/week`, `/brand`, `/plan`, `/audit`, `/studio`, `/news`, `/arabize`, `/ad`.
 
 The Studio, a page that opens in your browser on phone or computer, lets you edit text in place, switch styles, preview the post in the feed and export.
 
