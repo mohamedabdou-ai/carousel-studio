@@ -48,16 +48,20 @@ Say «اعمل محتوى الأسبوع» (make this week's content) and review
 <p align="center"><sub>A sample week for a brand we made up: four posts in one look, and a change that shows on the slide while you type it.</sub></p>
 
 1. **A whole week from one message.** You get a topic for each day you post, from your ideas, your audience's questions, your country's occasions and your field's news, each with its reason. Approve the list once and the week comes back made: slides, covers, captions and the source of each number.
-2. **Write a change and watch it happen.** Under any slide write «نزّل الرسمة شوية» (move the drawing down a little) or "make the title a question", and the slide changes in front of you. Not what you wanted? Press «رجّعها» (put it back). One tap at the end sends your answer: nothing to copy or paste.
-3. **Each post goes out on its own word.** Nothing is published by itself. «انشر بوست الأحد» (publish Sunday's post) means that post only, and one that changed after you approved it is shown to you again first.
-4. **A drawing on every cover, in your colours.** Every post of the week carries a drawing of its topic, beside your photo when your look has one, and one of its inner slides is drawn for the idea.
-5. **Change slides with a sentence.** "Delete this slide", "move it after the second", "add a slide about the price": the numbers and the lines that lead from one slide to the next follow. Move the title, the drawing or the logo, and make a picture larger or smaller.
+2. **Write a change and watch it happen.** Under any slide write «نزّل الرسمة شوية» (move the drawing down a little) or "make the title a question", and the slide changes in front of you. Not what you wanted? Press «رجّعها» (put it back). One tap at the end sends your answer: nothing to copy or paste. Close the page half way and one button takes you back to the slide you were on.
+3. **Each post goes out on its own word.** Nothing is published by itself. «انشر بوست الأحد» (publish Sunday's post) means that post only, and one that changed after you approved it is shown to you again first. When it goes out later than planned, words like "tonight" and "tomorrow" are looked at before it does.
+4. **Your customers' messages say what to write about.** Paste them, or a WhatsApp chat, and say «خد الرسايل دي وقولي الناس محتاجة تعرف إيه أكتر» (take these messages and tell me what people most need to know). You get the questions that keep coming, how often each one came, and which to begin with. Nobody's name or number is kept.
+5. **A price changed? One sentence.** «التوصيل بقى 50 بدل 35» (delivery is 50 now, not 35) shows every place in the week's posts that says it, as it is and as it will be, and one yes changes them all.
+6. **One round of photos for the whole week.** «أصوّر إيه يكفّينا الأسبوع؟» (what do I photograph to cover the week?) gives a short list of things you already have at work, each with its day and its slide. Send the photos and each one goes to its place.
+7. **A drawing on every cover, in your colours.** Every post of the week carries a drawing of its topic, beside your photo when your look has one, and one of its inner slides is drawn for the idea.
+8. **Change slides with a sentence.** "Delete this slide", "move it after the second", "add a slide about the price": the numbers and the lines that lead from one slide to the next follow. Move the title, the drawing or the logo, and make a picture larger or smaller.
 
 **Sharper too:**
 
 - What you change by hand in the Studio stays when you ask for the next change in the chat.
 - Icons follow what the post is about, not a passing word in the sentence.
 - A big number carries its source on the slide itself.
+- «50 جنيه» at the start of a line stays on one line.
 - A logo in the colour of the page stands on a ground it can be seen on.
 
 <details>
@@ -219,6 +223,9 @@ No commands or special wording. Write the way you talk:
 - «سوّ لي كاروسيل من هالمقال، وخلّه للمبتدئين» (Gulf)
 - «بدّي كاروسيل من تفريغ الحلقة هاي، خمس أفكار بس» (Levantine)
 - «اعمل محتوى الأسبوع» (a whole week)
+- «خد الرسايل دي وقولي الناس محتاجة تعرف إيه أكتر» with your customers' messages (what to write about)
+- «التوصيل بقى 50 بدل 35» (a price that changed in the week's posts)
+- «أصوّر إيه يكفّينا الأسبوع؟» (what to photograph for the week)
 - «احذف السلايد ده» on a finished post (delete this slide)
 - «اعمل هويتي» with your logo and colours (a look of your own)
 - «الشكل ده شكلي» after a post you like (keep this look)

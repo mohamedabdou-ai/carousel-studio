@@ -75,6 +75,8 @@ No agents here: be each of them in turn. Read the brief as if you had never seen
 
 Send one message: `say`, the link and `picture`. Under it one sentence for each post in `left`, on what it still lacks; and with a brand's first posts in Gulf or Levantine, once, that this dialect is in beta and somebody from there should read the words. Then `WEEK budget clock deliver`.
 
+«كنت واقف فين؟»: the page knows. Send its link: under each cover stands how much of the post they saw, and the button on top goes back to that slide. What they saw is no answer.
+
 ## 7. The answer, and two rounds of changes
 
 The page sends their answer here as a comment on it; where it cannot, they paste the same text. Save it as it is, and in a second file what the page's data has now, as the host's tool prints it: the collection named after the date in the last line, `w-20261226` for `[2026-12-26 #1]`. Then `WEEK reply --file R --data D`. Several in one thread: each you have not recorded yet, the oldest first. No tool for that data, or none there: without `--data`, and `E_NO_DATA` says when it takes it. They answered in their own words: write only what they said as the JSON in `WEEK --help`; a post they did not mention stays open.

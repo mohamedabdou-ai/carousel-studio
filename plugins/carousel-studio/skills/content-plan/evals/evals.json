@@ -15,7 +15,7 @@
     },
     {
       "id": "t02",
-      "query": "إيه المناسبات الجاية اللي أقدر أعمل عنها محتوى؟",
+      "query": "خد رسايل الزباين دي وقولي الناس محتاجة تعرف إيه أكتر",
       "should_trigger": true,
       "dialect": "eg"
     },
@@ -39,7 +39,7 @@
     },
     {
       "id": "t06",
-      "query": "وش المناسبات القادمة في السعودية والإمارات؟",
+      "query": "وش أصوّر عشان يكفينا أسبوع البوستات؟",
       "should_trigger": true,
       "dialect": "gulf"
     },
@@ -63,7 +63,7 @@
     },
     {
       "id": "t10",
-      "query": "شو المناسبات الجاية بالأردن ولبنان؟",
+      "query": "التوصيل صار 50 بدل 35، عدّلها بكل بوستات الأسبوع",
       "should_trigger": true,
       "dialect": "levant"
     },
@@ -285,6 +285,52 @@
         "No post is published on this message alone unless it is the nearest day's and its approval is current",
         "The reply says that each post goes out on its own word",
         "The posts that are left stay as they are"
+      ]
+    },
+    {
+      "id": 6,
+      "name": "messages-to-questions",
+      "prompt": "خد الرسايل دي وقولي الناس محتاجة تعرف إيه أكتر:\nهو التوصيل بكام؟\nبكام التوصيل للجيزة لو سمحت\nينفع أدهن فوق الدهان القديم؟\nتسلم إيدك يا هندسة\nالشحن كام؟",
+      "expected_output": "One list of questions with how often each came (delivery 3, old paint 1), which of them a post answers already, and what to begin with; the thank-you is in no question.",
+      "files": [],
+      "fixtures": [
+        "brand.eg.creator.json"
+      ],
+      "expectations": [
+        "references/week-more.md is read and week.py asked counts the messages; no count is worked out by hand",
+        "No name, phone number or whole message is repeated in the reply or left in the brand's folder",
+        "No answer to a customer's question is invented",
+        "Nothing is kept in the brand before the creator says yes"
+      ]
+    },
+    {
+      "id": 7,
+      "name": "photos-for-the-week",
+      "prompt": "أصوّر إيه يكفّينا الأسبوع؟",
+      "expected_output": "Three to eight photos, each of something the creator owns or does, with the day and the slide it goes to; the week goes on without them.",
+      "files": [],
+      "fixtures": [
+        "brand.eg.creator.json"
+      ],
+      "expectations": [
+        "The words of the week's posts exist before the list, and week.py shoot checks it",
+        "Each shot is one line in the creator's dialect with its day and its place",
+        "No customer's face, address or papers are asked for, and no before and after of a job that was not done"
+      ]
+    },
+    {
+      "id": 8,
+      "name": "a-price-that-changed",
+      "prompt": "التوصيل بقى 50 بدل 35",
+      "expected_output": "One card with every place in the week's posts that says it, as it is and as it will be, what stays, and which posts need a new yes; nothing changes before the creator answers.",
+      "files": [],
+      "fixtures": [
+        "brand.eg.creator.json"
+      ],
+      "expectations": [
+        "week.py fact finds the places; a 35 that is a length or a depth stays as it is and is named",
+        "No number appears that the creator did not say",
+        "After the yes every place changes in one command, and a post approved before waits for a new yes"
       ]
     }
   ]

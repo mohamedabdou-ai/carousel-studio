@@ -17,8 +17,11 @@ Carousel Studio is a full writing and design team inside Claude, built for Arabi
 ## New in 3.0
 
 - **A whole week from one message:** say «اعمل محتوى الأسبوع» (`/week`), approve the topics once and get every post of the week in your fixed look, each cover with its own drawing.
-- **One page to review it on:** write a change under any slide and it happens in front of you, with a way back. One tap sends your answer to the chat.
+- **One page to review it on:** write a change under any slide and it happens in front of you, with a way back. One tap sends your answer to the chat, and a page you closed half way goes on from the slide you were on.
 - **Each post goes out on its own «انشر».** A post that changed after you approved it is shown to you again first.
+- **What to write about, from your customers' messages:** «خد الرسايل دي وقولي الناس محتاجة تعرف إيه أكتر» counts the questions that keep coming.
+- **A price that changed:** «التوصيل بقى 50 بدل 35» finds it in every post of the week, and one yes changes them all.
+- **Photos for the whole week in one go:** «أصوّر إيه يكفّينا الأسبوع؟» lists what to photograph and puts each photo in its place.
 - **Slides that leave, move or join** with a sentence, and a title, a drawing or a logo you can move.
 
 ## Since 2.1
