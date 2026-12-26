@@ -228,6 +228,7 @@ def main(argv=None) -> int:
     d = sub.add_parser("dispatch", help="record one Agent call, or refuse it at a ceiling")
     d.add_argument("role")
     d.add_argument("--resume", action="store_true", help="a re-check by the same reviewer after REVISE (counts as a dispatch)")
+    d.add_argument("--about", metavar="KEY", help="what the call is about; the same role with the same KEY again is the same call and is not counted twice")
     r = sub.add_parser("round", help="open the next round, or refuse at the ceiling")
     r.add_argument("name")
     timer = sub.add_parser("clock", help="measure working time locally, excluding waits for the creator")
@@ -282,14 +283,16 @@ def main(argv=None) -> int:
                 elif args.command == "init":
                     record["agents"] = not args.no_agents
                 elif args.command == "dispatch":
-                    why = check_dispatch(budget, args.lane, record, args.role, args.resume)
+                    same = args.about and any(d.get("role") == args.role and d.get("about") == args.about for d in record["dispatches"])
+                    why = None if same else check_dispatch(budget, args.lane, record, args.role, args.resume)
                     if why:
                         if (args.role == "cs-creative-director" and not args.resume
                                 and check_dispatch(budget, args.lane, record, args.role, True) is None):
                             return refuse("Use --resume for a same-round re-check by %s after REVISE" % args.role, stop=False)
                         return refuse(why)
-                    carried = len(post_notes(post))
-                    record["dispatches"].append({"role": args.role, "round": current_round(record), "resume": bool(args.resume), "at": stamp(), "carried": carried})
+                    if not same:
+                        record["dispatches"].append({"role": args.role, "round": current_round(record), "resume": bool(args.resume), "at": stamp(),
+                                                     "carried": len(post_notes(post)), **({"about": args.about} if args.about else {})})
                     shown = block(post, budget, args.lane, record, dialect)
                 else:
                     if len(record["rounds"]) >= ceilings(budget, args.lane)["rounds"]:

@@ -907,6 +907,50 @@ class RebuildAndStandingAnswersTests(unittest.TestCase):
                 self.assertEqual((slide["headline"], slide.get("title"), slide.get("body")), ("رتّب الأدوات", None, None), "time %d" % (round_ + 1))
                 self.run_step1(root)
 
+    def test_a_drawing_the_fill_names_later_replaces_the_one_a_tool_guessed(self):
+        """The look puts a guessed icon on the cover, the next rebuild records it, and the icon named in the fill after that was ignored without a word."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            fill, spec_file = root / "fill.json", root / "spec.json"
+
+            def put(icon, **more):
+                spec = json.loads(spec_file.read_text(encoding="utf-8"))
+                spec["slides"][0]["visual"] = {"anchor": {"kind": "icon", "icon": icon, **more}}
+                spec_file.write_text(json.dumps(spec, ensure_ascii=False), encoding="utf-8")
+
+            def build(icon=None):
+                fill.write_text(json.dumps({"edits": {"s01": {"visual": {"anchor": {"kind": "icon", "icon": icon}}}} if icon else {}}), encoding="utf-8")
+                self.run_step1(root)
+                subprocess.run([sys.executable, str(SCRIPT), "--spec", str(spec_file), "--fill", str(fill), "--brand", str(root / "brand.json")],
+                               capture_output=True, text=True, encoding="utf-8", env=ENV)
+                return json.loads(spec_file.read_text(encoding="utf-8"))["slides"][0]["visual"]["anchor"]
+
+            self.run_step1(root)
+            put("cake")
+            self.assertEqual(build()["icon"], "cake", "nobody named one")
+            self.assertEqual([build("cookie")["icon"], build("cookie")["icon"]], ["cookie", "cookie"])
+            put("coffee")
+            self.assertEqual([build("cookie")["icon"], build("cookie")["icon"]], ["coffee", "coffee"], "the Studio's choice is newer than a fill that says what it said")
+            self.assertEqual(build("croissant")["icon"], "croissant", "and a new name is newer than that")
+            put("croissant", object="tea-glass")
+            self.assertEqual(build("cookie"), {"kind": "icon", "icon": "cookie", "object": "tea-glass"}, "a drawing stays on the cover: a name for the icon is not a word about it")
+
+    def test_a_fill_the_old_tool_rewrote_does_not_undo_the_creators_choice(self):
+        """Up to 2.1 a rebuild wrote the Studio's drawing into the record's copy of the fill: the same file again is still no new choice."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.run_step1(root)
+            record = json.loads((root / "spec.edits.json").read_text(encoding="utf-8"))
+            coffee = {"visual": {"anchor": {"kind": "icon", "icon": "coffee"}}}
+            self.assertTrue(record.pop("fillAsSaid"))
+            record["fill"] = {"edits": {"s01": copy.deepcopy(coffee)}}
+            record["edits"].append({"kind": "fields", "slides": {"s01": copy.deepcopy(coffee)}})
+            (root / "spec.edits.json").write_text(json.dumps(record, ensure_ascii=False), encoding="utf-8")
+            (root / "fill.json").write_text(json.dumps({"edits": {"s01": {"visual": {"anchor": {"kind": "icon", "icon": "cookie"}}}}}), encoding="utf-8")
+            subprocess.run([sys.executable, str(SCRIPT), "--spec", str(root / "spec.json"), "--fill", str(root / "fill.json"), "--brand", str(root / "brand.json")],
+                           capture_output=True, text=True, encoding="utf-8", env=ENV)
+            self.assertEqual(json.loads((root / "spec.json").read_text(encoding="utf-8"))["slides"][0]["visual"]["anchor"]["icon"], "coffee")
+
     def test_an_old_post_with_the_two_lines_in_the_headline_is_not_changed_by_a_rebuild(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

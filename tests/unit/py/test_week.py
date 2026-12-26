@@ -1146,6 +1146,45 @@ class Making(Posts):
         for f in self.folders:
             self.assertEqual([d["role"] for d in json.loads((f / "team-budget.json").read_text(encoding="utf-8"))["dispatches"]], ["cs-arabic-editor"])
 
+    def spent(self):
+        return [[d["role"][3:] for d in json.loads((f / "team-budget.json").read_text(encoding="utf-8"))["dispatches"]] for f in self.folders]
+
+    def test_a_brief_written_twice_is_one_agent_and_the_covers_are_still_drawn(self):
+        """A real week lost its drawings here: Sunday's words changed after the proofread, its brief was written twice, and no agent was left for the art."""
+        self.built()
+        self.call("brief", "editor")
+        first = self.slots[0]
+        self.assertEqual(self.words(**{first: {"verdict": "PASS", "fixes": [{"field": "s03.body", "from": "x", "why": "جملة تانية"}]}})[0], 1)
+        spec = self.spec(0)
+        spec["slides"][2].update(title="سيب الميّة تهدى")
+        self.put(self.folders[0] / "spec.json", spec)
+        self.call("brief", "editor")
+        self.call("brief", "editor", "--day", "sun")
+        self.assertEqual(self.spent(), [["arabic-editor"] * 2] + [["arabic-editor"]] * 3, "one for the first words, one for the new ones")
+        code, got, _ = self.call("words", "--file", self.put(self.root / "one.json", {"posts": {first: {"verdict": "PASS", "fixes": []}}}))
+        self.assertEqual((code, [p["slot"] for p in got["posts"]]), (0, [first]), "the others were read before, and nobody asks about them again")
+        self.answers["draw"] = lambda words: (0, {"needed": "--slide" not in words}, "")
+        things = [f"--draw={day}={thing}" for day, thing in zip(("sun", "tue", "wed", "thu"), ("غلاية بتبخّر", "كيسين بن", "مطحنة", "كنكة"))]
+        code, got, _ = self.call("brief", "art", *things)
+        self.assertEqual((code, [b.get("agent") for b in got["briefs"]]), (0, ["cs-art-director"] * 4), got)
+        self.assertEqual(self.spent()[0], ["arabic-editor", "arabic-editor", "art-director"])
+
+    def test_with_no_agent_left_the_brief_is_written_all_the_same(self):
+        self.built()
+        self.read_by_editor()
+        for _ in range(3):
+            self.call("budget", "--day", "sun", "dispatch", "cs-arabic-editor")
+        self.answers["draw"] = lambda words: (0, {"needed": False}, "")
+        code, got, _ = self.call("brief", "art")
+        self.assertEqual((code, [b.get("agent") for b in got["briefs"]]), (0, [None] + ["cs-art-director"] * 3), got)
+        alone = got["briefs"][0]
+        self.assertIn("yourself", alone["yours"])
+        self.assertNotIn("prompt", alone)
+        text = Path(alone["file"]).read_text(encoding="utf-8")
+        self.assertIn("Guide file:", text)
+        self.assertNotIn("REFUSED", text)
+        self.assertEqual(self.spent(), [["arabic-editor"] * 3] + [["art-director"]] * 3)
+
     def test_the_editors_corrections_land_on_their_posts(self):
         self.built()
         spec = self.spec(1)

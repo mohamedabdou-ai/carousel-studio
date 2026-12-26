@@ -1207,6 +1207,7 @@ def cmd_words(week: Week, args) -> tuple[int, dict]:
     answers = data.get("posts") if isinstance(data, dict) else None
     if not isinstance(answers, dict) or not set(answers) <= {s["id"] for s in slots}:
         raise P.Fail("E_SCHEMA", 'the answer is {"posts": {"' + slots[0]["id"] + '": {"verdict": "PASS", "fixes": []}}}, with the posts of this week', 65)
+    slots = [s for s in slots if s["id"] in answers or "editor" not in team_log(paths.read_json(week.post(s) / "spec.json"))]     # a brief for one day leaves out what was read
     found = side_by_side(lambda s: correct(week, s, answers.get(s["id"])), slots)
     posts = rows(week, slots, [problems for problems, _ in found])
     for slot, row, (_, changed) in zip(slots, posts, found):
@@ -1275,21 +1276,31 @@ def cmd_brief(week: Week, args) -> tuple[int, dict]:
         return 1, {"problems": problems}
     look = the_look(week, None) if args.who == "art" else []
     folder = week.folder(week.need_record())
-    blocks = [on_budget(week, slot, ["dispatch", ROLES[args.who]]) for slot in slots]
-    refused = [{"slot": slot["id"], "problem": text} for slot, (code, text) in zip(slots, blocks) if code]
+    # One agent for one state of the post: a brief written again before anything changed is still that agent's.
+    pages = [copy_page(week, [s]) for s in slots] if args.who == "editor" else []
+    about = [hashlib.sha256(p.encode("utf-8")).hexdigest()[:12] for p in pages] or [f"rev {paths.read_json(week.post(s) / 'spec.json').get('rev')}" for s in slots]
+    blocks, alone, refused = [], [], []
+    for slot, key in zip(slots, about):
+        code, text = on_budget(week, slot, ["dispatch", ROLES[args.who], "--about", key])
+        alone.append(bool(code) and "ceiling" in text)      # no agent more for it: the work is done all the same, by whoever reads this
+        if code and not alone[-1]:
+            refused.append({"slot": slot["id"], "problem": text})
+        blocks.append(on_budget(week, slot, ["brief"])[1] if alone[-1] else text.partition("---\n")[2])
     if refused:
         return 1, {"problems": refused}
     if args.who == "editor":
         folder.mkdir(parents=True, exist_ok=True)
-        (folder / "copy.md").write_text(copy_page(week, slots), encoding="utf-8", newline="\n")
-        files = [(None, folder / "editor-brief.md", blocks[0][1], editor_brief(week, slots, folder))]
+        (folder / "copy.md").write_text("\n".join(pages), encoding="utf-8", newline="\n")
+        files = [(None, folder / "editor-brief.md", blocks[0], all(alone), editor_brief(week, slots, folder))]
     else:
-        files = [(slot, week.post(slot) / "art-brief.md", block, art_brief(week, slot, draw, look, covers[slot["id"]])) for slot, (_, block) in zip(slots, blocks)]
+        files = [(slot, week.post(slot) / "art-brief.md", block, by_you, art_brief(week, slot, draw, look, covers[slot["id"]]))
+                 for slot, block, by_you in zip(slots, blocks, alone)]
     briefs = []
-    for slot, file, block, text in files:
-        file.write_text(block.partition("---\n")[2].strip() + "\n\n" + text + "\n", encoding="utf-8", newline="\n")
-        briefs.append({**({"slot": slot["id"], "day": week.day(slot["date"])} if slot else {}), "agent": ROLES[args.who], "file": str(file),
-                       "prompt": f"Read {file} and do what it says."})
+    for slot, file, block, by_you, text in files:
+        file.write_text(block.strip() + "\n\n" + text + "\n", encoding="utf-8", newline="\n")
+        briefs.append({**({"slot": slot["id"], "day": week.day(slot["date"])} if slot else {}), "file": str(file), **(
+            {"yours": "there is no agent left for this one: read the file and do all of it yourself"} if by_you else
+            {"agent": ROLES[args.who], "prompt": f"Read {file} and do what it says."})})
     return 0, {"briefs": briefs}
 
 

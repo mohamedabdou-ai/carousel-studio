@@ -179,6 +179,35 @@ class PathBoundaryTests(unittest.TestCase):
         self.assertEqual(got[0], "E_NO_CAPABILITY")
         self.assertIn("(Timeout 30000ms exceeded.)", got[1])
 
+    def test_the_tools_of_the_creators_folder_are_found_from_the_skills_own(self):
+        """Claude often steps into the skill's folder before a command: what was installed in the folder it left counts all the same. What lies beside a post
+        or a brand the command names never does: it is run, and the post can come from somebody else."""
+        skill, home = self.root / "skill", self.root / "home"
+        post = home / "CarouselStudio" / "posts" / "raihan" / "post-1"
+        skill.mkdir()
+        post.mkdir(parents=True)
+        for name in ("chromium.mjs", "usage.mjs"):
+            shutil.copy(DESIGN / name, skill / name)
+
+        def install(folder):
+            fake = folder / "node_modules" / "playwright-core"
+            fake.mkdir(parents=True)
+            (fake / "package.json").write_text('{"name": "playwright-core", "type": "module", "main": "index.js"}', encoding="utf-8")
+            (fake / "index.js").write_text("export const here = %s;\n" % json.dumps(folder.name), encoding="utf-8")
+
+        code = "import {loadPlaywright} from %s; try { console.log(JSON.stringify((await loadPlaywright()).here)); } catch (e) { console.log(JSON.stringify(e.code)); }" % (
+            json.dumps((skill / "chromium.mjs").as_uri()))
+        env = {k: v for k, v in os.environ.items() if k not in ("CS_PLAYWRIGHT_PATH", "OLDPWD", "NODE_PATH")}
+        env["npm_config_prefix"] = str(self.root / "no-global")
+        found = lambda *words, **more: json.loads(subprocess.run(["node", "--input-type=module", "-e", code, "--", *map(str, words)], cwd=skill, env={**env, **more},
+                                                                 capture_output=True, text=True, encoding="utf-8", check=True).stdout)
+        self.assertEqual(found(OLDPWD=str(home)), "E_NO_CAPABILITY", "nothing is installed yet")
+        for folder in (post, home / "CarouselStudio", home):
+            install(folder)
+        for words in (("--spec", post / "spec.json"), ("--out", post / "kit" / "new"), ("--spec", post / "spec.json", "--brand", home / "CarouselStudio" / "brands" / "raihan" / "brand.json")):
+            self.assertEqual(found(*words), "E_NO_CAPABILITY", words)
+        self.assertEqual(found("--spec", post / "spec.json", OLDPWD=str(home)), "home", "the folder a cd left")
+
     def test_the_preview_server_refuses_a_sibling_folder_with_the_same_first_letters(self):
         base = self.root / "post"
         sibling = self.root / "post-secret"

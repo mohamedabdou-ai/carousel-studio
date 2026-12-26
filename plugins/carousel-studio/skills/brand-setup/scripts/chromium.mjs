@@ -23,15 +23,24 @@ function globalNodeModules() {
   return r.code === 0 ? r.stdout.trim() : "";
 }
 
-/** playwright-core (or playwright) from, in order: this script's resolution, the working directory, CS_PLAYWRIGHT_PATH, the global folder. */
+/** Where the creator may have installed it: the working directory, CS_PLAYWRIGHT_PATH, the folder a `cd` to this skill left, the global one.
+ *  Never a folder this command names: what is found here is run, and a post or a whole workspace can come from somebody else. */
+function* creatorFolders() {
+  yield process.cwd();
+  yield process.env.CS_PLAYWRIGHT_PATH;
+  yield process.env.OLDPWD;
+  const all = globalNodeModules();
+  yield all && path.join(all, "..");
+}
+
+/** playwright-core (or playwright): what this script finds by itself, then in each of the creator's folders and those above it. */
 export async function loadPlaywright() {
   const names = ["playwright-core", "playwright"];
   for (const name of names) {
     try { return await import(name); } catch { /* try the next place */ }
   }
-  const roots = [process.cwd(), process.env.CS_PLAYWRIGHT_PATH, globalNodeModules() && path.join(globalNodeModules(), "..")].filter(Boolean);
-  for (const root of roots) {
-    for (const name of names) {
+  for (const root of creatorFolders()) {
+    if (root) for (const name of names) {
       try { return await import(pathToFileURL(createRequire(path.join(root, "noop.js")).resolve(name)).href); } catch { /* keep looking */ }
     }
   }

@@ -6,7 +6,7 @@ The creator sends one message and gets a finished week. They meet you three time
 
 ## 0. Open the week, or go on with it
 
-No brand yet: ask once for three things together, their field, the dialect and the handle, and say that a logo, a photo of theirs or colours may come with the answer. Then `python B/brand_io.py new --slug S --name N --dialect L --handle H` and `python B/brand_io.py set --slug S --path identity.niche --value FIELD`.
+No brand yet: ask once, in the dialect they write, for three things together: their field, the dialect of the posts and the handle. Say that a logo, a photo of theirs or colours may come with the answer. Then `python B/brand_io.py new --slug S --name N --dialect L --handle H` and `python B/brand_io.py set --slug S --path identity.niche --value FIELD`. N stands on every slide: the name they gave, else the handle as it is written, never a name you made from it.
 
 `WEEK open` finds the posting days of the next seven days. Add `--posts 3` or `--days sun,tue,thu` when the creator named them, `--from DATE` for another first day. `next` says where the week stands, so «كمّل الأسبوع» is this same command:
 
@@ -63,7 +63,7 @@ A brand without a saved look that sent a logo, a photo or colours: before the fi
 3. Choose one thing to draw for each other cover, no two alike: something you could point at, in at most four words, that says the topic without its headline (section 2 of carousel-design's `references/drawings.md`).
 4. `WEEK brief art --draw sun="a kettle" --draw tue="an open jar"` writes one brief per post. Give each `prompt` to its own `cs-art-director`, all in one message so that they work side by side. Each one draws, looks, exports its post and describes its pictures.
 
-No agents here: be each of them in turn. Read the brief as if you had never seen the words, do all of it, then take the next.
+No agents here, or `yours` in place of a `prompt`: be each of them in turn. Read the brief as if you had never seen the words, do all of it, then take the next.
 
 ## 5. The check
 

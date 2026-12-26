@@ -867,7 +867,7 @@ def record_path(spec_path: Path) -> Path:
 
 
 def new_record(spec: dict) -> dict:
-    return {"schemaVersion": 1, "specId": spec["id"], "slideIds": [s["id"] for s in spec["slides"]], "fill": {}, "edits": []}
+    return {"schemaVersion": 1, "specId": spec["id"], "slideIds": [s["id"] for s in spec["slides"]], "fill": {}, "fillAsSaid": True, "edits": []}
 
 
 def follow_slides(record: dict, ids: list[str]) -> None:
@@ -1430,6 +1430,17 @@ def reconcile_fill(spec: dict, record: dict, managed=()) -> None:
         fill["bridges"] = bridges
 
 
+def give_way(saved: dict, said: dict, before: dict, sure: bool) -> None:
+    """Take out of a saved edit what the fill now names otherwise than it did ``before``. A record from before 3.0 (not ``sure``) can have the edit's own value
+    in its copy of the fill: there nobody can tell which came first, and the edit stays."""
+    for key in saved.keys() & said.keys():
+        new, old = said[key], before.get(key, give_way)     # a value no field has
+        if isinstance(saved[key], dict) and isinstance(new, dict):
+            give_way(saved[key], new, old if isinstance(old, dict) else {}, sure)
+        elif new != old and (sure or saved[key] != old):
+            del saved[key]
+
+
 def merge_fill(record: dict, incoming: dict, stored: dict) -> None:
     """Reusing an old fill is a replay, not an instruction to undo a Studio save."""
     incoming, stored = copy.deepcopy(incoming), copy.deepcopy(stored)
@@ -1450,6 +1461,11 @@ def merge_fill(record: dict, incoming: dict, stored: dict) -> None:
         return out
     fresh = changed(incoming, stored, record["fill"])
     merge_fields(record["fill"], fresh)
+    for sid, fields in (incoming.get("edits") or {}).items():
+        for edit in record["edits"]:
+            row = (edit.get("slides") or {}).get(sid) if edit.get("kind") == "fields" else None
+            if isinstance(row, dict) and isinstance(fields, dict):
+                give_way(row, fields, (stored.get("edits") or {}).get(sid) or {}, record.get("fillAsSaid") is True)
     for sid, fields in (fresh.get("edits") or {}).items():
         for key, value in fields.items() if isinstance(fields, dict) else ():
             if value is None:       # "take this field out" is an edit too: the next rebuild has to do it again
@@ -1631,7 +1647,7 @@ def apply_fill(spec: dict, fill: dict) -> list:
                 if v is None:
                     s.pop(k, None)
                 else:
-                    s[k] = v
+                    s[k] = copy.deepcopy(v)     # a saved edit is laid over the post, never over the record's fill
     pack = dict(spec.get("captionPack") or {})
     cap = fill.get("caption") or {}
     for k in ("firstLine", "keywordLine", "body", "cta", "hashtags", "asset"):

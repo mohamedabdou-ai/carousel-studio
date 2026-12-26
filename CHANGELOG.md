@@ -57,6 +57,8 @@ All notable changes to Carousel Studio (كاروسيل ستوديو) are recorde
 - «واحد» after its noun on a cover («لوح واحد») is no longer reported as a number to write in digits.
 - A price on a cover («والتوصيل 35 جنيه») is no longer taken for the number of things in the list.
 - A request in plain words always reads the files of the version you have. With an older version still on the computer, Claude could find that one first.
+- What you installed to export the pictures is found also after Claude steps into another folder. It could be called missing when it was there.
+- An icon you name for a cover after the first build is the one you get. The first guess used to come back.
 - A big number shows its source on its slide, also after the post is built again.
 - In a look of your own, a chat page fills its room and the last request stays inside its card.
 - A slide's own caption that repeats its slide follows the new words.
