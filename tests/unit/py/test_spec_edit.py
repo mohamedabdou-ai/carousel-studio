@@ -610,6 +610,7 @@ class EditorTests(unittest.TestCase):
         blocked = subprocess.run([sys.executable, str(SCRIPT), *args], capture_output=True, text=True, encoding="utf-8", env=ENV)
         self.assertEqual(blocked.returncode, 75)
         self.assertIn("--discard-edits", blocked.stderr)
+        self.assertIn("slide structure", blocked.stderr, "week.py starts a post over by these words")
         self.parse(*args, "--discard-edits")
         self.assertEqual(self.record.with_name("spec.edits.json.bak").read_bytes(), old_record)
         self.assertEqual(len(self.read()["slides"]), 5)
