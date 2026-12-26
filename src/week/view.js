@@ -5,6 +5,7 @@ function mountWeek(app, data) {
   var pages = data.live ? liveSlides(data.live) : null, store = answerStore(week, answers, news);
   var told = "", chat = null, link = "", thread = "", place = null;      // told: what became of the answer; chat: the page can write to Claude in the chat, while link is "available"
   var notes = noteTaker({ answers: answers, live: data.live, pages: pages, store: store, link: linked, send: send, words: ownWords, changed: changed });
+  var seen = progress(week, function () { if (view.name === "all") drawSeen(); });
   var turn = null, going = 0, ways = 0, ending = 0;      // turn: to another slide of the post that is open; going: the page moves the strip, and may still put it right so many times
   var head = h("header", { class: "wk-head" }), main = h("main", { class: "wk-main" }), bar = h("footer", { class: "wk-bar" });
 
@@ -76,9 +77,10 @@ function mountWeek(app, data) {
   window.addEventListener("hashchange", function () {
     var slot = location.hash.slice(1);
     if (slot === (view.slot || "all") || !slot && view.name === "all") return;
-    if (postOf(slot)) go({ name: "post", slot: slot, i: 0 }); else go({ name: "all" });
+    if (postOf(slot)) openPost(slot); else go({ name: "all" });
   });
-  function openPost(slot, i, note) { go({ name: "post", slot: slot, i: i || 0 }, note ? ".wk-note textarea" : ""); }
+  /** Slide `i`, or where they were. */
+  function openPost(slot, i, note) { go({ name: "post", slot: slot, i: i === undefined ? resume(slot) : i }, note ? ".wk-note textarea" : ""); }
   function onward() {
     var next = week.posts.filter(function (p) { return changesOf(p) && !said(p.slot); })[0];
     go(view.name === "change" && next ? { name: "change", slot: next.slot } : { name: "all" });
@@ -89,6 +91,34 @@ function mountWeek(app, data) {
       h("div", { class: "wk-title" }, h("h1", { tabindex: "-1", html: bidi(t("week.post", { day: post.day })) }), text("p", "wk-side", side)),
       text("p", "wk-line", post.title));
   }
+
+  /* ---- how far they got ---- */
+  /** A post they are in the middle of: {n, total, i, …}, or null. */
+  function halfway(slot) { var s = seen.of(slot); return s && s.n && !s.done && said(slot) !== "ok" ? s : null; }
+  function resume(slot) { return (halfway(slot) || { i: 0 }).i; }
+  /** On the covers: how much of each post they saw, and the way back to the one they had in hand last. */
+  function drawSeen() {
+    var on = head.querySelector(".wk-on"), last = week.posts.filter(function (p) { return halfway(p.slot); }).sort(function (a, b) { return seen.of(b.slot).at - seen.of(a.slot).at; })[0];
+    week.posts.forEach(function (p) {
+      var s = halfway(p.slot), all = !s && !said(p.slot) && (seen.of(p.slot) || {}).done;
+      main.querySelector('[data-slot="' + p.slot + '"] .wk-seen').innerHTML = bidi(all ? t("week.seen.all") : !s ? "" : s.n < s.total ? t("week.seen", { n: s.n, total: s.total }) : t("week.seen.words"));
+    });
+    clear(on);
+    if (!last) return;
+    var at = halfway(last.slot), words = at.n === at.total;
+    on.append(button(t("week.resume", { day: last.day, place: words ? t("week.caption") : t("week.slide", { n: at.i + 1 }) }), "secondary", function () {
+      openPost(last.slot);
+      if (words) main.querySelector(".wk-words").scrollIntoView();
+    }));
+  }
+  /* What stays in front of them for a moment counts: the slide in hand, and the caption when its end stands above the bar. */
+  var front = {};
+  setInterval(function () {
+    var was = front, words = view.name === "post" && !document.hidden && main.querySelector(".wk-caption"), end = words && words.getBoundingClientRect().bottom;
+    front = words ? { slide: view.slot + " " + view.i, words: end > 0 && end <= bar.getBoundingClientRect().top && view.slot } : {};
+    if (front.slide && front.slide === was.slide) seen.slide(view.slot, postOf(view.slot).slides[view.i].id);
+    if (front.words && front.words === was.words) seen.words(view.slot);
+  }, 500);
 
   /* ---- all the covers ---- */
   function choice(post, value, label, glyph, fn) {
@@ -102,7 +132,7 @@ function mountWeek(app, data) {
       clear(box).append(
         h("button", { type: "button", class: "wk-cover", "aria-label": t("week.open", { day: post.day }) + ": " + post.title, onclick: function () { openPost(slot); } },
           slideOf(post, post.slides[0], "")),
-        h("div", { class: "wk-foot" }, h("h2", { class: "wk-day" }, h("span", { html: bidi(post.day) }), changesOf(post) || answers[slot].made.length ? h("span", { class: "wk-tag" }, t("week.edited")) : null), post.when ? text("p", "wk-when", post.when) : null, h("div", { class: "wk-acts" },
+        h("div", { class: "wk-foot" }, h("h2", { class: "wk-day" }, h("span", { html: bidi(post.day) }), changesOf(post) || answers[slot].made.length ? h("span", { class: "wk-tag" }, t("week.edited")) : null, h("span", { class: "wk-seen" })), post.when ? text("p", "wk-when", post.when) : null, h("div", { class: "wk-acts" },
           fine,
           choice(post, "edit", t("week.edit"), "pencil", function () { answers[slot].ok = false; keep(slot); openPost(slot, 0, true); }))));
       function again(v) { fill(); drawBar(); box.querySelector('[data-v="' + v + '"]').focus(); }
@@ -110,7 +140,7 @@ function mountWeek(app, data) {
     return box;
   }
   function drawAll() {
-    head.append(h("div", { class: "wk-brand" }, brand.logo ? h("img", { src: brand.logo, alt: "" }) : null, h("h1", { tabindex: "-1", html: bidi(brand.name || t("week.title")) })), text("p", "wk-side", week.dates), text("p", "wk-hint", t("week.hint")));
+    head.append(h("div", { class: "wk-brand" }, brand.logo ? h("img", { src: brand.logo, alt: "" }) : null, h("h1", { tabindex: "-1", html: bidi(brand.name || t("week.title")) })), text("p", "wk-side", week.dates), text("p", "wk-hint", t("week.hint")), h("div", { class: "wk-on" }));
     main.append(h("ul", { class: "wk-grid", dataset: { n: week.posts.length } }, week.posts.map(card)));
   }
 
@@ -287,7 +317,7 @@ function mountWeek(app, data) {
     chat = ns;
     if (ns) guardAsync("chat", function () { return ns.anchorFor(app); }, null).then(function (at) { place = at; lookForChat(); });
   });
-  document.addEventListener("visibilitychange", function () { if (!document.hidden) lookForChat(); });
+  document.addEventListener("visibilitychange", function () { if (document.hidden) seen.push(); else lookForChat(); });
 
   function bytes(words) { return new TextEncoder().encode(words).length; }
   /** The whole answer, or what is said about one post. */
@@ -326,6 +356,7 @@ function mountWeek(app, data) {
   function drawBar() {
     clear(bar);
     if (view.name === "all") {
+      drawSeen();
       var count = tally(week, answers), what = summary(count), good = told === "sent" || told === "copied";
       if (told) bar.append(h("p", { class: good ? "wk-said" : "wk-side", role: "status" }, good ? icon("circle-check") : null, h("span", null, t({ sent: "week.sent", copied: "week.copied", sending: "week.sending", missed: "week.not-reached" }[told]))));
       if (told === "copied") bar.append(button(t("week.copy-again"), "secondary", copy, "copy"));
@@ -368,7 +399,7 @@ function mountWeek(app, data) {
   app.classList.add("wk");
   setLayer(app);
   var asked = location.hash.slice(1), first = week.posts.filter(function (p) { return changesOf(p) && !said(p.slot); })[0];
-  if (postOf(asked)) view = { name: "post", slot: asked, i: 0 };
+  if (postOf(asked)) view = { name: "post", slot: asked, i: resume(asked) };
   else if (first && asked !== "all") view = { name: "change", slot: first.slot };
   draw();
 }

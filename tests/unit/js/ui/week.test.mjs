@@ -487,6 +487,104 @@ test("the page goes on from what this browser kept, and an old page that is stil
   assert.deepEqual([data.rows["w5-1"].v, notesOf(data.rows["w5-1"]), fresh.answers["w5-1"].ok], ["two", ["ارفع الرسمة", "كبّر الرسمة"], false]);
 });
 
+/* ---- how far they got ---- */
+/** The page's data, and the pages open on it: one hears of a write when it is told. */
+function places(t) {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const data = { rows: {}, paths: [], refuse: "" };
+  let clock = 1766685600000;
+  data.page = async (w, kept = {}) => {
+    let next;
+    const ns = { collection: () => ({ onSnapshot: (fn) => { next = () => fn({ metadata: { fromCache: false }, docs: Object.keys(data.rows).map((id) => ({ id, exists: true, data: () => Object.freeze(plain(data.rows[id])) })) }); } }),
+      doc: (path) => ({ set: async (row) => { data.paths.push(path); if (data.refuse) throw { code: data.refuse }; data.rows[path.split("/")[1]] = plain(row); } }) };
+    const P = load("eg", { Date: { now: () => ++clock }, setTimeout: (...a) => setTimeout(...a), clearTimeout: (...a) => clearTimeout(...a), claude: { use: async (name) => (name === "db" ? ns : null) },
+      localStorage: { getItem: (k) => kept[k] ?? null, setItem: (k, v) => { kept[k] = v; }, removeItem: (k) => { delete kept[k]; } } });
+    const heard = [], seen = P.progress(w, () => heard.push(1));
+    await turns();
+    return { heard, sees: async (slot, ...ids) => { ids.forEach((id) => (id === "caption" ? seen.words(slot) : seen.slide(slot, id))); await turns(); }, tell: async () => { next(); await turns(); }, leaves: async () => { seen.push(); await turns(); },
+      of: (slot) => { const s = seen.of(slot); return s && plain([s.n + "/" + s.total, s.words, s.i, s.done]); } };
+  };
+  data.later = async (ms = 5000) => { t.mock.timers.tick(ms); await turns(); };
+  return data;
+}
+
+test("the page knows how far they got in each post, and starts again on one that changed", async (t) => {
+  const kept = {}, data = places(t), page = await data.page(versions(), kept);
+  assert.equal(page.of("w5-1"), null, "not opened yet");
+  await page.sees("w5-1", "s01", "s03", "s03");
+  await page.sees("w5-3", "s01", "s02");
+  assert.deepEqual(page.of("w5-1"), ["2/6", false, 2, false]);
+  const again = await data.page(versions(), kept);
+  assert.deepEqual([again.of("w5-1"), again.of("w5-3")], [["2/6", false, 2, false], ["2/7", false, 1, false]], "after the page was closed");
+  await again.sees("w5-1", "s02", "s04", "s05", "s06");
+  assert.deepEqual(again.of("w5-1"), ["6/6", false, 5, false], "the caption is a part of the post");
+  await again.sees("w5-1", "caption");
+  assert.deepEqual(again.of("w5-1"), ["6/6", true, 5, true]);
+  await again.sees("w5-4", "caption", "s01");
+  assert.deepEqual(again.of("w5-4"), ["1/7", true, 0, false]);
+  const next = versions();
+  next.posts[0].v = "two";
+  const later = await data.page(next, kept);
+  assert.deepEqual([later.of("w5-1"), later.of("w5-3")], [null, ["2/7", false, 1, false]]);
+});
+
+test("their other device goes on from there, and hearing of it writes nothing", async (t) => {
+  const data = places(t), computer = await data.page(versions()), phone = await data.page(versions());
+  for (const d of [computer, phone]) await d.tell();
+  await computer.sees("w5-1", "s01", "s02", "s03");
+  assert.deepEqual(data.paths, [], "not at every step");
+  await data.later();
+  assert.deepEqual(data.paths, ["seen-20261226/w5-1"], "apart from the answers");
+  await phone.tell();
+  assert.deepEqual([phone.of("w5-1"), phone.heard.length], [["3/6", false, 2, false], 1]);
+  await phone.sees("w5-1", "s04", "caption");
+  await phone.leaves(); await computer.tell();
+  assert.deepEqual([computer.of("w5-1"), data.paths.length], [["4/6", true, 3, false], 2], "at once when they leave the page");
+  await phone.tell(); await computer.tell(); await data.later(60000);
+  assert.equal(data.paths.length, 2);
+  await computer.sees("w5-3", "s01");
+  const old = versions();
+  old.posts[0].v = "zero";
+  const before = await data.page(old);
+  await before.tell();
+  assert.equal(before.of("w5-1"), null, "a page from before the change knows nothing of this one");
+});
+
+test("a page that may not write how far they got goes on without it", async (t) => {
+  const data = places(t), page = await data.page(versions());
+  await page.tell();
+  data.refuse = "unavailable";
+  await page.sees("w5-1", "s01"); await data.later();
+  await page.sees("w5-1", "s02"); await data.later();
+  assert.equal(data.paths.length, 2, "no connection: with the next step again");
+  data.refuse = "invalid_argument";
+  await page.sees("w5-1", "s03"); await data.later();
+  await page.sees("w5-1", "s04"); await data.later();
+  assert.deepEqual([data.paths.length, page.of("w5-1")], [3, ["4/6", false, 3, false]], "whoever only looks keeps it in the browser");
+});
+
+test("what a browser saw without a connection reaches the other device when the page is opened again", async (t) => {
+  const kept = {}, data = places(t), page = await data.page(versions(), kept);
+  await page.sees("w5-1", "s01", "s02"); await page.sees("w5-3", "s01"); await data.later();
+  assert.deepEqual(data.paths, []);
+  const again = await data.page(versions(), kept);
+  await again.tell(); await data.later();
+  assert.deepEqual([data.paths, data.rows["w5-1"].ids], [["seen-20261226/w5-1", "seen-20261226/w5-3"], ["s01", "s02"]]);
+  const third = await data.page(versions(), kept);
+  await third.tell(); await data.later();
+  assert.equal(data.paths.length, 2, "nothing is written that is there");
+});
+
+test("what the page's data still has of a post that is not on the page any more stops nothing", async () => {
+  const data = pageData(), page = data.device(versions());
+  data.rows["w5-2"] = { v: "one", ok: true, at: 1766685500000, by: "phone", read: {}, notes: {}, made: [] };
+  data.rows["w5-3"] = { ...data.rows["w5-2"] };
+  await page.opens(); await page.tell();
+  assert.deepEqual([page.heard, page.answers["w5-3"].ok, Object.keys(page.answers)], [["w5-3"], true, ["w5-1", "w5-3", "w5-4"]]);
+  page.ticks("w5-1");
+  assert.equal(await data.arrive(), 1, "their answers go there as before");
+});
+
 /* ---- a note that Claude is working on ---- */
 const LIMITS = ["The cover has more than 6 words."];
 /** The boxes of one post, with Claude answering when the test says so. `blocks` are the rules of the export that a post breaks. */

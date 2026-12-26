@@ -48,8 +48,9 @@ function answerStore(week, answers, news) {
   /** What the page's data has about a post: from here, from this page on another device, or from the page before it that is still open somewhere.
       It is left when it is part of what is here, and takes its place when it goes on from that. Else neither page had heard of the other. */
   function take(slot, row) {
-    var post = week.posts.filter(function (p) { return p.slot === slot; })[0], mine = answers[slot], was = said(mine) + mine.told, one = {}, now, told;
-    if (!post || !plainObject(row) || !(row.at > 0) || row.v !== post.v && row.v !== (post.from || {}).v) return;
+    var post = week.posts.filter(function (p) { return p.slot === slot; })[0], mine = answers[slot], one = {}, was, now, told;
+    if (!post || !plainObject(row) || !(row.at > 0) || row.v !== post.v && row.v !== (post.from || {}).v) return;      // or the post has gone out, and this page is without it
+    was = said(mine) + mine.told;
     there[slot] = "another";
     if (keptOf(post, row).v !== post.v) return;                                                  // the chat has done all that is in it
     one[slot] = row;

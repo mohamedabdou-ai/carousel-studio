@@ -1087,6 +1087,56 @@ for (const [label, viewport] of [["phone", { width: 390, height: 844 }], ["deskt
     await page.locator(".wk-bar button").click();
     eq(unstamped(await page.evaluate(() => window.__copied)).split("\n").pop(), "[2026-12-26 #2] w5-1=ok w5-2=ok", "the answer names this round");
   });
+  await scenario(`${label}: the week: the page knows how far they got, and goes on from there`, viewport, async (page) => {
+    const plain = (text) => text.replace(/[\u2066-\u2069]/g, "").trim(), far = async () => [await page.locator(".wk-seen").allInnerTexts(), await page.locator(".wk-on").allInnerTexts()].map((all) => all.map(plain).join("|"));
+    const at = (n) => page.waitForFunction((want) => new RegExp("(^|\\D)" + want + " ").test((document.querySelector(".wk-count") || {}).innerText), n);
+    const covers = async () => { await page.locator(".wk-back").click(); await page.waitForSelector(".wk-card"); };
+    const reads = async (n) => { await at(n); await page.waitForTimeout(1200); };
+    const onward = async (n) => { await page.locator(".wk-step").last().click(); await reads(n); };
+    await page.goto(base + "/week.html");
+    await page.waitForSelector(".wk-card");
+    eq(await far(), ["|", ""], "nothing was opened yet");
+    await page.locator('.wk-card[data-slot="w5-2"] .wk-cover').click();
+    await reads(1); await onward(2);
+    await covers();
+    eq(await far(), ["|شفت 2 من 3", "كمّل من بوست الثلاثاء 29، سلايد 2"], "back on the covers");
+    if (await sideways(page) > 1) throw new Error("the covers are wider than the screen");
+    await page.goto(base + "/blank.html");
+    await page.goto(base + "/week.html");                                                        // later
+    await page.waitForSelector(".wk-card");
+    eq((await far())[0], "|شفت 2 من 3", "the page was closed");
+    await page.locator(".wk-on button").click();
+    await reads(2);
+    eq(await page.evaluate(() => { const strip = document.querySelector(".wk-strip"), a = strip.getBoundingClientRect(), b = strip.children[1].getBoundingClientRect(); return Math.abs(a.left + a.width / 2 - b.left - b.width / 2) < 3; }), true, "the slide itself stands there");
+    await page.reload();
+    await reads(2);
+    await onward(3);
+    await covers();
+    if (label === "phone") {
+      eq(await far(), ["|فاضل الكابشن", "كمّل من بوست الثلاثاء 29، الكابشن"], "the caption stands below the slides, and nobody was there");
+      await page.locator(".wk-on button").click();
+      await reads(3);
+      eq(await page.evaluate(() => { const at = document.querySelector(".wk-caption").getBoundingClientRect(); return scrollY > 0 && at.top >= 0 && at.bottom <= document.querySelector(".wk-bar").getBoundingClientRect().top; }), true, "it opens at the caption");
+      await covers();
+    }
+    eq(await far(), ["|شفته كله", ""], "all of it was in front of them");
+    await page.locator('.wk-card[data-slot="w5-2"] .wk-cover').click();
+    await at(1);                                                                                   // seen to the end: from the top again
+    await covers();
+    await page.locator('.wk-card[data-slot="w5-2"] [data-v="ok"]').click();
+    eq(await far(), ["|", ""], "an answer says more");
+  });
+  if (realEngine) await scenario(`${label}: the week: their other device knows how far they got`, viewport, async (page) => {
+    await page.goto(base + "/week.html?mock=week");
+    await page.locator('.wk-card[data-slot="w5-2"] .wk-cover').click();
+    await page.locator(".wk-step").last().click();
+    await page.waitForFunction(() => (window.__db["seen-20261226/w5-2"] || {}).on === "s02");
+    eq(await page.evaluate(() => Object.keys(window.__db)), ["seen-20261226/w5-2"], "nothing was answered");
+    await page.evaluate(() => { localStorage.clear(); location.hash = "all"; });                    // what only this browser knows is gone
+    await page.reload();
+    await page.waitForFunction(() => document.querySelector(".wk-on button"));
+    eq(await page.locator(".wk-bar button").isDisabled(), true, "and nothing is to be sent");
+  });
   await scenario(`${label}: the week when the chat has every answer: nothing to send, and how a post goes out`, viewport, async (page) => {
     const bar = page.locator(".wk-bar"), button = page.locator(".wk-bar button"), tick = (slot) => page.locator(`.wk-card[data-slot="${slot}"] [data-v="ok"]`);
     await page.goto(base + "/week-2.html#all");

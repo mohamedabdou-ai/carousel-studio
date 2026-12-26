@@ -15,6 +15,7 @@
     "live.js",
     "edit.js",
     "store.js",
+    "seen.js",
     "note.js",
     "view.js",
     "index.js"

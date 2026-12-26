@@ -1413,8 +1413,9 @@ function answerStore(week, answers, news) {
   /** What the page's data has about a post: from here, from this page on another device, or from the page before it that is still open somewhere.
       It is left when it is part of what is here, and takes its place when it goes on from that. Else neither page had heard of the other. */
   function take(slot, row) {
-    var post = week.posts.filter(function (p) { return p.slot === slot; })[0], mine = answers[slot], was = said(mine) + mine.told, one = {}, now, told;
-    if (!post || !plainObject(row) || !(row.at > 0) || row.v !== post.v && row.v !== (post.from || {}).v) return;
+    var post = week.posts.filter(function (p) { return p.slot === slot; })[0], mine = answers[slot], one = {}, was, now, told;
+    if (!post || !plainObject(row) || !(row.at > 0) || row.v !== post.v && row.v !== (post.from || {}).v) return;      // or the post has gone out, and this page is without it
+    was = said(mine) + mine.told;
     there[slot] = "another";
     if (keptOf(post, row).v !== post.v) return;                                                  // the chat has done all that is in it
     one[slot] = row;
@@ -1465,6 +1466,91 @@ function answerStore(week, answers, news) {
     },
     /** Something about a post changed; `typing` waits for a pause before it leaves the browser. */
     keep: keep
+  };
+}
+
+  /* ---- file: seen.js ---- */
+/* week/seen.js · how far the creator got in each post, so that the page goes on from there: after a call, tomorrow, and on their other device. It is no
+ * answer: the chat hears nothing of it, and in the page's data it stands apart from the answers. */
+
+/** `news()` tells that another device got further. */
+function progress(week, news) {
+  var name = "cs-week-seen:" + week.week, room = "seen-" + week.week.replace(/\D/g, ""), db = null, going = false, waits = 0, due = {};
+  var rows = {};      // {slot: {v, at, on: the slide in hand last, ids: the slides they saw, words: they got to the end of the caption}}
+
+  function postOf(slot) { return week.posts.filter(function (p) { return p.slot === slot; })[0]; }
+  /** What was seen of a post joins what is known here. Is there anything new in it? */
+  function take(slot, row) {
+    var post = postOf(slot), mine = rows[slot], late = mine && plainObject(row) && mine.at >= row.at ? mine : row;
+    if (!post || !plainObject(row) || row.v !== post.v || !(row.at > 0) || !Array.isArray(row.ids)) return false;
+    rows[slot] = { v: post.v, at: late.at, on: String(late.on), words: row.words === true || !!mine && mine.words,
+      ids: post.slides.map(function (s) { return s.id; }).filter(function (id) { return row.ids.indexOf(id) >= 0 || !!mine && mine.ids.indexOf(id) >= 0; }) };
+    return JSON.stringify(rows[slot]) !== JSON.stringify(mine);
+  }
+  function save() { local.set(name, JSON.stringify(rows)); }
+  /** One more thing was in front of them here: a slide or, without `id`, the end of the caption. */
+  function see(slot, id) {
+    var post = postOf(slot), was = rows[slot];
+    if (!post || was && (id ? was.on === id && was.ids.indexOf(id) >= 0 : was.words)) return;
+    take(slot, { v: post.v, at: Math.max(Date.now(), was ? was.at + 1 : 1), on: id || (was ? was.on : post.slides[0].id), ids: id ? [id] : [], words: !id });
+    save();
+    due[slot] = true;
+    later();
+  }
+  function later() { clearTimeout(waits); waits = setTimeout(push, 4000); }
+  /** What is known here goes to the page's data in a pause, or when they leave the page: one write at a time. */
+  async function push() {
+    var slot = Object.keys(due)[0];
+    clearTimeout(waits);
+    if (!db || going || !slot) return;
+    going = true;
+    delete due[slot];
+    try {
+      await db.doc(room + "/" + slot).set(clone(rows[slot]));
+      going = false;
+    } catch (e) {
+      going = false;
+      if (/^(?:unavailable|resource_exhausted)$/.test(e && e.code)) { due[slot] = true; return; }      // with the next step again
+      db = null;                                                                                         // whoever only looks at the page keeps it in the browser
+    }
+    push();
+  }
+
+  var kept = guard("kept progress", function () { return JSON.parse(local.get(name, "null")); }, null);
+  if (plainObject(kept)) Object.keys(kept).forEach(function (slot) { take(slot, kept[slot]); });
+  useCap("db").then(function (ns) {
+    if (ns) guard("progress", function () {
+      ns.collection(room).onSnapshot(function (all) {
+        var more = false, there = {};
+        all.docs.forEach(function (d) {
+          var row = d.exists ? clone(d.data()) : null;
+          if (plainObject(row) && row.v === (postOf(d.id) || {}).v) there[d.id] = row.at;
+          if (take(d.id, row)) more = true;
+        });
+        if (!db && !all.metadata.fromCache) {
+          db = ns;
+          Object.keys(rows).forEach(function (slot) { if (!(there[slot] >= rows[slot].at)) due[slot] = true; });      // what only this browser knows
+          if (Object.keys(due).length) later();
+        }
+        if (more) { save(); news(); }
+      }, function () { db = null; });
+    });
+  });
+
+  return {
+    /** A slide was in hand for a moment. */
+    slide: function (slot, id) { see(slot, id); },
+    /** They got to the end of the caption. */
+    words: function (slot) { see(slot, ""); },
+    /** They leave the page. */
+    push: push,
+    /** How far they got in a post, or null: `n` slides of `total`, the caption's `words`, all of it (`done`), `i` the slide to go on from, and when. */
+    of: function (slot) {
+      var s = rows[slot], post = postOf(slot);
+      if (!s) return null;
+      var words = s.words || !(post.caption || {}).text, i = post.slides.map(function (one) { return one.id; }).indexOf(s.on);
+      return { n: s.ids.length, total: post.slides.length, words: words, done: words && s.ids.length === post.slides.length, i: Math.max(0, i), at: s.at };
+    }
   };
 }
 
@@ -1681,6 +1767,7 @@ function mountWeek(app, data) {
   var pages = data.live ? liveSlides(data.live) : null, store = answerStore(week, answers, news);
   var told = "", chat = null, link = "", thread = "", place = null;      // told: what became of the answer; chat: the page can write to Claude in the chat, while link is "available"
   var notes = noteTaker({ answers: answers, live: data.live, pages: pages, store: store, link: linked, send: send, words: ownWords, changed: changed });
+  var seen = progress(week, function () { if (view.name === "all") drawSeen(); });
   var turn = null, going = 0, ways = 0, ending = 0;      // turn: to another slide of the post that is open; going: the page moves the strip, and may still put it right so many times
   var head = h("header", { class: "wk-head" }), main = h("main", { class: "wk-main" }), bar = h("footer", { class: "wk-bar" });
 
@@ -1752,9 +1839,10 @@ function mountWeek(app, data) {
   window.addEventListener("hashchange", function () {
     var slot = location.hash.slice(1);
     if (slot === (view.slot || "all") || !slot && view.name === "all") return;
-    if (postOf(slot)) go({ name: "post", slot: slot, i: 0 }); else go({ name: "all" });
+    if (postOf(slot)) openPost(slot); else go({ name: "all" });
   });
-  function openPost(slot, i, note) { go({ name: "post", slot: slot, i: i || 0 }, note ? ".wk-note textarea" : ""); }
+  /** Slide `i`, or where they were. */
+  function openPost(slot, i, note) { go({ name: "post", slot: slot, i: i === undefined ? resume(slot) : i }, note ? ".wk-note textarea" : ""); }
   function onward() {
     var next = week.posts.filter(function (p) { return changesOf(p) && !said(p.slot); })[0];
     go(view.name === "change" && next ? { name: "change", slot: next.slot } : { name: "all" });
@@ -1765,6 +1853,34 @@ function mountWeek(app, data) {
       h("div", { class: "wk-title" }, h("h1", { tabindex: "-1", html: bidi(t("week.post", { day: post.day })) }), text("p", "wk-side", side)),
       text("p", "wk-line", post.title));
   }
+
+  /* ---- how far they got ---- */
+  /** A post they are in the middle of: {n, total, i, …}, or null. */
+  function halfway(slot) { var s = seen.of(slot); return s && s.n && !s.done && said(slot) !== "ok" ? s : null; }
+  function resume(slot) { return (halfway(slot) || { i: 0 }).i; }
+  /** On the covers: how much of each post they saw, and the way back to the one they had in hand last. */
+  function drawSeen() {
+    var on = head.querySelector(".wk-on"), last = week.posts.filter(function (p) { return halfway(p.slot); }).sort(function (a, b) { return seen.of(b.slot).at - seen.of(a.slot).at; })[0];
+    week.posts.forEach(function (p) {
+      var s = halfway(p.slot), all = !s && !said(p.slot) && (seen.of(p.slot) || {}).done;
+      main.querySelector('[data-slot="' + p.slot + '"] .wk-seen').innerHTML = bidi(all ? t("week.seen.all") : !s ? "" : s.n < s.total ? t("week.seen", { n: s.n, total: s.total }) : t("week.seen.words"));
+    });
+    clear(on);
+    if (!last) return;
+    var at = halfway(last.slot), words = at.n === at.total;
+    on.append(button(t("week.resume", { day: last.day, place: words ? t("week.caption") : t("week.slide", { n: at.i + 1 }) }), "secondary", function () {
+      openPost(last.slot);
+      if (words) main.querySelector(".wk-words").scrollIntoView();
+    }));
+  }
+  /* What stays in front of them for a moment counts: the slide in hand, and the caption when its end stands above the bar. */
+  var front = {};
+  setInterval(function () {
+    var was = front, words = view.name === "post" && !document.hidden && main.querySelector(".wk-caption"), end = words && words.getBoundingClientRect().bottom;
+    front = words ? { slide: view.slot + " " + view.i, words: end > 0 && end <= bar.getBoundingClientRect().top && view.slot } : {};
+    if (front.slide && front.slide === was.slide) seen.slide(view.slot, postOf(view.slot).slides[view.i].id);
+    if (front.words && front.words === was.words) seen.words(view.slot);
+  }, 500);
 
   /* ---- all the covers ---- */
   function choice(post, value, label, glyph, fn) {
@@ -1778,7 +1894,7 @@ function mountWeek(app, data) {
       clear(box).append(
         h("button", { type: "button", class: "wk-cover", "aria-label": t("week.open", { day: post.day }) + ": " + post.title, onclick: function () { openPost(slot); } },
           slideOf(post, post.slides[0], "")),
-        h("div", { class: "wk-foot" }, h("h2", { class: "wk-day" }, h("span", { html: bidi(post.day) }), changesOf(post) || answers[slot].made.length ? h("span", { class: "wk-tag" }, t("week.edited")) : null), post.when ? text("p", "wk-when", post.when) : null, h("div", { class: "wk-acts" },
+        h("div", { class: "wk-foot" }, h("h2", { class: "wk-day" }, h("span", { html: bidi(post.day) }), changesOf(post) || answers[slot].made.length ? h("span", { class: "wk-tag" }, t("week.edited")) : null, h("span", { class: "wk-seen" })), post.when ? text("p", "wk-when", post.when) : null, h("div", { class: "wk-acts" },
           fine,
           choice(post, "edit", t("week.edit"), "pencil", function () { answers[slot].ok = false; keep(slot); openPost(slot, 0, true); }))));
       function again(v) { fill(); drawBar(); box.querySelector('[data-v="' + v + '"]').focus(); }
@@ -1786,7 +1902,7 @@ function mountWeek(app, data) {
     return box;
   }
   function drawAll() {
-    head.append(h("div", { class: "wk-brand" }, brand.logo ? h("img", { src: brand.logo, alt: "" }) : null, h("h1", { tabindex: "-1", html: bidi(brand.name || t("week.title")) })), text("p", "wk-side", week.dates), text("p", "wk-hint", t("week.hint")));
+    head.append(h("div", { class: "wk-brand" }, brand.logo ? h("img", { src: brand.logo, alt: "" }) : null, h("h1", { tabindex: "-1", html: bidi(brand.name || t("week.title")) })), text("p", "wk-side", week.dates), text("p", "wk-hint", t("week.hint")), h("div", { class: "wk-on" }));
     main.append(h("ul", { class: "wk-grid", dataset: { n: week.posts.length } }, week.posts.map(card)));
   }
 
@@ -1963,7 +2079,7 @@ function mountWeek(app, data) {
     chat = ns;
     if (ns) guardAsync("chat", function () { return ns.anchorFor(app); }, null).then(function (at) { place = at; lookForChat(); });
   });
-  document.addEventListener("visibilitychange", function () { if (!document.hidden) lookForChat(); });
+  document.addEventListener("visibilitychange", function () { if (document.hidden) seen.push(); else lookForChat(); });
 
   function bytes(words) { return new TextEncoder().encode(words).length; }
   /** The whole answer, or what is said about one post. */
@@ -2002,6 +2118,7 @@ function mountWeek(app, data) {
   function drawBar() {
     clear(bar);
     if (view.name === "all") {
+      drawSeen();
       var count = tally(week, answers), what = summary(count), good = told === "sent" || told === "copied";
       if (told) bar.append(h("p", { class: good ? "wk-said" : "wk-side", role: "status" }, good ? icon("circle-check") : null, h("span", null, t({ sent: "week.sent", copied: "week.copied", sending: "week.sending", missed: "week.not-reached" }[told]))));
       if (told === "copied") bar.append(button(t("week.copy-again"), "secondary", copy, "copy"));
@@ -2044,7 +2161,7 @@ function mountWeek(app, data) {
   app.classList.add("wk");
   setLayer(app);
   var asked = location.hash.slice(1), first = week.posts.filter(function (p) { return changesOf(p) && !said(p.slot); })[0];
-  if (postOf(asked)) view = { name: "post", slot: asked, i: 0 };
+  if (postOf(asked)) view = { name: "post", slot: asked, i: resume(asked) };
   else if (first && asked !== "all") view = { name: "change", slot: first.slot };
   draw();
 }
@@ -2068,6 +2185,6 @@ function startWeek(app) {
 
 CS.week = {
   start: startWeek,
-  _pure: { startAnswers: startAnswers, keptAnswers: keptAnswers, heard: heard, answerOf: answerOf, unsaid: unsaid, tally: tally, summary: summary, replyText: replyText, changesOf: changesOf, newWords: newWords, lengthNow: lengthNow, readNote: readNote, movedParts: movedParts, changeOf: changeOf, withChange: withChange, readAnswer: readAnswer, askText: askText, refusals: refusals, reasonOf: reasonOf, spelledRight: spelledRight, limitsOf: limitsOf, answerStore: answerStore, noteTaker: noteTaker, loadUiStrings: loadUiStrings, setUiDialect: setUiDialect }
+  _pure: { startAnswers: startAnswers, keptAnswers: keptAnswers, heard: heard, answerOf: answerOf, unsaid: unsaid, tally: tally, summary: summary, replyText: replyText, changesOf: changesOf, newWords: newWords, lengthNow: lengthNow, readNote: readNote, movedParts: movedParts, changeOf: changeOf, withChange: withChange, readAnswer: readAnswer, askText: askText, refusals: refusals, reasonOf: reasonOf, spelledRight: spelledRight, limitsOf: limitsOf, answerStore: answerStore, progress: progress, noteTaker: noteTaker, loadUiStrings: loadUiStrings, setUiDialect: setUiDialect }
 };
 })();

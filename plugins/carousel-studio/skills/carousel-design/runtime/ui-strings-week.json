@@ -489,12 +489,40 @@
    "msa-white": "بقية الشرائح كما هي",
    "en": "The other slides are as they were"
   },
+  "week.resume": {
+   "eg": "كمّل من بوست {day}، {place}",
+   "gulf": "كمّل من بوست {day}، {place}",
+   "levant": "كمّل من بوست {day}، {place}",
+   "msa-white": "تابع من منشور {day}، {place}",
+   "en": "Continue: {day}, {place}"
+  },
   "week.retry": {
    "eg": "جرّب تاني",
    "gulf": "جرّب مرة ثانية",
    "levant": "جرّب مرة تانية",
    "msa-white": "أعد المحاولة",
    "en": "Try again"
+  },
+  "week.seen": {
+   "eg": "شفت {n} من {total}",
+   "gulf": "شفت {n} من {total}",
+   "levant": "شفت {n} من {total}",
+   "msa-white": "شاهدت {n} من {total}",
+   "en": "Seen {n} of {total}"
+  },
+  "week.seen.all": {
+   "eg": "شفته كله",
+   "gulf": "شفته كله",
+   "levant": "شفته كله",
+   "msa-white": "شاهدته كله",
+   "en": "Seen to the end"
+  },
+  "week.seen.words": {
+   "eg": "فاضل الكابشن",
+   "gulf": "باقي الكابشن",
+   "levant": "ضل الكابشن",
+   "msa-white": "بقي الوصف",
+   "en": "Only the caption is left"
   },
   "week.send": {
    "eg": "ابعت ردّك: {what}",
