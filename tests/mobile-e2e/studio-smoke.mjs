@@ -1087,6 +1087,20 @@ for (const [label, viewport] of [["phone", { width: 390, height: 844 }], ["deskt
     await page.locator(".wk-bar button").click();
     eq(unstamped(await page.evaluate(() => window.__copied)).split("\n").pop(), "[2026-12-26 #2] w5-1=ok w5-2=ok", "the answer names this round");
   });
+  await scenario(`${label}: the week when the chat has every answer: nothing to send, and how a post goes out`, viewport, async (page) => {
+    const bar = page.locator(".wk-bar"), button = page.locator(".wk-bar button"), tick = (slot) => page.locator(`.wk-card[data-slot="${slot}"] [data-v="ok"]`);
+    await page.goto(base + "/week-2.html#all");
+    await page.waitForSelector(".wk-card");
+    eq([await button.isDisabled(), await bar.innerText()], [true, "لسه من غير رد: الثلاثاء 29\n\nاختار «تمام» أو «عدّل» على كل بوست"], "the chat has the first answer, and waits for the second");
+    await page.goto(base + "/week-3.html");
+    await page.waitForSelector(".wk-card");
+    eq([await button.count(), await bar.innerText()], [0, "اتسجلت موافقتك على الأسبوع كله. وقت ما تحب تنشر بوست، قول في الشات «انشر» ويومه."], "the week is done");
+    if (await sideways(page) > 1) throw new Error("the last word is wider than the screen");
+    await tick("w5-1").click();                                                                  // they take it back
+    eq([await button.isDisabled(), await button.innerText()], [false, "انسخ ردّك: واحد تمام"], "that has to be said");
+    await tick("w5-1").click();
+    eq(await button.count(), 0, "as it was");
+  });
   if (realEngine) await scenario(`${label}: the week without an export: the page draws the slides, and none of its own rules reach them`, viewport, async (page) => {
     const drawn = () => page.waitForFunction(() => document.querySelector(".wk-pic .ui-frame-in > *") && !document.querySelector(".is-loading"));
     /** Every element of the slides on this page has the style it would have outside of it. A slide in a button has the button's cursor, and that is right. */
@@ -1152,8 +1166,9 @@ for (const [label, viewport] of [["phone", { width: 390, height: 844 }], ["deskt
     await page.waitForSelector(".wk-card", { timeout: 3000 });
     const fine = page.locator('.wk-card[data-slot="w5-2"] [data-v="ok"]');
     eq([await bar.innerText(), await bar.isDisabled(), await fine.isDisabled()], ["ثانية، بعدّلها…", true, true], "Claude is at it, though nobody pressed Enter: there is nothing to say yes to yet");
-    await page.waitForFunction(() => !document.querySelector(".wk-bar button").disabled);
+    await page.waitForFunction(() => !document.querySelector(".wk-bar").innerText.includes("بعدّلها"));
     await page.waitForFunction(() => window.__db["w-20261226/w5-2"].made.length === 2);
+    eq([await page.locator(".wk-bar .wk-side").innerText(), await bar.isDisabled()], ["لسه من غير رد: الثلاثاء 29", true], "the chat has the other yes already: nothing to send before they look at this one");
     eq([await row(), await fine.isDisabled(), await fine.getAttribute("aria-pressed")], [[false, ["نزّل العنوان شوية", "خليه سؤال"], []], false, "false"], "it is done, and waits for their eyes");
   });
   if (realEngine) await scenario(`${label}: the week: an arrow turns to a slide at once, and what is written right after it stays whole`, viewport, async (page) => {

@@ -331,9 +331,14 @@ function mountWeek(app, data) {
       if (told === "copied") bar.append(button(t("week.copy-again"), "secondary", copy, "copy"));
       if (told === "missed") bar.append(button(t("week.retry"), "primary", send), button(t("week.copy", { what: what }), "secondary", copy, "copy"));
       if (!told) {
+        var waits = unsaid(week, answers);
+        if (!waits && !count.open.length) {                                                      // a post without pictures is not published from the chat
+          var goes = week.posts.some(function (p) { return p.slides[0].pic; });
+          return bar.append(h("p", { class: "wk-said", role: "status" }, icon("circle-check"), h("span", null, t("week.approved") + (goes ? " " + t("week.publish") : ""))));
+        }
         if (what && count.open.length) bar.append(text("p", "wk-side", t("week.left", { days: count.open.map(function (p) { return p.day; }).join(uiLang() === "en" ? ", " : "، ") })));
-        var busy = week.posts.some(function (p) { return notes.busy(p.slot); }), act = button(t(busy ? "week.doing" : !what ? "week.start" : linked() ? "week.send" : "week.copy", { what: what }), "primary", send);
-        act.disabled = !what || busy;
+        var busy = week.posts.some(function (p) { return notes.busy(p.slot); }), act = button(t(busy ? "week.doing" : !waits ? "week.start" : linked() ? "week.send" : "week.copy", { what: what }), "primary", send);
+        act.disabled = !waits || busy;
         bar.append(act);
       }
       return;

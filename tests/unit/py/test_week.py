@@ -1198,6 +1198,10 @@ class Showing(Answers):
         code, got, _ = self.answer(self.pasted("ok", "ok", "ok", "ok", number=2))
         self.assertEqual((code, got["next"]), (0, "publish"))
         self.assertIn("انشر بوست الأحد 27", got["say"])
+        got = self.show()
+        self.assertEqual((got["round"], got["next"], got["say"]), (2, "publish", "اتسجلت موافقتك على الأحد 27، الثلاثاء 29، الأربعاء 30، الخميس 31.\n\nقول «انشر بوست الأحد 27» وقت ما تحب."),
+                         "the same page, which knows that all of it is approved")
+        self.assertEqual([p["ok"] for p in self.drawn()["posts"]], [True] * 4)
 
     def test_what_was_fixed_before_anybody_answered_is_not_a_change(self):
         """The assistant may find a fault in the pictures before the creator has seen the page."""
@@ -1894,6 +1898,7 @@ class Drawn(Answers):
         self.assertFalse(self.call("find", "--day", "sun")[1]["approved"])
         code, got, _ = self.answer(self.pasted("ok", "ok", "ok", "ok"))
         self.assertEqual((code, got["approved"], got["next"]), (0, self.slots, "publish"))
+        self.assertNotIn("انشر بوست", self.show()["say"], "nothing here can publish it")
         self.assertEqual({stage for name, stage in self.approvals if name == self.folders[0].name}, {"script", "design"})
         got = self.call("find", "--day", "sun")[1]
         self.assertEqual((got["approved"], Path(got["studio"]).name, {"card", "code", "folder"} & set(got)), (True, "studio.html", set()))

@@ -16,8 +16,9 @@ engine; the plan section needs CS.visual and stays out until that is real.
 --runtime DIR takes the cs-*.js chunks from DIR (a private build: node tools/build.mjs --out DIR) instead of the shipped runtime/, so a package
 can look at its own chunk in a browser without touching the shipped files.
 Writes DIR/studio.html, DIR/studio-en.html and DIR/brand-home.html (full documents) and prints the folder. --week adds DIR/week.html, the page a
-week of posts is reviewed on, and DIR/week-2.html, the same page after one slide and one caption were changed (plain coloured pictures). With
---real-engine it also adds DIR/week-live.html: a post whose slides the page draws itself, one of them designed by hand and changed since.
+week of posts is reviewed on, DIR/week-2.html, the same page after one slide and one caption were changed (plain coloured pictures), and
+DIR/week-3.html, with both posts approved. With --real-engine it also adds DIR/week-live.html: a post whose slides the page draws itself, one of
+them designed by hand and changed since.
 """
 from __future__ import annotations
 
@@ -172,6 +173,12 @@ def build_week(tmp: Path, out: Path, brand: str) -> None:
     posts[0]["ok"] = True
     file.write_text(json.dumps({**week, "round": 2}, ensure_ascii=False), encoding="utf-8")
     build(SKILL, out / "week-2.html", ["--week", str(file), "--brand", brand, "--ui-dialect", "eg"])
+    for key in ("was", "note"):
+        changed.pop(key)
+        posts[1]["caption"].pop(key)
+    posts[1]["ok"] = True
+    file.write_text(json.dumps({**week, "round": 2}, ensure_ascii=False), encoding="utf-8")
+    build(SKILL, out / "week-3.html", ["--week", str(file), "--brand", brand, "--ui-dialect", "eg"])
 
 
 def main() -> int:

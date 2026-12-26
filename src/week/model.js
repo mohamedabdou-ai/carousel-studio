@@ -88,6 +88,14 @@ function answerOf(answer) {
 /** An approval the chat may have, taken off here: the answer has to say so, or that post would still go out. */
 function takenBack(answer) { return !!answer.told && !answerOf(answer); }
 
+/** Is anything said here that the chat does not have yet? What it wrote down itself comes with the page, as `post.ok`. */
+function unsaid(week, answers) {
+  return week.posts.some(function (post) {
+    var a = answers[post.slot];
+    return a.ok ? !post.ok || a.told !== "ok" || a.made.length > 0 : !!answerOf(a) || takenBack(a);
+  });
+}
+
 /** The answers in `sent` are on their way, on every post or on `only` one: from here on the chat has them. */
 function heard(week, answers, sent, only) {
   week.posts.forEach(function (post) { var a = sent[post.slot]; if ((!only || only === post.slot) && (a.ok || a.told)) answers[post.slot].told = a.ok ? "ok" : "back"; });

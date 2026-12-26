@@ -71,6 +71,32 @@ test("the reply names each day with its answer, the notes by slide, and the page
     "[2026-12-26 #1] w5-1=ok w5-3=edit w5-4=?"].join("\n"));
 });
 
+test("there is something to send only while the chat does not have all of it", () => {
+  const P = load(), w = week(), a = P.startAnswers(w, null);
+  assert.equal(P.unsaid(w, a), false, "nothing was said yet");
+  a["w5-1"].ok = true;
+  assert.equal(P.unsaid(w, a), true);
+  P.heard(w, a, a);
+  assert.equal(P.unsaid(w, a), true, "it went, but the page does not know yet that it was written down");
+  const kept = plain(P.keptAnswers(w, a));
+  w.round = 2;
+  w.posts[0].ok = true;                                                                         // the page that the chat made then
+  const b = P.startAnswers(w, kept);
+  assert.equal(P.unsaid(w, b), false, "the chat has that yes, and nothing was said about the others");
+  b["w5-1"].ok = false;
+  assert.equal(P.unsaid(w, b), true, "taken back");
+  b["w5-1"].ok = true;
+  assert.equal(P.unsaid(w, b), false, "and given again, for the same post");
+  b["w5-1"].made.push({ key: "s01", note: "نزّل العنوان شوية", change: {}, at: 5, by: "a" });
+  assert.equal(P.unsaid(w, b), true, "a yes to a change that the chat does not have");
+  b["w5-1"].made.pop();
+  b["w5-3"].notes.s06 = "اكتب المقاسات";
+  assert.equal(P.unsaid(w, b), true, "a note");
+  delete b["w5-3"].notes.s06;
+  b["w5-1"].told = "back";
+  assert.equal(P.unsaid(w, b), true, "the chat was told that it is taken back, and here it is approved again");
+});
+
 test("a page opened again keeps the answers, and a post approved in an earlier round stays approved", () => {
   const P = load(), w = week();
   w.posts[0].ok = true;

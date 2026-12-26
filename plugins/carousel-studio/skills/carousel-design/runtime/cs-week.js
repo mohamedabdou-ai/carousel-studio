@@ -762,6 +762,14 @@ function answerOf(answer) {
 /** An approval the chat may have, taken off here: the answer has to say so, or that post would still go out. */
 function takenBack(answer) { return !!answer.told && !answerOf(answer); }
 
+/** Is anything said here that the chat does not have yet? What it wrote down itself comes with the page, as `post.ok`. */
+function unsaid(week, answers) {
+  return week.posts.some(function (post) {
+    var a = answers[post.slot];
+    return a.ok ? !post.ok || a.told !== "ok" || a.made.length > 0 : !!answerOf(a) || takenBack(a);
+  });
+}
+
 /** The answers in `sent` are on their way, on every post or on `only` one: from here on the chat has them. */
 function heard(week, answers, sent, only) {
   week.posts.forEach(function (post) { var a = sent[post.slot]; if ((!only || only === post.slot) && (a.ok || a.told)) answers[post.slot].told = a.ok ? "ok" : "back"; });
@@ -1999,9 +2007,14 @@ function mountWeek(app, data) {
       if (told === "copied") bar.append(button(t("week.copy-again"), "secondary", copy, "copy"));
       if (told === "missed") bar.append(button(t("week.retry"), "primary", send), button(t("week.copy", { what: what }), "secondary", copy, "copy"));
       if (!told) {
+        var waits = unsaid(week, answers);
+        if (!waits && !count.open.length) {                                                      // a post without pictures is not published from the chat
+          var goes = week.posts.some(function (p) { return p.slides[0].pic; });
+          return bar.append(h("p", { class: "wk-said", role: "status" }, icon("circle-check"), h("span", null, t("week.approved") + (goes ? " " + t("week.publish") : ""))));
+        }
         if (what && count.open.length) bar.append(text("p", "wk-side", t("week.left", { days: count.open.map(function (p) { return p.day; }).join(uiLang() === "en" ? ", " : "، ") })));
-        var busy = week.posts.some(function (p) { return notes.busy(p.slot); }), act = button(t(busy ? "week.doing" : !what ? "week.start" : linked() ? "week.send" : "week.copy", { what: what }), "primary", send);
-        act.disabled = !what || busy;
+        var busy = week.posts.some(function (p) { return notes.busy(p.slot); }), act = button(t(busy ? "week.doing" : !waits ? "week.start" : linked() ? "week.send" : "week.copy", { what: what }), "primary", send);
+        act.disabled = !waits || busy;
         bar.append(act);
       }
       return;
@@ -2055,6 +2068,6 @@ function startWeek(app) {
 
 CS.week = {
   start: startWeek,
-  _pure: { startAnswers: startAnswers, keptAnswers: keptAnswers, heard: heard, answerOf: answerOf, tally: tally, summary: summary, replyText: replyText, changesOf: changesOf, newWords: newWords, lengthNow: lengthNow, readNote: readNote, movedParts: movedParts, changeOf: changeOf, withChange: withChange, readAnswer: readAnswer, askText: askText, refusals: refusals, reasonOf: reasonOf, spelledRight: spelledRight, limitsOf: limitsOf, answerStore: answerStore, noteTaker: noteTaker, loadUiStrings: loadUiStrings, setUiDialect: setUiDialect }
+  _pure: { startAnswers: startAnswers, keptAnswers: keptAnswers, heard: heard, answerOf: answerOf, unsaid: unsaid, tally: tally, summary: summary, replyText: replyText, changesOf: changesOf, newWords: newWords, lengthNow: lengthNow, readNote: readNote, movedParts: movedParts, changeOf: changeOf, withChange: withChange, readAnswer: readAnswer, askText: askText, refusals: refusals, reasonOf: reasonOf, spelledRight: spelledRight, limitsOf: limitsOf, answerStore: answerStore, noteTaker: noteTaker, loadUiStrings: loadUiStrings, setUiDialect: setUiDialect }
 };
 })();

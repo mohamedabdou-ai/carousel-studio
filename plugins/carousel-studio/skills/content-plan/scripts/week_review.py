@@ -393,6 +393,8 @@ def page(week, record: dict, slots: list[dict], left: list[dict], standalone: bo
     if agreed:
         then = given_pages(week, agreed) if given else say["go"].format(day=day(week, slots[0])) if not more else ""
         lines = list(filter(None, [say["approved"].format(days=days(week, agreed)), then])) + ([say["open"].format(days=days(week, more))] if more and first else lines if more else [])
+    elif not more:      # they said yes to all of it before: the page is made again to say so
+        lines = [say["approved"].format(days=days(week, slots))] + ([] if any(now.get("live") for now in looks) else [say["go"].format(day=day(week, slots[0]))])
     if not any(r.get("answered") for r in review.rounds) and any((paths.read_json(week.post(s) / "spec.json").get("ext") or {}).get("lookDraft") is True for s in slots):
         lines.append(say["look"])
     return 0, {k: v for k, v in {
