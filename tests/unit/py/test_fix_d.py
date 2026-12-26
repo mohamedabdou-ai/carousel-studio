@@ -42,6 +42,17 @@ class PackageDTests(unittest.TestCase):
             spec["slides"][0]["headline"] = "4 خطوات واضحة"
             self.assertEqual(findings()[0]["sev"], "BLOCK")
 
+    def test_a_price_on_the_cover_is_not_the_number_of_a_list(self):
+        spec = {"format": "carousel", "architecture": "listicle", "locale": {"dialect": "eg"}, "slides": [
+            {"id": "s01", "type": "cover", "headline": ""},
+            *[{"id": f"s0{i}", "type": "item", "ord": i - 1, "title": "عنوان", "body": "نص"} for i in range(2, 7)]]}
+        for price in ("35 جنيه", "35 جنيهًا", "20 ريال", "15 دولار", "9 دنانير", "40 EGP"):
+            spec["slides"][0]["headline"] = "الطقم جاهز والتوصيل " + price
+            self.assertEqual([r["rule"] for r in qa.run_text_gates(spec, gates=["C6"])], [], price)
+            spec["slides"][0]["headline"] = "4 أدوات بـ" + price
+            found = [r for r in qa.run_text_gates(spec, gates=["C6"]) if r["rule"] == "C6.list-count"]
+            self.assertIn("promises 4 but", found[0]["msg"]["en"], price)
+
 
 if __name__ == "__main__":
     unittest.main()

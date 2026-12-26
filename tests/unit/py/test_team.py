@@ -802,6 +802,16 @@ class TestSourcesAgree(unittest.TestCase):
                  for key in ("existing post", "finished script", "own Reel", "full team", "Source material", "bare topic")]
         self.assertEqual(order, sorted(order), "the lanes keep their first-match order; rows of other lanes may sit between them")
 
+    def test_every_command_loads_its_skill_and_never_looks_for_its_files(self):
+        """A command that Claude itself starts has no folder of its own. Sent to «the X skill» it searched the computer, and read the files of an older version."""
+        for path in sorted((REPO / "plugins/carousel-studio/commands").glob("*.md")):
+            first, second = path.read_text(encoding="utf-8").split("\n---\n", 1)[1].strip().split("\n\n")[:2]
+            named = re.search(r"`([a-z-]+)` skill", first).group(1)
+            self.assertTrue((support.SKILLS / named / "SKILL.md").is_file(), path.name)
+            self.assertTrue(second.startswith(f"Load that skill first with the Skill tool (`carousel-studio:{named}`)"), path.name)
+            self.assertIn("Never search the computer for them", second, path.name)
+            self.assertIn("The creator's own message is the request, word for word", second, path.name)
+
     def test_router_and_example_requests_use_the_right_lane(self):
         create = support.SKILLS / "carousel-create"
         skill = (create / "SKILL.md").read_text(encoding="utf-8")

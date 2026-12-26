@@ -5,6 +5,8 @@ argument-hint: "[عدد البوستات | الأيام | كمّل | انشر ا
 
 Make a whole week of posts with the `content-plan` skill, by its `references/week.md`. Arguments: $ARGUMENTS
 
+Load that skill first with the Skill tool (`carousel-studio:content-plan`), also when the Skill tool brought you here: this page has none of its files. Never search the computer for them, a search may find an older version. The creator's own message is the request, word for word; the arguments may be a shortened copy of it.
+
 - Nothing: open the week and show the topics for one approval. A number («3 بوستات») or days («الأحد والأربعاء») set how many and when.
 - An idea, a link, a note or pictures that come with it are the first topics.
 - «كمّل»: go on from where the week stopped.

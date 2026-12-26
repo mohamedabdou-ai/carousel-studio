@@ -73,7 +73,7 @@ No agents here: be each of them in turn. Read the brief as if you had never seen
 
 `WEEK page` makes one page for the whole week. Open its `picture` first: covers that look like one post, or one that says nothing at that size, go back to step 4. Publish `page` as an Artifact, named after the week and its days, with exactly the `capabilities` it prints: they let the page carry out a note while it is typed and send the answer here. Keep its address with `WEEK page --link URL`. No Artifact tool: `WEEK page --standalone`, and give the file.
 
-Send one message: `say`, the link and `picture`. Under it one sentence for each post in `left`, on what it still lacks; and with a brand's first posts in Gulf or Levantine, once, that this dialect is in beta and somebody from there should read the words. Then `WEEK budget clock deliver`.
+Send one message: `say`, the link and `picture`, with nothing on how it was made. Under it one sentence for each post in `left`, on what it still lacks; and with a brand's first posts in Gulf or Levantine, once, that this dialect is in beta and somebody from there should read the words. Then `WEEK budget clock deliver`.
 
 «كنت واقف فين؟»: the page knows. Send its link: under each cover stands how much of the post they saw, and the button on top goes back to that slide. What they saw is no answer.
 

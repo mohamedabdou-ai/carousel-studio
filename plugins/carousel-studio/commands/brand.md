@@ -4,6 +4,8 @@ description: إعداد البراند وتغيير شكلك الثابت وطر
 
 Work on the brand profile with the `brand-setup` skill. Arguments: $ARGUMENTS
 
+Load that skill first with the Skill tool (`carousel-studio:brand-setup`), also when the Skill tool brought you here: this page has none of its files. Never search the computer for them, a search may find an older version. The creator's own message is the request, word for word; the arguments may be a shortened copy of it.
+
 - Read the arguments as words: «جديد» or `new`; «عدّل» or `edit`; «بدّل» or `switch`; «استورد», a file, or `import`.
 - `new` starts the six-section setup, dialect first, at most two questions per message. Every section saves as it goes, so «كمّل الإعداد» resumes it.
 - `edit` changes one section or value of the current brand; `switch` picks another brand; `import` reads a `brand.json` exported from Brand Home, or a hook bank (Markdown or CSV).

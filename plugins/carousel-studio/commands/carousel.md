@@ -5,6 +5,8 @@ argument-hint: "[الموضوع أو السكريبت]"
 
 Make an Instagram carousel with the `carousel-create` skill. Arguments: $ARGUMENTS
 
+Load that skill first with the Skill tool (`carousel-studio:carousel-create`), also when the Skill tool brought you here: this page has none of its files. Never search the computer for them, a search may find an older version. The creator's own message is the request, word for word; the arguments may be a shortened copy of it.
+
 The first matching row wins (the same router as `carousel-create/SKILL.md`):
 
 | What the creator brought | Lane |

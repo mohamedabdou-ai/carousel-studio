@@ -53,6 +53,18 @@ test("C6: four numbered proof members exclude context before and after the list"
   assert.equal(find(run(spec), "C6.list-count")[0].sev, "BLOCK");
 });
 
+test("C6: a price on the cover is not the number of a list", () => {
+  const spec = cleanSpec();
+  spec.architecture = "listicle";
+  for (const price of ["35 جنيه", "35 جنيهًا", "20 ريال", "15 دولار", "9 دنانير", "40 EGP"]) {
+    spec.slides[0].headline = "الطقم جاهز والتوصيل " + price;
+    assert.deepEqual(find(run(spec, { gates: ["C6"] }), "C6.list-count"), [], price);
+    assert.deepEqual(find(run(spec, { gates: ["C6"] }), "C6.slide2-promise"), [], price);
+    spec.slides[0].headline = "4 أدوات بـ" + price;
+    assert.match(find(run(spec, { gates: ["C6"] }), "C6.list-count")[0]?.msg.en ?? "", /promises 4 but/, price + ": the promise beside it still counts");
+  }
+});
+
 test("C7: creator-script variety findings are NOTE; team-written copy stays FIX", () => {
   const spec = cleanSpec(), history = [{ cta: "save", family: "P1" }];
   const variety = (s) => run(s, { history }).filter((r) => ["C7.cta-repeat", "C7.family-repeat"].includes(r.rule));

@@ -5,6 +5,8 @@ argument-hint: "[صدّر]"
 
 Work with the Studio through the `carousel-design` skill. Arguments: $ARGUMENTS
 
+Load that skill first with the Skill tool (`carousel-studio:carousel-design`), also when the Skill tool brought you here: this page has none of its files. Never search the computer for them, a search may find an older version. The creator's own message is the request, word for word; the arguments may be a shortened copy of it.
+
 - Read the arguments as words: nothing, «افتح» or `open` opens; «صدّر», «جهّز للنشر» or `export` exports; `render` is the local lane.
 - `open` (the default) builds the Studio page from the current `spec.json` and brand, validates first, publishes it and gives the user the link. Guided posts open in Script view; fast posts open in Design view.
 - `export` guides the user through «جهّز للنشر» in the Studio: quality check, then «حزمة النشر» and «احفظ في الصور». Say what is blocking when a gate fails.

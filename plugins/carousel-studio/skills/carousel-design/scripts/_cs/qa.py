@@ -536,7 +536,13 @@ def gate_c5(ctx: Ctx, out: list) -> None:
                 emit(ctx, out, "C5.bridge", slide=s.get("id"), el=f"{s.get('id')}.bridge")
 
 
-def counted_numbers(text: str, lo: int, hi: int) -> list[int]:
+def _money_index(ctx: Ctx) -> dict:
+    """The currency words SRC1 knows a price by."""
+    return _unit_index({"currency": (ctx.param("SRC1.missing").get("units") or {}).get("currency")})
+
+
+def counted_numbers(text: str, lo: int, hi: int, money: dict) -> list[int]:
+    """The numbers of `text` that can say how many things a list has. A price («والتوصيل 35 جنيه», «35 جنيهًا») is none of them."""
     toks = cstext.tokenize(text)
     found = []
     for i, t in enumerate(toks):
@@ -552,7 +558,9 @@ def counted_numbers(text: str, lo: int, hi: int) -> list[int]:
         if j < len(toks) and toks[j]["kind"] == "space":
             j += 1
         if j < len(toks) and toks[j]["kind"] in ("ar", "latin"):
-            found.append(v)
+            word = lint.fold_key(toks[j]["text"]).lower()
+            if not _word_unit(word, money) and not _word_unit(word.removesuffix("ا"), money):
+                found.append(v)
     return found
 
 
@@ -570,7 +578,7 @@ def gate_c6(ctx: Ctx, out: list) -> None:
     if ctx.active("C6.list-count"):
         p = ctx.param("C6.list-count")
         if ctx.spec.get("architecture") in p["architectures"]:
-            nums = counted_numbers(text, p["min"], p["max"])
+            nums = counted_numbers(text, p["min"], p["max"], _money_index(ctx))
             numbered = {s["ord"] for s in ctx.slides if isinstance(s.get("ord"), (int, float))
                         and not isinstance(s.get("ord"), bool) and s["ord"] > 0 and s["ord"] % 1 == 0}
             # Explicit membership wins over layout type. Without ord, item and step
@@ -584,7 +592,7 @@ def gate_c6(ctx: Ctx, out: list) -> None:
     if s2 is not None and s2 is not cover and ctx.active("C6.slide2-promise", s2):
         q = ctx.param("C6.slide2-promise")
         if ctx.spec.get("architecture") in q["architectures"] and s2.get("type") not in q["itemTypes"]:
-            nums = counted_numbers(text, q["min"], q["max"])
+            nums = counted_numbers(text, q["min"], q["max"], _money_index(ctx))
             if nums:
                 body = "\n".join(slide_strings(s2, False, False))
                 have = numbers_in(body)

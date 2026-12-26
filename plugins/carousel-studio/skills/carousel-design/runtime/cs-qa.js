@@ -1095,7 +1095,7 @@ const matchCtx = (ctx) => ({
   clitics: ctx.bundle.ortho && Array.isArray(ctx.bundle.ortho.clitics) ? ctx.bundle.ortho.clitics : undefined
 });
 
-/* ------------------------------------------------------------------- C1 */
+/* --- C1 --- */
 
 function splitCover(cover) {
   const s = String(cover || "").normalize("NFC").replace(/\r/g, "").trim();
@@ -1127,7 +1127,7 @@ function gateC1(ctx, out) {
   });
 }
 
-/* ------------------------------------------------------------------- C2 */
+/* --- C2 --- */
 
 function gateC2(ctx, out) {
   ctx.slides.forEach((s) => {
@@ -1168,7 +1168,7 @@ function gateC2(ctx, out) {
   });
 }
 
-/* ------------------------------------------------------------------- C3 */
+/* --- C3 --- */
 
 function gateC3(ctx, out) {
   const s = ctx.slides[1];
@@ -1184,7 +1184,7 @@ function gateC3(ctx, out) {
   }
 }
 
-/* ------------------------------------------------------------------- C4 */
+/* --- C4 --- */
 
 const ctaSlides = (ctx) => ctx.slides.filter((s) => isObj(s.cta));
 
@@ -1242,7 +1242,7 @@ function gateC4(ctx, out) {
   }
 }
 
-/* ------------------------------------------------------------------- C5 */
+/* --- C5 --- */
 
 function gateC5(ctx, out) {
   const n = ctx.slides.length;
@@ -1279,9 +1279,10 @@ function gateC5(ctx, out) {
   }
 }
 
-/* ------------------------------------------------------------------- C6 */
+/* --- C6 --- */
 
-function countedNumbers(text, min, max) {
+/** The numbers of `text` that can say how many things a list has. A price («والتوصيل 35 جنيه», «35 جنيهًا») is none of them. */
+function countedNumbers(text, min, max, money) {
   const toks = TX().tokenize(text);
   const found = [];
   for (let i = 0; i < toks.length; i++) {
@@ -1291,10 +1292,16 @@ function countedNumbers(text, min, max) {
     if (!(v >= min && v <= max) || !/^[0-9\u0660-\u0669]+$/.test(t.text)) continue;
     let j = i + 1;
     if (toks[j] && toks[j].kind === "space") j++;
-    if (toks[j] && (toks[j].kind === "ar" || toks[j].kind === "latin")) found.push(v);
+    if (toks[j] && (toks[j].kind === "ar" || toks[j].kind === "latin")) {
+      const word = foldKey(toks[j].text).toLowerCase();
+      if (!wordUnit(word, money) && !wordUnit(word.replace(/ا$/, ""), money)) found.push(v);
+    }
   }
   return found;
 }
+
+/** The currency words SRC1 knows a price by. */
+const moneyIndex = (ctx) => unitIndex({ currency: (param(ctx, "SRC1.missing").units || {}).currency });
 
 const containsKey = (s) => foldKey(strip(s)).toLowerCase().replace(/\s+/g, " ").trim();
 
@@ -1306,7 +1313,7 @@ function gateC6(ctx, out) {
   if (active(ctx, "C6.list-count")) {
     const p = param(ctx, "C6.list-count");
     if (p.architectures.indexOf(ctx.spec.architecture) >= 0) {
-      const nums = countedNumbers(text, p.min, p.max);
+      const nums = countedNumbers(text, p.min, p.max, moneyIndex(ctx));
       const numbered = new Set(ctx.slides.filter((s) => Number.isInteger(s.ord) && s.ord > 0).map((s) => s.ord));
       const items = numbered.size || ctx.slides.filter((s) => s.type === "item" || s.type === "step").length;
       if (nums.length && items > 0 && nums.indexOf(items) < 0) {
@@ -1320,7 +1327,7 @@ function gateC6(ctx, out) {
   if (s2 && s2 !== cover && active(ctx, "C6.slide2-promise", s2)) {
     const q = param(ctx, "C6.slide2-promise");
     if (q.architectures.indexOf(ctx.spec.architecture) >= 0 && q.itemTypes.indexOf(s2.type) < 0) {
-      const nums = countedNumbers(text, q.min, q.max);
+      const nums = countedNumbers(text, q.min, q.max, moneyIndex(ctx));
       if (nums.length) {
         const body = slideStrings(s2, false, false).join("\n");
         const have = numbersIn(body);
@@ -1334,7 +1341,7 @@ function gateC6(ctx, out) {
   }
 }
 
-/* ------------------------------------------------------------------- D8 */
+/* --- D8 --- */
 
 const layoutKey = (s) => CS.visual?.free?.active(s) ? "free|" + s.id : s.type + "|" + (nonEmpty(s.variant) ? s.variant : "");
 
@@ -1354,7 +1361,7 @@ function gateD8(ctx, out) {
   }
 }
 
-/* ------------------------------------------------------------------- C7 */
+/* --- C7 --- */
 
 function postCtaKind(ctx) {
   const withCta = ctaSlides(ctx);
@@ -1404,7 +1411,7 @@ function gateC7(ctx, out) {
   }
 }
 
-/* ------------------------------------------------------------------- C8 */
+/* --- C8 --- */
 
 function startsText(plain, m) {
   const lead = plain.search(/[\p{L}\p{N}]/u);
@@ -1434,7 +1441,7 @@ function gateC8(ctx, out) {
   });
 }
 
-/* ------------------------------------------------------------------ C10 */
+/* --- C10 --- */
 
 function originalityWords(s) {
   let t = foldMarks(String(s)).text.toLowerCase();
