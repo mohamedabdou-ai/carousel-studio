@@ -213,6 +213,19 @@
     drop(r);
   });
 
+  test("fit: a number that opens a line stays on it, with its noun", async function () {
+    await FX.setup();
+    var r = await FX.render(ex(), 0, { mode: "edit" }), h = q(r.el, ".cs-headline");
+    try {
+      h.innerHTML = '<span class="w">توصيل</span> <span class="w">الطقم</span> <span class="w"><bdi dir="ltr" class="cs-ltr" data-run="number">50</bdi></span>\u00a0<span class="w">جنيه</span>';
+      h.style.cssText = "font-size:51px;line-height:1.25;text-wrap:balance";
+      var words = qa(h, ".w"), first = rel(words[1], r.el), all = rel(words[0], r.el);
+      h.style.width = Math.ceil(all.x + all.w - first.x) + 90 + "px";      // the number does not fit after the second word
+      CST.deepEq(CS.core.fit.measureLines(h).text, ["توصيل الطقم", "50\u00a0جنيه"], "the empty box a break leaves behind is no part of the word");
+      eq(CS.core.fit.wrapLines(h).length, 2);
+    } finally { drop(r); }
+  });
+
   test("fit: wrapLines groups words into .cs-ln blocks and is idempotent", async function () {
     await FX.setup();
     var r = await FX.render(ex(), 0, { mode: "edit" }), h = q(r.el, ".cs-headline");

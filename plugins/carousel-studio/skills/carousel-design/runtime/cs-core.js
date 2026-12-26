@@ -3276,8 +3276,9 @@ CS.core.format = function format(template, params) {
     var units = words || wordsOf(node), lines = [], cur = null, thr = 0.6 * px * ctx.scale;
     var minL = Infinity, maxR = -Infinity;
     for (var i = 0; i < units.length; i++) {
-      var rs = units[i].getClientRects();
+      var rs = Array.from(units[i].getClientRects()), drawn = rs.filter(function (x) { return x.width > 0; });
       if (!rs.length) continue;
+      if (drawn.length) rs = drawn;      // a number that opens a line leaves an empty box at the end of the line above
       var r = rs[0], l = r.left, rt = r.right, t = r.top, b = r.bottom, j;
       for (j = 1; j < rs.length; j++) { l = Math.min(l, rs[j].left); rt = Math.max(rt, rs[j].right); t = Math.min(t, rs[j].top); b = Math.max(b, rs[j].bottom); }
       var cy = (t + b) / 2;
