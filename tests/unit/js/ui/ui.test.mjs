@@ -670,7 +670,7 @@ test("visual string blocks merge by dialect and keep the existing fallback", () 
 test("design approval uses the current brand and explains which saved layouts need another look", () => {
   const w = loadChunks();
   const approval = w.CS.ui._.designApproval;
-  w.CS.version = "cs-2.1.0";
+  w.CS.version = "cs-3.0.0";
   const spec = { frozen: { engine: w.CS.version, tokensHash: "blue" }, approvals: { design: {} } };
   const ctx = { spec, brand: { palette: "blue" }, tokens: { palette: "blue" } };
   w.CS.core.resolve = { post: (_, brand) => brand };

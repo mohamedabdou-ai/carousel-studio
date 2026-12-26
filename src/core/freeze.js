@@ -95,7 +95,7 @@
   }
 
   /** Releases whose approved layouts this engine draws the same. The comparison of real posts before a release decides what stays here. */
-  var SAME_LAYOUT = ["2.0.0"];
+  var SAME_LAYOUT = ["2.0.0", "2.1.0"];
 
   /** Does the frozen layout still describe this spec and these tokens? `reasons` lists what changed. */
   function verify(spec, tokens) {

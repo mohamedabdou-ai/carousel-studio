@@ -178,7 +178,7 @@ await scenario("a closed phone tab recovers drafts and keeps a file-mode save lo
 
 // The public demo post was approved and frozen in the released v1.2.0 Studio.
 // Serve its spec in the boot document so the first render sees the saved approvals.
-if (realEngine) for (const from of ["cs-1.2.0", "cs-2.0.0", "current"]) await scenario(
+if (realEngine) for (const from of ["cs-1.2.0", "cs-2.0.0", "cs-2.1.0", "current"]) await scenario(
   "saved post: design approval " + (from === "cs-1.2.0" ? "1.2 exports after one approval" : from + " exports without approving again"),
   { width: 390, height: 844 }, async (page) => {
     const current = from !== "cs-1.2.0";
@@ -196,7 +196,7 @@ if (realEngine) for (const from of ["cs-1.2.0", "cs-2.0.0", "current"]) await sc
       await page.evaluate(() => CS.ui.current._ctx.approve("design", { save: false }));
       saved = await spec(page);
       eq(saved.frozen.engine, await page.evaluate(() => CS.version), "current fixture");
-      if (from !== "current") {   // 2.0 froze the same lines and sizes, and signed them with its own name: the same code as here (approval.test.mjs)
+      if (from !== "current") {   // 2.0 and 2.1 froze the same lines and sizes, and signed them with their own name: the same code as here (approval.test.mjs)
         saved.frozen.engine = from;
         saved.approvals.design = await page.evaluate((s) => CS.core.approval.stamp(s, "design", s.approvals.design.at, "studio", CS.ui.current._ctx.brand), saved);
       }

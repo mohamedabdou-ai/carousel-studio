@@ -48,8 +48,10 @@
       CST.deepEq(CS.core.freeze.verify(old, f.tokens).reasons, ["engine"]);
       old = Object.assign({}, frozenSpec, { frozen: Object.assign({}, f.frozen, { engine: "cs-1.2.0" }) });
       CST.deepEq(CS.core.freeze.verify(old, f.tokens).reasons, ["engine"], "1.2 asks for one approval");
-      old = Object.assign({}, frozenSpec, { frozen: Object.assign({}, f.frozen, { engine: "cs-2.0.0" }) });
-      CST.deepEq(CS.core.freeze.verify(old, f.tokens), { ok: true, reasons: [] }, "a design approved in 2.0 stays approved");
+      ["cs-2.0.0", "cs-2.1.0"].forEach(function (engine) {
+        old = Object.assign({}, frozenSpec, { frozen: Object.assign({}, f.frozen, { engine: engine }) });
+        CST.deepEq(CS.core.freeze.verify(old, f.tokens), { ok: true, reasons: [] }, "a design approved in " + engine + " stays approved");
+      });
       var noFont = JSON.parse(JSON.stringify(f.tokens)); noFont.fonts = ["alexandria", "not-a-font"];
       assert(CS.core.freeze.verify(frozenSpec, noFont).reasons.indexOf("fonts") >= 0, "a font without any @font-face is reported (the font list is part of the tokens, so tokens differ too)");
     } finally { f.deck.dispose(); }

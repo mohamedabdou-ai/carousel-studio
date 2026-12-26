@@ -8,7 +8,7 @@
  */
 
 const QA = {
-  ENGINE: "cs-2.1.0",
+  ENGINE: "cs-3.0.0",
   SEV_RANK: { BLOCK: 0, FIX: 1, NOTE: 2 },
   CHECKPOINTS: ["angle", "script", "design", "ready", "exported"],
   /* Where the Studio records the user's «تأكدت» tap for an AI asset (gate A1):

@@ -47,7 +47,7 @@ except Exception:  # pragma: no cover - exercised only when _cs is absent
         except Exception:
             pass
 
-ENGINE = "cs-2.1.0"
+ENGINE = "cs-3.0.0"
 # IS-1 load order. The four visual chunks follow qa and ui because they register into CS.qa._ and CS.ui._ at load. The nine of 1.0 must exist;
 # the four of 1.1 are embedded when their file exists, so a tree built before them still makes a page that behaves as 1.0 (the absence rule),
 # and the build says so on stderr instead of failing.
@@ -215,7 +215,7 @@ def standalone(page: str, dialect: str) -> str:
 
 
 def version_core(text) -> tuple | None:
-    """The numbers of a version ("2.1", "2.1.0", "cs-2.1.0", "2.1.0-rc.1" -> (2, 1, 0)), None when there are none."""
+    """The numbers of a version ("3.0", "3.0.0", "cs-3.0.0", "3.0.0-rc.1" -> (3, 0, 0)), None when there are none."""
     match = re.match(r"^(?:cs-)?(\d+(?:\.\d+)*)", str(text or "").strip())
     return tuple(int(part) for part in match.group(1).split(".")) if match else None
 

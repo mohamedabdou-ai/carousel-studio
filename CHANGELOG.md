@@ -2,6 +2,66 @@
 
 All notable changes to Carousel Studio (كاروسيل ستوديو) are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project follows [Semantic Versioning](https://semver.org/). The plugin version in `plugins/carousel-studio/.claude-plugin/plugin.json` and `.claude-plugin/marketplace.json` always matches the newest entry.
 
+## [3.0.0] - 2026-12-26
+
+### What is new for you
+
+1. **A whole week from one message.** Say «اعمل محتوى الأسبوع» (`/week`) and get a topic for each of your posting days (four a week unless you say otherwise), from your ideas, your audience's questions, your country's occasions and your field's news, each with its reason. You approve the list once, and the whole week comes back made: slides, covers, captions and the source of each number.
+2. **Write a change and watch it happen.** Every post of the week on one page, for the phone or the computer. Under any slide write «نزّل الرسمة شوية» or «خلي العنوان سؤال» and the slide changes in front of you, with «رجّعها» if you do not like it. What you approve is what goes out: a misspelled word is put right while you look, and the page says why when something cannot be done. One tap at the end sends your answer, so there is nothing to copy.
+3. **Each post goes out on its own word.** Nothing is published by itself. «انشر بوست الأحد» means that post only, and one that changed after you approved it is shown to you again first.
+4. **A drawing on every cover of the week, in your colours.** A post that came without a picture gets a drawing made for its topic, beside your photo when your look has one, and one of its inner slides is drawn for its idea too.
+5. **A week that looks like one brand.** Every post wears your fixed look, and no two neighbours open the same way or ask for the same thing at the end.
+6. **Change slides with a sentence.** «احذف السلايد ده», «انقلها بعد التانية», «ضيف سلايد عن السعر»: the numbers and the lines that lead from one slide to the next follow. The title, the drawing or the logo of a slide can be moved, and a picture made larger or smaller.
+7. **In the Claude app too.** Where no computer can export the pictures the page draws the slides itself, and once you approve you get a page for each post to download and publish from by hand.
+
+### الجديد ليك
+
+1. **أسبوع كامل من رسالة واحدة.** قول «اعمل محتوى الأسبوع»، وهيوصلك موضوع لكل يوم بتنشر فيه (4 في الأسبوع لو ماحددتش رقم تاني)، من أفكارك وأسئلة جمهورك ومناسبات بلدك وأخبار مجالك، وجنب كل موضوع سببه. توافق على القايمة مرة واحدة، وترجع تلاقي الأسبوع كله معمول: السلايدات والأغلفة والكابشن ومصدر كل رقم.
+2. **اكتب التعديل وشوفه بيحصل.** كل بوستات الأسبوع في صفحة واحدة، على الموبايل أو الكمبيوتر. اكتب تحت أي سلايد «نزّل الرسمة شوية» أو «خلي العنوان سؤال»، والسلايد بتتغيّر قدامك، ولو ماعجبكش دوس «رجّعها». واللي توافق عليه هو اللي بينزل: الكلمة المكتوبة غلط بتتصلّح وإنت شايف، ولو حاجة مش هتنفع الصفحة بتقولك ليه. وفي الآخر دوسة واحدة تبعت ردّك، من غير نسخ.
+3. **كل بوست بينزل بكلمته.** مفيش حاجة بتتنشر لوحدها. «انشر بوست الأحد» معناها بوست الأحد بس، ولو اتغيّر بعد ما وافقت بتشوفه تاني الأول.
+4. **رسمة لكل غلاف في الأسبوع، بألوانك.** البوست اللي من غير صورة بيتعمل له رسمة عن موضوعه، جنب صورتك لو شكلك فيه صورة، وسلايد جواه مرسوم مخصوص للفكرة كمان.
+5. **أسبوع بشكل واحد.** كل البوستات بشكلك الثابت، ومفيش بوستين ورا بعض بيبدأوا بنفس الطريقة أو بيطلبوا نفس الطلب في الآخر.
+6. **عدّل السلايدات بجملة.** «احذف السلايد ده»، «انقلها بعد التانية»، «ضيف سلايد عن السعر»، والترقيم والجُمل اللي بتوصل بينهم بيتظبطوا. والعنوان والرسمة واللوجو تقدر تحرّكهم، والصورة تكبّرها أو تصغّرها.
+7. **من تطبيق Claude كمان.** لو مفيش كمبيوتر يطلّع الصور، الصفحة بترسم السلايدات بنفسها، وبعد موافقتك بتاخد صفحة لكل بوست تنزّله منها وتنشره بإيدك.
+
+### New
+
+- **The week.** `week.py` opens the posting days of the next seven days on the month plan, checks every topic against where it came from, prints the list in the creator's dialect and opens one post folder per day after their yes. The posts are written in one sitting, read once by one Arabic editor, and drawn side by side by one art director each. Every post passes the same rules as a post made alone. A post that cannot be finished never stops the others, and «كمّل الأسبوع» goes on from where a week stopped.
+- **The week's page.** A place or a size is read by the page itself while it is typed. Any other note about words goes to Claude from the page, and what comes back may only be other words in fields that are there, a place, or a part of the caption. Every change is held to the rules of the export before it is shown as done, and the chat checks it once more. Answers are kept in the browser and, on claude.ai, in the page's own data, so a phone and a computer show the same ones and neither writes over the other.
+- **An approval belongs to what was shown.** A post is approved by itself only when what came out is exactly what the creator approved on the page. Anything else is shown again, with what was and what is.
+- **Drawings.** `draw.py` gives the colours of the look and the room of the slide, refuses anything but plain shapes, and stores the drawing with the post, for a cover or for a slide made by hand. A flat drawing cannot pass for a photo, so the posting guide does not ask for Instagram's AI label because of it.
+- **Slides that leave, move or join.** `spec_edit.py slide drop|move|add` works on any finished post, and only the pages whose words no longer fit are laid out again.
+- **A part moved by hand.** `slide.visual.place` keeps the place and the size of a part by its name. Words push down what stands under them, a picture moves alone, and an approved layout keeps it.
+
+### Fixed
+
+- Words you change in the Studio stay when the next change comes from the chat. An older change used to come back over them.
+- Two exports of one post at the same moment no longer leave an empty kit. The second waits for the first.
+- A moving cover with thin lines in strong colours is no longer refused by the check of its loop, and neither is one set in Playpen.
+- A look put on a finished post a second time stays when its words are corrected.
+- A logo in the colour of the page behind it stands on a ground it can be seen on.
+- An icon nobody named follows what the post is about. It is no longer a plain arrow or a word the sentence denies, and it is named so that you can change it.
+- A line or a field you took out stays out when the post is written again.
+- «واحد» after its noun («لوح واحد») is no longer counted as a figure that needs a source.
+- A big number shows its source on its slide, also after the post is built again.
+- In a look of your own, a chat page fills its room and the last request stays inside its card.
+- A slide's own caption that repeats its slide follows the new words.
+- A handle keeps its @ in front inside Arabic text.
+
+### Under the hood
+
+- Engine `cs-3.0.0`. The seven looks and a creator's own look draw a finished post as 2.1 did.
+- The week's page is a runtime chunk of its own (`cs-week.js`). A Studio page does not carry it.
+- Exports started side by side wait for a place, so a week does not overload the computer.
+
+### How old posts carry over
+
+- Nothing to set. Your brand, your look, your month plan and your saved ideas are used as they are, and a week starts from the titles you already planned.
+- Script and design approvals given in 2.0 and 2.1 stay valid. A post from 1.2 asks for its design approval again.
+- Under your next post you find what is new, once.
+- Rebuild a Studio page made with 2.0 or earlier before you share it.
+- `PRIVACY.md` has new rows about the week's page only: where your answers are kept, that a note about words goes to Claude, and that your answer becomes a comment on your private page. The plugin's own report has no new field.
+
 ## [2.1.0] - 2026-12-24
 
 ### What is new for you

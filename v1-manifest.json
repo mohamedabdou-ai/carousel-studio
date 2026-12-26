@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "version": "2.1.0",
+  "version": "3.0.0",
   "description": "What this release ships and what it leaves for later. tools/release.py compares the lists with the tree and refuses to release a tree that disagrees with them. An item that is not solid is listed under 'deferred' and is neither shipped nor half-shipped; the README and the changelog do not promise it.",
   "skills": [
     "arabic-proofread",

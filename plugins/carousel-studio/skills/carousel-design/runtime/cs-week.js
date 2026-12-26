@@ -1,4 +1,4 @@
-/*! Carousel Studio runtime chunk cs-week.js · cs-2.1.0 · Apache-2.0 */
+/*! Carousel Studio runtime chunk cs-week.js · cs-3.0.0 · Apache-2.0 */
 (function () {
   "use strict";
   var CS = (window.CS = window.CS || {});
