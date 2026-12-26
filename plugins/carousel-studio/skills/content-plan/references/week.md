@@ -17,8 +17,9 @@ No brand yet: ask once for three things together, their field, the dialect and t
 | `page` · `reply` | step 6. For `reply` the same page and address, and wait |
 | `edit` | step 7 |
 | `publish` | step 8. They asked for new content instead: `WEEK open --next` |
+| `elsewhere` | the end of section 9: the plan is here, the posts are not |
 
-After `open --next` two weeks are open, and every command is about the new one. For a post of the older week add `--week` with that week's first day to each command but `open` and `find`: `find` gives the day as `week`.
+After `open --next` two weeks are open, and every command is about the new one. For a post of the older week add `--week` with that week's first day to each command but `open`: `find` gives the day as `week`.
 
 ## 1. The topics
 
@@ -51,7 +52,7 @@ Read once: section 3 of carousel-create's `references/one-message.md` (the pages
 - A number, a date or a comparison comes from a page you opened or from the creator's own words. Else write without it.
 - No hooks.json: the headlines were checked with the topics. In fill.json every `value` is text in quotes, and in a list it holds at most 12 characters.
 
-A brand without a saved look that sent a logo, a photo or colours: before the first build, `python D/identity.py propose --slug S --count 1 --out W/look` with `--logo FILE`, `--photo FILE --photo-kind person` or `object`, `--colors "#0F4C5C,#E36414"` for what they sent, where W is the week's first post. The whole week wears it.
+A brand without a saved look that sent a logo, a photo or colours: before the first build, `python D/identity.py propose --slug S --count 1 --out W/look` with `--logo FILE`, `--photo FILE --photo-kind person` or `object`, `--colors "#0F4C5C,#E36414"` for what they sent, where W is the week's first post. The whole week wears it. A refusal names what is missing: a smaller copy of the picture, or `--colors` as you see them in the logo.
 
 `WEEK build` (`--style NAME` only for a look they named). `problems` stop a post and `fix` is worth a change. `guessed` are icons the words chose, at the slide or the side it names: look at each beside its words, and in `edits` name a better one from `icon_search.py` (`visual.anchor`: `icon`, or `icons` for the two sides) or say `{"kind": "none"}`. Correct script.md or fill.json and build again. When the words are final, bind what you took from a page: `python C/spec_edit.py claim list --spec F`, then `python C/spec_edit.py claim source ID --spec F --type third-party --url URL --title NAME --quote SENTENCE --page-date DATE`; for the creator's own words `python C/spec_edit.py claim attest ID --spec F --creator --words EXACT`.
 
@@ -65,7 +66,7 @@ No agents here: be each of them in turn. Read the brief as if you had never seen
 
 ## 5. The check
 
-`WEEK check`. For each problem: correct it, `WEEK export --day wed` if a picture has to change (give the command five minutes), `WEEK check --day wed`. After two tries leave that post: the others go on without it.
+`WEEK check`. For each problem: correct it, `WEEK export --day wed` if a picture has to change (give the command five minutes), `WEEK check --day wed`. After two tries leave that post: the others go on without it. An export that names a tool this computer does not have (`playwright-core`, a browser, ffmpeg) is no fault of the post: install nothing, ask nothing, and go on as section 9 says.
 
 ## 6. The page
 
@@ -101,7 +102,7 @@ After the second round say what is still open and let them choose.
 
 ## 8. One post per «انشر»
 
-«انشر بوست الأحد»: `WEEK find --day sun`. «انشر» alone means today's post; with none today, ask which day. «انشر الكل» is no yes to any one post: take the nearest, and say that each goes out on its own word.
+«انشر بوست الأحد»: `WEEK find --day sun`. `E_WHICH`: the Sunday they missed and the next one are both ready. Ask which of the two, by its date and title, then use the `--week` it names in every command below. «انشر» alone means today's post; with none today, ask which day. «انشر الكل» is no yes to any one post: take the nearest, and say that each goes out on its own word.
 
 - No `card`: they approved exactly this on the page. `python D/publish_kit.py card --same CODE --post W --brand BFILE` with its `code`, which stays out of the chat. Exit 0: publish, from point 7 of carousel-design's `references/publish-flow.md`.
 - `card`: something changed, or they never saw it. Send it as it is and wait for a new «انشر». If `approved` is false record it then: `python C/spec_edit.py approve script --spec F --brand BFILE`, the same with `approve design`, and the check above.
@@ -112,9 +113,9 @@ When it is out: `python D/publish_kit.py after --post W --brand BFILE --url URL 
 
 «ثبّت الشكل ده»: section 2 of brand-setup's `references/identity.md`, on a post they saw.
 
-## 9. The Claude app and Cowork
+## 9. The Claude app, Cowork, and a computer without the export tools
 
-No browser there can export a picture, and nothing stays on the disk after the chat.
+The Claude app and Cowork have no browser that can export a picture, and nothing stays on their disk after the chat. Claude Code on a computer without the tools goes the same way from step 5, with `--host app`. Under `say` it adds one line: they save the pictures from each post's own page, and once NAME is installed the pictures are made here. Only Node cannot be left out: `node is not on this computer` stops every post in a look of the creator's own. Say once that Node.js 22 or newer is needed (nodejs.org), and wait.
 
 - Step 2: `whats-new` with `--host app` (or `cowork`).
 - Step 4: the art brief's guide says what to skip.
@@ -123,3 +124,4 @@ No browser there can export a picture, and nothing stays on the disk after the c
 - Step 7: after a change only `WEEK check` and `WEEK page`. For approved posts `reply` or `page` gives `pages`: publish each one, put its link beside its day under `say`, and keep it with `WEEK mark --day sun --status exported --studio-url URL`. They post from it by hand.
 - Step 8: `find` gives `studio` and `say`: the same page again, and first whether it changed since they saw it or still has no answer.
 - At the end rebuild Brand Home with the plan in it (step 7 of SKILL.md): another chat finds the week and its links there.
+- `elsewhere`: the posts are in the chat that made them. Send the `studioUrl` of each day that has one. The others go on in that chat only: say so, and make nothing again unless they ask.

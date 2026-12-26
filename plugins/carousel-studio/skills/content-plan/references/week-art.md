@@ -28,7 +28,7 @@ Open every picture of W/look/3x4 at full size. Look for:
 - a title whose line ends inside a phrase: «اعمل» alone, then «له خرم الأول»
 - an icon that has nothing to do with the words beside it.
 
-No browser (the Claude app, Cowork, or `render.mjs` says it cannot find one): do not install one. Look at a drawing alone, large and at 130 px, with any program here that turns an SVG into a picture (`rsvg-convert`, `magick`, `cairosvg`). None: draw one simple thing with few parts, and read its shapes once more against its sentence. Then only point 2 of section 5 is left, for a slide you are not sure of: the creator sees every slide on the week's page.
+No browser, or no `playwright-core` (the Claude app, Cowork, or `render.mjs` says so): do not install anything. Look at a drawing alone, large and at 130 px, with any program here that turns an SVG into a picture (`rsvg-convert`, `magick`, `cairosvg`). None: draw one simple thing with few parts, and read its shapes once more against its sentence. Then only point 2 of section 5 is left, for a slide you are not sure of: the creator sees every slide on the week's page.
 
 Correct it here, and look again after each change:
 
@@ -40,7 +40,7 @@ Correct it here, and look again after each change:
 
 ## 4. Export
 
-`python D/publish_kit.py export --post W --brand BFILE --contact-sheet --timeout 240 --format json`. Give the command five minutes: other posts may be ahead of it. Exit 1 with `needsAlt` is the normal end.
+`python D/publish_kit.py export --post W --brand BFILE --contact-sheet --timeout 240 --format json`. Give the command five minutes: other posts may be ahead of it. Exit 1 with `needsAlt` is the normal end. It names a tool this computer does not have: there is nothing to repair. Leave out the rest of this section and point 1 of the next one, and say which tool in your answer.
 
 Open every `.png` of W/kit/3x4 at full size, then W/kit/contact-sheet.png, and read W/kit/qa-report.md. A BLOCK row never stays. A FIX row counts when you see in the picture what it says. NOTE rows need nothing.
 

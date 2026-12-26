@@ -139,6 +139,11 @@ def pictures(doc, folder):
     return result
 
 
+def no_node(error):
+    """A look is checked by programs that run on Node. The system's own words for a missing one name no program at all."""
+    return Refusal("node", "node is not on this computer" if isinstance(error, FileNotFoundError) else str(error))
+
+
 def inspect(doc, folder, brand):
     check_shape(doc)
     handle = (brand.get("handle") or "").lstrip("@").casefold()
@@ -168,7 +173,7 @@ def inspect(doc, folder, brand):
         )
         checked = json.loads(run.stdout)
     except (OSError, subprocess.SubprocessError, ValueError) as e:
-        raise Refusal("node", str(e)) from e
+        raise no_node(e) from e
     if checked["issues"]:
         issue = checked["issues"][0]
         raise Refusal("font" if issue.startswith("type.") else "contrast", issue, errors=checked["issues"])
@@ -781,7 +786,7 @@ def reject_unfit(doc, folder, brand, skipped):
             )
             proofs_run = json.loads(result.stdout)
         except (OSError, subprocess.SubprocessError, ValueError) as e:
-            raise Refusal("node", str(e)) from e
+            raise no_node(e) from e
     blind = isinstance(proofs_run, dict)  # {"noBrowser": true}
     passed = set() if blind else {(p["template"], p["size"]) for p in proofs_run if not p["BLOCK"] and not p["FIX"]}
     failed = {t["id"] for t in own_templates(doc) if any((t["id"], size) not in passed for size in ("min", "max"))}

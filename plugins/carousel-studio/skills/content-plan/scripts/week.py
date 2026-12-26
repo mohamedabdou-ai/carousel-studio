@@ -464,6 +464,9 @@ def clear_past(week: Week, start: str) -> None:
 def next_step(week: Week, slots: list[dict]) -> str:
     if not slots or any(not week.has_topic(s) for s in slots):
         return "topics"
+    made = [week.post(s) for s in slots if s.get("specId") and s["status"] != "posted"]
+    if made and not any(folder.is_dir() for folder in made):
+        return "elsewhere"      # the plan came with the brand, the posts stayed where they were made
     for status, step in (("idea", "approval"), ("angled", "write"), ("scripted", "design"), ("designed", "finish")):
         if any(s["status"] == status for s in slots):
             return step
@@ -845,12 +848,17 @@ def cmd_ok(week: Week, args) -> tuple[int, dict]:
 
 # ------------------------------------------------------------------ one day
 def by_day(week: Week, day: str) -> dict:
-    """The post of a weekday: today or the next one, else the one that has just passed. One that waits for its word comes first."""
+    """The post of a weekday: today or the next one, else the one that has just passed. One that waits for its word comes first. When the one that
+    was missed waits as well as the next one, only the creator knows which they mean."""
     named = week.record() if week.only else {"from": iso(week.today - timedelta(days=6)), "to": iso(week.today + timedelta(days=7))}
     near = [s for s in week.slots(named["from"], named["to"]) if s.get("specId") and P.weekday_code(date.fromisoformat(s["date"])) == day]
     if not near:
         raise P.Fail("E_NO_POST", f"no post on {day}", 1)
-    today = iso(week.today)
+    today, ready = iso(week.today), [s for s in near if s["status"] == "exported"]
+    if len(ready) > 1 and all(s["date"] != today for s in ready):
+        named = [(s, week.week_of(s)) for s in ready]
+        raise P.Fail("E_WHICH", "more than one post of that weekday is ready: " + ", ".join(f"{s['date']} «{s.get('title', '')}»" + (f" (--week {w['from']})" if w else "") for s, w in named)
+                     + ". Ask the creator which one, by its date and title, then run this again with its --week", 1)
     return min(near, key=lambda s: (s["status"] == "posted", s["date"] < today, s["date"]))
 
 
@@ -1508,7 +1516,7 @@ def parser() -> argparse.ArgumentParser:
     m.add_argument("--status", required=True, choices=P.STATUSES[1:])
     m.add_argument("--studio-url", dest="studio_url", help="the link of its Studio page")
     m.set_defaults(run=cmd_mark)
-    f = commands.add_parser("find", parents=[common], help="the post of a weekday, and what else waits")
+    f = commands.add_parser("find", parents=[common, of], help="the post of a weekday, and what else waits")
     f.add_argument("--day", choices=DAYS, required=True)
     f.set_defaults(run=cmd_find)
     return root

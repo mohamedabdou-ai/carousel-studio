@@ -77,8 +77,11 @@ def asset_ids(spec):
 
 
 def helper(task, data):
-    result = subprocess.run(["node", str(HELPER), task], input=json.dumps(data, ensure_ascii=False),
-                            capture_output=True, encoding="utf-8", timeout=60, check=True)
+    try:
+        result = subprocess.run(["node", str(HELPER), task], input=json.dumps(data, ensure_ascii=False),
+                                capture_output=True, encoding="utf-8", timeout=60, check=True)
+    except FileNotFoundError as e:
+        raise FileNotFoundError("node is not on this computer") from e
     return json.loads(result.stdout)
 
 

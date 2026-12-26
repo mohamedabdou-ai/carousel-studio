@@ -18,7 +18,7 @@ These are execution surfaces, not the content router's four lanes. In every cont
 - Nothing persists on disk between sessions. The published Studio is the durable copy of a post; Brand Home holds the brand.
 
 ## 2. Claude Code
-Preflight, once per session, before any `render` or video step. Check the tools the requested export needs. If a required tool is missing, stop, give the install step and wait. If only the video check is blocked, offer `--video none` for a still cover.
+Preflight, once per session, before any `render` or video step. Check the tools the requested export needs. If a required tool is missing, stop, give the install step and wait. If only the video check is blocked, offer `--video none` for a still cover. A week of posts never stops for a tool: section 9 of content-plan's `references/week.md`.
 
 | Check | Command | Fix line to print |
 |---|---|---|

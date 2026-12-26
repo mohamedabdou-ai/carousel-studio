@@ -29,9 +29,9 @@ NEEDS_BROWSER = unittest.skipUnless(
 
 
 def setUpModule():
-    global I, canon, schema, art, tool  # noqa: E741
+    global I, canon, schema, art, studio_page, tool  # noqa: E741
     support.prepare("carousel-design")
-    from _cs import identity as I, identity_art as art, canon, schema
+    from _cs import identity as I, identity_art as art, canon, schema, studio_page
 
     tool = support.load_module(SCRIPT, "identity_tool")
 
@@ -797,6 +797,45 @@ class Identity(unittest.TestCase):
             self.assertEqual(doc["chrome"]["logo"], doc["assets"][0]["id"])
             alt = art.proposals(self.brand, count=1, out=self.out, colors=["#402149"])[0]
             self.assertEqual(alt["tokens"]["roles"]["accent"], "#402149")
+
+    def test_a_photo_from_a_phone_needs_no_browser(self):
+        """A JPEG has no transparency to measure and a WebP says whether it has any, and nobody asks a photo for its colours."""
+        size = struct.pack("<I", 899)[:3] + struct.pack("<I", 1199)[:3]
+        files = {"me.jpg": b"\xff\xd8\xff\xc0\x00\x0b\x08" + struct.pack(">HH", 1200, 900) + b"\x01\x01\x11\x00\xff\xd9",
+                 "me.webp": b"RIFF\x1e\x00\x00\x00WEBPVP8X\x0a\x00\x00\x00\x00\x00\x00\x00" + size}
+        with patch.object(art, "inspect_browser", side_effect=AssertionError("unexpected browser")):
+            for name, data in files.items():
+                (self.root / name).write_bytes(data)
+                doc = art.proposals(self.brand, count=1, out=self.out, colors=["#0F4C5C"], photo=self.root / name, photo_kind="person")[0]
+                self.assertEqual((doc["cover"]["variant"], doc["cover"]["photo"]), ("id-frame", doc["assets"][0]["id"]))
+                self.assertEqual((doc["assets"][0]["width"], doc["assets"][0]["height"]), (900, 1200))
+
+    def test_without_a_browser_the_colours_of_a_logo_are_asked_of_the_one_who_sees_it(self):
+        logo = self.root / "logo.jpg"
+        logo.write_bytes(b"\xff\xd8\xff\xc0\x00\x0b\x08" + struct.pack(">HH", 600, 600) + b"\x01\x01\x11\x00\xff\xd9")
+        self.brand["visual"].pop("palette", None)
+        for failed, said in ((FileNotFoundError("node"), "--colors"), (subprocess.CalledProcessError(70, "node"), "--colors"),
+                             (subprocess.CalledProcessError(65, "node"), "invalid")):
+            with patch.object(art.subprocess, "run", side_effect=failed), self.assertRaises(art.Refusal) as no:
+                art.proposals(self.brand, count=1, out=self.out, logo=logo)
+            self.assertEqual(no.exception.key, "colors")
+            self.assertIn(said, no.exception.detail)
+        with patch.object(art.subprocess, "run", side_effect=FileNotFoundError("node")):
+            doc = art.proposals(self.brand, count=1, out=self.out, logo=logo, colors=["#E36414"])[0]
+            self.assertEqual(doc["tokens"]["roles"]["accent"], "#E36414")
+            with self.assertRaises(art.Refusal) as no:
+                art.embedded({"mime": "image/jpeg", "width": 9, "height": 9}, logo, bytes(1_600_000))
+        self.assertIn("1.4 MB", no.exception.detail)
+
+    def test_a_computer_without_node_is_told_in_words(self):
+        """The system says «cannot find the file specified» about no file at all. Which program is missing is what helps."""
+        doc = art.proposals(self.brand, count=1)[0]
+        with patch.object(tool.subprocess, "run", side_effect=FileNotFoundError(2, "The system cannot find the file specified")):
+            with self.assertRaises(art.Refusal) as no:
+                tool.inspect(doc, self.out, self.brand)
+            self.assertEqual((no.exception.key, no.exception.detail), ("node", "node is not on this computer"))
+            with self.assertRaisesRegex(OSError, "node is not on this computer"):
+                studio_page.helper("poses", {})
 
     def test_changed_photo_does_not_leave_the_previous_one_in_an_auto_closing(self):
         doc = art.proposals(self.brand, count=1)[0]

@@ -166,7 +166,10 @@ def inspect_browser(file, mode):
         )
         return json.loads(result.stdout)
     except (OSError, ValueError, subprocess.SubprocessError) as e:
-        raise Refusal("colors" if mode == "sample" else "picture", missing=["colors"] if mode == "sample" else ["photo"]) from e
+        colours, broken = mode == "sample", getattr(e, "returncode", 0) == 65      # 65: the browser opened it and it is no picture
+        why = "" if broken else ("no browser here can read the colours of this picture: look at it and give one to three of them with --colors" if colours
+                                 else "without a local browser a picture may be up to 1.4 MB: make a smaller copy")
+        raise Refusal("colors" if colours else "picture", why, missing=["colors"] if colours else ["photo"]) from e
 
 
 def picture(file, *, sample=False, photo=False, key=None):
@@ -181,7 +184,7 @@ def picture(file, *, sample=False, photo=False, key=None):
     if not 0 < file.stat().st_size <= CAP:
         raise Refusal("picture", "image must be 1 to %d bytes" % CAP, file=str(file))
     data = file.read_bytes()
-    colors, cut = [], False
+    colors, cut, clear = [], False, False       # clear: it may be see-through. A JPEG never is
     try:
         if ext == "svg":
             w, h, colors = svg_info(data)
@@ -198,9 +201,11 @@ def picture(file, *, sample=False, photo=False, key=None):
                 raise Refusal("picture")
             if data[12:16] == b"VP8X":
                 w, h = (1 + int.from_bytes(data[i : i + 3], "little") for i in (24, 27))
+                clear = bool(data[20] & 16)
             elif data[12:16] == b"VP8L":
                 v = struct.unpack_from("<I", data, 21)[0]
                 w, h = 1 + (v & 16383), 1 + ((v >> 14) & 16383)
+                clear = bool(v >> 28 & 1)
             else:
                 w, h = struct.unpack_from("<HH", data, 26)
         else:
@@ -208,7 +213,7 @@ def picture(file, *, sample=False, photo=False, key=None):
             if not info or not info["complete"]:
                 raise Refusal("picture")
             w, h = info["w"], info["h"]
-        if (sample or photo) and ext in ("jpg", "jpeg", "webp"):
+        if ext in ("jpg", "jpeg", "webp") and (sample or photo and clear):      # nobody asks a photo for its colours
             info = inspect_browser(file, "sample")
             colors, cut = _palette(info["pixels"]), info["cutout"]
         _size(w, h)

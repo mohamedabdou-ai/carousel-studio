@@ -543,6 +543,38 @@ class DeliveryTests(Post):
         self.spec["claims"][0].update(text="انخفض السعر 37%", creatorWords="عندي خصم 7%")
         self.assertIsNone(list(self.delivery.figures(self.spec))[0][-1])
 
+    def test_a_page_of_a_week_gets_the_sources_alone(self):
+        """Where each figure and claim comes from, and the warning that came with a source. What the publishing card says is said there."""
+        slides = self.spec["slides"]
+        slides[2]["body"] = "التكلفة نزلت 37% بعد الترتيب"
+        slides[3]["body"] = "الدرج أسرع من الرف"
+        slides[4]["body"] = "رجع لي 52% من الزباين. الخطة 365 لسه شغالة. ووفرت 90% من الوقت"
+        def row(n, text, **more):
+            return {"id": "clm-%d" % n, "where": "s0%d.body" % n, "text": text, "kind": "number", "review": "confirmed", "decidedBy": "team", **more}
+        def source(title, quote):
+            return {"type": "third-party", "url": "https://paper.example/data", "title": title, "quote": quote}
+        self.spec["claims"] = [
+            row(3, "التكلفة نزلت 37% بعد الترتيب", status="third-party", source=source("تقرير الورق", "down 37%"), caveat="العينة 40 مكتب بس"),
+            row(4, "الدرج أسرع من الرف", kind="comparison", status="third-party", source=source("مجلة المكتب", "A drawer is faster")),
+            row(5, "رجع لي 52% من الزباين.", status="creator-word", decidedBy="creator", creatorWords="رجع لي 52% من الزباين"),
+            row(5, "الخطة 365 لسه شغالة.", status="not-checked", review="dismissed", reason="name"),
+            row(4, "كلام اتشال من البوست 80%", status="third-party", source=source("مصدر قديم", "80%"), caveat="قديم")]
+        save(self.file, self.spec)
+        sources = ["مصدر «37%»: تقرير الورق", "مصدر «الدرج أسرع من الرف»: مجلة المكتب"]
+        for more, want in (([], sources), (["--no-card"], [sources[0], "مصدر «52%»: كلامك", sources[1], "اعتبرت «الخطة 365 لسه شغالة» وصف عادي مش محتاج مصدر."])):
+            rc, raw = invoke(self.delivery.main, self.args[:4] + ["--sources", "--format", "json", *more])
+            self.assertEqual(rc, 0, raw)
+            self.assertEqual(json.loads(raw), {"sources": want, "notes": ["تقرير الورق: العينة 40 مكتب بس"]})
+        self.spec["claims"][0]["source"]["quote"] = "a third less"
+        save(self.file, self.spec)
+        self.assertIn("«التكلفة نزلت 37% بعد الترتيب»: تقرير الورق", invoke(self.delivery.main, self.args[:4] + ["--sources"])[1], "its sentence does not give the figure: the whole claim is named")
+        self.brand["locale"]["uiDialect"] = "en"
+        save(self.brand_file, self.brand)
+        self.assertIn("Source for “الدرج أسرع من الرف”: مجلة المكتب", invoke(self.delivery.main, self.args[:4] + ["--sources"])[1])
+        self.spec.pop("claims")
+        save(self.file, self.spec)
+        self.assertEqual(json.loads(invoke(self.delivery.main, self.args[:4] + ["--sources", "--format", "json"])[1]), {"sources": [], "notes": []})
+
     def test_no_card_file_no_draft_no_motion_and_mixed_names(self):
         self.spec["locale"]["digits"] = "arabic-indic"
         self.spec["hook"]["alternates"][0]["cover"] = "Canva ولا Notion"

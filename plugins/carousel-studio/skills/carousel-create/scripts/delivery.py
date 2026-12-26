@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compose a one-message handoff from this post. --format json separates the message from the files to attach."""
+"""Compose a one-message handoff from this post. --format json separates the message from the files to attach. --sources: only where its figures come from."""
 from __future__ import annotations
 
 import argparse
@@ -105,6 +105,31 @@ def figures(spec):
                     if label is not None:
                         break
             yield where, hit["text"], label
+
+
+def evidence(spec, dialect, no_card):
+    """For the page of a week: the source of each figure and claim that stands in the post, and every warning that came with one. The publishing
+    card names what the creator vouched for and what was set aside, so without a card that is said here too."""
+    en, copy, grouped, notes = dialect == "en", LINES[dialect], {}, []
+    quoted = lambda words: ("“%s”" if en else "«%s»") % words.strip(" .،")      # a bare figure before a colon trades places with it in Arabic
+    fields = {where: " ".join(words.split()) for where, words in claims.present_texts(spec, lines=True).items()}
+    rows = [r for r in spec.get("claims") or [] if r.get("text") and " ".join(r["text"].split()) in fields.get(r.get("where"), "")]
+    aside, rows = [r for r in rows if r.get("review") == "dismissed"], [r for r in rows if r.get("review") != "dismissed"]
+    found = [(figure, label, where) for where, figure, label in figures(spec)]
+    for row in rows:
+        named = short_source(row.get("source") or {}) if row.get("status") in ("official", "third-party") else ""
+        if row.get("caveat"):
+            notes.append(f"{named}: {row['caveat']}" if named else row["caveat"])
+        if not any(label is not None and where == row["where"] and figure in row["text"] for figure, label, where in found):
+            found.append((row["text"], "" if qa.creator_attested(row) else named or None, row["where"]))
+    for what, label, _ in found:
+        if label or no_card and label == "":
+            grouped.setdefault(label or copy["own"], {})[quoted(what)] = None
+    comma = ", " if en else "، "
+    lines = ["%s %s: %s" % (copy["source"], comma.join(values), label) for label, values in grouped.items()]
+    if no_card and aside:
+        lines.append(publish.say("labels", "quietClaims", dialect, items=comma.join(quoted(r["text"]) for r in aside)))
+    return {"sources": lines, "notes": list(dict.fromkeys(notes))}
 
 
 def chat_line(prefix, value, english, tail="للمراجعة", *, headline=False):
@@ -243,14 +268,22 @@ def main(argv=None):
     parser.add_argument("--brand", type=Path, required=True)
     parser.add_argument("--studio", help="Studio link, local .html path or file:// URL (defaults to spec.meta.studioUrl)")
     parser.add_argument("--no-card", action="store_true", help="Studio-only handoff, without local attachments or a publishing card")
+    parser.add_argument("--sources", action="store_true", help="only the source of each figure and claim, and what came with one, for the page of a week")
     parser.add_argument("--format", choices=("text", "json"), default="text")
     args = parser.parse_args(argv)
     try:
-        data = compose(args.post, paths.read_json(args.brand), args.studio, args.no_card)
+        brand = paths.read_json(args.brand)
+        if args.sources:
+            spec = paths.read_json(args.post / "spec.json")
+            data = evidence(spec, publish.dialect_of(spec, brand), args.no_card)
+            said = "\n".join([*data["sources"], *data["notes"]])
+        else:
+            data = compose(args.post, brand, args.studio, args.no_card)
+            said = data["message"]
     except (OSError, ValueError, KeyError, TypeError, CSError) as exc:
         print("Cannot prepare delivery: %s" % exc, file=sys.stderr)
         return 65
-    print(json.dumps(data, ensure_ascii=False) if args.format == "json" else data["message"])
+    print(json.dumps(data, ensure_ascii=False) if args.format == "json" else said)
     return 0
 
 

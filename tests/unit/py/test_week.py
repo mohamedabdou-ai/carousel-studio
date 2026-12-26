@@ -460,6 +460,19 @@ class Going(WeekCase):
         got = self.call("find", "--day", "thu", today="2026-12-28")[1]
         self.assertEqual((got["slot"], got["date"]), (ids[3], "2026-12-31"), "and the first one is still there to publish")
 
+    def test_a_plan_whose_posts_were_made_in_another_chat(self):
+        """Brand Home carries the plan to a new chat, and the folders of its posts stay behind: nothing there can be finished."""
+        ids, folders = self.started(), self.root / "posts" / "raihan"
+        for i in ids:
+            self.call("mark", "--slot", i, "--status", "exported")
+        kept = folders.rename(folders.with_name("elsewhere"))
+        self.assertEqual(self.call("open")[1]["next"], "elsewhere")
+        self.call("mark", "--slot", ids[0], "--status", "posted")
+        self.assertEqual(self.call("open")[1]["next"], "elsewhere", "one that is out needs no folder")
+        folders.mkdir()
+        (kept / "post-20261231-0001").rename(folders / "post-20261231-0001")
+        self.assertEqual(self.call("open")[1]["next"], "finish", "a post they deleted does not stop the others")
+
     def test_a_week_that_is_out_makes_room_for_the_next(self):
         for i in self.started():
             self.call("mark", "--slot", i, "--status", "posted")
@@ -472,6 +485,27 @@ class Going(WeekCase):
         self.assertEqual((code, got["slot"], got["title"], Path(got["post"]).name), (0, ids[1], "قول لي يومك أقولك بنك", "post-20261229-0001"))
         self.assertEqual(self.call("find", "--day", "tue", today="2026-12-30")[1]["slot"], ids[1], "a day that has just passed is still this week")
         self.assertEqual(self.call("find", "--day", "fri")[0], 1)
+
+    def test_two_posts_of_the_same_weekday_wait_and_neither_is_taken_for_the_other(self):
+        """A missed Thursday and the next one are both ready: which of them goes out is for the creator to say, never a guess."""
+        self.started()
+        later = {"today": "2026-12-30"}
+        ids = [s["slot"] for s in self.call("open", "--next", "--days", "tue,thu", **later)[1]["slots"]]
+        self.assertEqual(self.topics({ids[0]: topic("البن المحمص بيعيش قد إيه؟", "claude", STEPS), ids[1]: topic("أرابيكا ولا روبوستا في كيسك؟", "claude", REACH)}, **later)[0], 0)
+        self.assertEqual(self.call("ok", **later)[0], 0)
+        when, old, new = {"today": "2027-01-02"}, ("--week", "2026-12-26"), ("--week", "2027-01-01")
+        self.assertEqual(self.call("find", "--day", "thu", **when)[1]["date"], "2027-01-07", "only one of them is made: no question")
+        for one in (old, new):
+            self.assertEqual(self.call("mark", "--day", "thu", "--status", "exported", *one, **when)[0], 0)
+        for command in (("find",), ("mark", "--status", "posted")):
+            code, _, err = self.call(*command, "--day", "thu", **when)
+            self.assertEqual(code, 1, command)
+            for word in ("E_WHICH", "2026-12-31", "--week 2026-12-26", "2027-01-07", "أرابيكا ولا روبوستا في كيسك؟", "--week 2027-01-01"):
+                self.assertIn(word, err, command)
+        self.assertEqual([self.call("find", "--day", "thu", *one, **when)[1]["date"] for one in (old, new)], ["2026-12-31", "2027-01-07"])
+        self.assertEqual(self.call("find", "--day", "thu", today="2026-12-31")[1]["date"], "2026-12-31", "today's post is the one they mean")
+        self.assertEqual(self.call("mark", "--day", "thu", "--status", "posted", *old, **when)[1]["date"], "2026-12-31")
+        self.assertEqual(self.call("find", "--day", "thu", **when)[1]["date"], "2027-01-07", "the other one is out: no question any more")
 
     def test_mark_reaches_the_month_the_day_is_in(self):
         ids = self.ids(today="2026-12-28")
@@ -1157,6 +1191,25 @@ class Showing(Answers):
         self.assertEqual([s["id"] for s in post["slides"]], ["s01", "s02", "s03", "s04", "s05", "s06"])
         self.assertEqual((Path(post["slides"][0]["clip"]).name, "clip" in post["slides"][1], post["slides"][1]["alt"]), ("01-cover.mp4", False, "وصف s02"))
         self.assertNotIn("c-post", json.dumps([got, page]), "the card's code stays in its file")
+
+    def test_the_page_says_where_the_figures_come_from(self):
+        """The check records that the creator was told where each figure comes from: this page is where they are."""
+        told = {self.folders[0].name: {"sources": ["مصدر 37%: تقرير البن"], "notes": ["تقرير البن: العينة 40 محل بس"]}}
+        self.answers["delivery"] = lambda words: (0, told.get(Path(words[words.index("--post") + 1]).name, {}), "")
+        self.show()
+        sunday, tuesday = self.drawn()["posts"][:2]
+        self.assertEqual((sunday["check"], sunday["caption"]["after"].splitlines()), (["تقرير البن: العينة 40 محل بس"], ["أول كومنت: «أهلًا»", "مصدر 37%: تقرير البن"]))
+        self.assertEqual((tuesday["check"], tuesday["caption"]["after"]), ([], "أول كومنت: «أهلًا»"))
+        self.assertTrue(all("--sources" in w and "--no-card" not in w for w in self.calls("delivery")), "the card says the rest")
+        self.assertEqual(self.show()["round"], 1)
+        self.answer(self.pasted("ok", "?", "?", "?"))
+        self.show()
+        sunday = self.drawn()["posts"][0]
+        self.assertEqual((sunday["ok"], sunday["check"], "مصدر 37%: تقرير البن" in sunday["caption"]["after"]), (True, [], True))
+        self.answers["delivery"] = lambda words: (65, {}, "Cannot prepare delivery: x")
+        code, _, err = self.call("page")
+        self.assertNotEqual(code, 0)
+        self.assertIn("Cannot prepare delivery: x", err, "no page without them")
 
     def test_the_same_page_again_is_the_same_round(self):
         self.show()

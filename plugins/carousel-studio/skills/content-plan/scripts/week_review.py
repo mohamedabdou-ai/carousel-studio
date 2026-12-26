@@ -364,10 +364,14 @@ def page(week, record: dict, slots: list[dict], left: list[dict], standalone: bo
         review.rounds.append({"at": week.now().isoformat(timespec="seconds"), "posts": kept})
     for slot in agreed:
         kept[slot["id"]].update(answer="ok", via="page")
+    with ThreadPoolExecutor(max_workers=len(slots)) as pool:
+        behind_words = list(pool.map(lambda s: evidence(week, s), slots))
     number, posts, told, undone = len(review.rounds), [], [], []
-    for slot, now in zip(slots, looks):
+    for slot, now, (sources, warnings) in zip(slots, looks, behind_words):
         row, ok = now["page"], kept[slot["id"]].get("answer") == "ok"
-        row.update(slot=slot["id"], v=now["v"], day=day(week, slot), when=clock(week, slot), ok=ok, check=[] if ok else row["check"])
+        row.update(slot=slot["id"], v=now["v"], day=day(week, slot), when=clock(week, slot), ok=ok, check=[] if ok else [*row["check"], *warnings])
+        if sources:
+            row["caption"]["after"] = "\n".join(filter(None, [row["caption"].get("after"), *sources]))
         if "from" in kept[slot["id"]]:
             row["from"] = kept[slot["id"]]["from"]
         before = review.base(slot)
@@ -402,6 +406,15 @@ def page(week, record: dict, slots: list[dict], left: list[dict], standalone: bo
         "page": str(file), "capabilities": out.get("capabilities"), "link": review.link, "picture": str(covers) if drawn else "", "say": "\n\n".join(lines), "round": number, "posts": told,
         "pages": [{"slot": s["id"], "day": day(week, s), "file": given[s["id"]]} for s in agreed if s["id"] in given],
         "undone": undone, "left": [{"slot": s["id"], "day": day(week, s), "status": s["status"]} for s in left]}.items() if v}
+
+
+def evidence(week, slot: dict) -> tuple[list[str], list[str]]:
+    """Where the figures and claims of a post come from, and the warnings that came with a source. The check records that the creator was told: they
+    are, on this page. The card of a post with pictures says the rest."""
+    code, out, why = week.tool("carousel-create", "delivery", "--post", week.post(slot), "--brand", week.file, "--sources", *(["--no-card"] if slot.get("live") else []))
+    if code:
+        raise P.Fail("E_NO_PAGE", why or f"delivery.py ended with {code}", 70)
+    return out.get("sources") or [], out.get("notes") or []
 
 
 def spec_file(review: Review, slot: dict, v: str) -> Path:
