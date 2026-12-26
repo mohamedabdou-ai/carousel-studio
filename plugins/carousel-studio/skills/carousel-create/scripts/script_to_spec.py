@@ -1707,6 +1707,21 @@ def wrap_once(s: str, word: str):
     return s.replace(word, "==%s==" % word, 1)
 
 
+def ask_once(pack: dict, creators: bool) -> bool:
+    """The caption prints `cta` right under `body`. A body that ends with the same ask gives that line up; of a creator's own caption only the very same words."""
+    body, ask = pack.get("body"), pack.get("cta")
+    if not (isinstance(body, str) and isinstance(ask, str)):
+        return False
+    before, _, line = body.rstrip().rpartition("\n")
+    *kept, last = SENTENCE_END.split(line.strip())
+    last, ask = cstext.skeleton(last), cstext.skeleton(ask)
+    left = "\n".join(filter(None, (before.rstrip(), " ".join(kept))))
+    if not (left and ask) or not (last == ask or not creators and last.startswith(ask)):
+        return False
+    pack["body"] = left
+    return True
+
+
 def apply_fill(spec: dict, fill: dict) -> list:
     if not isinstance(fill, dict):
         raise CSError("E_INPUT", "the fill must be a JSON object")
@@ -1755,6 +1770,8 @@ def apply_fill(spec: dict, fill: dict) -> list:
     for k in ("perSlide", "alt"):
         if k in fill:
             pack[k] = fill[k]
+    if ask_once(pack, creator_caption):
+        notes.append("caption: the body ended with the ask that `cta` says; it would have stood there twice in a row, so the body stops before it")
     if pack:
         spec["captionPack"] = pack
     if isinstance(fill.get("motion"), dict):

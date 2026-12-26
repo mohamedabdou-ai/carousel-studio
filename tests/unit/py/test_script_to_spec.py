@@ -320,6 +320,16 @@ reports.example
             label, text, _, said = last(line)
             self.assertEqual((label, text, len(said)), ("الخلاصة", line, 1), "%s: a word nobody wrote is said" % line)
 
+    def test_a_caption_says_its_ask_once(self):
+        """The ask is printed right under the body. A caption made from a finished script ended its body with it too, so readers got the line twice."""
+        ask, more = "احفظ البوست وارجعله قبل ما تسقي.", "احفظ البوست وارجعله قبل ما تسقي في المرة الجاية"
+        for body, creators, left in (("سقي أقل.\n" + ask, False, "سقي أقل."), ("سقي أقل.\n\n" + more, False, "سقي أقل."), ("سقي أقل. " + ask, False, "سقي أقل."),
+                                     ("سقي أقل.\n" + ask, True, "سقي أقل."), ("سقي أقل.\n" + more, True, None), (ask + "\nسقي أقل.", False, None), (ask, False, None)):
+            spec = {"slides": [{"id": "s01", "type": "cover", "headline": "ليه زرعتك بتدبل؟"}]}
+            notes = _picker.apply_fill(spec, {"caption": {"body": body, "cta": ask}, "creatorCaption": creators})
+            self.assertEqual((spec["captionPack"]["body"], spec["captionPack"]["cta"]), (left or body, ask))
+            self.assertEqual(any("twice" in n for n in notes), left is not None, notes)
+
     def test_the_lines_of_a_creators_slide_do_not_run_into_one_sentence(self):
         """«اختبار الصباع دخّل صباعك في التربة»: the title and the line under it stood on the slide as one sentence."""
         def slide(text, **mode):
