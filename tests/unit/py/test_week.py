@@ -155,13 +155,13 @@ class Days(WeekCase):
     def test_what_open_puts_on_the_days_keeps_the_rules_of_a_week(self):
         for n in range(0, 40, 4):
             day = week.iso(week.date(2026, 12, 25) + week.timedelta(days=n))
-            for days in ("sun,tue,thu", "sun,mon,tue,wed,thu"):
+            for days in ("", "sun,tue,thu", "sun,mon,tue,wed,thu"):      # as the month was planned, or on the days they named
                 shutil.rmtree(self.brand.parent / "plans", ignore_errors=True)
-                self.call("open", "--days", days, today=day)
+                span = self.call("open", *(("--days", days) if days else ()), today=day)[1]["week"]
                 plans = sorted((self.brand.parent / "plans").glob("plan-*.json"))
                 row = [s for p in plans for s in json.loads(p.read_text(encoding="utf-8"))["slots"]]
-                row = [s for s in sorted(row, key=lambda s: s["date"]) if s["date"] > day][:len(days.split(","))]
-                self.assertEqual((len(row), week.rotation(row)), (len(days.split(",")), []), (day, days))
+                row = [s for s in sorted(row, key=lambda s: s["date"]) if span["from"] <= s["date"] <= span["to"]]
+                self.assertEqual((len(row), week.rotation(row)), (len(days.split(",")) if days else 4, []), (day, days))
                 self.assertNotIn("news", [s["architecture"] for s in row], "whether there is news is known only after a look")
 
     def test_occasions_of_the_week_come_from_the_calendar(self):
@@ -239,6 +239,39 @@ class Topics(WeekCase):
             g[ids[0]].update(REACH, architecture="news", family="P12", cta="follow")
             g[ids[2]].update(SEND, architecture="myth-fact", family="F17", cta="follow")
         self.refused(none_to_keep, "worth saving")
+
+    def test_the_first_day_does_not_repeat_the_last_post_on_record(self):
+        """A post made outside the plans is a neighbour too; one of a plan is known from there."""
+        row = {"postId": "post-20261223-0001", "date": "2026-12-23", "family": "P11", "cta": "save", "architecture": "listicle"}
+        self.put(self.brand, {**BRAND, "hooks": {"history": [row]}})
+        self.refused(lambda ids, g: None, "as 2026-12-23, the post before it")
+        self.put(self.brand, {**BRAND, "hooks": {"history": [row, {**row, "postId": "post-20261224-0001", "date": "2026-12-24", "family": "F21", "cta": "send", "architecture": "opinion"}]}})
+        self.assertEqual(self.topics(self.good(self.ids()))[0], 0, "only the last one counts")
+
+    def test_a_closing_they_want_on_every_post_is_on_every_post(self):
+        """What they answered when the brand was set up: neither the turn of the closings nor the post to keep goes against it."""
+        fits, last = week.platform()["cta"]["allowedByIntent"], {"postId": "post-20261224-0001", "date": "2026-12-24", "family": "F5", "architecture": "news"}
+        families = ("P11", "F21", "P14", "P13")
+        for kind in ("follow", "send", "save", "question", "keyword-dm", "topic", "ask"):
+            with self.subTest(kind):
+                shutil.rmtree(self.brand.parent / "plans", ignore_errors=True)
+                self.put(self.brand, {**BRAND, "ext": {"ctaKind": kind}, "hooks": {"history": [{**last, **({"cta": kind} if kind in week.P.AR["cta"] else {})}]}})
+                got = self.call("open")[1]
+                closings = [s["cta"] for s in got["slots"]]
+                self.assertTrue(all(c in fits[s["intent"]] for c, s in zip(closings, got["slots"])), got["slots"])
+                self.assertEqual(got.get("closing"), kind if kind in week.P.AR["cta"] else None)
+                if kind in ("keyword-dm", "topic", "ask"):      # a word in the comments needs something to send: a topic that has it says so
+                    self.assertTrue(all(a != b for a, b in zip(closings, closings[1:])), closings)
+                else:
+                    self.assertEqual(set(closings), {kind})
+                    good = self.good([s["slot"] for s in got["slots"]])
+                    topics = {name: {**{k: v for k, v in t.items() if k not in SAVE}, "family": f} for (name, t), f in zip(good.items(), families)}
+                    self.assertEqual(self.topics(topics)[0], 0, "what open gave is a week that can be made")
+        self.put(self.brand, {**BRAND, "ext": {"ctaKind": "keyword-dm"}})
+        sell = lambda t, architecture: {**t, "intent": "sell", "architecture": architecture, "cta": "keyword-dm"}
+        names = [s["slot"] for s in self.call("open")[1]["slots"]]
+        good = self.good(names)
+        self.assertEqual(self.topics({**good, names[1]: sell(good[names[1]], "offer"), names[2]: sell(good[names[2]], "results")})[0], 0, "two files to send, one after the other")
 
     def test_a_headline_fits_a_cover_and_is_new(self):
         self.refused(lambda ids, g: g[ids[0]].update(title="ليه القهوة اللي بتعملها في البيت كل يوم بتطلع مرة؟"), "words")
@@ -647,6 +680,21 @@ class Making(Posts):
         spec["ext"]["teamLog"] = []
         self.put(self.folders[1] / "spec.json", spec)
         self.assertIn("week.py words", self.call("check", "--day", "tue")[1]["posts"][0]["problems"][0], "nobody read them")
+
+    def test_a_post_knows_its_week_and_its_record_follows_the_cover(self):
+        self.built()
+        self.assertEqual([self.spec(n)["ext"]["week"] for n in range(4)], ["2026-12-26"] * 4, "its neighbours are in the plan (C7)")
+        self.assertEqual(self.spec(0)["hook"]["cover"], self.titles[0])
+        self.call("export", "--day", "sun")
+        self.assertEqual(self.calls("spec_edit", "apply"), [], "nothing changed on the cover")
+        spec = self.spec(0)
+        spec["slides"][0]["headline"] = "قهوتك مرة؟\n==المياه السبب=="
+        self.put(self.folders[0] / "spec.json", spec)
+        self.ran.clear()
+        self.call("export", "--day", "sun")
+        hook = self.spec(0)["hook"]
+        self.assertEqual((hook["cover"], hook["text"], len(hook["alternates"])), ("قهوتك مرة؟ المياه السبب", "قهوتك مرة؟ ==المياه السبب==", 2), "the words they changed on the page")
+        self.assertEqual([words[0] for _, words in self.ran][:2], ["apply", "export"], "before its pictures: the record is a part of what they approve")
 
     def test_a_note_about_something_that_was_corrected_goes_with_it(self):
         self.built()
@@ -1155,6 +1203,17 @@ class Showing(Answers):
         self.answers["identity"] = lambda words: (65, {"detail": "no such look"}, "") if words[0] == "compile" else (0, {}, "")
         self.assertIn("no such look", self.call("export", "--day", "wed")[1]["posts"][0]["problems"][0])
 
+    def test_an_approved_cover_goes_on_the_brand_s_record(self):
+        """What a later post may not repeat, the cover and the word its comments ask for, and where the address of this one is kept."""
+        self.show()
+        self.ran.clear()
+        self.assertEqual(self.answer(self.pasted("ok", "?", "edit", "ok", notes="- سلايد 2: كبّر الرسمة"))[0], 0)
+        noted = [w for w in self.calls("brand_io")]
+        self.assertEqual([(w[0], w[w.index("--slug") + 1], Path(w[w.index("--spec") + 1]).parent.name) for w in noted],
+                         [("record-hook", "raihan", self.folders[0].name), ("record-hook", "raihan", self.folders[3].name)])
+        last = max(n for n, (name, words) in enumerate(self.ran) if words[:1] == ["approve"])
+        self.assertGreater(min(n for n, (name, _) in enumerate(self.ran) if name == "brand_io"), last, "one after another, once all are approved: the brand has one writer at a time")
+
     def test_what_changed_after_the_page_is_never_approved(self):
         self.show()
         self.ship(self.folders[0], {"s02": "new"})      # another picture than the one they saw
@@ -1483,6 +1542,7 @@ class Changed(Answers):
         got = self.show()
         self.assertEqual([(p.get("approved"), p.get("changed")) for p in got["posts"]], [(True, None), (True, None), (None, None), (None, None)])
         self.assertEqual(sorted(self.approvals), [(self.folders[0].name, "design"), (self.folders[0].name, "script")])
+        self.assertEqual(len(self.calls("brand_io", "record-hook", str(self.folders[0] / "spec.json"))), 1, "the page that takes it as approved puts it on the brand's record")
         self.assertTrue(got["say"].startswith("اتسجلت موافقتك على الأحد 27."), got["say"])
         self.assertIn("لسه من غير رد: الأربعاء 30، الخميس 31.", got["say"])
         self.assertNotIn("أسبوعك جاهز", got["say"])

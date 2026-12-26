@@ -1369,15 +1369,17 @@ function gateC7(ctx, out) {
   const varietySev = ctx.spec.ext && ctx.spec.ext.source === "creator-script" ? "NOTE" : undefined;
   // A closing the creator asked for, or the one the brand fixes (ext.ctaKind), is their choice: repeating it is not a variety defect.
   const choice = ctx.spec.ext && ctx.spec.ext.ctaChoice;
+  // The posts of a week are rotated with the ones beside them when their topics are chosen (week.py): the last ones on record are not those.
+  const ofWeek = isObj(ctx.spec.ext) && nonEmpty(ctx.spec.ext.week);
   const asked = isObj(choice) && (choice.by === "brand" || (choice.by === "creator" && typeof choice.words === "string" && choice.words.trim() !== "")) && choice.kind === kind;
 
-  if (kind && !asked && active(ctx, "C7.cta-repeat")) {
+  if (kind && !asked && !ofWeek && active(ctx, "C7.cta-repeat")) {
     const recent = hist.slice(-param(ctx, "C7.cta-repeat").window);
     if (recent.some((e) => e.cta === kind)) {
       emit(ctx, out, "C7.cta-repeat", { sev: varietySev, vars: { kindAr: kindName(kind, "ar"), kindEn: kindName(kind, "en") } });
     }
   }
-  if (family && active(ctx, "C7.family-repeat")) {
+  if (family && !ofWeek && active(ctx, "C7.family-repeat")) {
     const recent = hist.slice(-param(ctx, "C7.family-repeat").window);
     if (recent.some((e) => e.family === family)) emit(ctx, out, "C7.family-repeat", { sev: varietySev, vars: { family } });
   }

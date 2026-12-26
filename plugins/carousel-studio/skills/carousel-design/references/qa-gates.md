@@ -556,7 +556,7 @@ At most 10 slides, including the still or video cover: Instagram’s publishing 
 
 `C6.list-count` counts distinct positive integer `ord` values across slide types, including `proof`. Unnumbered context before or after the numbered list is excluded. With no `ord`, legacy `listicle` uses `item`, and `steps` uses `step`; when the primary type is absent, count the other list type. The Studio numbers mixed `item` and `step` layouts with one running counter. A continuation with the same `ord` is the same member. A real disagreement is BLOCK.
 
-The ready-script marker is `ext.source: "creator-script"`. Only `C7.cta-repeat` and `C7.family-repeat` become NOTE there; team-written copy keeps FIX. Do not rewrite the creator’s question to clear a variety preference.
+The ready-script marker is `ext.source: "creator-script"`. Only `C7.cta-repeat` and `C7.family-repeat` become NOTE there; team-written copy keeps FIX. Neither of them looks at a post of a week (`ext.week`): it was rotated with the posts beside it when the topics were chosen. Do not rewrite the creator’s question to clear a variety preference.
 
 C1 and HG1 use `_cs.qa.split_cover` / `CS.qa.splitCover`: the first beat is the hero, the remaining beat is the sub-line. Boundaries are question/exclamation marks followed by whitespace, ellipsis, colon followed by whitespace, or newline. All beats still count toward the whole-cover limit.
 

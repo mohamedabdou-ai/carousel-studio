@@ -24,7 +24,8 @@ what it has; a post that is made already starts again only with "replace": true 
 headline follows, "free" one line on why it follows none, and "others" two more headlines for the same topic, each {"title", "family",
 "hook" or "free"}. "intent" is save|send|reach|sell, "cta" save|send|question|keyword-dm|follow, and "architecture" listicle|steps|
 framework|comparison|myth-fact|opinion|story|news|case-study|offer|results|lead-magnet: left out, the day keeps what open gave it. Two
-neighbours share no architecture, family or cta, and one post of the week is a save with one of the first four architectures.
+neighbours share no architecture, family or cta, and one post of the week is a save with one of the first four architectures. A "closing" in
+what open prints is the cta they want on every post; a keyword-dm still needs something to send.
 "why" is {"source": "audience-faq|user|occasion|news|repurposed|claude", "text"}: the question as the brand keeps it, the creator's own idea,
 the occasion's id, what happened, the older post, or, for a suggestion of yours (claude), what the reader gets from the post in at most ten
 words. News also needs "name", "url" and "date" from the page itself. "idea" is an id from the idea bank.
@@ -289,6 +290,12 @@ class Week:
             raise P.Fail("E_NO_WEEK", "no week is open; run week.py open first", 1)
         return record
 
+    @functools.cached_property
+    def closing(self) -> str | None:
+        """The call to action they want on every post, if they fixed one when the brand was set up."""
+        kind = (self.brand.get("ext") or {}).get("ctaKind")
+        return kind if kind in P.AR["cta"] else None
+
     # ---- what a slot is
     def occasion_title(self, slot: dict) -> bool:
         """The planner writes an occasion's bare name on its slot: a date to write about, not a topic."""
@@ -381,17 +388,20 @@ def suggested(week: Week, days: list[str], dates: list[date]) -> dict[str, dict]
 def settle(week: Week, start: str, end: str) -> None:
     """The planner rotates over a whole month and keeps a place for news. A week may take some of its days, or cross two months, and whether there is news
     is known only after a look: each day without a topic gets a shape, a hook family and a call to action other than its neighbours', and one post is
-    worth saving."""
+    worth saving. A closing that they want on every post is on every post."""
     row, before, offered = week.slots(start, end), last_before(week, start), platform()["cta"]["allowedByIntent"]
     new = [s for s in row if s["status"] == "idea" and not week.has_topic(s)]
     if not new:
         return
-    if len(row) > 1 and not any(s.get("intent") == "save" and s.get("architecture") in P.LIST_ARCHS for s in row):
+    closing = week.closing if week.closing != "keyword-dm" else None      # a word in the comments needs something to send: a topic that has it says so
+    if len(row) > 1 and closing in (None, *offered["save"]) and not any(s.get("intent") == "save" and s.get("architecture") in P.LIST_ARCHS for s in row):
         next((s for s in new if not s.get("occasionId")), new[0]).update(intent="save", architecture="news")
     for n, slot in enumerate(row):
         if not any(slot is s for s in new):
             continue
         near = [s for s in (row[n - 1] if n else before, row[n + 1] if n + 1 < len(row) else None) if s]
+        if closing and closing not in offered[slot["intent"]]:
+            slot.update(intent=next(i for i in P.INTENTS if closing in offered[i]), architecture="news")
 
         def another(key: str, options, fits: bool) -> None:
             taken = [s.get(key) for s in near]
@@ -402,8 +412,8 @@ def settle(week: Week, start: str, end: str) -> None:
         if slot.get("family"):
             families = P.FAMILIES_BY_ARCH[slot["architecture"]]
             another("family", families, slot["family"] in families)
-        kinds = [c for c in P.CTA_PREFERENCE[slot["intent"]] if c in offered[slot["intent"]]]
-        another("ctaKind", kinds, slot.get("ctaKind") in offered[slot["intent"]])
+        kinds = [closing] if closing else [c for c in P.CTA_PREFERENCE[slot["intent"]] if c in offered[slot["intent"]]]
+        another("ctaKind", kinds, slot.get("ctaKind") in kinds if closing else slot.get("ctaKind") in offered[slot["intent"]])
         week.touch(slot)
 
 
@@ -427,7 +437,6 @@ def set_days(week: Week, start: str, end: str, days: list[str]) -> None:
             plan = week.plan(day[:7], create=True)
             plan["slots"] = sorted(plan["slots"] + [dict(slot, id=free_id(plan, date.fromisoformat(day)))], key=lambda s: (s["date"], s.get("time", "")))
             week.changed.add(day[:7])
-    settle(week, start, end)
 
 
 def clear_past(week: Week, start: str) -> None:
@@ -497,6 +506,7 @@ def cmd_open(week: Week, args) -> tuple[int, dict]:
         rhythm = (week.brand.get("strategy") or {}).get("postsPerWeek") or 4
         if asked or not week.slots(start, end):
             set_days(week, start, end, asked or P.DEFAULT_DAYS[min(rhythm, 7)])
+        settle(week, start, end)
         record = week.keep(start, end)
     slots = week.slots(start, end)
     week.save()
@@ -504,6 +514,8 @@ def cmd_open(week: Week, args) -> tuple[int, dict]:
     out = {"week": {"from": start, "to": end}, "next": step, "slots": [shown(week, s) for s in slots]}
     if record.get("spare"):
         out["spare"] = record["spare"]
+    if week.closing:
+        out["closing"] = week.closing
     if week.record() is not record:
         out["note"] = f"a later week is made already: add --week {start} to every command about this one"
     if step in ("topics", "approval"):
@@ -667,18 +679,20 @@ def check_why(week: Week, why: dict, start: str, end: str, intent) -> list[str]:
     return []
 
 
-def rotation(slots: list[dict], before: dict | None = None) -> list[tuple[str, str]]:
-    """What a week may not do: two neighbours alike, or nothing worth saving. Posts that are made already are left as they are."""
+def rotation(slots: list[dict], before: dict | None = None, closing: str | None = None) -> list[tuple[str, str]]:
+    """What a week may not do: two neighbours alike, or nothing worth saving. Posts that are made already are left as they are, and so is the ``closing``
+    that they want on every post."""
     found, row = [], ([before] if before else []) + slots
     for a, b in zip(row, row[1:]):
         if "idea" not in (a.get("status"), b.get("status")):
             continue
         for key, name in (("architecture", "architecture"), ("ctaKind", "call to action"), ("family", "hook family")):
-            if a.get(key) and a.get(key) == b.get(key):
+            if a.get(key) and a.get(key) == b.get(key) and (key != "ctaKind" or a[key] != closing):
                 found.append((b["id"], f"the same {name} ({a[key]}) as {a['date']}, the post before it"))
         if (a["date"], a.get("time")) == (b["date"], b.get("time")):
             found.append((b["id"], f"two posts at the same time, {b['date']} {b.get('time', '')}"))
-    if len(slots) >= 2 and any(s.get("status") == "idea" for s in slots) and not any(s.get("intent") == "save" and s.get("architecture") in P.LIST_ARCHS for s in slots):
+    keeps = closing in (None, *platform()["cta"]["allowedByIntent"]["save"])
+    if keeps and len(slots) >= 2 and any(s.get("status") == "idea" for s in slots) and not any(s.get("intent") == "save" and s.get("architecture") in P.LIST_ARCHS for s in slots):
         found.append(("week", "nothing worth saving: give one post the intent save and one of " + ", ".join(P.LIST_ARCHS)))
     return found
 
@@ -757,7 +771,7 @@ def cmd_topics(week: Week, args) -> tuple[int, dict]:
         if s["id"] in new and s.get("ctaKind") not in fits.get(s["intent"], []):
             problems.append((s["id"], f"the call to action {s.get('ctaKind')} does not fit a {s['intent']} post; use {', '.join(fits[s['intent']])}"))
     if not wanting:
-        problems += rotation(slots, last_before(week, start))
+        problems += rotation(slots, last_before(week, start), week.closing)
         problems += alike(week, [(s["id"], flat(s["title"])) for s in slots if s["status"] == "idea"]
                           + ([("spare", record["spare"]["title"])] if record.get("spare") else []))
     if not slots:
@@ -779,10 +793,12 @@ def use_idea(week: Week, idea) -> None:
 
 
 def last_before(week: Week, start: str) -> dict | None:
-    """The last post made before this week: the first day may not repeat it."""
+    """The last post made before this week, in a plan or on the brand's record: the first day may not repeat it."""
     a = date.fromisoformat(start)
     made = [s for s in week.slots(iso(a - timedelta(days=7)), iso(a - timedelta(days=1))) if s["status"] != "idea"]
-    return made[-1] if made else None
+    planned = {s.get("specId") for _, plan in week.every_plan() for s in plan.get("slots", [])}
+    made += [dict(r, id=r["postId"], ctaKind=r.get("cta"), status="posted") for r in ((week.brand.get("hooks") or {}).get("history") or [])[-1:] if r["postId"] not in planned]
+    return max(made, key=lambda s: s["date"], default=None)
 
 
 # ------------------------------------------------------------------ yes
@@ -922,10 +938,11 @@ def write_post(week: Week, slot: dict, style: str | None) -> list[str]:
 
 
 def keep_hook(week: Week, slot: dict, post: dict) -> list[str]:
-    """The headline the creator chose and the two beside it, on the post's own record."""
+    """The headline the creator chose and the two beside it, on the post's own record, and the week whose posts it was chosen with."""
     ref = lambda n, h, title: {"id": f"h{n}", "family": h["family"], "cover": title, **({"templateId": h["hook"]} if h.get("hook") else {})}
     hook = dict(ref(1, slot, flat(slot["title"])), alternates=[ref(n, o, o["title"]) for n, o in enumerate(slot.get("others") or [], 2)])
-    wrong = week.edit(slot, "apply", {"post": {"hook": hook}})[2] if post.get("hook") != hook else ""
+    of = {"week": week.need_record()["from"]}
+    wrong = week.edit(slot, "apply", {"post": {"hook": hook, "ext": of}})[2] if post.get("hook") != hook or not of.items() <= (post.get("ext") or {}).items() else ""
     return [wrong] if wrong else []
 
 
@@ -1183,13 +1200,19 @@ def cmd_brief(week: Week, args) -> tuple[int, dict]:
 
 def refit(week: Week, slots: list[dict]) -> list[list[str]]:
     """The words of a post changed after the look was put on it: a point more, another figure, a slide more. Its pages that no longer hold them are made
-    again, with the ones the creator wrote a note about; the rest of the post stays as it is."""
+    again, with the ones the creator wrote a note about; the rest of the post stays as it is. Its record says what its cover says now."""
     inner = {s["id"]: [x for x in paths.read_json(week.post(s) / "spec.json")["slides"] if x.get("type") != "cover"] for s in slots}
     pages = {name: [x["id"] for x in slides if (x.get("free") or {}).get("from")] for name, slides in inner.items()}
     look = the_look(week, None) if any(pages.values()) else []
     review = R.Review(week, week.need_record())
 
     def one(slot: dict) -> list[str]:
+        spec = paths.read_json(week.post(slot) / "spec.json")
+        headline = " ".join(str(next((s.get("headline") for s in spec["slides"] if s.get("type") == "cover"), None) or "").split())
+        if headline and spec.get("hook") and spec["hook"].get("cover") != flat(headline):
+            wrong = week.edit(slot, "apply", {"post": {"hook": {"text": headline, "cover": flat(headline)}}})[2]
+            if wrong:
+                return [wrong]
         if not look or not pages[slot["id"]]:
             return []
         shown = review.shown(slot)

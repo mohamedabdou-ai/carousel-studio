@@ -24,7 +24,7 @@ After `open --next` two weeks are open, and every command is about the new one. 
 
 `pool` is what is saved to write about, `recent` what went out lately. Fill the days in this order: what came with the message, a day that already has a title, the creator's ideas, their audience's questions, the occasions, news of their field, your own suggestions. Add one `spare`.
 
-- A topic is the headline that will stand on the cover, and two more for the same topic from other families, each of 3 to 6 words. Take ids from `python C/hook_features.py --catalog --brand BFILE --dialect L`, or say in `free` why none fits. All fields and their values: `WEEK --help`.
+- A topic is the headline that will stand on the cover, and two more for the same topic from other families, each of 3 to 6 words. Take ids from `python C/hook_features.py --catalog --brand BFILE --dialect L`, or say in `free` why none fits. All fields and their values: `WEEK --help`. `closing`, when `open` prints it, is the call to action they want on every post: each topic's `cta` is that one, with an intent that takes it (a `keyword-dm` only where there is something to send).
 - The headline promises what the post can show, and the post fills five to nine slides from what is known for certain.
 - `why` is what the record says. Your own suggestion says what the reader gets from the post. Nothing is "trending", and nobody "keeps asking", unless the brand's own record says so.
 - News needs a search tool, is at most two weeks old, and its page was opened for its name, address and day. With no search tool leave news out and say nothing about it.

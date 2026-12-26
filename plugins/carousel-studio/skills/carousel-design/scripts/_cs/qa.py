@@ -633,11 +633,13 @@ def gate_c7(ctx: Ctx, out: list) -> None:
     choice = ext.get("ctaChoice") if is_obj(ext) else None
     asked = is_obj(choice) and choice.get("kind") == kind and (choice.get("by") == "brand" or (
         choice.get("by") == "creator" and isinstance(choice.get("words"), str) and choice["words"].strip() != ""))
-    if kind and not asked and ctx.active("C7.cta-repeat"):
+    # The posts of a week are rotated with the ones beside them when their topics are chosen (week.py): the last ones on record are not those.
+    of_week = is_obj(ext) and non_empty(ext.get("week"))
+    if kind and not asked and not of_week and ctx.active("C7.cta-repeat"):
         recent = hist[-ctx.param("C7.cta-repeat")["window"]:]
         if any(e.get("cta") == kind for e in recent):
             emit(ctx, out, "C7.cta-repeat", sev=variety_sev, vars={"kindAr": _kind_name(kind, "ar"), "kindEn": _kind_name(kind, "en")})
-    if family and ctx.active("C7.family-repeat"):
+    if family and not of_week and ctx.active("C7.family-repeat"):
         recent = hist[-ctx.param("C7.family-repeat")["window"]:]
         if any(e.get("family") == family for e in recent):
             emit(ctx, out, "C7.family-repeat", sev=variety_sev, vars={"family": family})

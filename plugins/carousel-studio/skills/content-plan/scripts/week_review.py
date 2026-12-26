@@ -357,6 +357,7 @@ def page(week, record: dict, slots: list[dict], left: list[dict], standalone: bo
             if old.get("yes") == content_shown(now):       # what came out is what they made on the page and said yes to
                 agreed.append((slot, now.get("code") or ""))
         agreed = [slot for (slot, _), (result, wrong) in zip(agreed, list(pool.map(lambda one: approve(week, *one), agreed))) if result == "approved" and not wrong]
+    on_record(week, agreed)
     if last == {s["id"]: (now["id"], now["v"]) for s, now in zip(slots, looks)}:
         review.rounds[-1]["posts"] = kept
     else:
@@ -517,6 +518,13 @@ def approve(week, slot: dict, code: str) -> tuple[str, str]:
     return "approved", "" if not ended else "; ".join(r["message"] for r in out.get("refusals") or []) or why or f"publish_kit.py card ended with {ended}"
 
 
+def on_record(week, slots: list[dict]) -> None:
+    """The covers they said yes to go on the brand's record, one after another: a later post repeats neither the cover nor the word its comments ask
+    for, and the address each one gets is kept there."""
+    for slot in slots:
+        week.tool("brand-setup", "brand_io", "record-hook", "--slug", week.slug, "--spec", week.post(slot) / "spec.json", "--approved")
+
+
 def reply(week, record: dict, slots: list[dict], file: Path, data: Path | None = None) -> tuple[int, dict]:
     review, text = Review(week, record), paths.read_text(file)
     if not review.rounds:
@@ -640,6 +648,7 @@ def reply(week, record: dict, slots: list[dict], file: Path, data: Path | None =
 
     with ThreadPoolExecutor(max_workers=max(1, len(slots))) as pool:
         settled = list(pool.map(settle, slots))
+    on_record(week, [s for s, (what, wrong) in zip(slots, settled) if what == "approved" and not wrong])
     answered["answered"] = True
     review.save()
     wrong = [{"slot": s["id"], "problem": text} for s, (_, text) in zip(slots, settled) if text]

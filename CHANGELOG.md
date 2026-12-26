@@ -10,7 +10,7 @@ All notable changes to Carousel Studio (كاروسيل ستوديو) are recorde
 2. **Write a change and watch it happen.** Every post of the week on one page, for the phone or the computer. Under any slide write «نزّل الرسمة شوية» or «خلي العنوان سؤال» and the slide changes in front of you, with «رجّعها» if you do not like it. What you approve is what goes out: a misspelled word is put right while you look, and the page says why when something cannot be done. One tap at the end sends your answer, so there is nothing to copy.
 3. **Each post goes out on its own word.** Nothing is published by itself. «انشر بوست الأحد» means that post only, and one that changed after you approved it is shown to you again first.
 4. **A drawing on every cover of the week, in your colours.** A post that came without a picture gets a drawing made for its topic, beside your photo when your look has one, and one of its inner slides is drawn for its idea too.
-5. **A week that looks like one brand.** Every post wears your fixed look, and no two neighbours open the same way or ask for the same thing at the end.
+5. **A week that looks like one brand.** Every post wears your fixed look, and no two neighbours open the same way or ask for the same thing at the end, unless you fixed one closing for all your posts.
 6. **Change slides with a sentence.** «احذف السلايد ده», «انقله بعد التاني», «ضيف سلايد عن السعر»: the numbers and the lines that lead from one slide to the next follow. The title, the drawing or the logo of a slide can be moved, and a picture made larger or smaller.
 7. **In the Claude app too.** Where no computer can export the pictures the page draws the slides itself, and once you approve you get a page for each post to download and publish from by hand.
 
@@ -20,13 +20,14 @@ All notable changes to Carousel Studio (كاروسيل ستوديو) are recorde
 2. **اكتب التعديل وشوفه بيحصل.** كل بوستات الأسبوع في صفحة واحدة، على الموبايل أو الكمبيوتر. اكتب تحت أي سلايد «نزّل الرسمة شوية» أو «خلي العنوان سؤال»، والسلايد بيتغيّر قدامك، ولو ماعجبكش دوس «رجّعها». واللي توافق عليه هو اللي بينزل: الكلمة المكتوبة غلط بتتصلّح وإنت شايف، ولو حاجة مش هتنفع الصفحة بتقولك ليه. وفي الآخر دوسة واحدة تبعت ردّك، من غير نسخ.
 3. **كل بوست بينزل بكلمته.** مفيش حاجة بتتنشر لوحدها. «انشر بوست الأحد» معناها بوست الأحد بس، ولو اتغيّر بعد ما وافقت بتشوفه تاني الأول.
 4. **رسمة لكل غلاف في الأسبوع، بألوانك.** البوست اللي من غير صورة بيتعمل له رسمة عن موضوعه، جنب صورتك لو شكلك فيه صورة، وسلايد جواه مرسوم مخصوص للفكرة كمان.
-5. **أسبوع بشكل واحد.** كل البوستات بشكلك الثابت، ومفيش بوستين ورا بعض بيبدأوا بنفس الطريقة أو بيطلبوا نفس الطلب في الآخر.
+5. **أسبوع بشكل واحد.** كل البوستات بشكلك الثابت، ومفيش بوستين ورا بعض بيبدأوا بنفس الطريقة أو بيطلبوا نفس الطلب في الآخر، إلا لو مثبّت ختام واحد لكل بوستاتك.
 6. **عدّل السلايدات بجملة.** «احذف السلايد ده»، «انقله بعد التاني»، «ضيف سلايد عن السعر»، والترقيم والجُمل اللي بتوصل بينهم بيتظبطوا. والعنوان والرسمة واللوجو تقدر تحرّكهم، والصورة تكبّرها أو تصغّرها.
 7. **من تطبيق Claude كمان.** لو مفيش كمبيوتر يطلّع الصور، الصفحة بترسم السلايدات بنفسها، وبعد موافقتك بتاخد صفحة لكل بوست تنزّله منها وتنشره بإيدك.
 
 ### New
 
 - **The week.** `week.py` opens the posting days of the next seven days on the month plan, checks every topic against where it came from, prints the list in the creator's dialect and opens one post folder per day after their yes. The posts are written in one sitting, read once by one Arabic editor, and drawn side by side by one art director each. Every post passes the same rules as a post made alone. A post that cannot be finished never stops the others, and «كمّل الأسبوع» goes on from where a week stopped.
+- **A week and the posts before it.** The first day does not repeat the last post you made alone, a closing you fixed for every post stays on every post, and each cover you approve goes on the brand's record, so a later post repeats neither it nor its comment word.
 - **The week's page.** A place or a size is read by the page itself while it is typed. Any other note about words goes to Claude from the page, and what comes back may only be other words in fields that are there, a place, or a part of the caption. Every change is held to the rules of the export before it is shown as done, and the chat checks it once more. Answers are kept in the browser and, on claude.ai, in the page's own data, so a phone and a computer show the same ones and neither writes over the other.
 - **An approval belongs to what was shown.** A post is approved by itself only when what came out is exactly what the creator approved on the page. Anything else is shown again, with what was and what is.
 - **Drawings.** `draw.py` gives the colours of the look and the room of the slide, refuses anything but plain shapes, and stores the drawing with the post, for a cover or for a slide made by hand. A flat drawing cannot pass for a photo, so the posting guide does not ask for Instagram's AI label because of it.
@@ -51,7 +52,7 @@ All notable changes to Carousel Studio (كاروسيل ستوديو) are recorde
 
 ### Under the hood
 
-- Engine `cs-3.0.0`. A finished post in one of the seven looks is drawn as 2.1 drew it.
+- Engine `cs-3.0.0`. A finished post is drawn as 2.1 drew it, in one of the seven looks and in a look of your own.
 - The week's page is a runtime chunk of its own (`cs-week.js`). A Studio page does not carry it.
 - Exports started side by side wait for a place, so a week does not overload the computer.
 

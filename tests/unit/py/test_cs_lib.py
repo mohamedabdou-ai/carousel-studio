@@ -428,6 +428,15 @@ class TextGateTests(unittest.TestCase):
             found = cs.qa.run_text_gates(spec, history=[{"cta": "save"}], gates=["C7"])
             self.assertIn(("C7.cta-repeat", "FIX"), {(r["rule"], r["sev"]) for r in found})
 
+    def test_a_post_of_a_week_was_rotated_with_the_ones_beside_it(self) -> None:
+        spec = load("spec.eg.8slides.json")
+        spec["slides"][-1]["cta"] = {"kind": "save", "text": "احفظ الخطوات"}
+        history = [{"cta": "save", "family": spec["hook"]["family"], "text": spec["hook"]["cover"]}]
+        found = lambda: sorted(r["rule"] for r in cs.qa.run_text_gates(spec, history=history, gates=["C7"]))
+        self.assertEqual(found(), ["C7.cta-repeat", "C7.family-repeat", "C7.hook-similar"])
+        spec["ext"] = {"week": "2026-12-26"}
+        self.assertEqual(found(), ["C7.hook-similar"], "the last posts on record are not the ones beside it; the same cover is still the same cover")
+
     def test_a_closing_the_creator_asked_for_or_the_brand_fixes_is_not_repeated_at_them(self) -> None:
         def repeats(ext):
             spec = load("spec.eg.8slides.json")

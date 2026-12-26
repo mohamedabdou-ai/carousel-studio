@@ -61,6 +61,15 @@ test("C7: creator-script variety findings are NOTE; team-written copy stays FIX"
   assert.deepEqual(variety(spec).map((r) => r.sev), ["NOTE", "NOTE"]);
 });
 
+test("C7: a post of a week was rotated with the ones beside it, and the last posts on record are not those", () => {
+  const spec = cleanSpec(), kind = spec.slides.filter((s) => s.cta).pop().cta.kind;
+  const history = [{ cta: kind, family: spec.hook.family, text: spec.slides[0].headline + " " + (spec.slides[0].sub || "") }];
+  const found = () => run(spec, { history }).filter((r) => r.gate === "C7").map((r) => r.rule).sort();
+  assert.deepEqual(found(), ["C7.cta-repeat", "C7.family-repeat", "C7.hook-similar"]);
+  spec.ext = { week: "2026-12-26" };
+  assert.deepEqual(found(), ["C7.hook-similar"], "the same cover is still the same cover");
+});
+
 test("C7: a closing the creator asked for, or the brand fixes, is not repeated at them", () => {
   const spec = cleanSpec(), history = [{ cta: "save", family: "P1" }];
   const kind = spec.slides.filter((s) => s.cta).pop().cta.kind;
