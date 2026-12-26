@@ -273,6 +273,14 @@ class Topics(WeekCase):
         good = self.good(names)
         self.assertEqual(self.topics({**good, names[1]: sell(good[names[1]], "offer"), names[2]: sell(good[names[2]], "results")})[0], 0, "two files to send, one after the other")
 
+    def test_a_cover_on_the_brand_s_record_counts_as_well(self):
+        """Posts made on another computer, or in another folder, are known from the record alone."""
+        rows = [("post-20261101-0001", "2026-11-01", "سهرة الليلة القهوة عليك"), ("post-20261210-0001", "2026-12-10", "ليه قهوتك بتطلع مرة؟\nالمياه السخنة زيادة")]
+        self.put(self.brand, {**BRAND, "hooks": {"history": [{"postId": post, "date": day, "family": "F5"} for post, day, _ in rows]},
+                              "ext": {"hookHistory": {post: {"text": text} for post, _, text in rows}}})
+        self.assertEqual(self.call("open")[1]["pool"]["recent"], ["ليه قهوتك بتطلع مرة؟ المياه السخنة زيادة"], "the last month")
+        self.refused(lambda ids, g: None, "the same topic as post-20261210-0001")
+
     def test_a_headline_fits_a_cover_and_is_new(self):
         self.refused(lambda ids, g: g[ids[0]].update(title="ليه القهوة اللي بتعملها في البيت كل يوم بتطلع مرة؟"), "words")
         self.refused(lambda ids, g: g[ids[3]].update(title="ليه قهوتك بتطلع مرّة؟"), "same topic")

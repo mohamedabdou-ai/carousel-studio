@@ -324,9 +324,11 @@ class Week:
         return self.posts / slot["specId"] if slot.get("specId") else None
 
     @functools.cached_property
-    def recent(self) -> list[tuple[str, str]]:
-        """The covers of the last month's posts on this computer, newest first: (post, headline)."""
-        since, found = iso(self.today - timedelta(days=30)).replace("-", ""), []
+    def recent(self) -> list[tuple[str, list[str]]]:
+        """The covers of the last month, newest first: (post, its headline). First the posts on this computer, then what only the brand's record knows,
+        where the line under the headline follows it: the whole text, then its first lines."""
+        month = iso(self.today - timedelta(days=30))
+        since, found = month.replace("-", ""), []
         left = {name for _, plan in self.every_plan() for name in (plan.get("ext") or {}).get("left", [])}
         for folder in sorted(self.posts.glob("post-*"), reverse=True):
             stamp = folder.name[5:13]
@@ -334,7 +336,12 @@ class Week:
                 with contextlib.suppress(OSError, ValueError, AttributeError):
                     cover = next((s for s in paths.read_json(folder / "spec.json").get("slides") or [] if s.get("type") == "cover"), {})
                     if flat(cover.get("headline")):
-                        found.append((folder.name, flat(cover["headline"])))
+                        found.append((folder.name, [flat(cover["headline"])]))
+        kept, here = (self.brand.get("ext") or {}).get("hookHistory") or {}, {name for name, _ in found} | left
+        for row in reversed((self.brand.get("hooks") or {}).get("history") or []):
+            lines = str((kept.get(row["postId"]) or {}).get("text") or "").split("\n")
+            if flat(lines[0]) and row["date"] >= month and row["postId"] not in here:
+                found.append((row["postId"], [flat(" ".join(lines[:n])) for n in range(len(lines), 0, -1)]))
         return found
 
     # ---- words
@@ -474,7 +481,7 @@ def pool(week: Week, start: str, end: str) -> dict:
     return {"ideas": ideas[:40], "questions": [{"text": q} for q in questions],
             "occasions": [{"id": o["id"], "name": o["names"][week.lang], "start": o["start"], "tone": o.get("tone"),
                            **({"approximate": True} if o["confidence"] != "exact" else {})} for o in week.occasions_in(start, end)],
-            "recent": [title for _, title in week.recent][:20]}
+            "recent": [cover[0] for _, cover in week.recent][:20]}
 
 
 def shown(week: Week, slot: dict) -> dict:
@@ -703,7 +710,7 @@ def alike(week: Week, topics: list[tuple[str, str]]) -> list[tuple[str, str]]:
     found = []
     for n, (name, title) in enumerate(topics):
         twin = next((other for other, text in topics[:n] if cstext.similarity(title, text) >= most), None)
-        twin = twin or next((post for post, text in week.recent if cstext.similarity(title, text) >= most), None)
+        twin = twin or next((post for post, cover in week.recent if any(cstext.similarity(title, text) >= most for text in cover)), None)
         if twin:
             found.append((name, f"the same topic as {twin}"))
     return found
