@@ -684,12 +684,14 @@ class Posts(WeekCase):
             data.setdefault("ext", {}).setdefault("teamLog", []).append({"k": words[1], "t": words[2]})
         elif words[0] == "proof" and file is None:
             out["fields"] = [{"field": f"{s['id']}.{k}", "text": s[k]} for s in data["slides"] for k in ("headline", "title", "body", "bridge") if s.get(k)]
+            out["fields"] += [{"field": "caption." + k, "text": v} for k, v in (data.get("captionPack") or {}).items() if k != "alt"]
         elif words[0] == "proof":
             for row in file:
                 sid, _, key = row["field"].partition(".")
-                if slides[sid].get(key) != row["from"]:
-                    return 65, {}, f"{row['field']}: the words there now are «{slides[sid].get(key)}»"
-                slides[sid][key] = row["to"]
+                holder = data["captionPack"] if sid == "caption" else slides[sid]
+                if holder.get(key) != row["from"]:
+                    return 65, {}, f"{row['field']}: the words there now are «{holder.get(key)}»"
+                holder[key] = row["to"]
             out["changed"] = [row["field"] for row in file]
         self.put(spec, data)
         return 0, out, ""
@@ -2147,6 +2149,208 @@ class Changed(Answers):
         self.put(self.folders[0] / "spec.json", spec)
         got = self.answer(self.sent((0, "ok", row)))[1]
         self.assertEqual((got["moved"], [(n["slide"], n["note"]) for n in got["older"][0]["notes"]], self.spec(0)), ([self.slots[0]], [("s01", "نزل الرسمة شوية")], spec))
+
+
+class Fact(Answers):
+    """Something changed that several posts say (``week.py fact``): every place that says it, and the change in all of them after one yes."""
+    NOTE = "التوصيل بقى 50 بدل 35"
+    WORDS = {0: {"s03": {"title": "التوصيل ==35== جنيه للباب"}, "caption": "الكيس طوله ٣٥ سم.\nوالتوصيل ٣٥\u00a0جنيه بس."},
+             1: {"s03": {"title": "الكيلو", "body": "الكيلو بـ1,350 والربع بـ35.5"}, "caption": "طلبات 2035"},
+             2: {"s04": {"body": "التوصيل بخمسةٍ وتلاتين جنيه"}, "caption": "كلام"},
+             3: {"s03": {"title": "التوصيل 35 جنيه"}, "caption": "كلام"}}
+    SUN = [{"field": "s03.title", "from": "==35== جنيه", "to": "==50== جنيه"}, {"field": "caption.body", "from": "والتوصيل 35 جنيه", "to": "والتوصيل 50 جنيه"}]
+    WED = [{"field": "s04.body", "from": "بخمسةٍ وتلاتين", "to": "بخمسين"}]
+    OFFER = [{"field": "identity.offer", "from": "35 جنيه", "to": "50 جنيه"}]
+
+    def setUp(self):
+        super().setUp()
+        for n, words in self.WORDS.items():
+            spec = self.spec(n)
+            for slide in spec["slides"]:
+                slide.update(words.get(slide["id"], {}))
+            spec["captionPack"] = {"body": words["caption"]}
+            self.put(self.folders[n] / "spec.json", spec)
+        brand = json.loads(json.dumps(BRAND))
+        brand["identity"]["offer"] = "توصيل القاهرة ٣٥ جنيه"
+        self.put(self.brand, brand)
+        self.shipped()
+        self.nothing_wrong()
+        self.answers.update(publish_kit=self.kit_says, spec_edit=self.signs, validate={"qa": {"results": []}})
+        self.call("mark", "--day", "thu", "--status", "posted")
+        self.ran.clear()
+
+    def fact(self, *more, brand=None, was=("35", "خمسه وتلاتين"), note=NOTE, **posts):
+        """With posts or something of the brand, the changes in a file; else only the places."""
+        if not posts and brand is None:
+            return self.call("fact", *(x for w in was for x in ("--was", w)), *more)
+        data = {"was": list(was), "note": note, **({"posts": posts} if posts else {}), **({"brand": brand} if brand else {})}
+        return self.call("fact", "--file", self.put(self.root / "fact.json", data), *more)
+
+    def statuses(self):
+        return [s["status"] for s in self.plan()["slots"] if s["id"] in self.slots]
+
+    def test_every_place_that_says_it(self):
+        code, got, err = self.fact()
+        self.assertEqual((code, err), (0, ""), got)
+        self.assertEqual([(p["day"], [(x["field"], x["text"]) for x in p["places"]]) for p in got["posts"]], [
+            ("sun", [("s03.title", "التوصيل ==35== جنيه للباب"), ("caption.body", "الكيس طوله ٣٥ سم."), ("caption.body", "والتوصيل ٣٥ جنيه بس.")]),
+            ("wed", [("s04.body", "التوصيل بخمسةٍ وتلاتين جنيه")])], "both kinds of digits and the number in words, never a piece of another number")
+        self.assertEqual((got["posts"][0]["title"], got["posts"][0]["date"]), (self.titles[0], "الأحد 27 ديسمبر"))
+        self.assertEqual([p["day"] for p in got["out"]], ["thu"], "what went out is named and not changed")
+        self.assertEqual(got["brand"], [{"field": "identity.offer", "text": "توصيل القاهرة ٣٥ جنيه"}])
+        self.assertEqual([(p["day"], p["places"][0]["field"]) for p in self.fact(was=("1350",))[1]["posts"]], [("tue", "s03.body")], "a number of thousands, grouped or not")
+        self.assertEqual(self.call("fact")[0], 64)
+        self.assertEqual(self.fact(was=("%",))[0], 64)
+
+    def test_a_big_number_is_shown_with_what_it_counts(self):
+        real = self.signs
+        self.answers["spec_edit"] = lambda words: (0, {"fields": [{"field": "s03.title", "text": "توصيل البن"}, {"field": "s03.number.value", "text": "35"}, {"field": "s03.number.unit", "text": "جنيه"}]}, "") \
+            if words[0] == "proof" and self.folders[0].name in words[words.index("--spec") + 1] else real(words)
+        self.assertEqual(self.fact()[1]["posts"][0]["places"], [{"field": "s03.number.value", "text": "35", "beside": "جنيه · توصيل البن"}])
+        card = self.fact(sun=[{"field": "s03.number.value", "from": "35", "to": "50"}])[1]["card"].splitlines()
+        self.assertEqual(card[2:5], ["1. **الأحد 27 ديسمبر، سلايد 3**  ", "   كان: «35 جنيه»  ", "   هيبقى: «50 جنيه»"])
+
+    def test_the_card_shows_what_changes_and_what_stays(self):
+        self.show()
+        self.answer({"ok": ["sun", "tue"]})
+        code, got, err = self.fact(sun=self.SUN, wed=self.WED, brand=self.OFFER)
+        self.assertEqual((code, err), (0, ""), got)
+        self.assertEqual(got["card"].splitlines(), [
+            "ده اللي هيتغيّر:", "",
+            "1. **الأحد 27 ديسمبر، سلايد 3**  ", "   كان: «التوصيل 35 جنيه للباب»  ", "   هيبقى: «التوصيل 50 جنيه للباب»",
+            "2. **الأحد 27 ديسمبر، الكابشن**  ", "   كان: «والتوصيل 35 جنيه بس.»  ", "   هيبقى: «والتوصيل 50 جنيه بس.»",
+            "3. **الأربعاء 30 ديسمبر، سلايد 4**  ", "   كان: «التوصيل بخمسةٍ وتلاتين جنيه»  ", "   هيبقى: «التوصيل بخمسين جنيه»",
+            "4. **اللي أنا حافظه عنك**  ", "   كان: «توصيل القاهرة 35 جنيه»  ", "   هيبقى: «توصيل القاهرة 50 جنيه»", "",
+            "هيفضل زي ما هو:", "- الأحد 27 ديسمبر، الكابشن: «الكيس طوله 35 سم.»", "",
+            "نزل خلاص بالكلام القديم: الخميس 31 ديسمبر.", "",
+            "هتحتاج توافق عليه تاني بعد التغيير: الأحد 27 ديسمبر.", "",
+            "أغيّرها؟"])
+        self.assertEqual((self.calls("spec_edit", "--file"), self.calls("brand_io", "set")), ([], []), "nothing changes before their yes")
+
+    def test_changes_that_do_not_fit_are_refused_together(self):
+        row = lambda field, old, new: [{"field": field, "from": old, "to": new}]
+        for posts, words in ((dict(sun=row("s03.title", "35 جنيه", "50 جنيه")), "==35=="), (dict(sun=row("s09.title", "35", "50")), "no field"),
+                             (dict(sun=row("caption.body", "35", "50")), "2 times"), (dict(fri=row("s03.title", "35", "50")), "no post"),
+                             (dict(thu=row("s03.title", "35", "50")), "out already"), (dict(tue=row("s03.body", "35", "50")), "35.5"),
+                             (dict(sun=row("s03.title", "==35== جنيه", "==60== جنيه")), "60")):
+            with self.subTest(words):
+                for more in ((), ("--yes",)):
+                    code, got, _ = self.fact(*more, wed=self.WED, **posts)
+                    self.assertEqual(code, 1, got)
+                    self.assertIn(words, json.dumps(got["problems"], ensure_ascii=False))
+        self.assertIn("60", json.dumps(self.fact(brand=row("identity.offer", "35", "60"))[1]["problems"], ensure_ascii=False))
+        self.assertEqual((self.calls("spec_edit", "--file"), self.statuses()), ([], ["exported"] * 3 + ["posted"]))
+        for wrong in ({}, {"was": ["35"], "note": self.NOTE}, {"was": [], "note": self.NOTE, "posts": {"sun": self.SUN}}, {"was": ["35"], "posts": {"sun": self.SUN}},
+                      {"was": ["35"], "note": self.NOTE, "posts": {"sun": [{"field": "s03.title", "to": "50"}]}}, {"was": ["35"], "note": self.NOTE, "posts": [self.SUN]}):
+            self.assertEqual(self.call("fact", "--file", self.put(self.root / "fact.json", wrong))[0], 64, wrong)
+        self.assertEqual(self.call("fact", "--was", "35", "--yes")[0], 64)
+
+    def test_their_yes_changes_all_of_them_and_the_page_shows_it(self):
+        self.show()
+        self.answer({"ok": "all"})
+        self.ran.clear()
+        code, got, err = self.fact("--yes", sun=self.SUN, wed=self.WED, brand=self.OFFER)
+        self.assertEqual((code, err, got["next"]), (0, "", "finish"), got)
+        self.assertEqual([(p["slot"], p["changed"]) for p in got["posts"]], [(self.slots[0], ["s03.title", "caption.body"]), (self.slots[2], ["s04.body"])])
+        sunday = self.spec(0)
+        self.assertEqual((sunday["slides"][2]["title"], sunday["captionPack"]["body"]), ("التوصيل ==50== جنيه للباب", "الكيس طوله ٣٥ سم.\nوالتوصيل 50 جنيه بس."))
+        self.assertEqual(self.statuses(), ["designed", "exported", "designed", "posted"], "their pictures show the old words")
+        self.assertEqual([w[1:] for w in self.calls("brand_io", "set")], [["--slug", "raihan", "--path", "identity.offer", "--json", '"توصيل القاهرة 50 جنيه"']])
+        self.ran.clear()
+        code, again, _ = self.fact("--yes", sun=self.SUN, wed=self.WED)
+        self.assertEqual((code, again["posts"], self.calls("spec_edit", "--file")), (0, [], []), "the same again finds it done")
+        code, again, _ = self.fact(sun=self.SUN, wed=self.WED)
+        self.assertEqual((code, again.get("card"), "done" in again), (0, None, True), "and there is nothing to ask them")
+        for n in (0, 2):
+            self.ship(self.folders[n], {"s03": "new", "s04": "new"} if n else {"s03": "new"}, caption="كلام تاني" if not n else "كلام الكابشن\nوآخر سطر")
+            self.call("mark", "--slot", self.slots[n], "--status", "exported")
+        self.assertEqual(self.show()["round"], 2)
+        sunday, tuesday, wednesday = self.drawn()["posts"][:3]
+        self.assertEqual([(s["id"], s["note"]) for s in sunday["slides"] if "was" in s], [("s03", self.NOTE)], "what they said stands beside what became of it")
+        self.assertEqual(sunday["caption"]["note"], self.NOTE)
+        self.assertEqual((sunday["ok"], tuesday["ok"], wednesday["ok"]), (False, True, False))
+
+    def test_a_new_figure_stands_on_their_word_and_no_other_one_does(self):
+        claim = lambda cid, where, text, **more: dict({"id": cid, "where": where, "text": text, "status": "not-checked", "review": "proposed", "introducedBy": "team"}, **more)
+        old = {"s03.title": claim("c1", "s03.title", "التوصيل 35 جنيه للباب", status="creator-word", review="confirmed", creatorWords="بنوصّل بـ35"),
+               "caption.body": claim("c2", "caption.body", "الطلب 200 والتوصيل 35 جنيه.", introducedBy="creator-script")}
+        spec = self.spec(0)
+        spec["captionPack"]["body"] = old["caption.body"]["text"]
+        spec["claims"] = list(old.values()) + [claim("c3", "s04.body", "الشحنة 90 كيلو")]
+        self.put(self.folders[0] / "spec.json", spec)
+        rows = [self.SUN[0], {"field": "caption.body", "from": "35", "to": "50"}]
+
+        def edits(words):
+            out = self.signs(words)
+            if words[0] == "proof" and "--file" in words:
+                spec = self.spec(0)
+                spec["claims"] = [claim("n1", "s03.title", "التوصيل 50 جنيه للباب"), claim("n2", "caption.body", "الطلب 200 والتوصيل 50 جنيه."),
+                                  claim("n3", "caption.body", "ودي 70 حاجة"), claim("c3", "s04.body", "الشحنة 90 كيلو")]
+                self.put(self.folders[0] / "spec.json", spec)
+            return out
+
+        self.answers["spec_edit"] = edits
+        self.assertEqual(self.fact("--yes", sun=rows)[0], 0)
+        said = {w[w.index("attest") + 1]: w[w.index("--words") + 1] for w in self.calls("spec_edit", "attest", "--creator")}
+        self.assertEqual(said, {"n1": "بنوصّل بـ35\n" + self.NOTE, "n2": "الطلب 200 والتوصيل 35 جنيه.\n" + self.NOTE},
+                         "what they said before of the same words still counts; a number they never said does not, and nothing that did not change is vouched for")
+
+    def test_a_check_that_stops_at_the_new_words_is_told(self):
+        self.answers["validate"] = lambda words: (0, {"qa": {"results": [{"sev": "FIX", "gate": "SRC1", "rule": "SRC1.team-claim", "slide": "s03", "msg": {"en": "nobody checked it"}}]
+                                                             if self.folders[0].name in words[1] else []}}, "")
+        code, got, _ = self.fact("--yes", sun=self.SUN, wed=self.WED)
+        self.assertEqual((code, [bool(p.get("problems")) for p in got["posts"]]), (1, [True, False]))
+        self.assertIn("claim source", got["posts"][0]["problems"][0])
+
+    def test_a_cover_and_a_day_without_words(self):
+        spec = self.spec(1)
+        spec["slides"][0]["headline"] = "التوصيل بقى 35 جنيه"
+        self.put(self.folders[1] / "spec.json", spec)
+        plan = self.plan()
+        wed = next(s for s in plan["slots"] if s["id"] == self.slots[2])
+        wed.update(status="angled", title="التوصيل 35 جنيه بس", why={"source": "user", "text": "بنوصّل بـ35"})
+        self.put(self.brand.parent / "plans" / "plan-2026-12.json", plan)
+        (self.folders[2] / "spec.json").unlink()
+        code, got, _ = self.fact()
+        self.assertEqual((code, "build" in json.dumps(got["problems"])), (1, True), "words that are no post yet cannot be changed here")
+        (self.folders[2] / "script.md").unlink()
+        self.assertEqual([(p["day"], [x["field"] for x in p["places"]]) for p in self.fact()[1]["posts"]],
+                         [("sun", ["s03.title", "caption.body", "caption.body"]), ("tue", ["s01.headline"]), ("wed", ["title", "why.text"])])
+        rows = dict(tue=[{"field": "s01.headline", "from": "35", "to": "50"}], wed=[{"field": "title", "from": "35", "to": "50"}, {"field": "why.text", "from": "35", "to": "50"}])
+        card = self.fact(**rows)[1]["card"]
+        self.assertIn("**الثلاثاء 29 ديسمبر، الغلاف**", card)
+        self.assertIn("**الأربعاء 30 ديسمبر، الموضوع**", card)
+        self.assertEqual(self.fact("--yes", **rows)[0], 0)
+        tuesday, wednesday = (next(s for s in self.plan()["slots"] if s["id"] == self.slots[n]) for n in (1, 2))
+        self.assertEqual((tuesday["title"], tuesday["status"], self.spec(1)["hook"]["cover"]), ("التوصيل بقى 50 جنيه", "designed", "التوصيل بقى 50 جنيه"))
+        self.assertEqual((wednesday["title"], wednesday["why"]["text"], wednesday["status"]), ("التوصيل 50 جنيه بس", "بنوصّل بـ50", "angled"))
+
+    def test_without_a_week_the_record_of_the_brand_is_all_there_is(self):
+        shutil.rmtree(self.brand.parent / "plans")
+        code, got, _ = self.fact()
+        self.assertEqual((code, got["posts"], len(got["brand"])), (0, [], 1))
+        self.assertTrue(self.fact(brand=self.OFFER)[1]["card"].startswith("ده اللي هيتغيّر:"))
+        self.assertEqual((self.fact("--yes", brand=self.OFFER)[0], len(self.calls("brand_io", "set"))), (0, 1))
+        self.answers["brand_io"] = lambda words: (65, {}, "no such path")
+        code, _, err = self.fact("--yes", brand=self.OFFER)
+        self.assertEqual((code, "no such path" in err), (1, True))
+
+    def test_a_post_of_the_week_before_that_still_waits_is_named(self):
+        self.assertEqual(self.call("open", "--next")[0], 0)
+        code, got, _ = self.fact()
+        self.assertEqual((code, got["posts"], [(p["week"], p["day"]) for p in got["more"]]), (0, [], [("2026-12-26", "sun"), ("2026-12-26", "wed")]))
+        self.assertEqual([p["day"] for p in self.fact("--week", "2026-12-26")[1]["posts"]], ["sun", "wed"])
+
+    def test_every_dialect_says_the_whole_card(self):
+        import week_more
+        for dialect, others in week_more.FACT.items():
+            self.assertEqual(set(others), set(week_more.FACT["eg"]), dialect)
+            for name, words in others.items():
+                self.assertEqual(re.findall(r"\{\w+\}", words), re.findall(r"\{\w+\}", week_more.FACT["eg"][name]), (dialect, name))
+        brand = json.loads(self.brand.read_text(encoding="utf-8"))
+        for dialect, start in (("gulf", "هذا اللي"), ("levant", "هيدا اللي"), ("msa-white", "هذا ما"), ("en", "This is what")):
+            self.put(self.brand, {**brand, "locale": {**brand["locale"], "dialect": dialect}})
+            self.assertTrue(self.fact(sun=self.SUN)[1]["card"].startswith(start), dialect)
 
 
 class Drawn(Answers):

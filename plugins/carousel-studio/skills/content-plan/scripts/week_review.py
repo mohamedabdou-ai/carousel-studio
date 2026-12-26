@@ -11,6 +11,7 @@ import hashlib
 import json
 import re
 import shutil
+import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
 from pathlib import Path
@@ -680,6 +681,23 @@ def reply(week, record: dict, slots: list[dict], file: Path, data: Path | None =
         "approved": [s["id"] for s in groups["approved"]], "made": [P.weekday_code(date.fromisoformat(s["date"])) for s in groups["made"]],
         "edits": [asked(week, s, review.shown(s)["notes"]) for s in groups["edits"]],
         "moved": [s["id"] for s in groups["moved"]], "older": behind, "open": [s["id"] for s in slots if s in groups["back"] + groups["open"]], "also": also}.items() if v or k == "say"}
+
+
+def told(week, record: dict, posts: list[tuple[dict, list[dict]]], note: str) -> None:
+    """One sentence of theirs that changes several posts, on the page beside each place it is about: the next page shows them what became of it. Only for a
+    post that is still as the page showed it, and before its words change."""
+    review, edits = Review(week, record), []
+    last = review.rounds[-1]["posts"] if review.rounds else {}
+    for slot, rows in posts:
+        shown = last.get(slot["id"]) or {}
+        if shown and shown.get("id") == slot.get("specId") and slot["status"] == "exported" and shown["v"] == seen_now(week, slot):
+            edits += [{"day": slot["id"], "note": note, **({"caption": True} if place == "caption" else {"slide": place})}
+                      for place in dict.fromkeys(row["field"].partition(".")[0] for row in rows)]
+    if edits:
+        with tempfile.TemporaryDirectory() as temp:
+            file = Path(temp) / "said.json"
+            paths.write_json(file, {"edits": edits})
+            reply(week, record, [slot for slot, _ in posts], file)
 
 
 def asked(week, slot: dict, notes: dict) -> dict:

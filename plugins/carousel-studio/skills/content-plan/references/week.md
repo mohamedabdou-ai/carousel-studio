@@ -92,6 +92,7 @@ Send `say`, also under their comment. «تمام» approves a post, it never pub
 - A place or a size («نزّل الرسمة شوية», «ابعد السطر التاني»): the same command with `{"slides":{"s01":{"visual":{"place":{"media":{"y":48,"scale":1.1},"title-2":{"y":26}}}}}}`. Pixels of the canvas, `y` down and `x` right; «شوية» is about 48 for a picture and 26 for words. A part goes by the name of its field (`headline-2` is the second line of the headline, `presenter` the person), and `null` puts it back.
 - «كبّر الكلام»: fewer words on that slide. The type fills the room they leave.
 - A drawing, or a slide marked `free`: sections 3 to 6 of `drawings.md`, `put` again. A photo they sent for a place: section 2 of `week-more.md`, from its point 5.
+- «التوصيل بقى 50 بدل 35», something that more than one post says: section 3 of `week-more.md`.
 - «ثبّت الشكل ده»: section 2 of brand-setup's `references/identity.md`, with the week's first post.
 - Another topic in place of a post: `WEEK topics` with that day and `"replace": true`, then from step 2 for that day.
 

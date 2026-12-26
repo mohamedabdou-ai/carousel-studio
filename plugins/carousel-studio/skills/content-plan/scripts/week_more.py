@@ -1,5 +1,5 @@
-"""week_more.py - what a creator brings to a week besides its topics: the messages people send them (week.py asked) and photos of their own
-(week.py shoot). A part of week.py, not a command of its own.
+"""week_more.py - what a creator brings to a week besides its topics: the messages people send them (week.py asked), photos of their own
+(week.py shoot) and something that is not true any more in all of its posts (week.py fact). A part of week.py, not a command of its own.
 
 The messages are other people's. They are counted, and one of each kind is quoted back to the creator; no file keeps them, and no error repeats them.
 """
@@ -64,6 +64,24 @@ SHOOT = {
     "en": dict(head=("One photo covers your week:", "Two photos cover your week:", "{n} photos cover your week:"), wide="landscape", tall="portrait",
                both="once in landscape, once in portrait", cover="{day}, cover", slide="{day}, slide {n}", without="No photo: {days}.",
                tip="Shoot in daylight, with some empty space around the subject.", send="Send them here and I’ll put each one in its place. If you don’t get to it, the posts go on without them."),
+}
+
+FACT = {
+    "eg": dict(head="ده اللي هيتغيّر:", was="كان: «{text}»", now="هيبقى: «{text}»", cover="{day}، الغلاف", slide="{day}، سلايد {n}", caption="{day}، الكابشن",
+               topic="{day}، الموضوع", brand="اللي أنا حافظه عنك", stays="هيفضل زي ما هو:", out="نزل خلاص بالكلام القديم: {days}.",
+               again="هتحتاج توافق عليه تاني بعد التغيير: {days}.", ask="أغيّرها؟"),
+    "gulf": dict(head="هذا اللي بيتغيّر:", was="كان: «{text}»", now="بيصير: «{text}»", cover="{day}، الغلاف", slide="{day}، سلايد {n}", caption="{day}، الكابشن",
+                 topic="{day}، الموضوع", brand="اللي أنا حافظه عنك", stays="يبقى مثل ما هو:", out="نزل بالكلام القديم: {days}.",
+                 again="يحتاج موافقتك مرة ثانية بعد التغيير: {days}.", ask="أغيّرها؟"),
+    "levant": dict(head="هيدا اللي رح يتغيّر:", was="كان: «{text}»", now="رح يصير: «{text}»", cover="{day}، الغلاف", slide="{day}، سلايد {n}", caption="{day}، الكابشن",
+                   topic="{day}، الموضوع", brand="اللي أنا حافظه عنك", stays="بيضل متل ما هو:", out="نزل بالحكي القديم: {days}.",
+                   again="بدّه موافقتك مرة تانية بعد التغيير: {days}.", ask="بغيّرها؟"),
+    "msa-white": dict(head="هذا ما سيتغيّر:", was="كان: «{text}»", now="سيصبح: «{text}»", cover="{day}، الغلاف", slide="{day}، شريحة {n}", caption="{day}، التعليق المرافق",
+                      topic="{day}، الموضوع", brand="ما أحفظه عنك", stays="يبقى كما هو:", out="نُشر بالكلام القديم: {days}.",
+                      again="يحتاج إلى موافقتك من جديد بعد التغيير: {days}.", ask="هل أغيّرها؟"),
+    "en": dict(head="This is what changes:", was="Was: “{text}”", now="Will be: “{text}”", cover="{day}, cover", slide="{day}, slide {n}", caption="{day}, caption",
+               topic="{day}, topic", brand="What I keep about you", stays="Stays as it is:", out="Already out with the old words: {days}.",
+               again="Needs your OK again after the change: {days}.", ask="Shall I change it?"),
 }
 
 DIGITS = {first + i: str(i) for first in (0x660, 0x6F0) for i in range(10)}
@@ -300,8 +318,191 @@ def shoot(week, slots: list[dict], args) -> tuple[int, dict]:
     return (1, {"problems": wrong}) if wrong else (0, {"card": shot_card(week, shots, posts)})
 
 
+# ------------------------------------------------------------------ something that changed, everywhere it is said
+BREAK = re.compile(r"(?<=[.!?؟۔…])\s+|\n+")       # between two sentences, as the claims of a post are told apart
+NUMBER = ".number.value"
+FORM = ('{"was": ["35"], "note": the creator\'s own sentence, "posts": {"sun": [{"field", "from", "to"}]}, "brand": [{"field", "from", "to"}]}')
+
+
+def loose(text: str) -> str:
+    """Western digits, and thousands without what groups them."""
+    return re.sub(r"(?<=\d)[,٬](?=\d{3}(?!\d))", "", text.translate(DIGITS)).replace("٫", ".")
+
+
+def numbers(text: str) -> set[str]:
+    return set(re.findall(r"\d+(?:\.\d+)?", loose(text)))
+
+
+def piece(words: str) -> re.Pattern:
+    """Some words as they may stand in a text: any space between them, and no number that goes on at either end."""
+    words = words.translate(DIGITS)
+    first, last = (r"(?<!\d)(?<!\d[.٫])", r"(?!\d|[.,٫٬]\d)")
+    return re.compile(first * words.strip()[:1].isdigit() + r"\s+".join(map(re.escape, words.split())) + last * words.strip()[-1:].isdigit())
+
+
+def says(line: str, was: list[str]) -> bool:
+    """A number only as a whole one, in either kind of digits; words however they are spelled, and with whatever is joined to them."""
+    folded = lambda text: " ".join(filter(None, map(cstext.skeleton, text.split())))
+    return any(piece(loose(w)).search(loose(line)) if numbers(w) else folded(w) in folded(line) for w in was)
+
+
+def sentences(fields: dict[str, str], was: list[str]) -> list[tuple[str, str]]:
+    return [(field, " ".join(line.split())) for field, words in fields.items() for line in BREAK.split(words) if says(line, was)]
+
+
+def counted(fields: dict[str, str], field: str, text: str) -> str:
+    """The big number of a slide with its unit, which is a field of its own."""
+    return f"{text} {fields.get(field[:-5] + 'unit') or ''}".rstrip() if field.endswith(NUMBER) else text
+
+
+def words_in(week, slot: dict) -> dict:
+    """{"fields": {its name: the words}, "order": the slides} of one post as a reader sees it. A day without words has only its topic."""
+    folder = week.post(slot)
+    if not folder or not (folder / "spec.json").is_file():
+        if folder and (folder / "script.md").is_file():
+            return {"problem": "its words are written and are no post yet: week.py build comes first"}
+        return {"fields": {k: v for k, v in (("title", slot.get("title")), ("why.text", (slot.get("why") or {}).get("text"))) if v}, "order": []}
+    code, out, why = week.tool("carousel-create", "spec_edit", "proof", "--spec", folder / "spec.json")
+    if "fields" not in out:
+        return {"problem": why or f"spec_edit.py ended with {code}"}
+    return {"fields": {f["field"]: f["text"] for f in out["fields"]}, "order": [s["id"] for s in P.read_json_file(folder / "spec.json", "post")["slides"]]}
+
+
+def brand_words(brand: dict) -> dict[str, str]:
+    """What the brand's record says of the creator and their audience, each line by the name brand_io.py sets it under."""
+    rows = {}
+
+    def walk(node, name: str) -> None:
+        if isinstance(node, str):
+            rows[name] = node
+        for key, inner in node.items() if isinstance(node, dict) else enumerate(node) if isinstance(node, list) else ():
+            walk(inner, f"{name}.{key}")
+
+    for part in ("identity", "audience"):
+        walk(brand.get(part), part)
+    return rows
+
+
+def read_fact(data) -> dict:
+    is_rows = lambda rows: isinstance(rows, list) and all(isinstance(r, dict) and set(r) == {"field", "from", "to"} and all(isinstance(v, str) and v.strip() for v in r.values()) for r in rows)
+    if not (isinstance(data, dict) and set(data) <= {"was", "note", "posts", "brand"} and isinstance(data.get("was"), list) and data["was"] and all(isinstance(w, str) for w in data["was"])
+            and isinstance(data.get("note"), str) and data["note"].strip() and isinstance(data.get("posts", {}), dict) and all(map(is_rows, data.get("posts", {}).values()))
+            and is_rows(data.get("brand", [])) and (data.get("posts") or data.get("brand"))):
+        raise P.Fail("E_USAGE", "the changes must be " + FORM, P.EXIT_USAGE)
+    return {"posts": {}, "brand": [], **data}
+
+
+def put(fields: dict[str, str], rows: list[dict], note: str) -> tuple[dict[str, str], list[tuple], list[str]]:
+    """The fields with other words where these stand: (what they say then, (field, the sentence before, after) of each change, what does not fit). A row that
+    was done already changes nothing, and a figure nobody named to us is refused."""
+    after, done, wrong = dict(fields), [], []
+    around = lambda words, a, b: words[max((m.end() for m in BREAK.finditer(words) if m.end() <= a), default=0): min((m.start() for m in BREAK.finditer(words) if m.start() >= b), default=len(words))]
+    for row in rows:
+        field, new = row["field"], row["to"].strip()
+        words = after.get(field)
+        if words is None:
+            wrong.append(f"no field {field} there")
+            continue
+        found, unsaid = [m.span() for m in piece(row["from"]).finditer(words.translate(DIGITS))], sorted(numbers(new) - numbers(row["from"]) - numbers(note))
+        if unsaid:
+            wrong.append(f"{field}: {', '.join(unsaid)} is not in \"note\", their own sentence. Ask them for it, or write it there in digits when they said it in words")
+        elif len(found) == 1:
+            a, b = found[0]
+            after[field] = words[:a] + new + words[b:]
+            done.append((field, around(words, a, b), around(after[field], a, a + len(new))))
+        elif found:
+            wrong.append(f"{field}: «{row['from']}» is there {len(found)} times. Take more of the words around it")
+        elif not piece(new).search(words.translate(DIGITS)):
+            wrong.append(f"{field}: the words there now are «{' '.join(words.split())}»")
+    return after, done, wrong
+
+
+def fact_card(week, changes: list[tuple], stays: list[tuple], out: list[str], again: list[str]) -> str:
+    w = FACT.get(week.dialect, FACT["eg"])
+    lines, days = [w["head"], ""], lambda some: (", " if week.lang == "en" else "، ").join(some)
+    for n, (where, before, after) in enumerate(changes, 1):
+        lines += [f"{n}. **{where}**  ", "   " + w["was"].format(text=flat(before)) + "  ", "   " + w["now"].format(text=flat(after))]
+    if stays:
+        lines += ["", w["stays"], *(f"- {where}: «{flat(text)}»" for where, text in stays)]
+    lines += ["", w["out"].format(days=days(out))] if out else []
+    lines += ["", w["again"].format(days=days(again))] if again else []
+    return cstext.convert_digits("\n".join([*lines, "", w["ask"]]), week.digits)
+
+
+def fact(week, args, approved) -> tuple[int, dict, dict]:
+    """Without --file every place that says it; with it the card of the changes; with --yes also what is to be set, all of it or nothing: {"note", "posts": [(slot,
+    rows)], "brand": [(name, words)]}. ``approved(slot)`` says whether the creator said yes to a post as it is."""
+    if args.yes and not args.file:
+        raise P.Fail("E_USAGE", "--yes needs --file with the changes they saw", P.EXIT_USAGE)
+    data = read_fact(P.read_json_file(args.file, "list of changes")) if args.file else {}
+    was, record = data.get("was") or args.was or [], week.record()
+    if not was or not all(map(cstext.skeleton, was)):
+        raise P.Fail("E_USAGE", "--was is what the posts say now, for example --was 35", P.EXIT_USAGE)
+    slots = week.slots(record["from"], record["to"]) if record else []
+    older = [(r, s) for r in week.weeks() if r is not record for s in week.slots(r["from"], r["to"]) if s.get("specId") and s["status"] != "posted" and s not in slots]
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        found = list(pool.map(lambda s: words_in(week, s), [*slots, *(s for _, s in older)]))
+    wrong = [{"slot": s["id"], "problem": f["problem"]} for s, f in zip(slots, found) if "problem" in f]
+    if wrong:
+        return 1, {"problems": wrong}, {}
+    code_of = lambda s: P.weekday_code(date.fromisoformat(s["date"]))
+    posts, brand = [(s, f) for s, f in zip(slots, found) if s["status"] != "posted"], brand_words(week.brand)
+    out = [s for s, f in zip(slots, found) if s["status"] == "posted" and sentences(f["fields"], was)]
+    if not data:
+        row = lambda s: {"day": code_of(s), "date": week.day(s["date"]), "title": flat(s.get("title"))}
+        beside = lambda fields, field: " · ".join(filter(None, (fields.get(field[:-5] + "unit"), *(fields.get(field.partition(".")[0] + k) for k in (".title", ".headline")))))
+        places = lambda fields: [{"field": field, "text": text, **({"beside": beside(fields, field)} if field.endswith(NUMBER) else {})} for field, text in sentences(fields, was)]
+        more = [{"week": r["from"], **row(s)} for (r, s), f in zip(older, found[len(slots):]) if sentences(f.get("fields") or {}, was)]
+        return 0, {"posts": [{**row(s), "places": places(f["fields"])} for s, f in posts if sentences(f["fields"], was)], "brand": places(brand),
+                   **({"out": list(map(row, out))} if out else {}), **({"more": more} if more else {})}, {}
+    by = {**{code_of(s): s for s in slots}, **{s["id"]: s for s in slots}}
+    asked_for = {}
+    for name, rows in data["posts"].items():
+        slot = by.get(name)
+        if not slot or slot["status"] == "posted":
+            wrong.append({"slot": name, "problem": "this post is out already" if slot else "no post on this day of the week"})
+        else:
+            asked_for[slot["id"]] = rows
+    w, changes, stays, again, todo = FACT.get(week.dialect, FACT["eg"]), [], [], [], []
+
+    def settle(fields: dict, rows: list[dict], name: str, where) -> list[dict]:
+        after, done, bad = put(fields, rows, data["note"])
+        wrong.extend({"slot": name, "problem": text} for text in bad)
+        changes.extend((where(field), counted(fields, field, old), counted(after, field, new)) for field, old, new in done)
+        stays.extend((where(field), counted(after, field, text)) for field, text in sentences(after, was))
+        return [{"field": field, "from": words, "to": after[field]} for field, words in fields.items() if after[field] != words]
+
+    for slot, post in posts:
+        def where(field: str, day=week.day(slot["date"]), order=post["order"]) -> str:
+            sid = field.partition(".")[0]
+            if sid in order:
+                return w["slide" if order.index(sid) else "cover"].format(day=day, n=order.index(sid) + 1)
+            return w["caption" if sid == "caption" else "topic"].format(day=day)
+
+        rows = settle(post["fields"], asked_for.get(slot["id"], []), slot["id"], where)
+        if rows:
+            todo.append((slot, rows))
+            again += [week.day(slot["date"])] if approved(slot) else []
+    record_rows = settle(brand, data["brand"], "brand", lambda field: w["brand"])
+    if wrong:
+        return 1, {"problems": wrong}, {}
+    if args.yes:
+        return 0, {}, {"note": data["note"].strip(), "posts": todo, "brand": [(r["field"], r["to"]) for r in record_rows]}
+    if not changes:
+        return 0, {"done": "each of these places says it already"}, {}
+    return 0, {"card": fact_card(week, changes, stays, [week.day(s["date"]) for s in out], again)}, {}
+
+
+def on_brand(week, rows: list[tuple[str, str]]) -> dict:
+    for name, words in rows:
+        code, _, why = week.tool("brand-setup", "brand_io", "set", "--slug", week.slug, "--path", name, "--json", json.dumps(words, ensure_ascii=False))
+        if code:
+            raise P.Fail("E_NOT_KEPT", f"the posts are changed, the brand's record is not: {name}: " + (why or f"brand_io.py ended with {code}"), 1)
+    return {"brand": [name for name, _ in rows]}
+
+
 if __name__ == "__main__":
     import argparse
     from _cs import paths
     paths.ensure_utf8_stdio()
-    argparse.ArgumentParser(usage="python week.py asked|shoot ... (this file is a part of week.py)").parse_args()
+    argparse.ArgumentParser(usage="python week.py asked|shoot|fact ... (this file is a part of week.py)").parse_args()

@@ -19,6 +19,8 @@
   week.py asked  --brand B --messages M.txt [--mine NAME] [--file Q.json [--keep]]   what people write to the creator: the messages with their
                                               numbers, then how often each question came, then the questions on the brand's record
   week.py shoot  --brand B [--file S.json]    the slides of the week a photo of the creator's can stand on, then the list of photos to take
+  week.py fact   --brand B --was 35 [--was WORDS] [--file F.json [--yes]]   something changed that the posts say, a price or an address: every
+                                              place that says it, then the card of what changes, then the change in all of them
   week.py find   --brand B --day sun          the post of that day, what publishing it needs, and its words about a day when it goes out on another
 
 T.json is {"slots": {"w5-1": TOPIC, "w5-2": null, "w5-3": "spare"}, "spare": TOPIC}. A TOPIC is {"title", "family", "hook" or "free",
@@ -35,6 +37,8 @@ words. News also needs "name", "url" and "date" from the page itself. "idea" is 
 Q.json is [{"question", "messages": [1, 4, 9], "example": 4, "post": ID}]: one question in the creator's dialect, the numbers of the messages
 that ask it, the clearest of them, and the id of a post that answers it already, when "posts" has one.
 S.json is [{"shot": what the photo shows, "for": {"sun": "s01", "thu": "s03"}}]: one photo may serve several days, and each day one slide of it.
+F.json is {"was": ["35"], "note": the creator's own sentence, "posts": {"sun": [{"field", "from", "to"}]}, "brand": [{"field", "from", "to"}]}:
+"from" is the words that go, or as many around them as stand there once, and "to" what stands there then.
 An answer from the chat is {"ok": ["sun"] or "all", "edits": [{"day", "slide" or "caption": true, "note"}], "back": ["mon"]}: "back" are
 days whose approval they take back.
 
@@ -66,7 +70,7 @@ from _cs import usage  # noqa: E402  first: it also sees a failure to load the r
 from _cs import CSError, paths, text as cstext  # noqa: E402
 
 import plan as P  # noqa: E402  the month planner next to this script
-import week_more as M  # noqa: E402  the messages people send
+import week_more as M  # noqa: E402  their messages, their photos, and a fact that changed
 import week_review as R  # noqa: E402  the page, the answers and the day of publishing
 
 paths.ensure_utf8_stdio()
@@ -887,6 +891,62 @@ def waiting(week: Week) -> list[dict]:
     return [s for s in week.slots(iso(week.today - timedelta(days=6)), iso(week.today + timedelta(days=14))) if s["status"] == "exported" and s.get("specId")]
 
 
+def vouch(week: Week, slot: dict, before: list[dict], note: str) -> None:
+    """What a post claims now that something in it changed stands on the creator's word: their sentence, after what they said before of the words that went.
+    A claim with a number they never said stays open, and the check names it."""
+    spec = week.post(slot) / "spec.json"
+    now = paths.read_json(spec).get("claims") or []
+    was, still = {c["id"] for c in before}, {c["id"] for c in now}
+    for claim in now:
+        if claim["id"] in was or claim.get("status") != "not-checked" or claim.get("review") == "dismissed":
+            continue
+        gone = [c for c in before if c["where"] == claim["where"] and c["id"] not in still]
+        words = "\n".join(dict.fromkeys([*(c.get("creatorWords") or c["text"] for c in gone if c.get("creatorWords") or c.get("introducedBy") == "creator-script"), note]))
+        if M.numbers(claim["text"]) <= M.numbers(words):
+            week.tool("carousel-create", "spec_edit", "claim", "attest", claim["id"], "--creator", "--words", words, "--spec", spec)
+
+
+def renew(week: Week, slot: dict, rows_: list[dict], note: str) -> tuple[list[str], list[str]]:
+    """The new words on one post: ``(problems, the fields that changed)``."""
+    spec = week.post(slot) / "spec.json" if slot.get("specId") else None
+    if not spec or not spec.is_file():      # only its topic so far
+        for row in rows_:
+            holder, key = (slot, "title") if row["field"] == "title" else (slot["why"], "text")
+            holder[key] = row["to"]
+        return [], [row["field"] for row in rows_]
+    before = paths.read_json(spec).get("claims") or []
+    _, out, wrong = week.edit(slot, "proof", rows_)
+    if wrong:
+        return [wrong], []
+    vouch(week, slot, before, note)
+    if slot["status"] == "exported":
+        slot["status"] = "designed"     # its pictures say what it said before
+    return reworded(week, slot, out.get("changed") or []) + lint(week, slot, read=True), out.get("changed") or []
+
+
+def cmd_fact(week: Week, args) -> tuple[int, dict]:
+    """Something the posts say is not so any more: where they say it, what the creator says yes to, and the change in every place or in none."""
+    record = week.record()
+    review = R.Review(week, record) if record else None
+    code, out, todo = M.fact(week, args, lambda slot: bool(slot.get("specId")) and review.shown(slot).get("answer") == "ok")
+    if not todo:
+        return code, out
+    slots = [slot for slot, _ in todo["posts"]]
+    if slots:
+        R.told(week, record, todo["posts"], todo["note"])
+    found = side_by_side(lambda one: renew(week, *one, todo["note"]), todo["posts"]) if slots else []
+    done = rows(week, [s for s in slots if s.get("specId")], [problems for slot, (problems, _) in zip(slots, found) if slot.get("specId")])
+    for slot, (_, changed) in zip(slots, found):
+        week.touch(slot)
+        for row in done:
+            if row["slot"] == slot["id"]:
+                row["changed"] = changed
+    week.save()
+    if todo["brand"]:
+        week.after = lambda: M.on_brand(week, todo["brand"])        # brand_io.py takes the brand's lock itself
+    return outcome(done, next=next_step(week, week.slots(record["from"], record["to"])) if record else "")
+
+
 def cmd_find(week: Week, args) -> tuple[int, dict]:
     slot = by_day(week, args.day)
     return 0, dict(shown(week, slot), **({**R.dated(week, slot), **R.ready(week, slot)} if slot["status"] == "exported" else {}),
@@ -1102,6 +1162,17 @@ def editor_brief(week: Week, slots: list[dict], folder: Path) -> str:
         "Then reply with one line, no card: how many posts passed, and how many corrections."])
 
 
+def reworded(week: Week, slot: dict, changed: list[str]) -> list[str]:
+    """Some words of a post are new: its day is called what the cover says now. Returns what stops it, and each figure nobody answers for any more."""
+    left = []
+    if "s01.headline" in changed:
+        post = paths.read_json(week.post(slot) / "spec.json")
+        slot["title"] = flat(next(s for s in post["slides"] if s.get("type") == "cover")["headline"])
+        left = keep_hook(week, slot, post)
+    stops, worth = valid(week, slot)
+    return left + stops + [row + " Its source again: spec_edit.py claim list, then claim source" for row in worth if " SRC1." in row]
+
+
 def correct(week: Week, slot: dict, answer) -> tuple[list[str], list[str]]:
     """The editor's answer on one post: ``(problems, the fields that changed)``. PASS is written only when nothing is left open."""
     if not isinstance(answer, dict) or answer.get("verdict") not in ("PASS", "VETO"):
@@ -1121,13 +1192,8 @@ def correct(week: Week, slot: dict, answer) -> tuple[list[str], list[str]]:
             return [wrong, *left], []
         changed = out.get("changed") or []
     if changed:
-        post = paths.read_json(week.post(slot) / "spec.json")
-        if "s01.headline" in changed:
-            slot["title"] = flat(next(s for s in post["slides"] if s.get("type") == "cover")["headline"])
-            left += keep_hook(week, slot, post)
         slot["status"] = "scripted"     # pictures made before this show the old words
-        stops, worth = valid(week, slot)
-        left += stops + [row + " Its source again: spec_edit.py claim list, then claim source" for row in worth if " SRC1." in row]
+        left += reworded(week, slot, changed)
     left += lint(week, slot, read=True)
     if not left:
         said_ = f"PASS: read every word, corrected {len(ready)}" if week.lang == "en" else f"PASS: قرأ كل الكلمات وصحّح {len(ready)}"
@@ -1539,6 +1605,11 @@ def parser() -> argparse.ArgumentParser:
     h = commands.add_parser("shoot", parents=[common, some], help="what to photograph for the week: the slides that take a photo, then the list")
     h.add_argument("--file", type=Path, help="the photos and their places (see above): prints the list for the creator")
     h.set_defaults(run=lambda week, args: M.shoot(week, chosen(week, args, (*UNFINISHED, "exported")), args))
+    x = commands.add_parser("fact", parents=[common, of], help="something changed that the posts say: where they say it, then the change in all of them")
+    x.add_argument("--was", action="append", metavar="WORDS", help="what they say now, once for each way to say it: 35, and again in words")
+    x.add_argument("--file", type=Path, help="the changes (see above): prints the card for the creator")
+    x.add_argument("--yes", action="store_true", help="after their yes: all of the changes are made, or none when one does not fit")
+    x.set_defaults(run=cmd_fact)
     f = commands.add_parser("find", parents=[common, of], help="the post of a weekday, and what else waits")
     f.add_argument("--day", choices=DAYS, required=True)
     f.set_defaults(run=cmd_find)
