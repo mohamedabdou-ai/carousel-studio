@@ -96,11 +96,13 @@ function mountWeek(app, data) {
   function card(post) {
     var slot = post.slot, box = h("li", { class: "wk-card", dataset: { slot: slot } });
     (refill[slot] = function fill() {
+      var fine = choice(post, "ok", t("week.ok"), "check", function () { approve(slot, said(slot) !== "ok"); again("ok"); });
+      fine.disabled = notes.busy(slot);      // what they would say yes to is still being made
       clear(box).append(
         h("button", { type: "button", class: "wk-cover", "aria-label": t("week.open", { day: post.day }) + ": " + post.title, onclick: function () { openPost(slot); } },
           slideOf(post, post.slides[0], "")),
         h("div", { class: "wk-foot" }, h("h2", { class: "wk-day" }, h("span", { html: bidi(post.day) }), changesOf(post) || answers[slot].made.length ? h("span", { class: "wk-tag" }, t("week.edited")) : null), post.when ? text("p", "wk-when", post.when) : null, h("div", { class: "wk-acts" },
-          choice(post, "ok", t("week.ok"), "check", function () { approve(slot, said(slot) !== "ok"); again("ok"); }),
+          fine,
           choice(post, "edit", t("week.edit"), "pencil", function () { answers[slot].ok = false; keep(slot); openPost(slot, 0, true); }))));
       function again(v) { fill(); drawBar(); box.querySelector('[data-v="' + v + '"]').focus(); }
     })();
@@ -124,7 +126,7 @@ function mountWeek(app, data) {
           h("button", { type: "button", class: "wk-jump", onclick: function () { if (key === "caption") main.querySelector(".wk-words textarea").focus(); else show(i); } }, text("b", "", name), text("span", "", tidy(note))),
           drop ? h("button", { type: "button", class: "wk-drop", "aria-label": done ? t("week.undo") + ": " + name : t("week.note.remove", { what: name }), onclick: drop }, icon("x")) : null));
       }
-      mine.forEach(function (m, n) { row(m.note, true, n === mine.length - 1 ? function () { notes.undo(post.slot, key); } : null); });
+      mine.forEach(function (m, n) { row(m.note, true, n === mine.length - 1 && !notes.trying(post.slot, key) ? function () { notes.undo(post.slot, key); } : null); });
       if (tidy(a.notes[key])) row(a.notes[key], false, function () { notes.drop(post.slot, key); });
     });
   }
@@ -149,6 +151,8 @@ function mountWeek(app, data) {
     var a = strip.getBoundingClientRect(), b = to.getBoundingClientRect(), calm = now || still();
     strip.scrollBy({ left: b.left + b.width / 2 - a.left - a.width / 2, behavior: calm ? "auto" : "smooth" });
   }
+  /* Leaving the box carries out what is in it and draws the buttons again: the press that leaves it has to do its work first. */
+  app.addEventListener("mousedown", function (e) { if (e.target.closest("button") && (document.activeElement || {}).tagName === "TEXTAREA") e.preventDefault(); });
   /* A phone's keyboard takes half of the screen: while a note is written the slide stands small right above the box, and nothing else takes room. */
   var resting = 0, top = 0;
   main.addEventListener("focusin", function (e) {
@@ -307,8 +311,8 @@ function mountWeek(app, data) {
       if (told === "missed") bar.append(button(t("week.retry"), "primary", send), button(t("week.copy", { what: what }), "secondary", copy, "copy"));
       if (!told) {
         if (what && count.open.length) bar.append(text("p", "wk-side", t("week.left", { days: count.open.map(function (p) { return p.day; }).join(uiLang() === "en" ? ", " : "، ") })));
-        var act = button(what ? t(linked() ? "week.send" : "week.copy", { what: what }) : t("week.start"), "primary", send);
-        act.disabled = !what || week.posts.some(function (p) { return notes.busy(p.slot); });
+        var busy = week.posts.some(function (p) { return notes.busy(p.slot); }), act = button(t(busy ? "week.doing" : !what ? "week.start" : linked() ? "week.send" : "week.copy", { what: what }), "primary", send);
+        act.disabled = !what || busy;
         bar.append(act);
       }
       return;

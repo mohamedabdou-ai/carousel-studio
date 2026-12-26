@@ -1466,13 +1466,16 @@ function answerStore(week, answers, news) {
 
 /** `on`: {answers, live, pages, store, link() the chat can be reached from here, send(slot), changed(slot, key) something about a post looks different}. */
 function noteTaker(on) {
-  var edits = on.pages ? slideEdits(on.pages) : null, answers = on.answers, trial = null, peek = "", boxes = {}, turn = Promise.resolve(), typed = 0, alone = false;
+  var edits = on.pages ? slideEdits(on.pages) : null, answers = on.answers, trial = null, pen = null, peek = "", boxes = {}, turn = Promise.resolve(), typed = 0, alone = false;
   var jobs = {};      // what became of a note: {note, how}, how being "doing" with what stops that, or why the page did not do it, {why} in the words of a rule, or "sent"
 
   function can(slot) { return !!(edits && on.live.posts[slot]); }
+  function able(slot, key) { return can(slot) && (key !== "caption" || on.words(slot)); }
   function done(slot) { return withChange(on.live.posts[slot].spec, changeOf(answers[slot].made)); }
   function lastOf(slot, key) { return answers[slot].made.filter(function (m) { return m.key === key; }).pop(); }
   function tried(slot, key) { return trial && trial.slot === slot && trial.key === key ? trial : null; }
+  /** This is the note they are writing now, and the page has not begun on it. */
+  function writing(slot, key) { return !!pen && pen.slot === slot && pen.key === key; }
   function written(slot, key) { return tidy(answers[slot].notes[key]); }
   function touched(slot, key) { tell(slot, key); on.changed(slot, key); }
   function doing(id) { return !!jobs[id] && jobs[id].how === "doing"; }
@@ -1524,6 +1527,7 @@ function noteTaker(on) {
   }
   async function carryOut(slot, key) {
     var id = slot + " " + key, note = written(slot, key), how = "", got, job;
+    pen = null;
     if (!note || doing(id)) return;
     typed++;
     if (tried(slot, key) && trial.note === note) return settle();
@@ -1568,11 +1572,12 @@ function noteTaker(on) {
     on.store.keep(one.slot);
     touched(one.slot, one.key);
   }
-  /** What stands on the slide is meant: they went on without pressing anything. */
+  /** They went on without pressing anything: what stands on the slide is meant, and what they wrote for Claude is finished. */
   function settle() {
-    var one = trial;
-    trial = null;
+    var one = trial, last = pen;
+    trial = pen = null;
     if (one && written(one.slot, one.key) === one.note) keepMade(one);
+    else if (last && able(last.slot, last.key)) carryOut(last.slot, last.key);
   }
   function undo(slot, key) {
     var a = answers[slot], at = a.made.lastIndexOf(lastOf(slot, key));
@@ -1586,7 +1591,7 @@ function noteTaker(on) {
 
   /* ---- the box ---- */
   function grow(area) { area.style.height = "auto"; area.style.height = area.scrollHeight + 2 + "px"; }
-  function act(label, fn) { return h("button", { type: "button", class: "wk-act", onmousedown: function (e) { e.preventDefault(); }, onclick: fn }, label); }
+  function act(label, fn) { return h("button", { type: "button", class: "wk-act", onclick: fn }, label); }
   function tell(slot, key) {
     var id = slot + " " + key, box = boxes[id], job = (jobs[id] || {}).how, last = lastOf(slot, key);
     if (!box || !box.area.isConnected && box.shown) return;
@@ -1600,25 +1605,26 @@ function noteTaker(on) {
     else if (tried(slot, key)) say(icon("circle-check"), "week.tried", back);
     else if (job === "failed") say(null, "week.not-reached", act(t("week.retry"), function () { carryOut(slot, key); }));
     else if (job === "sent") say(icon("circle-check"), "week.note.sent");
-    else if (job) say(null, job.why ? "week.refused" : job === "room" ? "week.no-room" : "week.for-claude", on.link() ? act(t("week.now-please"), function () { on.send(slot); }) : null);
+    else if (job || able(slot, key) && written(slot, key) && !writing(slot, key)) say(null, job && job.why ? "week.refused" : job === "room" ? "week.no-room" : "week.for-claude", on.link() ? act(t("week.now-please"), function () { on.send(slot); }) : null);
     else if (last) say(icon("circle-check"), last.less ? "week.done.less" : "week.done", act(t(peek === id ? "week.after" : "week.before"), function () { peek = peek === id ? "" : id; touched(slot, key); }), back);
   }
   function box(slot, key, label) {
-    var id = uid("note"), able = can(slot) && (key !== "caption" || on.words(slot)), calm = !!(window.matchMedia && window.matchMedia("(pointer: coarse)").matches);
-    var area = h("textarea", { class: "ui-input", id: id, rows: 2, maxlength: 600, enterkeyhint: "send", placeholder: t(able && key !== "caption" ? "week.note.hint" : "week.note.hint.caption"), value: answers[slot].notes[key] || "" });
-    var go = able ? h("button", { type: "button", class: "wk-do", "aria-label": t("week.do"), onmousedown: function (e) { e.preventDefault(); }, onclick: run }, icon("arrow-up")) : null;
+    var id = uid("note"), here = able(slot, key), calm = !!(window.matchMedia && window.matchMedia("(pointer: coarse)").matches);
+    var area = h("textarea", { class: "ui-input", id: id, rows: 2, maxlength: 600, enterkeyhint: "send", placeholder: t(here && key !== "caption" ? "week.note.hint" : "week.note.hint.caption"), value: answers[slot].notes[key] || "" });
+    var go = here ? h("button", { type: "button", class: "wk-do", "aria-label": t("week.do"), onclick: run }, icon("arrow-up")) : null;
     function run() { carryOut(slot, key); if (calm) area.blur(); }
     area.addEventListener("input", function () {
       var a = answers[slot];
       if (tidy(area.value)) { a.notes[key] = area.value; a.ok = false; } else delete a.notes[key];
+      pen = { slot: slot, key: key };
       forget(slot, key);
       grow(area);
       on.store.keep(slot, true);
       listen(slot, key);
       touched(slot, key);
     });
-    area.addEventListener("keydown", function (e) { if (able && e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); run(); } });
-    area.addEventListener("blur", function () { if (tried(slot, key)) settle(); });
+    area.addEventListener("keydown", function (e) { if (here && e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); run(); } });
+    area.addEventListener("blur", function () { if (tried(slot, key) || document.hasFocus()) settle(); });       // a look at another window is not the end of a note
     var one = boxes[slot + " " + key] = { area: area, go: go, state: h("div", { class: "wk-state", role: "status" }) };
     requestAnimationFrame(function () { grow(area); one.shown = true; });
     tell(slot, key);
@@ -1627,6 +1633,8 @@ function noteTaker(on) {
 
   return {
     box: box, settle: settle, undo: undo, done: done, can: can,
+    /** What is on the slide now is only being tried. */
+    trying: function (slot, key) { return !!tried(slot, key); },
     /** All that was done to a post here, with the note that is being typed. */
     change: function (slot) { return changeOf(answers[slot].made.concat(trial && trial.slot === slot ? [trial] : [])); },
     /** They asked to see this slide, or the caption, as it was. */
@@ -1756,11 +1764,13 @@ function mountWeek(app, data) {
   function card(post) {
     var slot = post.slot, box = h("li", { class: "wk-card", dataset: { slot: slot } });
     (refill[slot] = function fill() {
+      var fine = choice(post, "ok", t("week.ok"), "check", function () { approve(slot, said(slot) !== "ok"); again("ok"); });
+      fine.disabled = notes.busy(slot);      // what they would say yes to is still being made
       clear(box).append(
         h("button", { type: "button", class: "wk-cover", "aria-label": t("week.open", { day: post.day }) + ": " + post.title, onclick: function () { openPost(slot); } },
           slideOf(post, post.slides[0], "")),
         h("div", { class: "wk-foot" }, h("h2", { class: "wk-day" }, h("span", { html: bidi(post.day) }), changesOf(post) || answers[slot].made.length ? h("span", { class: "wk-tag" }, t("week.edited")) : null), post.when ? text("p", "wk-when", post.when) : null, h("div", { class: "wk-acts" },
-          choice(post, "ok", t("week.ok"), "check", function () { approve(slot, said(slot) !== "ok"); again("ok"); }),
+          fine,
           choice(post, "edit", t("week.edit"), "pencil", function () { answers[slot].ok = false; keep(slot); openPost(slot, 0, true); }))));
       function again(v) { fill(); drawBar(); box.querySelector('[data-v="' + v + '"]').focus(); }
     })();
@@ -1784,7 +1794,7 @@ function mountWeek(app, data) {
           h("button", { type: "button", class: "wk-jump", onclick: function () { if (key === "caption") main.querySelector(".wk-words textarea").focus(); else show(i); } }, text("b", "", name), text("span", "", tidy(note))),
           drop ? h("button", { type: "button", class: "wk-drop", "aria-label": done ? t("week.undo") + ": " + name : t("week.note.remove", { what: name }), onclick: drop }, icon("x")) : null));
       }
-      mine.forEach(function (m, n) { row(m.note, true, n === mine.length - 1 ? function () { notes.undo(post.slot, key); } : null); });
+      mine.forEach(function (m, n) { row(m.note, true, n === mine.length - 1 && !notes.trying(post.slot, key) ? function () { notes.undo(post.slot, key); } : null); });
       if (tidy(a.notes[key])) row(a.notes[key], false, function () { notes.drop(post.slot, key); });
     });
   }
@@ -1809,6 +1819,8 @@ function mountWeek(app, data) {
     var a = strip.getBoundingClientRect(), b = to.getBoundingClientRect(), calm = now || still();
     strip.scrollBy({ left: b.left + b.width / 2 - a.left - a.width / 2, behavior: calm ? "auto" : "smooth" });
   }
+  /* Leaving the box carries out what is in it and draws the buttons again: the press that leaves it has to do its work first. */
+  app.addEventListener("mousedown", function (e) { if (e.target.closest("button") && (document.activeElement || {}).tagName === "TEXTAREA") e.preventDefault(); });
   /* A phone's keyboard takes half of the screen: while a note is written the slide stands small right above the box, and nothing else takes room. */
   var resting = 0, top = 0;
   main.addEventListener("focusin", function (e) {
@@ -1967,8 +1979,8 @@ function mountWeek(app, data) {
       if (told === "missed") bar.append(button(t("week.retry"), "primary", send), button(t("week.copy", { what: what }), "secondary", copy, "copy"));
       if (!told) {
         if (what && count.open.length) bar.append(text("p", "wk-side", t("week.left", { days: count.open.map(function (p) { return p.day; }).join(uiLang() === "en" ? ", " : "، ") })));
-        var act = button(what ? t(linked() ? "week.send" : "week.copy", { what: what }) : t("week.start"), "primary", send);
-        act.disabled = !what || week.posts.some(function (p) { return notes.busy(p.slot); });
+        var busy = week.posts.some(function (p) { return notes.busy(p.slot); }), act = button(t(busy ? "week.doing" : !what ? "week.start" : linked() ? "week.send" : "week.copy", { what: what }), "primary", send);
+        act.disabled = !what || busy;
         bar.append(act);
       }
       return;

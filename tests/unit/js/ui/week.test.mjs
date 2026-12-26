@@ -21,10 +21,11 @@ const strings = Object.assign({}, ...["ui-strings.json", "ui-strings-week.json"]
 /** An element with what the page's helpers use of one. */
 const element = (tag) => ({ nodeType: 1, tag, style: {}, dataset: {}, on: {}, kids: [], isConnected: true, setAttribute() {}, blur() {}, addEventListener(name, fn) { this.on[name] = fn; },
   append(...more) { this.kids.push(...more); }, appendChild(kid) { this.kids.push(kid); }, removeChild(kid) { this.kids.splice(this.kids.indexOf(kid), 1); }, get firstChild() { return this.kids[0]; } });
+const here = { away: false };      // the creator is in another window
 function load(dialect = "eg", more = {}) {
   const block = { textContent: JSON.stringify({ strings }) };
   const box = { console, setTimeout, clearTimeout, AbortController, requestAnimationFrame: (fn) => fn(), navigator: {}, document: { getElementById: (id) => (id === "cs-ui-strings" ? block : null), createElement: element,
-    createElementNS: (_, tag) => element(tag), createTextNode: (text) => ({ text }), documentElement: { setAttribute() {}, getAttribute: () => null } }, ...more };
+    createElementNS: (_, tag) => element(tag), createTextNode: (text) => ({ text }), documentElement: { setAttribute() {}, getAttribute: () => null }, hasFocus: () => !here.away }, ...more };
   box.window = box;
   vm.runInContext(code, vm.createContext(box), { filename: "cs-week.js" });
   box.CS.week._pure.loadUiStrings();
@@ -473,10 +474,10 @@ function desk(t, blocks = () => []) {
   const notes = P.noteTaker({ answers, live: { posts: { "w5-1": { spec } } }, pages: { draw: async (slot, post) => ({ seen: { ...seen, ...looks(post) } }), blocks: (slot, post) => blocks(post), limits: () => LIMITS, spelled: (slot, text) => text.replace(/^اول /, "أول ") }, store: { keep: (slot) => kept.push(slot) }, link: () => true, send() {}, words: () => true, changed() {} });
   const all = (e) => [e, ...(e.kids || []).flatMap(all)];
   let box;
+  const open = (key) => all(box = notes.box("w5-1", key, "")).find((e) => e.tag === "textarea");
+  const type = (key, note) => { const area = open(key); area.value = note; area.on.input(); return area; };
   const write = async (key, note) => {
-    const area = all(box = notes.box("w5-1", key, "")).find((e) => e.tag === "textarea");
-    area.value = note;
-    area.on.input();
+    const area = type(key, note);
     area.on.keydown({ key: "Enter", preventDefault() {} });
     await turns(); await turns();
     return area;
@@ -484,7 +485,7 @@ function desk(t, blocks = () => []) {
   /** What Claude answers to the question asked last, and what the box says then. */
   const answer = async (raw) => { asked.at(-1).ok(raw); await turns(); await turns(); };
   const state = () => all(box).filter((e) => e.tag === "p").flatMap(all).map((e) => e.innerHTML || "").join("").replace(/<[^>]*>|[\u2066-\u2069]/g, "");
-  return { P, w, notes, asked, write, answer, state, looks: (fn) => { looks = fn; }, fits: (fn) => { looks = (post) => ({ ok: fn(post) }); }, a: answers["w5-1"], answers, title: () => notes.done("w5-1").slides[0].headline, tick: async (ms) => { t.mock.timers.tick(ms); await turns(); await turns(); } };
+  return { P, w, notes, asked, open, type, write, answer, state, looks: (fn) => { looks = fn; }, fits: (fn) => { looks = (post) => ({ ok: fn(post) }); }, a: answers["w5-1"], answers, title: () => notes.done("w5-1").slides[0].headline, tick: async (ms) => { t.mock.timers.tick(ms); await turns(); await turns(); } };
 }
 const says = (headline) => ({ change: { headline } });
 
@@ -515,6 +516,39 @@ test("a change that is undone while Claude goes on from it stays undone, and the
   d.asked[1].ok(says("رف المطبخ!"));
   await turns(); await turns();
   assert.deepEqual([d.a.made.length, d.title(), d.a.notes.s01], [0, SPEC().slides[0].headline, "ضيف علامة تعجب"]);
+});
+
+test("a note that is written and left is carried out, as if Enter had ended it", async (t) => {
+  const d = desk(t), leave = async (area) => { if (area) area.on.blur(); else d.notes.settle(); await turns(); await turns(); };
+  const area = d.type("s01", "خليه عن المطبخ");
+  here.away = true;
+  await leave(area);
+  here.away = false;
+  assert.equal(d.asked.length, 0, "a look at another window is not the end of a note");
+  await leave(area);
+  assert.deepEqual([d.asked.length, d.notes.busy("w5-1")], [1, true]);
+  await d.answer(says("رف المطبخ"));
+  assert.deepEqual([notesOf(d.a), d.title(), d.state().slice(0, 8)], [["خليه عن المطبخ"], "رف المطبخ", "اتعدّلت."]);
+  const picture = d.type("s01", "غيّر الصورة");
+  assert.match(d.state(), /^اتعدّلت/, "what was done can still be taken back while the next one is written");
+  await leave(picture);
+  await d.answer({ chat: true });
+  assert.match(d.state(), /^دي محتاجة Claude/);
+  await leave(picture);
+  assert.equal(d.asked.length, 2, "it is not asked again each time");
+  d.type("s01", "خليه عن الصالة");
+  await leave();
+  assert.equal(d.asked.length, 3, "they went on to another slide");
+});
+
+test("a note that waits since the page was open last does not stand under the word that it is done", async (t) => {
+  const d = desk(t);
+  d.a.made.push({ key: "s01", note: "خليه عن المطبخ", change: { slides: { s01: { headline: "رف المطبخ" } } }, at: 1766685600000 });
+  d.a.notes.s01 = "ضيف كلمة النهارده";
+  d.open("s01");
+  assert.match(d.state(), /^دي محتاجة Claude/);
+  await d.notes.settle();
+  assert.equal(d.asked.length, 0, "nobody wrote it just now");
 });
 
 test("what goes to the chat leaves out the note that Claude is working on here", async (t) => {

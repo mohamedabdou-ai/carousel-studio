@@ -34,6 +34,7 @@
 .wk-choice[aria-pressed="true"] .ui-i { display: block; }
 .wk-choice[aria-pressed="true"] { background: var(--ui-accent); border-color: var(--ui-accent); color: var(--ui-accent-ink); }
 .wk-choice[data-v="edit"][aria-pressed="true"] { background: var(--ui-hl); border-color: var(--ui-hl); color: #11201A; }
+.wk-choice:disabled { opacity: .5; }
 
 /* ---- the same covers as a picture for the chat (review_sheet.mjs --page) ---- */
 .wk-when { display: none; color: var(--ui-muted); }

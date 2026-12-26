@@ -1126,6 +1126,36 @@ for (const [label, viewport] of [["phone", { width: 390, height: 844 }], ["deskt
     eq(await page.locator(".wk-strip .wk-pic").nth(3).getAttribute("aria-label"), "سلايد 4", "a drawn slide is a picture with its description");
     eq(await touched(), [], "the page restyles a slide of the post");
   });
+  if (realEngine) await scenario(`${label}: the week: what is pressed right after a note counts, and a note that is left is carried out`, viewport, async (page) => {
+    await page.addInitScript(() => { window.__onNote = () => new Promise((done) => setTimeout(() => done({ change: { headline: "أدوات ==مجانية==؟" } }), 700)); });
+    const press = (at) => (label === "phone" ? at.tap() : at.click()), bar = page.locator(".wk-bar button"), box = page.locator(".wk-ask textarea"), drops = page.locator(".wk-notes .wk-drop");
+    const row = () => page.evaluate(() => { const r = window.__db["w-20261226/w5-2"]; return r && [r.ok, r.made.map((m) => m.note), Object.keys(r.notes)]; });
+    await page.goto(base + "/week-live.html?mock=week#w5-2");
+    await box.click();
+    await page.keyboard.type("نزّل العنوان شوية");
+    await page.waitForSelector(".wk-strip > .is-new");
+    await press(bar);                                                                             // no Enter: they saw it on the slide
+    await page.waitForSelector(".wk-card", { timeout: 3000 });
+    eq(await page.locator('.wk-card[data-slot="w5-2"] [data-v="ok"]').getAttribute("aria-pressed"), "true", "the press approved the post with what stood on the slide");
+    await page.waitForFunction(() => (window.__db["w-20261226/w5-2"] || {}).ok);
+    eq(await row(), [true, ["نزّل العنوان شوية"], []], "and so does its data");
+    await page.locator('.wk-card[data-slot="w5-2"] .wk-cover').click();
+    await box.click();
+    await page.keyboard.type("نزّل العنوان شوية");
+    await page.waitForFunction(() => document.querySelector(".wk-ask .wk-state").innerText.includes("اهي على السلايد"));
+    eq([await page.locator(".wk-notes li").count(), await drops.count()], [2, 1], "one step back at a time");
+    await press(drops);
+    eq([await page.locator(".wk-notes li").count(), await box.inputValue()], [1, ""], "one press takes the note away");
+    await box.click();
+    await page.keyboard.type("خليه سؤال");
+    await press(bar);
+    await page.waitForSelector(".wk-card", { timeout: 3000 });
+    const fine = page.locator('.wk-card[data-slot="w5-2"] [data-v="ok"]');
+    eq([await bar.innerText(), await bar.isDisabled(), await fine.isDisabled()], ["ثانية، بعدّلها…", true, true], "Claude is at it, though nobody pressed Enter: there is nothing to say yes to yet");
+    await page.waitForFunction(() => !document.querySelector(".wk-bar button").disabled);
+    await page.waitForFunction(() => window.__db["w-20261226/w5-2"].made.length === 2);
+    eq([await row(), await fine.isDisabled(), await fine.getAttribute("aria-pressed")], [[false, ["نزّل العنوان شوية", "خليه سؤال"], []], false, "false"], "it is done, and waits for their eyes");
+  });
   if (realEngine) await scenario(`${label}: the week: a note changes the slide while it is typed, Claude does what takes thought, one tap sends the answer`, viewport, async (page) => {
     await page.addInitScript(() => { window.__onNote = (note, asked) => (window.__asked = asked) && (/الهامش/.test(note) ? { change: { place: { "headline-2": { x: 60 } } } } : /أطول|كلها/.test(note) ? { change: { headline: /أطول/.test(note) && /<because>.*limit is 6/.test(asked) ? "أدوات ==مجانية== لكل مصمم مبتدئ" : "أدوات ==مجانية== لكل مصمم لسه بيبدأ من البيت" } } : /سؤال/.test(note) ? { change: { title: "أداة ==الكتابة==؟" } } : /أقصر/.test(note) ? { change: { cta: "احفظ اول بوست!!" } } : { chat: true }); });
     const open = async (mock) => { await page.goto(base + "/week-live.html?mock=" + mock + "#w5-2"); await page.waitForSelector(".wk-post"); await page.waitForFunction(() => !document.querySelector(".is-loading")); };
