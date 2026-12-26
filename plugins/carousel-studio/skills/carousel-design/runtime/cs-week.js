@@ -1673,7 +1673,7 @@ function mountWeek(app, data) {
   var pages = data.live ? liveSlides(data.live) : null, store = answerStore(week, answers, news);
   var told = "", chat = null, link = "", thread = "", place = null;      // told: what became of the answer; chat: the page can write to Claude in the chat, while link is "available"
   var notes = noteTaker({ answers: answers, live: data.live, pages: pages, store: store, link: linked, send: send, words: ownWords, changed: changed });
-  var turn = null, going = 0, ending = 0;      // turn: to another slide of the post that is open; going: the page moves the strip, and may still put it right so many times
+  var turn = null, going = 0, ways = 0, ending = 0;      // turn: to another slide of the post that is open; going: the page moves the strip, and may still put it right so many times
   var head = h("header", { class: "wk-head" }), main = h("main", { class: "wk-main" }), bar = h("footer", { class: "wk-bar" });
 
   function keep(slot) { store.keep(slot); more(); }
@@ -1816,24 +1816,24 @@ function mountWeek(app, data) {
   }
   /** How far the middle of a slide is from the middle of the strip. */
   function off(strip, i) { var a = strip.getBoundingClientRect(), b = strip.children[i].getBoundingClientRect(); return b.left + b.width / 2 - a.left - a.width / 2; }
-  /** The strip goes to the slide in hand, and is kept at it until it stands there: a smooth way that is cut short goes on for a moment, and carries it past. */
+  /** The strip goes to the slide in hand, and is kept at it until it stands there. */
   function show(now) { going = 6; bring(now || still()); }
   function bring(now) {
-    var strip = main.querySelector(".wk-strip");
+    var strip = main.querySelector(".wk-strip"), mine = ++ways;
     if (!strip) return;
     strip.scrollTo({ left: strip.scrollLeft + off(strip, view.i), behavior: now ? "auto" : "smooth" });      // scrollBy half a pixel would snap to the next slide
     arrive();
+    // A step in the middle of a smooth way ends that way, but what the strip had moved meanwhile comes on top of it: seen two frames later.
+    if (now) requestAnimationFrame(function () { requestAnimationFrame(function () { if (mine === ways) look(); }); });
+  }
+  /** Is the strip where it should be? If not, once more. */
+  function look(last) {
+    var strip = main.querySelector(".wk-strip");
+    if (!going || !strip) return;
+    if (Math.abs(off(strip, view.i)) >= 2) { if (--going) bring(true); } else if (last) going = 0;
   }
   /** Nothing has moved for a while. */
-  function arrive() {
-    clearTimeout(ending);
-    ending = setTimeout(function () {
-      var strip = main.querySelector(".wk-strip");
-      if (!going || !strip) return;
-      going = Math.abs(off(strip, view.i)) < 2 ? 0 : going - 1;
-      if (going) bring(true);
-    }, 300);
-  }
+  function arrive() { clearTimeout(ending); ending = setTimeout(look, 300, true); }
   /* Leaving the box carries out what is in it and draws the buttons again: the press that leaves it has to do its work first. */
   app.addEventListener("mousedown", function (e) { if (e.target.closest("button") && (document.activeElement || {}).tagName === "TEXTAREA") e.preventDefault(); });
   /* A phone's keyboard takes half of the screen: while a note is written the slide stands small right above the box, and nothing else takes room. */

@@ -1196,6 +1196,28 @@ for (const [label, viewport] of [["phone", { width: 390, height: 844 }], ["deskt
     });
     await lands(6);
     eq(await inHand(), "6,6", "whoever moves the strip by hand is followed");
+    if (label === "phone") {                                                                       // the slides get small under the tap, and the strip is still on its way
+      const late = await page.evaluate(async () => {
+        const wait = (ms) => new Promise((r) => setTimeout(r, ms)), box = () => document.querySelector(".wk-ask textarea"), seen = [];
+        for (const gap of [70, 100, 130]) {
+          for (let i = 0; i < 2; i++) document.querySelectorAll(".wk-step")[gap === 100 ? 1 : 0].click();
+          const n = /\d+/.exec(document.querySelector(".wk-count").innerText)[0] - 1;
+          await wait(gap);
+          box().focus();
+          let off = 0, frames = 0;
+          for (let i = 0; i < 40; i++) {
+            await new Promise(requestAnimationFrame);
+            const a = document.querySelector(".wk-strip").getBoundingClientRect(), b = document.querySelector(".wk-strip").children[n].getBoundingClientRect();
+            if (Math.abs(b.left + b.width / 2 - a.left - a.width / 2) > b.width * 0.05) { off++; frames = i + 1; }
+          }
+          seen.push(frames);
+          box().blur();
+          await wait(900);
+        }
+        return seen;
+      });
+      eq(late.map((n) => n > 4 ? n + " frames" : "at once"), ["at once", "at once", "at once"], "the box is tapped on the way: the strip stands at that slide");
+    }
   });
   if (realEngine) await scenario(`${label}: the week: a note changes the slide while it is typed, Claude does what takes thought, one tap sends the answer`, viewport, async (page) => {
     await page.addInitScript(() => { window.__onNote = (note, asked) => (window.__asked = asked) && (/الهامش/.test(note) ? { change: { place: { "headline-2": { x: 60 } } } } : /أطول|كلها/.test(note) ? { change: { headline: /أطول/.test(note) && /<because>.*limit is 6/.test(asked) ? "أدوات ==مجانية== لكل مصمم مبتدئ" : "أدوات ==مجانية== لكل مصمم لسه بيبدأ من البيت" } } : /سؤال/.test(note) ? { change: { title: "أداة ==الكتابة==؟" } } : /أقصر/.test(note) ? { change: { cta: "احفظ اول بوست!!" } } : { chat: true }); });
