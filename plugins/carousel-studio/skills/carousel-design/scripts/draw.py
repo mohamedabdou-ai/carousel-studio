@@ -620,8 +620,12 @@ def shrink(file, how):
         return None
 
 
+NEXT = re.compile(rb"\xff[^\0\1\xd0-\xd7\xff]")        # where the pixels of one scan of a JPEG end
+
+
 def bare(data, mime):
-    """A photo without what its file tells about the creator: place, day, camera, names. None when the file says it lies on its side."""
+    """A photo without what its file tells about the creator: place, day, camera, names, and what a phone keeps behind the picture (a second one with a
+    place of its own, a short film). None when the file says it lies on its side."""
     if mime == "image/jpeg":
         out, pos = bytearray(data[:2]), 2
         while data[pos] == 0xFF and data[pos + 1] != 0xDA:
@@ -637,15 +641,22 @@ def bare(data, mime):
             if not (0xE1 <= kind <= 0xEF or kind == 0xFE) or kind == 0xEE or body.startswith(b"ICC_PROFILE\0"):
                 out += data[pos:pos + size]
             pos += size
-        return bytes(out) + data[pos:]
+        end = pos
+        while data[end + 1] != 0xD9:
+            found = NEXT.search(data, end + 2 + struct.unpack_from(">H", data, end + 2)[0])
+            if not found:       # cut short: there is nothing behind it
+                return bytes(out) + data[pos:]
+            end = found.start()
+        return bytes(out) + data[pos:end + 2]
     png = mime == "image/png"
     out, pos = bytearray(data[:8 if png else 12]), 8 if png else 12
+    data = data if png else data[:8 + struct.unpack_from("<I", data, 4)[0]]
     while pos + 8 <= len(data):
         size, kind = struct.unpack_from(">I4s", data, pos) if png else struct.unpack_from("<4sI", data, pos)[::-1]
         end = pos + 8 + (size + 4 if png else size + size % 2)
         if kind not in (b"tEXt", b"zTXt", b"iTXt", b"eXIf", b"tIME", b"EXIF", b"XMP "):
             out += data[pos:end]
-        pos = end
+        pos = len(data) if kind == b"IEND" else end
     if not png:
         out[4:8] = struct.pack("<I", len(out) - 8)
         if out[12:16] == b"VP8X":

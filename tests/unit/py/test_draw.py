@@ -493,6 +493,19 @@ class Photo(Case):
         self.assertEqual(self.file.read_bytes(), before)
         self.assertEqual(self.photo("--slide", "s03", data=jpeg(800, 1200))[0], 0)      # inside there is room for every shape
 
+    def test_what_a_phone_keeps_behind_a_photo_stays_out(self):
+        """A second picture with a place of its own, a short film, or what was cut off a screenshot can follow the end of the file's own picture."""
+        riff = lambda *parts: b"RIFF" + struct.pack("<I", 4 + sum(len(p) for p in parts)) + b"WEBP" + b"".join(parts)
+        webp = riff(b"VP8 " + struct.pack("<I", 4) + b"\1\2\3\4", b"EXIF" + struct.pack("<I", 6) + b"MM GPS")
+        scans = part(0xDA, b"\3\1\0\2\x11\3\x11\0\x3f\0") + b"\x55\xff\0\xff\xd0\x55" * 9 + part(0xC4, b"\xff\xd9 tables") + part(0xDA, b"\1\1\0\1\5\0") + b"\x33" * 9 + b"\xff\xd9"
+        slow = jpeg(fill=0).partition(b"\xff\xda")[0] + scans      # one that comes in several scans
+        for mime, data in (("image/jpeg", jpeg()), ("image/jpeg", slow), ("image/png", png()), ("image/webp", webp)):
+            alone = tool.bare(data, mime)
+            self.assertNotIn(b"GPS", alone)
+            self.assertEqual(tool.bare(data + jpeg() + b"ftypmp42 a film", mime), alone, mime)
+        self.assertTrue(tool.bare(slow, "image/jpeg").endswith(scans))
+        self.assertTrue(tool.bare(jpeg()[:-2], "image/jpeg").endswith(b"\x55" * 9), "a file that was cut short is still a picture")
+
     def test_a_ready_look_shows_it_big_over_short_words(self):
         spec = post()
         spec["style"] = {"presetId": "creator@1.0"}
