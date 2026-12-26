@@ -734,6 +734,14 @@ def ready(week, slot: dict) -> dict:
             **({"folder": by_hand(week, slot, review.record if review else None)} if now["manual"] else {})}
 
 
+def dated(week, slot: dict) -> dict:
+    """A post that goes out on another day than its own: the texts that name a day, to read before it goes, and its occasion when that is over."""
+    _, out, _ = week.tool("carousel-create", "delivery", "--post", week.post(slot), "--brand", week.file, "--dated", "--on", week.today, "--made", slot["date"])
+    occasion = week.occasions.get(slot.get("occasionId") or "")
+    return {**({"dated": out["lines"]} if out.get("lines") else {}),
+            **({"over": occasion["names"][week.lang]} if occasion and out.get("goes", "") > occasion["end"] else {})}
+
+
 def by_hand(week, slot: dict, record: dict | None) -> str:
     """The files of one post in a folder named by its place in the week and its day, 1-sun-27: the pictures in order, the caption, the descriptions."""
     source, d = week.post(slot) / "publish", date.fromisoformat(slot["date"])

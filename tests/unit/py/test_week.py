@@ -479,6 +479,24 @@ class Going(WeekCase):
         got = self.call("open", today="2026-12-28")[1]
         self.assertEqual((got["week"]["from"], got["next"]), ("2027-01-01", "topics"))
 
+    def test_a_post_that_goes_out_late_brings_its_words_about_a_day(self):
+        """What a reader would meet that may no longer be true, before anything is published, and an occasion that has passed."""
+        ids = self.started()
+        self.call("mark", "--slot", ids[3], "--status", "exported")
+        line = {"field": "caption.body", "text": "بكرة أول يوم في السنة", "words": ["بكرة"]}
+        self.answers["delivery"] = {"made": "2026-12-31", "goes": "2027-01-02", "lines": [line]}
+        self.assertEqual(self.call("find", "--day", "thu", today="2027-01-02")[1]["dated"], [line])
+        words = next(words for name, words in self.ran if name == "delivery" and "--dated" in words)
+        self.assertEqual([words[words.index(flag) + 1] for flag in ("--on", "--made")], ["2027-01-02", "2026-12-31"])
+        self.answers["delivery"] = {"made": "2026-12-31", "goes": "2026-12-31", "lines": []}
+        self.assertFalse({"dated", "over"} & set(self.call("find", "--day", "thu", today="2026-12-31")[1]), "on its own day there is nothing to read")
+        plan = self.plan()
+        next(s for s in plan["slots"] if s["id"] == ids[3])["occasionId"] = "new-year-2027"
+        self.put(self.brand.parent / "plans/plan-2026-12.json", plan)
+        for goes, over in (("2027-01-01", None), ("2027-01-02", "رأس السنة الميلادية")):
+            self.answers["delivery"] = {"made": "2026-12-31", "goes": goes, "lines": []}
+            self.assertEqual(self.call("find", "--day", "thu", today="2026-12-31")[1].get("over"), over, "the day they chose for it counts")
+
     def test_find_a_post_by_its_day(self):
         ids = self.started()
         code, got, _ = self.call("find", "--day", "tue")

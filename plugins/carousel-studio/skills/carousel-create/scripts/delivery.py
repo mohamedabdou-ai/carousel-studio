@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Compose a one-message handoff from this post. --format json separates the message from the files to attach. --sources: only where its figures come from."""
+"""Compose a one-message handoff from this post. --format json separates the message from the files to attach. --sources: only where its figures come from. --dated: only its words about a day."""
 from __future__ import annotations
 
 import argparse
 import json
 import re
 import sys
+from datetime import date
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
@@ -105,6 +106,86 @@ def figures(spec):
                     if label is not None:
                         break
             yield where, hit["text"], label
+
+
+# The words of a post that lean on the day it goes out: tonight, tomorrow, Sunday, 28 December, two days left, Ramadan. A reading list and no
+# verdict: most of these lines hold on another day too, and whoever reads the list decides. So a line too many costs little, and a word with a second
+# meaning («الاتنين» both, «الحد» the limit, «اليوم» the day) counts only where the day is meant.
+_B, _E, _THE = r"(?<![ء-ي])", r"(?![ء-ي])", r"[وف]?(?:[بك]?ال|لل)"
+_SPAN = r"(?:اسبوع|شهر|سنه|عام|جمعه|موسم|ويك\s?اند)"
+_WHICH = (r"(?:ده|دي|دا|هذا|هذه|هاد|هاي|هيدا|هيدي|الجايه?|اللي (?:ال)?جايه?|اللي فاتت?|القادمه?|المقبله?|الماضيه?|الفايته?|الحاليه?|الجديده?)")
+_DAYS = r"(?:سبت|احد|ثلاثاء|اربعاء|خميس|جمعه)"
+_LOOSE = r"(?:حد|اتنين|اثنين|تلات|اربع)"         # Sunday, Monday, Tuesday, Wednesday, or the limit, both, three, four
+_MONTH = (r"(?:يناير|فبراير|مارس|ابريل|مايو|يوني[وه]|يولي[وه]|اغسطس|سبتمبر|اكتوبر|نوفمبر|ديسمبر|شباط|اذار|نيسان|ايار|حزيران|تموز|اب|ايلول"
+          r"|(?:كانون|تشرين)(?: ال(?:اول|تاني|ثاني))?|محرم|صفر|رجب|شعبان|رمضان|شوال)")
+_DAY = r"(?:mon|tues|wednes|thurs|fri|satur|sun)day"
+_MONTH_EN = (r"(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\.?")
+_ARABIC = [
+    r"[وفبل]?(?:ال|ا|ل)?نها?رد[هاي]",
+    r"[وف]?(?:[بك]?ال|لل|ها?ل?|ل)ليل(?:ه|ادي)",
+    r"(?:بعد )?[وفبل]?بكر[ها]",
+    r"[وفبلك]?(?:اول )?(?:ا?مبارح|البارحه?|(?:ال)?امس(?! الحاجه))",
+    _THE + _SPAN + " " + _WHICH, r"(?:هذا|هذه|هاد|هاي|هيدا) ال" + _SPAN, r"[وفبل]?هال" + _SPAN,
+    r"[وفبل]?(?:اول|بدايه|منتصف|اخر|نهايه) ال(?:اسبوع|شهر|سنه|عام|موسم)",
+    r"(?<!كل )(?:يوم|ليله) ال(?:" + _DAYS + "|" + _LOOSE + ")(?: " + _WHICH + ")?",
+    r"(?<!كل )" + _THE + _DAYS + "(?: " + _WHICH + ")?",
+    _THE + _LOOSE + " (?:" + _WHICH + r"|الصبح|بالليل|الضهر|الظهر|العصر|المغرب|مساء|صباحا)",
+    r"(?<!\d)\d{1,2} ?(?:من )?" + _MONTH, r"(?:شهر|اول|بدايه|نص|منتصف|اخر|نهايه) " + _MONTH,
+    r"(?:يوم|لحد|لغايه|حتي|قبل|بتاريخ) \d{1,2} ?[/-] ?\d{1,2}(?:[/-]\d{2,4})?(?!\d)", r"(?<!\d)\d{1,2}[/-]\d{1,2}[/-]\d{4}(?!\d)",
+    r"[وف]?(?:فاضل(?:لك|لكم|ك|كم|نا)?|(?:ال)?متبقي|باقي|بقي|تبقي|ضايل|ضل) (?:\S+ ){0,2}?(?:يوم(?:ين)?|ايام|ساع(?:ه|ات|تين)|اسبوع(?:ين)?)",
+    r"اخر (?:يوم|ايام|ساعه|ساعات|اسبوع|فرصه)", r"(?:من|قبل) (?:يومين|كام يوم|كم يوم|اسبوع(?:ين)?)",
+    r"[وفبلك]?(?:رمضان|راس السنه|العام الجديد|(?:ال)?كريسماس|الجمعه البيض[اه]|بلاك فرايدي|شم النسيم|المولد|اليوم الوطني|يوم التاسيس|ليله القدر|عاشوراء)",
+    _THE + "عيد", r"[وفبلك]?عيد ال[ء-ي]+",
+]
+_TODAY = (r"(?<!في )(?<!كل )(?<!طول )(?<!نص )(?<!نصف )(?<!اخر )(?<!اول )(?<!بدايه )(?<!نهايه )(?<!خلال )(?<!مدار )(?<!وسط )(?<!باقي )(?<!نفس )"
+          r"[وف]?(?:[بك]?ال|لل|هال)يوم(?! (?:الاول|الثاني|التاني|الثالث|التالي|السابق|كلو?ه?|الواحد|نفسه|الكامل|الدراسي)(?![ء-ي]))")
+_OWN = {"gulf": [_TODAY, r"[وفبل]?(?:باجر|باكر)", r"(?:بعد )?[وفبل]?(?:غدا|ال?غد)"], "levant": [_TODAY],
+        "msa-white": [_TODAY, r"(?:بعد )?[وفبل]?(?:غدا|ال?غد)"]}
+_LATIN = [
+    r"today|tonight|tomorrow|yesterday", r"(?:this|next|last|coming) (?:week(?:end)?|month|year|season|" + _DAY + ")", r"(?<!every )" + _DAY,
+    _MONTH_EN + r" \d{1,2}(?:st|nd|rd|th)?", r"\d{1,2}(?:st|nd|rd|th)? (?:of )?" + _MONTH_EN, r"(?:until|till|by|on|before) \d{1,2}/\d{1,2}",
+    r"\d+ (?:day|hour|week)s? left", r"last (?:day|chance)",
+    r"new year(?:['’]s)?(?: eve)?|christmas|ramadan|eid|black friday|cyber monday|(?:mother|valentine)['’]?s day",
+]
+
+
+def folded(line):
+    """The text with one letter for each family, Western digits and single spaces, and where every letter of it stood."""
+    out, at = [], []
+    for i, ch in enumerate(line):
+        ch = " " if ch.isspace() else "" if text._SKEL_DROP.match(ch) else ch.translate(text._SKEL_MAP).translate(text._SKEL_DIGITS)
+        if ch and not (ch == " " and out[-1:] == [" "]):
+            out.append(ch)
+            at.append(i)
+    return "".join(out), at
+
+
+def day_words(line, dialect, *more):
+    """The words of one text that name a day, as they are written there."""
+    flat, at = folded(line)
+    spans = [m.span() for p in [*_ARABIC, *_OWN.get(dialect, []), *more] for m in re.finditer(_B + "(?:" + p + ")" + _E, flat)]
+    spans += [m.span() for p in _LATIN for m in re.finditer(r"\b(?:" + p + r")\b", flat, re.I)]
+    kept, end = [], 0
+    for start, stop in sorted(set(spans), key=lambda s: (s[0], -s[1])):
+        if start >= end:        # the longest one at each place
+            kept.append(" ".join(line[at[start]: at[stop - 1] + 1].split()))
+            end = stop
+    return list(dict.fromkeys(kept))
+
+
+def dated(spec, dialect, post, on, made):
+    """The texts of a post that name a day, when it goes out on another day than the one it was written for. A week knows that day, and the name of any
+    other post holds it. "goes" is the time its creator chose, when that is still to come."""
+    from spec_edit import words_of
+    stamp = re.fullmatch(r"post-(\d{4})(\d\d)(\d\d)-\d+", str(spec.get("id")))
+    made = made or "-".join(stamp.groups()) if made or stamp else None
+    file = post / "publish/handoff.json"
+    chosen = str(((paths.read_json(file).get("schedule") or {}) if file.is_file() else {}).get("at") or "")[:10]
+    goes = max(on, chosen)
+    year = [] if (made or "")[:4] == goes[:4] else [r"(?<!\d)20\d\d(?!\d)"]
+    rows = [{"field": name, "text": " ".join(qa.strip(words).split()), "words": day_words(qa.strip(words), dialect, *year)}
+            for name, (_, _, words) in words_of(spec).items()] if goes != made else []
+    return {"made": made, "goes": goes, "lines": [row for row in rows if row["words"]]}
 
 
 def evidence(spec, dialect, no_card):
@@ -269,6 +350,9 @@ def main(argv=None):
     parser.add_argument("--studio", help="Studio link, local .html path or file:// URL (defaults to spec.meta.studioUrl)")
     parser.add_argument("--no-card", action="store_true", help="Studio-only handoff, without local attachments or a publishing card")
     parser.add_argument("--sources", action="store_true", help="only the source of each figure and claim, and what came with one, for the page of a week")
+    parser.add_argument("--dated", action="store_true", help="only the texts that name a day (tonight, tomorrow, Sunday), for a post that goes out on another day than it was made for")
+    parser.add_argument("--on", metavar="YYYY-MM-DD", help="with --dated: the day it goes out (default: today)")
+    parser.add_argument("--made", metavar="YYYY-MM-DD", help="with --dated: the day it was made for (default: the date in the post's id)")
     parser.add_argument("--format", choices=("text", "json"), default="text")
     args = parser.parse_args(argv)
     try:
@@ -277,6 +361,10 @@ def main(argv=None):
             spec = paths.read_json(args.post / "spec.json")
             data = evidence(spec, publish.dialect_of(spec, brand), args.no_card)
             said = "\n".join([*data["sources"], *data["notes"]])
+        elif args.dated:
+            spec = paths.read_json(args.post / "spec.json")
+            data = dated(spec, publish.dialect_of(spec, brand), args.post, args.on or date.today().isoformat(), args.made)
+            said = "\n".join("%s: %s" % (row["field"], row["text"]) for row in data["lines"])
         else:
             data = compose(args.post, brand, args.studio, args.no_card)
             said = data["message"]

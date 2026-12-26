@@ -16,7 +16,7 @@
                                               there, or their words from the chat as JSON
   week.py budget --brand B [--day sun] WORDS  the same team_budget.py command on every open post: dispatch ROLE, round fix, clock wait
   week.py mark   --brand B (--slot ID | --day sun) --status scripted|designed|exported|posted [--studio-url URL]
-  week.py find   --brand B --day sun          the post of that day, and what publishing it needs
+  week.py find   --brand B --day sun          the post of that day, what publishing it needs, and its words about a day when it goes out on another
 
 T.json is {"slots": {"w5-1": TOPIC, "w5-2": null, "w5-3": "spare"}, "spare": TOPIC}. A TOPIC is {"title", "family", "hook" or "free",
 "others", "why" or "idea", "intent", "architecture", "cta"}: null drops the day, "spare" gives it the spare topic, and a day left out keeps
@@ -879,7 +879,7 @@ def waiting(week: Week) -> list[dict]:
 
 def cmd_find(week: Week, args) -> tuple[int, dict]:
     slot = by_day(week, args.day)
-    return 0, dict(shown(week, slot), **(R.ready(week, slot) if slot["status"] == "exported" else {}),
+    return 0, dict(shown(week, slot), **({**R.dated(week, slot), **R.ready(week, slot)} if slot["status"] == "exported" else {}),
                    waiting=[shown(week, s) for s in waiting(week) if s is not slot])
 
 

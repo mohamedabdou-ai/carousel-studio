@@ -295,6 +295,44 @@ class BoardTests(Post):
         self.check("team-budget")
 
 
+class DayWords(unittest.TestCase):
+    """The words that lean on a day. The list is read by the model, so a line too many costs little and a missed one goes out wrong."""
+    FOUND = {
+        "eg": [("تعالى النهارده وبكره كمان", ["النهارده", "وبكره"]), ("استناه لبكرة", ["لبكرة"]), ("إنهاردة آخر يوم", ["إنهاردة", "آخر يوم"]),
+               ("كان معانا امبارح", ["امبارح"]), ("العرض الأسبوع ده بس", ["الأسبوع ده"]), ("نتقابل الأسبوع اللي جاي", ["الأسبوع اللي جاي"]),
+               ("نفتح يوم الحد", ["يوم الحد"]), ("الاتنين الجاي عندنا مفاجأة", ["الاتنين الجاي"]), ("الخميس بالليل", ["الخميس"]),
+               ("من 28 ديسمبر لـ ٣ يناير", ["28 ديسمبر", "٣ يناير"]), ("لحد 5/1", ["لحد 5/1"]), ("فاضل ٣ أيام", ["فاضل ٣ أيام"]),
+               ("فاضلك يومين وتقفل", ["فاضلك يومين"]), ("جهّز بيتك لرمضان", ["لرمضان"]), ("السنة الجديدة تبدأ وكله قاعد", ["السنة الجديدة"]),
+               ("صلّحُه اللّيلة", ["اللّيلة"]), ("الشركة أعلنت من يومين", ["من يومين"]), ("الليلادي", ["الليلادي"])],
+        "gulf": [("تعال اليوم", ["اليوم"]), ("عرض هاليوم بس", ["هاليوم"]), ("باجر نفتح، وباكر نسكر", ["باجر", "وباكر"]), ("هالأسبوع غير", ["هالأسبوع"]),
+                 ("الأسبوع القادم", ["الأسبوع القادم"]), ("نشوفك هالليلة", ["هالليلة"]), ("أمس وصلت", ["أمس"]), ("اليوم الوطني", ["اليوم الوطني"])],
+        "levant": [("بكرا منفتح", ["بكرا"]), ("مبارح وصلت", ["مبارح"]), ("ضايل يومين", ["ضايل يومين"]), ("لحد 3 كانون الثاني", ["3 كانون الثاني"]),
+                   ("الجمعة الجاية", ["الجمعة الجاية"])],
+        "msa-white": [("ابدأ اليوم وليس غدًا", ["اليوم", "غدًا"]), ("هذا الأسبوع فقط", ["هذا الأسبوع"]), ("ينتهي في نهاية الشهر", ["نهاية الشهر"]),
+                      ("يوم الثلاثاء المقبل", ["يوم الثلاثاء المقبل"]), ("بقي ٤٨ ساعة", ["بقي ٤٨ ساعة"])],
+        "en": [("Do it tonight, not tomorrow", ["tonight", "tomorrow"]), ("Next week we open", ["Next week"]), ("See you Sunday", ["Sunday"]),
+               ("Until 5 January", ["5 January"]), ("Dec 28 is the last day", ["Dec 28", "last day"]), ("2 days left", ["2 days left"])],
+    }
+    CALM = {
+        "eg": ["اغسلها كل يوم", "كل جمعة وكل خميس", "حط الاتنين جنب بعض", "ده الحد المسموح", "مرتين في اليوم", "اليوم كله قدامك", "بعد يومين الغرا ينشف",
+               "35 جنيه و1/2 كيلو", "بكرات خيط", "عيد ميلاد ابنك", "غدا سريع في ربع ساعة", "رف 28 سم", "ما تفضلش واقف", "مارس الرياضة", "الأيام دي زحمة"],
+        "gulf": ["مرتين في اليوم", "نرسلها في نفس اليوم", "نحمص ونرسل بنفس اليوم", "طول اليوم", "كل يوم", "آخر اليوم", "اليوم الأول من الرجيم"],
+        "levant": ["كل يوم", "نص اليوم"], "msa-white": ["في اليوم الواحد", "كل يوم", "تناول الغداء مبكرًا"],
+        "en": ["Every day counts", "You may march on", "A daily habit", "Monthly plan"],
+    }
+
+    def test_the_usual_words_in_every_dialect(self):
+        delivery = support.load_module(support.SKILLS / "carousel-create/scripts/delivery.py", "day_words")
+        for dialect, rows in self.FOUND.items():
+            for text, words in rows:
+                with self.subTest(dialect=dialect, text=text):
+                    self.assertEqual(delivery.day_words(text, dialect), words)
+        for dialect, rows in self.CALM.items():
+            for text in rows:
+                with self.subTest(dialect=dialect, text=text):
+                    self.assertEqual(delivery.day_words(text, dialect), [])
+
+
 class DeliveryTests(Post):
     def setUp(self):
         super().setUp()
@@ -574,6 +612,33 @@ class DeliveryTests(Post):
         self.spec.pop("claims")
         save(self.file, self.spec)
         self.assertEqual(json.loads(invoke(self.delivery.main, self.args[:4] + ["--sources", "--format", "json"])[1]), {"sources": [], "notes": []})
+
+    def test_a_post_that_goes_out_on_another_day_lists_its_words_about_a_day(self):
+        """What a reader meets on the day it goes out: today's words of a post written for another one. Made for that day, it lists nothing."""
+        self.spec["slides"][0]["headline"] = "كرسيك بيتهز؟\n==صلّحه الليلة=="
+        self.spec["slides"][3]["body"] = "العرض لحد يوم الجمعة"
+        self.spec["slides"][2]["title"] = "أحسن ملف في 2026"
+        self.spec["captionPack"]["cta"] = "فاضل يومين على رأس السنة"
+        save(self.file, self.spec)
+        def dated(*more):
+            rc, raw = invoke(self.delivery.main, self.args[:4] + ["--dated", "--format", "json", *more])
+            self.assertEqual(rc, 0, raw)
+            return json.loads(raw)
+        self.assertEqual(dated("--on", "2026-12-23"), {"made": "2026-12-23", "goes": "2026-12-23", "lines": []})
+        got = dated("--on", "2026-12-26")
+        self.assertEqual((got["made"], got["goes"]), ("2026-12-23", "2026-12-26"))
+        self.assertEqual([(r["field"], r["words"]) for r in got["lines"]],
+                         [("s01.headline", ["الليلة"]), ("s04.body", ["يوم الجمعة"]), ("caption.cta", ["فاضل يومين", "رأس السنة"])])
+        self.assertEqual(got["lines"][1]["text"], "العرض لحد يوم الجمعة")
+        save(self.post / "publish/handoff.json", {"schedule": {"mode": "scheduled", "at": "2026-12-28T20:30:00+02:00", "timezone": "Africa/Cairo"}})
+        self.assertEqual(dated("--on", "2026-12-26")["goes"], "2026-12-28", "a time they chose counts")
+        self.assertEqual(dated("--on", "2026-12-30")["goes"], "2026-12-30", "one that is over does not")
+        self.assertEqual([r["words"] for r in dated("--on", "2027-01-02")["lines"] if r["field"] == "s03.title"], [["2026"]], "a year counts once it has turned")
+        self.assertIn("s04.body: العرض لحد يوم الجمعة", invoke(self.delivery.main, self.args[:4] + ["--dated", "--on", "2026-12-30"])[1])
+        self.spec["id"] = "autumn"
+        save(self.file, self.spec)
+        got = dated("--on", "2026-12-26")
+        self.assertEqual((got["made"], [r["field"] for r in got["lines"]]), (None, ["s01.headline", "s03.title", "s04.body", "caption.cta"]), "its day is not known: read all")
 
     def test_no_card_file_no_draft_no_motion_and_mixed_names(self):
         self.spec["locale"]["digits"] = "arabic-indic"
