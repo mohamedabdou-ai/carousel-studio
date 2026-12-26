@@ -47,6 +47,7 @@ All notable changes to Carousel Studio (كاروسيل ستوديو) are recorde
 - In a look of your own, a chat page fills its room and the last request stays inside its card.
 - A slide's own caption that repeats its slide follows the new words.
 - On the pages, a handle keeps its @ in front inside Arabic text, and a Latin hashtag its #.
+- A Studio page built with the fonts of its own look only (`--fonts current`) opens also when another look cannot carry the cover's movement.
 
 ### Under the hood
 

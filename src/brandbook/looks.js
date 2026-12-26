@@ -93,7 +93,8 @@ function lookPreviewSpec(spec, entry, brand) {
 function specWithLook(spec, style, brand) {
   var next = Object.assign({}, spec, { style: style }), motion = next.cover?.motion;
   var preset = presetBase(style.presetId), rules = CS.motion?.presenter;
-  if (motion?.recipe && rules?.excluded(motion.recipe, preset) && CS.core.compose.presenterCover(next, brand)) {
+  if (motion?.recipe && rules?.excluded(motion.recipe, preset) &&
+      guard("look.presenter", function () { return CS.core.compose.presenterCover(next, brand); }, false)) {     // a page may carry the fonts of its own look only
     var recipe = rules.defaultRecipe(preset);
     next.cover = Object.assign({}, next.cover, { motion: Object.assign({}, motion, { recipe: recipe, feel: CS.motion.recipes[recipe].feel }) });
   }

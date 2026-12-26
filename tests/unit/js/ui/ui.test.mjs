@@ -1129,6 +1129,15 @@ test("a look preview shows the creator's own cover in that look, the personal on
   assert.deepEqual(strip(E.lookPreviewSpec(spec, personal).style), { presetId: "poster@1.0", metaLabel: "م", overrides: { "roles.accent": "#E2620E" } });
 });
 
+test("a look whose fonts this page does not carry keeps its card, and the page still opens", () => {
+  const { CS } = loadChunks({ console: { error() {}, warn() {}, log() {} } });   // a page built with one look's fonts (build_studio.py --fonts current)
+  CS.motion = { presenter: { excluded: () => true, defaultRecipe: () => "breathe" }, recipes: { breathe: { feel: "calm" } } };
+  CS.core.compose = { presenterCover() { throw new CS.CSError("E_FONT_MISSING", 'The font "inter" is not in the font registry.'); } };
+  const spec = { ...specWith("creator"), cover: { motion: { recipe: "stamp" } } };
+  const shown = CS.ui._pure.lookPreviewSpec(spec, { id: "presence", kind: "preset", presetId: "presence" }, null);
+  assert.deepEqual([shown.style.presetId, shown.cover.motion.recipe], ["presence@1.0", "stamp"]);
+});
+
 const hookSpec = () => ({
   slides: [{ id: "s01", type: "cover", headline: "قديم ==مهم==", sub: "فرعي", kicker: "تمهيد", variant: "top" }, { id: "s02", type: "item", title: "ب" }],
   hook: {
