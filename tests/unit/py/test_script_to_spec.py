@@ -275,6 +275,15 @@ reports.example
         rendered = " ".join(last.get(k, "") for k in ("title", "body")) + " " + last["cta"]["text"]
         self.assertEqual(" ".join(rendered.split()), " ".join(closing.split()))
 
+    def test_the_name_of_the_last_slide_is_not_on_it_when_the_team_wrote_the_words(self):
+        """A real week closed both its posts with «الخاتمة: …»: the writer named the slide the way «سلايد 1 — الغلاف» does, and followers read it."""
+        text = "سلايد 1 — الغلاف\nنرتب اليوم\nسلايد 2 — التفاصيل\nخطوة بسيطة.\nسلايد 3 — %s\nاحفظ البوست."
+        last = lambda heading, **options: self.parse(text % heading, **options)[0]["slides"][-1]["title"]
+        for heading in ("الخاتمة: كيكتك توصلك بدون لخبطة", "القفلة: كيكتك توصلك بدون لخبطة", "CTA: كيكتك توصلك بدون لخبطة", "كيكتك توصلك بدون لخبطة"):
+            self.assertEqual(last(heading, team_mode="fast"), "كيكتك توصلك بدون لخبطة", heading)
+        self.assertEqual(last("الخاتمة: كيكتك توصلك"), "الخاتمة: كيكتك توصلك", "a creator's own script says what it says")
+        self.assertEqual(last("الخطوة الأخيرة: كيكتك توصلك", team_mode="fast"), "الخطوة الأخيرة: كيكتك توصلك")
+
     def test_a_linked_slide_keeps_its_source_on_every_continuation(self):
         spec, _ = self.parse("1. غلاف\nتقرير الورشة\n2. النتيجة\nالزيادة 27%.\n\n" + " ".join(["جملة بها تفاصيل كثيرة عن النتيجة." for _ in range(7)]) +
                              " [التقرير](https://notes.example/result?utm_campaign=chat)\n3. احفظ التقرير.")
@@ -906,6 +915,29 @@ class RebuildAndStandingAnswersTests(unittest.TestCase):
                 slide = json.loads((root / "spec.json").read_text(encoding="utf-8"))["slides"][1]
                 self.assertEqual((slide["headline"], slide.get("title"), slide.get("body")), ("رتّب الأدوات", None, None), "time %d" % (round_ + 1))
                 self.run_step1(root)
+
+    def test_a_script_with_a_slide_less_is_written_again_with_the_drawings_of_the_others(self):
+        """«unknown slide s06»: what stood on the slide that is gone was put back on a post that no longer has it."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            spec_file, fill = root / "spec.json", root / "fill.json"
+            script = lambda n: "سلايد 1 — الغلاف\nنظّم شغلك\n" + "".join("\nسلايد %d — عنوان %s\nكلام قصير هنا\n" % (i, w) for i, w in
+                                                                      zip(range(2, n), ("واحد", "اتنين", "تلاتة", "أربعة"))) + "\nسلايد %d — ابدأ\nاحفظ البوست.\n" % n
+
+            def write(n, *icons):
+                (root / "script.md").write_text(script(n), encoding="utf-8")
+                edits = {"s%02d" % i: {"visual": {"anchor": {"kind": "icon", "icon": icon}}} for i, icon in enumerate(icons, 2)}
+                fill.write_text(json.dumps({"perSlide": ["ا"] * n, "alt": ["وصف"] * n, "edits": edits}, ensure_ascii=False), encoding="utf-8")
+                for step in (["--script", root / "script.md", "--out", root, "--team-mode", "fast"], ["--spec", spec_file, "--fill", fill]):
+                    done = subprocess.run([sys.executable, str(SCRIPT), *map(str, step)], capture_output=True, text=True, encoding="utf-8", env=ENV)
+                    self.assertIn(done.returncode, (0, 1, 2), done.stdout + done.stderr)
+                spec = json.loads(spec_file.read_text(encoding="utf-8"))
+                self.assertEqual((len(spec["captionPack"]["alt"]), [s["type"] for s in spec["slides"]][-2:]), (n, ["item", "cta"]))
+                return [((s.get("visual") or {}).get("anchor") or {}).get("icon") for s in spec["slides"][1:]]
+
+            for n, icons in ((6, ("cake", "cookie", "coffee", "house", "bookmark")), (5, ("cake", "cookie", "coffee", "bookmark")),
+                             (6, ("cake", "cookie", "coffee", "house", "bookmark"))):
+                self.assertEqual(write(n, *icons), list(icons), "%d slides" % n)
 
     def test_a_drawing_the_fill_names_later_replaces_the_one_a_tool_guessed(self):
         """The look puts a guessed icon on the cover, the next rebuild records it, and the icon named in the fill after that was ignored without a word."""

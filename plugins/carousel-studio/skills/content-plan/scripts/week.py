@@ -993,6 +993,18 @@ def outcome(posts: list[dict], **more) -> tuple[int, dict]:
     return int(any("problems" in row for row in posts)), dict(posts=posts, **{k: v for k, v in more.items() if v})
 
 
+def start_over(week: Week, slot: dict) -> bool:
+    """The words have other slides now, and what was done on the first ones does not fit them. Until somebody saw the post nothing on it is the
+    creator's but a photo: it is made anew. What an earlier start left behind keeps its place under a number."""
+    spec = week.post(slot) / "spec.json"
+    if R.Review.of(week, slot) or any(a.get("tool") != "drawing" for a in paths.read_json(spec).get("assets") or []):
+        return False
+    kept = spec.with_name("spec.edits.json.bak")
+    if kept.exists():
+        kept.rename(next(f for f in (spec.with_name(f"spec.edits.{n}.json.bak") for n in range(2, 1000)) if not f.exists()))
+    return True
+
+
 def write_post(week: Week, slot: dict, style: str | None) -> list[str]:
     """One post's words, from script.md and fill.json to its spec, with the headline the creator approved. What is wrong comes back."""
     folder = week.post(slot)
@@ -1006,6 +1018,8 @@ def write_post(week: Week, slot: dict, style: str | None) -> list[str]:
         for step in (["--script", script, "--out", folder, "--team-mode", "fast", "--lane", LANE, *shape, "--intent", slot["intent"],
                       *(["--style", style] if style else [])], ["--spec", spec, "--fill", fill]):
             code, out, why = week.tool("carousel-create", "script_to_spec", *step, "--brand", week.file)
+            if "slide structure" in why and start_over(week, slot):
+                code, out, why = week.tool("carousel-create", "script_to_spec", *step, "--discard-edits", "--brand", week.file)
             if not out:
                 return [why or f"script_to_spec.py ended with {code}"]
     post = paths.read_json(spec)
@@ -1077,8 +1091,13 @@ def dress(week: Week, slot: dict, row: dict, look: list, before: str | None) -> 
             row["problems"].append("the look: " + str(out.get("detail") or out.get("message") or why))
         row["toDraw"] = [p["id"] for p in out.get("pages") or [] if p.get("status") == "needs-design"]
         wanted = {i: (v.get("anchor") or {}).get("icon") for i, v in written.items()}
-        row["guessed"] = [f"{'.'.join(filter(None, (g['id'], g.get('at'))))} «{beside(slides[g['id']], g.get('at'))}»: {g['icon']}"
-                          + (f", there is no icon {wanted[g['id']]}" if wanted.get(g["id"]) and not g.get("at") else "") for g in out.get("guessed") or []]
+        row["guessed"], taken = [], {icon: i for i, icon in wanted.items() if icon}      # the icons of the post, each with its first place
+        for g in out.get("guessed") or []:
+            place = ".".join(filter(None, (g["id"], g.get("at"))))
+            again = "" if slides[g["id"]].get("type") == "cover" else taken.setdefault(g["icon"], place)
+            row["guessed"].append(f"{place} «{beside(slides[g['id']], g.get('at'))}»: {g['icon']}"
+                                  + (f", there is no icon {wanted[g['id']]}" if wanted.get(g["id"]) and not g.get("at") else "")
+                                  + (f", as on {again}" if again not in ("", place) else ""))
     else:
         row["toDraw"] = [i for i in ids if i != row["signature"] and i not in photos]
     return row["signature"]

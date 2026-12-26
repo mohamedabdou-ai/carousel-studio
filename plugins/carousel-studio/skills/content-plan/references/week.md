@@ -1,6 +1,6 @@
 # A week of posts from one message
 
-The creator sends one message and gets a finished week. They meet you three times: they approve the topics once, review every post on one page, and say «انشر» with a post's day. Between those moments work silently: no other question, no other stop, nothing about usage, limits or how long it takes.
+The creator sends one message and gets a finished week. They meet you three times: they approve the topics once, review every post on one page, and say «انشر» with a post's day. Between those moments work silently: no other question, no other stop, nothing about usage, limits or how long it takes. A line you do write there is in their dialect too, and says what they get: no records, builds or agents.
 
 `WEEK` is `python <skill>/scripts/week.py`; every command takes `--brand BFILE`, the brand's brand.json. C, D, B and P are the `scripts` folders of carousel-create, carousel-design, brand-setup and arabic-proofread, L the dialect, S the brand's slug (for a new brand its handle in Latin letters and hyphens), W one post's folder (`post` in what the commands print) and F its spec.json. Exit 1 lists `problems` by post: correct them and run the same command again. `card` and `say` are written in the creator's dialect: send them as they are.
 
@@ -48,13 +48,14 @@ Read once: section 3 of carousel-create's `references/one-message.md` (the pages
 - Under «Slide 1 — الغلاف» the approved headline stands alone, word for word; a line break and ==one mark== are yours. Then an empty line, then the line under it.
 - Slide 2 and the closing slide hold at most 12 words in all. The closing title is what they gain, and the ask stands alone in the line under it.
 - One inner slide has only a title and a body: it is the one drawn by hand for this post. Every other inner slide is a page of the table, and no slide repeats the kind of the one before it.
+- Lines under one another in script.md become one sentence on the slide: two things side by side are a `sides` page, and several of a kind a list.
 - The posts are read one after another: no two share an opening, a joke, a closing line or the first line of the caption.
 - A number, a date or a comparison comes from a page you opened or from the creator's own words. Else write without it.
 - No hooks.json: the headlines were checked with the topics. In fill.json every `value` is text in quotes, and in a list it holds at most 12 characters.
 
 A brand without a saved look that sent a logo, a photo or colours: before the first build, `python D/identity.py propose --slug S --count 1 --out W/look` with `--logo FILE`, `--photo FILE --photo-kind person` or `object`, `--colors "#0F4C5C,#E36414"` for what they sent, where W is the week's first post. The whole week wears it. A refusal names what is missing: a smaller copy of the picture, or `--colors` as you see them in the logo.
 
-`WEEK build` (`--style NAME` only for a look they named). `problems` stop a post and `fix` is worth a change. `guessed` are icons the words chose, at the slide or the side it names: look at each beside its words, and in `edits` name a better one from `icon_search.py` (`visual.anchor`: `icon`, or `icons` for the two sides) or say `{"kind": "none"}`. Correct script.md or fill.json and build again. When the words are final, bind what you took from a page: `python C/spec_edit.py claim list --spec F`, then `python C/spec_edit.py claim source ID --spec F --type third-party --url URL --title NAME --quote SENTENCE --page-date DATE`; for the creator's own words `python C/spec_edit.py claim attest ID --spec F --creator --words EXACT`.
+`WEEK build` (`--style NAME` only for a look they named). `problems` stop a post and `fix` is worth a change. `guessed` are icons the words chose, at the slide or the side it names: look at each beside its words, and in `edits` name a better one from `icon_search.py` (`visual.anchor`: `icon`, or `icons` for the two sides) or say `{"kind": "none"}`. `as on s02` is the same icon twice in one post: name another. Correct script.md or fill.json and build again. When the words are final, bind what you took from a page: `python C/spec_edit.py claim list --spec F`, then `python C/spec_edit.py claim source ID --spec F --type third-party --url URL --title NAME --quote SENTENCE --page-date DATE`; for the creator's own words `python C/spec_edit.py claim attest ID --spec F --creator --words EXACT`.
 
 ## 4. One proofread, then the pictures
 

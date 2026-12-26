@@ -72,7 +72,9 @@ COVER_WORD = r"(?:الغلاف|غلاف|الكوفر|كوفر|الكافر|كا�
 COVER_ROLE = rf"(?:{COVER_WORD}|الهوك|هوك|البداية|hook|intro)"
 COVER_LABEL = re.compile(COVER_ROLE + r"\s*[:：.\-–—]?", re.IGNORECASE)
 COVER_PREFIX = re.compile(rf"^(?:{COVER_WORD}|[0-9٠-٩]{{1,2}}\s*\.\s*{COVER_ROLE})\s*[:：]\s*", re.IGNORECASE)
-END_LABEL = re.compile(r"^(?:(?:الـ|ال)?\s*CTA|call\s+to\s+action|الخاتمة|الختام|القفلة|السلايد الأخير|السلايد الاخير|الأخير|outro)\s*[:.\-–—]?$", re.IGNORECASE)
+END_ROLE = r"(?:(?:الـ|ال)?\s*CTA|call\s+to\s+action|الخاتمة|الختام|القفلة|السلايد الأخير|السلايد الاخير|الأخير|outro)"
+END_LABEL = re.compile(rf"^{END_ROLE}\s*[:.\-–—]?$", re.IGNORECASE)
+END_PREFIX = re.compile(rf"^{END_ROLE}\s*[:：]\s*(?=\S)", re.IGNORECASE)
 CAPTION_LABEL = re.compile(r"^\s*(?:#{1,6}\s*)?(?:\*\*|__)?\s*(?:caption|الكابشن|كابشن)\s*[:：]?\s*(?:\*\*|__)?\s*$", re.IGNORECASE)
 EMOJI = re.compile("[\U0001F000-\U0001FAFF☀-➿⬀-⯿⌚⌛⏩-⏺️‍⃣]")
 EMOJI_LEAD = re.compile(r"^\s*(?:\*\*|__)?\s*(?:" + EMOJI.pattern + ")")  # «🎮 الألعاب: …» marks a list item
@@ -722,6 +724,10 @@ def make_spec(args, raw: str, brand: dict) -> tuple[dict, list]:
     raw_sections = split_sections(raw, notes)
     sections = [parse_section(s, digits, removed, i == 0, 0 < i < len(raw_sections) - 1) for i, s in enumerate(raw_sections)]
     sections = [s for s in sections if s["head"] or s["paras"] or s["bullets"]]
+    role = END_PREFIX.match(sections[-1]["head"] or "") if sections and getattr(args, "team_mode", None) else None      # a creator's own script keeps every word
+    if role:
+        sections[-1]["head"] = sections[-1]["head"][role.end():]
+        notes.append("last slide: «%s» names the slide and is left out: its title is only what a follower reads" % role[0].strip())
     for section in sections:
         notes.extend("source mention (not verified): %s; supply a reference with spec_edit.py source add" % s for s in section.get("mentions", []))
     if len(sections) < 2:
@@ -1273,8 +1279,10 @@ def capture_design(previous: dict, fresh: dict, record: dict, explicit_style: bo
     first = previous["slides"][0]["id"]
     if record.get("coverArt") and live["slides"].get(first, {}).get("visual") == record["coverArt"]:
         live["slides"][first]["visual"] = then["slides"].get(first, {}).get("visual")
-    change = {"post": {}, "slides": {}}
+    change, here = {"post": {}, "slides": {}}, {s["id"] for s in fresh["slides"]}
     for sid, row in live["slides"].items():
+        if sid not in here:     # the script has a slide less now, and what stood on that one went with it
+            continue
         old, diff = then["slides"].get(sid, {}), {}
         for key in sorted(row.keys() | old.keys()):
             if row.get(key) != old.get(key):

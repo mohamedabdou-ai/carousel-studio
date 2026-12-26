@@ -964,6 +964,26 @@ class TeamEditTests(unittest.TestCase):
         self.parse()    # a rebuild replays the edits
         self.assertEqual(self.read()["slides"][2]["title"], "نتيجة تانية")
 
+    def test_a_line_break_the_editor_adds_is_no_slash_on_the_slide(self):
+        """The copy file shows a line break as " / ". One the editor added where the slide had none stood on it as a slash."""
+        file = self.root / "fixes.json"
+
+        def correct(field, words):
+            now = {r["field"]: r["text"] for r in json.loads(self.edit("proof", "--format", "json").stdout)["fields"]}[field]
+            file.write_text(json.dumps([{"field": field, "from": now, "to": words}], ensure_ascii=False), encoding="utf-8")
+            self.edit("proof", "--file", str(file))
+            return next(s for s in self.read()["slides"] if s["id"] == field[:3])["body"].replace("\u00a0", " ")
+
+        self.assertEqual(correct("s02.body", "الكيك: يتقطع ويتوزع / الكوكيز: خفيفة"), "الكيك: يتقطع ويتوزع\nالكوكيز: خفيفة")
+        self.assertEqual(correct("s02.body", "الكيك: يتقطع / الكوكيز: خفيفة جدًا"), "الكيك: يتقطع\nالكوكيز: خفيفة جدًا")
+        self.assertEqual(correct("s02.body", "الكيك: يتقطع الكوكيز: خفيفة جدًا"), "الكيك: يتقطع\nالكوكيز: خفيفة جدًا", "one the editor lost stays")
+        self.assertEqual(correct("s02.body", "كيك وكوكيز، ولكل واحد وقته"), "كيك وكوكيز، ولكل واحد وقته")
+        self.assertEqual(correct("s02.body", "كيك وكوكيز، / ولكل واحد وقته"), "كيك وكوكيز،\nولكل واحد وقته", "nothing but a break")
+        patch = self.root / "patch.json"
+        patch.write_text(json.dumps({"slides": {"s03": {"body": "السرعة 3 متر / ثانية"}}}, ensure_ascii=False), encoding="utf-8")
+        self.edit("apply", "--file", str(patch))
+        self.assertEqual(correct("s03.body", "السرعة 4 متر / ثانية"), "السرعة 4 متر / ثانية", "a slash that was there is a slash")
+
     def test_a_slides_own_caption_follows_its_words(self):
         file, spec = self.root / "change.json", self.read()
         send = lambda slides: file.write_text(json.dumps({"slides": slides}, ensure_ascii=False), encoding="utf-8") and \

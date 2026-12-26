@@ -13,7 +13,7 @@ Use this for a finished script: numbered slides, sections split by `---`, «ده
 احفظ البوست للمرة الجاية
 ```
 
-After the slide number, a role word alone («الغلاف», «الخاتمة») names the slide and is dropped. On the cover, «الغلاف:» before the words is dropped too («سلايد 1 — الغلاف: فين آخر نسخة؟» gives the headline «فين آخر نسخة؟»). Any other heading text is the slide's title, like «التاريخ في اسم الملف» above. On a later slide, a prefix such as «الخاتمة: احفظ البوست» stays slide text.
+After the slide number, a role word alone («الغلاف», «الخاتمة») names the slide and is dropped. On the cover, «الغلاف:» before the words is dropped too («سلايد 1 — الغلاف: فين آخر نسخة؟» gives the headline «فين آخر نسخة؟»). Any other heading text is the slide's title, like «التاريخ في اسم الملف» above. On a later slide, a prefix such as «الخاتمة: احفظ البوست» stays slide text; only in a script the team wrote is it dropped from the last one.
 
 ## Steps
 1. **Brand.** Find `brand.json` (`brand-lookup.md`). Take dialect/digits, memory, the fixed look and `ext.publishRoute` (legacy `ext.publish`). Keep the creator's hook. Ready scripts from the creator may have 2 to 10 slides including the cover, the QA hard minimum; 4 to 6 is complete. Team-written guided/fast carousels require 4 to 10. Below 4 stays a QA FIX, never a board error. Never pad or drop their words to reach a count; offer a split/merge when required.

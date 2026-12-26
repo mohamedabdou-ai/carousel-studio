@@ -791,10 +791,11 @@ def corrections(args, spec):
         sid, path, now = words.get(row["field"]) or (None, None, None)
         value = cstext.convert_digits(row["to"].strip(), spec["locale"]["digits"])
         breaks = re.findall(r"\s*\n\s*", now or "")      # an empty line between two paragraphs stays one
-        value = re.sub(r" / ", lambda _: breaks.pop(0) if breaks else "\n", value) if breaks else value
+        if breaks or " / " not in (now or ""):      # one that is among the words themselves stays a slash
+            value = re.sub(r" / ", lambda _: breaks.pop(0) if breaks else "\n", value)
         if now is None:
             wrong.append("%s: no such field" % row["field"])
-        elif same(now, value):
+        elif same(now, value) and value.count("\n") <= now.count("\n"):
             continue
         elif not same(now, row["from"]):
             wrong.append("%s: the words there now are «%s»" % (row["field"], lane.one_line(now)))

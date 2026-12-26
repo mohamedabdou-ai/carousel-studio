@@ -829,6 +829,41 @@ class Making(Posts):
         self.assertEqual(self.call("build")[0], 0)
         self.assertEqual(self.calls("script_to_spec"), [], "words that did not change are not imported again")
 
+    def test_words_with_other_slides_start_the_post_over_until_somebody_saw_it(self):
+        """A real week lost five turns here: Sunday was written again a slide shorter, and the record of its first build refused it, twice."""
+        self.built()
+        script, folder = self.folders[0] / "script.md", self.folders[0]
+        record, write = folder / "spec.edits.json", self.write
+        os.utime(script, (4e9, 4e9))        # newer than the post, whenever that was made
+
+        def refuse(words):
+            if "--script" in words and str(folder) in words and "--discard-edits" not in words:
+                return 75, {}, "cs-error: E_CONFLICT: the saved edits belong to a different post or slide structure; use …"
+            return write(words)
+
+        self.answers["script_to_spec"] = refuse
+        for again in (1, 2):    # the tool keeps the edits it leaves behind, and never writes over a file it kept before
+            self.put(record.with_name("spec.edits.json.bak"), {"kept": again})
+            self.ran.clear()
+            code, got, _ = self.call("build")
+            self.assertEqual((code, got["posts"][0].get("problems")), (0, None), got)
+            self.assertEqual(["--discard-edits" in w for w in self.calls("script_to_spec", "--script")], [False, True])
+        kept = sorted((f.name, json.loads(f.read_text(encoding="utf-8"))["kept"]) for f in folder.glob("spec.edits*.bak"))
+        self.assertEqual(kept, [("spec.edits.2.json.bak", 1), ("spec.edits.3.json.bak", 2)])
+
+        def refused(why):
+            self.ran.clear()
+            code, got, _ = self.call("build")
+            self.assertEqual((code, "slide structure" in got["posts"][0]["problems"][0]), (1, True), why)
+            self.assertEqual(self.calls("script_to_spec", "--discard-edits"), [], why)
+
+        spec = self.spec(0)
+        self.put(folder / "spec.json", {**spec, "assets": [{"id": "photo-1", "tool": "photo"}]})
+        refused("a photo of the creator's is on it")
+        self.put(folder / "spec.json", {**spec, "assets": [{"id": "draw-1", "tool": "drawing"}]})
+        self.put(folder.parent / "week-20261227" / "page.json", {"week": "2026-12-27", "to": "2027-01-02", "rounds": [{"posts": {self.slots[0]: {"id": folder.name}}}]})
+        refused("the creator saw it on the page")
+
     def test_a_creator_without_a_look_gets_one_look_for_the_whole_week(self):
         def identity(words):
             if words[0] == "propose":
@@ -1124,6 +1159,14 @@ class Making(Posts):
         self.assertEqual(self.call("build", "--day", "sun")[1]["posts"][0]["guessed"],
                          ["s02 «قصّ الورقة»: scissors, there is no icon hammer", "s03.sides.1 «الكرسي بيميل»: mail", "s04.items.0 «اطحنه»: clock", "s05.bullets.1 «كيس الدقيق»: wheat"],
                          "the words it stands beside")
+
+    def test_the_same_icon_twice_in_one_post_is_named(self):
+        """A real post had the same cake on two of its slides, and the one who made it told the creator instead of choosing another."""
+        icons = [{"id": "s01", "icon": "cake"}, {"id": "s02", "icon": "cake"}, {"id": "s04", "icon": "clock"}, {"id": "s05", "icon": "cake"}]
+        self.answers["identity"] = lambda words: (0, {"pages": [], "guessed": icons}, "")
+        self.put(self.folders[0] / "fill.json", {"edits": {"s03": {"visual": {"anchor": {"kind": "icon", "icon": "clock"}}}}})
+        said = [g.partition("»: ")[2] for g in self.call("build", "--day", "sun")[1]["posts"][0]["guessed"]]
+        self.assertEqual(said, ["cake", "cake", "clock, as on s03", "cake, as on s02"], "the cover gets a drawing of its own")
 
     def test_the_editor_reads_the_whole_week_on_one_page(self):
         self.assertEqual(self.call("brief", "editor")[0], 1, "there are no words yet")
