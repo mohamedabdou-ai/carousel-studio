@@ -371,7 +371,7 @@ def one_line(s: str) -> str:
 
 # ---------------------------------------------------------------- building
 
-def build_slides(sections: list[dict], split2: bool, notes: list, split_more: bool = True, english: bool = False, split_cover: bool = True) -> list[dict]:
+def build_slides(sections: list[dict], split2: bool, notes: list, split_more: bool = True, english: bool = False, split_cover: bool = True, team: bool = False) -> list[dict]:
     slides = []
     limit = max_slides()
     cover = sections[0]
@@ -407,7 +407,7 @@ def build_slides(sections: list[dict], split2: bool, notes: list, split_more: bo
     for sec in middle:
         slides.append(content_slide(sec))
     if last is not None:
-        closing = closing_slides(last, limit - len(slides), split_more, notes, english)
+        closing = closing_slides(last, limit - len(slides), split_more, notes, english, team)
         for slide in closing:
             slide["_sources"] = last.get("sources", [])
         slides.extend(closing)
@@ -458,16 +458,20 @@ def build_slides(sections: list[dict], split2: bool, notes: list, split_more: bo
     return [dict([("id", s["id"]), ("n", s["n"])] + [(k, v) for k, v in s.items() if k not in ("id", "n")]) for s in slides]
 
 
-def closing_slides(section: dict, available: int, may_split: bool, notes: list, english: bool = False) -> list[dict]:
-    """Map the ending in its reading order: title, optional body, then the creator's action lines. Never add copy."""
+def closing_slides(section: dict, available: int, may_split: bool, notes: list, english: bool = False, team: bool = False) -> list[dict]:
+    """Map the ending in its reading order: title, optional body, then the creator's action lines. Never add copy. The team writes a title and the ask
+    under it, so its first line is the title also when that one asks for something."""
     blocks = section.get("ordered") or [("para", p) for p in section["paras"]] + [("bullet", b) for b in section["bullets"]]
     lines = ([section["head"]] if section["head"] else []) + [l for _, block in blocks for l in block.split("\n") if l.strip()]
-    action = next((i for i, line in enumerate(lines) if any(re.match(r"^(?:و|ف)?(?:" + rx + r")", line, re.IGNORECASE)
-                  for _, rx in CTA_KINDS) and not line.lstrip().startswith(("«", '"'))), None)
+    asks = [i for i, line in enumerate(lines) if any(re.match(r"^(?:و|ف)?(?:" + rx + r")", line, re.IGNORECASE)
+            for _, rx in CTA_KINDS) and not line.lstrip().startswith(("«", '"'))]
     missing = "last slide: no explicit call to action found; offer the creator one closing line (save, send, question, keyword-dm or follow). Never invent it. On «زي ما هو», record it with spec_edit.py cta --keep; C4.count stays open unless the shared gate permits an override"
-    if action is None:
+    if not asks:
         notes.append(missing)
         return [content_slide(section)]
+    action = asks[0]
+    if team and not action and len(lines) > 1:
+        action = asks[1] if len(asks) > 1 else 1
     before, after = lines[:action], lines[action:]
     out = []
     # A question after the information can open a separate closing tile, but never beyond the post's budget.
@@ -488,7 +492,7 @@ def closing_slides(section: dict, available: int, may_split: bool, notes: list, 
     if len(text) > 160:
         notes.append("last slide: the action is longer than the CTA field; offer one shorter closing line, never truncate it")
         return [content_slide(section)]
-    kinds = list(dict.fromkeys(k for line in lines[action:] for k in cta_kinds(line)))
+    kinds = list(dict.fromkeys(k for line in after for k in cta_kinds(line))) or cta_kinds(lines[0])
     slide = {"type": "cta", "title": title, "cta": {"kind": kinds[0], "text": text}}
     if body:
         slide["body"] = body
@@ -735,7 +739,7 @@ def make_spec(args, raw: str, brand: dict) -> tuple[dict, list]:
     post_dialect = args.dialect or (brand.get("locale") or {}).get("dialect") or "eg"
     # In one, the team wrote the words: a slide 2 that is too long is reported and shortened, so the post keeps the slides that were planned.
     split2 = not (args.no_split2 or args.no_split or getattr(args, "lane", None) == "one")
-    slides = build_slides(sections, split2, notes, not args.no_split, post_dialect == "en", getattr(args, "first_import", True))
+    slides = build_slides(sections, split2, notes, not args.no_split, post_dialect == "en", getattr(args, "first_import", True), bool(getattr(args, "team_mode", None)))
     if removed:
         notes.append("emoji removed from the slides (no emoji on slides; keep them for the caption)")
     warn_below = int(cs_rules.platform("plugin.slides.warnBelow", 4))

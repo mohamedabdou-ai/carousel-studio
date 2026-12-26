@@ -648,10 +648,18 @@ def compile_post(spec: dict, identity: dict, *, product: dict | None = None, ass
     return out, report
 
 
+def _renamed(template: dict, slide: dict, ctx: dict) -> bool:
+    """Whether the slide's drawing was named, or refused, after its page was made. One that the words chose is no reason: the next version may choose another."""
+    s, page = _Slide(slide, ctx), slide["free"]["html"]
+    none, names = ((slide.get("visual") or {}).get("anchor") or {}).get("kind") == "none", {*s.named, *(s.art.values() if s.chosen else ())}
+    drawn = lambda html: [n for n in re.findall(r'data-(?:icon|object)="([^"]+)"', html) if none or n in names]
+    return bool(none or names) and drawn(expand(template, slide, ctx)["html"]) != drawn(page)
+
+
 def refit(spec: dict, identity: dict, named=(), avoid: dict | None = None) -> tuple:
-    """``(spec, report)`` for a compiled post whose words changed since. A page of the look that has no place for one of its slide's words, keeps one for a
-    word that is gone, or draws an old figure is made again, and so is every page of ``named``: from the template it has while that one fits, else from
-    another. The rest of the post stays as it is, its look and its colours too."""
+    """``(spec, report)`` for a compiled post that changed since. A page of the look that has no place for one of its slide's words, keeps one for a word
+    that is gone, or shows an old figure or another drawing than the one named for it is made again, and so is every page of ``named``: from the template it
+    has while that one fits, else from another. The rest of the post stays as it is, its look and its colours too."""
     out = copy.deepcopy(spec)
     slides, pool, ctx, dropped = out["slides"], identity.get("templates") or [], _around(out, identity), _dropped(identity)
     known = {t["id"]: t for t in ([] if ctx["preset"] else shipped()["templates"]) + pool}
@@ -663,7 +671,7 @@ def refit(spec: dict, identity: dict, named=(), avoid: dict | None = None) -> tu
             continue
         if sid not in named:
             fields = re.findall(r'data-field="([^"]+)"', page.get("html") or "")
-            if not page or set(fields) == shown(slide) and (not t or _measured(t, _Slide(slide, ctx)) in (page.get("css") or "")):
+            if not page or set(fields) == shown(slide) and (not t or _measured(t, _Slide(slide, ctx)) in (page.get("css") or "") and not _renamed(t, slide, ctx)):
                 continue
         skip = dropped.union((avoid or {}).get(sid, ()))
         if not t or t["id"] in skip or misfit(t, slide, ctx):

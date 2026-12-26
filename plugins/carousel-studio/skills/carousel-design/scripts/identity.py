@@ -931,7 +931,7 @@ def parser():
     p.add_argument("--product")
     p.add_argument("--signature")
     p.add_argument("--not", dest="avoid", action="append", default=[], metavar="SLIDE=PAGE", help="a page of the look this slide may not take, or SLIDE=hand to drop the one made by hand")
-    p.add_argument("--refit", nargs="*", metavar="SLIDE", help="after a change of words: make again only the pages that no longer hold their slide's words, these ones, and those --not names")
+    p.add_argument("--refit", nargs="*", metavar="SLIDE", help="after a change: make again only the pages that no longer hold their slide's words or the drawing named for it, these ones, and those --not names")
     ops = cmd("product").add_subparsers(dest="action", required=True)
     for action in ("add", "remove", "list"):
         p = ops.add_parser(action, parents=[common])

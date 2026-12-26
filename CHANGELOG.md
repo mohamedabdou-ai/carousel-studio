@@ -62,7 +62,7 @@ All notable changes to Carousel Studio (كاروسيل ستوديو) are recorde
 - What you installed to export the pictures is found also after Claude steps into another folder. It could be called missing when it was there.
 - An icon you name for a cover after the first build is the one you get. The first guess used to come back.
 - A carousel can be made shorter after its first build. It used to stop at the slide that was gone.
-- The last slide of a carousel Claude writes no longer opens with «الخاتمة:», which is only the name of the slide.
+- The last slide of a carousel Claude writes no longer opens with «الخاتمة:», which is only the name of the slide, and keeps its own title when that one asks for something. «احفظ طريقة الطلب» became «الخلاصة».
 - A big number shows its source on its slide, also after the post is built again.
 - In a look of your own, a chat page fills its room and the last request stays inside its card.
 - A slide's own caption that repeats its slide follows the new words.

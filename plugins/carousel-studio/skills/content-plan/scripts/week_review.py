@@ -316,18 +316,19 @@ def before_each(slides: list, others) -> dict:
 def compare(row: dict, now: dict, old: dict) -> tuple[list[str], dict[str, str]]:
     """Mark on the page what is new since the creator answered, each with the note that asked for it. Returns what changed and the notes left over."""
     notes, new = joined((old.get("made") or {}).get("notes") or {}, old.get("notes") or {}), []
-    if not old or old["v"] == now["v"] or bool(old.get("live")) != bool(now.get("live")):
+    if not old or old["v"] == now["v"]:
         return [], notes
     was, ids = {r[0]: r[1:] for r in old["slides"]}, [r[0] for r in now["slides"]]
+    drawn = bool(old.get("live")) != bool(now.get("live"))      # one with pictures and one its page draws: only what a slide is made of tells
     stood, stands = before_each(old["slides"], ids), before_each(now["slides"], was)
     for slide, (sid, *made) in zip(row["slides"], now["slides"]):
         seen = was.get(sid)
-        same = seen and (seen[0] == made[0] or list(was) != ids and seen[1:] == made[1:])     # another number on it is not a change
+        same = seen and (seen[0] == made[0] or (drawn or list(was) != ids) and seen[1:] == made[1:])     # another number on it is not a change
         if same and (sid not in notes or stood[sid] == stands[sid]):
             continue
-        slide.update({"fresh": True} if not seen else {"was": seen[0]} if seen[0] != made[0] else {"changed": True}, note=notes.pop(sid, ""))
+        slide.update({"fresh": True} if not seen else {"changed": True} if drawn or seen[0] == made[0] else {"was": seen[0]}, note=notes.pop(sid, ""))
         new.append(slide)
-    gone = [{"id": sid, "n": n, "was": seen[0], "note": notes.pop(sid, "")} for n, (sid, seen) in enumerate(was.items(), 1) if sid not in ids]
+    gone = [{"id": sid, "n": n, **({} if drawn else {"was": seen[0]}), "note": notes.pop(sid, "")} for n, (sid, seen) in enumerate(was.items(), 1) if sid not in ids]
     if gone:
         row["gone"] = gone
     new += gone
@@ -378,7 +379,7 @@ def page(week, record: dict, slots: list[dict], left: list[dict], standalone: bo
         before = review.base(slot)
         changed, notes = compare(row, now, before)
         if now.get("live"):
-            row.update(spec=keep_spec(review, slot, now), **({"old": str(spec_file(review, slot, before["v"]))} if changed else {}))
+            row.update(spec=keep_spec(review, slot, now), **({"old": str(spec_file(review, slot, before["v"]))} if changed and before.get("live") else {}))
         undone += [{"slot": slot["id"], "where": key, "note": note} for key, note in notes.items() if note and not ok]
         told.append({"slot": slot["id"], "day": row["day"], **({"changed": changed} if changed else {}), **({"approved": True} if ok else {})})
         posts.append(row)

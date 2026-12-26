@@ -267,6 +267,25 @@ class Identity(unittest.TestCase):
         self.assertEqual(other["slides"][:3], result["slides"][:3])
         self.cli("compile", "--file", self.draft, "--spec", self.post, "--refit", "s09", ok=False)
 
+    def test_a_drawing_named_after_the_page_was_made_comes_onto_it(self):
+        """Somebody looks at the drawing the words chose and names a better one: the page still showed the one before."""
+        side = lambda label, text: {"label": label, "text": text}
+        done = self.finished(dict(type="step", title="قهوة الصبح", body="كل يوم في ميعادها"), dict(type="step", title="كتاب قبل النوم", body="صفحتين كفاية"),
+                             dict(type="compare", title="تختار إيه؟", sides=[side("قهوة", "تصحّيك"), side("كتاب", "ينيّمك")]))
+        icons = lambda slide: [i for i in re.findall(r'data-icon="([^"]+)"', slide["free"]["html"]) if not i.startswith("arrow")]
+        first = [icons(s) for s in done["slides"][1:4]]
+        self.assertEqual(first[:2], [["coffee"], ["book-open"]])
+        self.assertEqual(self.refit(done)[1], {}, "nobody named anything")
+        for n, anchor, want in ((1, {"kind": "icon", "icon": "camera"}, ["camera"]), (1, {"kind": "none"}, []), (3, {"kind": "icon", "icons": ["camera", "sun"]}, ["camera", "sun"]),
+                                (3, {"kind": "icon", "icons": ["sun", "camera"]}, ["sun", "camera"])):
+            with self.subTest(anchor=anchor):
+                spec = json.loads(json.dumps(done))
+                spec["slides"][n].setdefault("visual", {})["anchor"] = anchor
+                result, pages = self.refit(spec)
+                self.assertEqual((list(pages), icons(result["slides"][n])), ([spec["slides"][n]["id"]], want))
+                self.assertEqual([s for i, s in enumerate(result["slides"]) if i != n], [s for i, s in enumerate(done["slides"]) if i != n])
+                self.assertEqual(self.refit(result)[1], {}, "and it stays")
+
     def test_a_page_made_by_hand_is_not_made_again(self):
         done = self.finished(dict(type="step", title="خطوة", body="كلام"), dict(type="step", title="خطوة تانية", body="كلام"))
         done["slides"][1]["free"] = {"html": '<div class="f-root"><h2 data-field="title"></h2><p data-field="body"></p></div>'}

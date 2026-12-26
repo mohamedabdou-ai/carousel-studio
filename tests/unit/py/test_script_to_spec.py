@@ -284,6 +284,19 @@ reports.example
         self.assertEqual(last("الخاتمة: كيكتك توصلك"), "الخاتمة: كيكتك توصلك", "a creator's own script says what it says")
         self.assertEqual(last("الخطوة الأخيرة: كيكتك توصلك", team_mode="fast"), "الخطوة الأخيرة: كيكتك توصلك")
 
+    def test_the_first_line_of_the_teams_last_slide_is_its_title(self):
+        """A real post ended on a big «الخلاصة» that nobody wrote: the title above the ask began with «احفظ» too, and both went into the ask."""
+        def last(ending, **mode):
+            slide = self.parse("Slide 1 — الغلاف\nكيف تطلب كيكتك\n\nSlide 2 — اختار طلبك\nكيك أو كوكيز؟\n\nSlide 3 — اطلب بدري\nقبل بيومين.\n\nSlide 4 — " + ending, **mode)[0]["slides"][-1]
+            return (slide["type"], slide["title"], slide["cta"]["kind"], slide["cta"]["text"], *([slide["body"]] if "body" in slide else []))
+        ask = "احفظ البوست للمرة الجاية"
+        for ending in ("الخاتمة\nاحفظ طريقة الطلب\n" + ask, "احفظ طريقة الطلب\n" + ask, "الخاتمة: احفظ طريقة الطلب\n" + ask):
+            self.assertEqual(last(ending, team_mode="fast"), ("cta", "احفظ طريقة الطلب", "save", ask), ending)
+        self.assertEqual(last("احفظها لعجنتك الجاية\nارجع لها قبل ما تعجن", team_mode="fast"), ("cta", "احفظها لعجنتك الجاية", "save", "ارجع لها قبل ما تعجن"))
+        self.assertEqual(last("احفظ طريقة الطلب\nخطوة خطوة\n" + ask, team_mode="fast"), ("cta", "احفظ طريقة الطلب", "save", ask, "خطوة خطوة"), "and what is between them is the body")
+        self.assertEqual(last("الخاتمة\n" + ask, team_mode="fast"), ("cta", "الخلاصة", "save", ask), "one line is the ask")
+        self.assertEqual(last("احفظ طريقة الطلب\n" + ask), ("cta", "الخلاصة", "save", "احفظ طريقة الطلب " + ask), "a creator's own script goes on as before")
+
     def test_a_linked_slide_keeps_its_source_on_every_continuation(self):
         spec, _ = self.parse("1. غلاف\nتقرير الورشة\n2. النتيجة\nالزيادة 27%.\n\n" + " ".join(["جملة بها تفاصيل كثيرة عن النتيجة." for _ in range(7)]) +
                              " [التقرير](https://notes.example/result?utm_campaign=chat)\n3. احفظ التقرير.")

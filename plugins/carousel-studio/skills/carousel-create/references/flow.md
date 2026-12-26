@@ -99,7 +99,7 @@ After the creator approves the design, record creative memory and the final cove
 ## 9. Editing a finished post
 For an existing post to change (copy, style, export), extract the latest spec, apply the requested fields with `spec_edit.py` (a place or a size, «نزّل الرسمة شوية», is the slide's `visual.place`, see `presets.md`), refresh dependent captions (section 7), then run the check loop, QA export and a fresh Creative Director compact review before carousel-design republishes to the same URL. This applies to guided, fast and ready edits; reviewers see the new stable revision. Re-read and merge if the page has a newer `rev`.
 
-A post in the creator's look whose slide gained or lost a point, or shows another figure: `python ../carousel-design/scripts/identity.py compile --spec <post>/spec.json --brand brand.json --refit` before the export (`--file <post>/look/1.identity.json` in place of `--brand` while the look is only drafted). That slide gets a page that holds its words, and the rest of the post stays as it is.
+A post in the creator's look whose slide gained or lost a point, shows another figure, or was given another drawing: `python ../carousel-design/scripts/identity.py compile --spec <post>/spec.json --brand brand.json --refit` before the export (`--file <post>/look/1.identity.json` in place of `--brand` while the look is only drafted). That slide gets a page that holds them, and the rest of the post stays as it is.
 
 ## 10. Edge cases
 - **No brand and the user will not onboard**: continue with defaults (Western digits, `neutral` swipe cue, dialect asked once). Offer onboarding once at the end, not before.

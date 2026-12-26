@@ -2646,6 +2646,28 @@ class Drawn(Answers):
         self.assertEqual((got["round"], [p.get("changed") for p in got["posts"]]), (2, [None] * 4), "pictures say nothing about a post the page drew")
         self.assertEqual([bool(p.get("spec")) for p in self.drawn()["posts"]], [False, False, True, True])
 
+    def test_a_note_followed_before_there_were_pictures_is_not_left_over(self):
+        """They wrote it on a page that drew the post itself, and what makes pictures was found afterwards: no old picture stands beside the new one,
+        but what each slide is made of says which notes were followed."""
+        text = lambda cta: f"أول سطر\nتاني سطر\n\nالكلام كله\n\n{cta}\n"
+        self.show()
+        self.answer(self.pasted("ok", "edit", "?", "?", notes="- سلايد 3: كبّر الرقم\n- سلايد 5: غيّر اللون\n- الكابشن: شيل آخر سطر"))
+        self.change(1, s03={"title": "رقم أكبر"}, captionPack=dict(self.CAPTION, cta="جرّبه"))
+        for between in (False, True):       # and whether or not the page showed it once more in between
+            with self.subTest(shown_between=between):
+                if between:
+                    self.call("mark", "--slot", self.slots[1], "--status", "designed")
+                    self.assertEqual(self.call("check", "--day", "tue", "--host", "app")[0], 0)
+                    self.assertEqual(self.show()["posts"][1]["changed"], ["s03", "caption"])
+                self.ship(self.folders[0], caption=text("احفظه"))
+                self.ship(self.folders[1], caption=text("جرّبه"))
+                self.assertEqual(self.call("check", "--day", "sun,tue", "--host", "code")[0], 0)
+                got = self.show()
+                self.assertEqual(([p.get("changed") for p in got["posts"]], [(u["where"], u["note"]) for u in got["undone"]]), ([None, ["s03", "caption"], None, None], [("s05", "غيّر اللون")]))
+                post = self.drawn()["posts"][1]
+                self.assertEqual([(s["id"], s["note"], "was" in s) for s in post["slides"] if s.get("changed")], [("s03", "كبّر الرقم", False)])
+                self.assertEqual(post["caption"]["note"], "شيل آخر سطر")
+
 
 if __name__ == "__main__":
     unittest.main()
