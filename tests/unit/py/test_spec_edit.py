@@ -986,6 +986,16 @@ class TeamEditTests(unittest.TestCase):
         send({"s02": {"items": long}})
         line = self.read()["captionPack"]["perSlide"][1]
         self.assertTrue(line.startswith("حضّر دول. حاجة طويلة") and len(line) <= 100, line)
+        stat = lambda value: {"type": "stat", "title": "توصيل الطقم", "body": None, "items": None, "number": {"unit": "جنيه", "value": value}}
+        send({"s02": stat("35")})
+        for told, says in (("توصيل الطقم. 35 جنيه", "توصيل الطقم. 50 جنيه"), ("عربية ماشية وعليها 35 جنيه، مش 350", "عربية ماشية وعليها 50 جنيه، مش 350")):
+            spec = self.read()
+            spec["captionPack"]["perSlide"][1], spec["captionPack"]["alt"][1] = told, "صفحة 2: " + told.replace(" جنيه", "\u00a0جنيه")
+            self.spec.write_text(json.dumps(spec, ensure_ascii=False), encoding="utf-8")
+            left = [n for n in send({"s02": stat("50")}) if "own caption" in n]
+            pack = self.read()["captionPack"]
+            self.assertEqual([pack["perSlide"][1].replace("\u00a0", " "), pack["alt"][1].replace("\u00a0", " "), left], [says, "صفحة 2: " + says, []], "a number and its unit are one")
+            send({"s02": stat("35")})
 
     def slides(self):
         return [(s["id"], s["n"], s.get("bridge")) for s in self.read()["slides"]]

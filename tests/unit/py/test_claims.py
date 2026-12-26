@@ -484,6 +484,27 @@ class ClaimTests(unittest.TestCase):
             row, = [c for c in self.spec()["claims"] if c["where"] == "s03.number"]
             self.assertEqual(row["status"], "third-party", step)
 
+    def test_a_big_number_stands_on_the_word_of_whoever_vouched_for_it(self):
+        file = self.path.with_name("stat.json")
+        send = lambda value: file.write_text(json.dumps({"slides": {"s03": {"type": "stat", "number": {"value": value, "unit": "pounds"}, "body": "To your door."}}}),
+                                             encoding="utf-8") and self.edit("apply", "--file", file)
+        figure = lambda: next(c for c in self.edit("claim", "list")["claims"] if c["where"] == "s03.number")
+        for vouch in (("attest", "--creator", "--words", "Delivery is 35 pounds"), ("source", "--type", "third-party", "--title", "Post office", "--quote", "35 pounds a parcel")):
+            with self.subTest(vouch=vouch[0]):
+                send("35")
+                self.assertIn("needs a source", self.raw("show").stdout)
+                self.edit("claim", vouch[0], figure()["id"], *vouch[1:])
+                for step in ("vouched", "edit", "rebuild"):
+                    if step == "edit":
+                        self.edit("text", "s02", "--field", "body", "--text", "Knead it well.")
+                    if step == "rebuild":
+                        self.build()
+                    self.assertNotIn("needs a source", self.raw("show").stdout, step)
+                send("50")
+                self.assertIn("the figure 50 needs a source", self.raw("show").stdout, "nobody said this one")
+                self.edit("claim", "dismiss", figure()["id"], "--reason", "count")
+                self.assertIn("needs a source", self.raw("show").stdout, "to set a figure aside is not to vouch for it")
+
     def test_a_proofread_change_and_a_creator_caption_are_not_the_teams(self):
         self.edit("text", "s02", "--field", "body", "--text", "We saved ٣٧% last month!")
         shown = self.edit("claim", "present")

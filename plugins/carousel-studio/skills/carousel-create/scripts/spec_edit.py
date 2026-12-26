@@ -827,8 +827,13 @@ def own_captions(old, new):
         for sid, path, text in words_of(spec).values():
             if sid:
                 rows.setdefault(sid, {})[path] = plain_title(text)
+        for row in rows.values():       # a number and its unit are one
+            if "number.unit" in row:
+                row["number.value"] = " ".join(filter(None, (row.get("number.value"), row.pop("number.unit"))))
         return rows
 
+    # The words as a caption holds them: a no-break space between two of them, and a number never inside a longer one.
+    said = lambda text: re.compile(r"(?<!\d)" * text[:1].isdigit() + r"\s+".join(map(re.escape, text.split())) + r"(?!\d)" * text[-1:].isdigit())
     bag = lambda text: {cstext.skeleton(w) for w in text.split()} - {""}
     row = lambda spec, field, sid: dict(zip((s["id"] for s in spec["slides"]), (spec.get("captionPack") or {}).get(field) or [])).get(sid, "")
     before, after, edits, notes = shown(old), shown(new), [], []
@@ -852,8 +857,8 @@ def own_captions(old, new):
                     texts.pop()
             else:
                 for path in was.keys() & now.keys():
-                    fresh = fresh.replace(was[path], now[path])
-                if was.keys() != now.keys() or any(text not in line for path, text in was.items() if now[path] != text):
+                    fresh = said(was[path]).sub(lambda _, new=now[path]: new, fresh)
+                if was.keys() != now.keys() or any(not said(text).search(line) for path, text in was.items() if now[path] != text):
                     left.append((field, line))
             if fresh != line:
                 edits.append({"kind": "caption", "field": field, "slide": slide["id"], "value": fresh})

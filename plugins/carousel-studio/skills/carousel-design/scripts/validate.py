@@ -226,6 +226,13 @@ def presenter_motion(preset_id):
     return excluded, first + sorted(r for r in ids if r not in first)
 
 
+def answered(spec, slide):
+    """Somebody answers for the big number of a slide as it stands now: a page that says it, or the creator's own words. The claims record keeps who."""
+    number = " ".join(str(slide["number"].get(k) or "") for k in ("value", "unit")).split()
+    return any(isinstance(c, dict) and c.get("where") == "%s.number" % slide.get("id") and c.get("status") in ("official", "third-party", "creator-word")
+               and c.get("review") == "confirmed" and str(c.get("text") or "").split() == number for c in spec.get("claims") or [])
+
+
 def structure_checks(spec, checkpoint, brand=None):
     """Completeness beyond the schema. Returns [{path, message}]; checkpoints are cumulative."""
     out = []
@@ -268,7 +275,7 @@ def structure_checks(spec, checkpoint, brand=None):
             need("/slides/%d/%s" % (i, field), ok, "a %s slide needs %s" % (s.get("type"), field))
         num = s.get("number")
         if isinstance(num, dict) and is_filled(num.get("value")):
-            need("/slides/%d/sourceIds" % i, bool(s.get("sourceIds")) or bool(num.get("sourceId")), "the figure %s needs a source" % num.get("value"))
+            need("/slides/%d/sourceIds" % i, bool(s.get("sourceIds")) or bool(num.get("sourceId")) or answered(spec, s), "the figure %s needs a source" % num.get("value"))
         if s.get("type") == "cover" and s.get("variant") == "presenter":
             pid = ((spec.get("style") or {}).get("presetId") or (((brand or {}).get("visual") or {}).get("presetId")) or "").split("@")[0]
             doc = preset_doc(pid)
