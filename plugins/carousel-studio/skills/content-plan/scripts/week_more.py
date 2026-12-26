@@ -96,9 +96,12 @@ def flat(value) -> str:
 
 
 # ------------------------------------------------------------------ what people ask
+PERSONAL = ("email", "handle", "phone")
+
+
 def clean(message: str) -> str:
     """One line, without what leads to a person: phone and order numbers, addresses, account names and links."""
-    kept = "".join(" " if t["kind"] in ("url", "email", "handle", "phone") else t["text"] for t in cstext.tokenize(message))
+    kept = "".join(" " if t["kind"] in ("url", *PERSONAL) else t["text"] for t in cstext.tokenize(message))
     return re.sub(r"\s+([؟?!.,،؛:])", r"\1", " ".join(re.sub(r"\d{6,}", " ", kept).split()))
 
 
@@ -164,6 +167,7 @@ def read_groups(data, total: int, posts: dict) -> tuple[list[dict], list[dict]]:
         key = cstext.skeleton(question)
         for bad, why in ((not question, 'needs a "question"'), (len(question) > QUESTION, f"is longer than {QUESTION} letters"),
                          (key in seen, f"is the same question as group {seen.get(key)}"),
+                         (any(t["kind"] in PERSONAL for t in cstext.tokenize(question)), "holds somebody's number, address or account name: ask it without them"),
                          (not isinstance(numbers, list) or not numbers, 'needs its "messages", by their numbers'),
                          (out is not None, f"{out if type(out) is int else 'one entry'} is no number of a message; they go from 1 to {total}"),
                          (isinstance(numbers, list) and len(set(map(str, numbers))) < len(numbers), "counts one message twice"),

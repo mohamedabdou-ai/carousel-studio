@@ -596,6 +596,7 @@ class Asked(WeekCase):
                               ([{"question": "بكام؟", "messages": []}], "messages"), ([{"question": " ", "messages": [1]}], "question"),
                               ([{"question": "بكام " * 40, "messages": [1]}], "120"), ([{"question": "بكام؟", "messages": [1], "example": 2}], "example"),
                               ([{"question": "بكام؟", "messages": [1]}, {"question": "بكام ؟", "messages": [2]}], "same question"),
+                              ([{"question": "التوصيل لـ01012345678 بكام؟", "messages": [2]}], "account name"), ([{"question": "بتوصلوا لـ@raihan.coffee؟", "messages": [4]}], "account name"),
                               ([{"question": "بكام؟", "messages": [1], "post": "post-20200101-0001"}], "post"), ({"question": "بكام؟"}, "list")):
             with self.subTest(words):
                 code, got, err = self.asked(groups)

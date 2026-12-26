@@ -9,7 +9,7 @@ All notable changes to Carousel Studio (كاروسيل ستوديو) are recorde
 1. **A whole week from one message.** Say «اعمل محتوى الأسبوع» (`/week`) and get a topic for each of your posting days (four a week unless you say otherwise), from your ideas, your audience's questions, your country's occasions and your field's news, each with its reason. You approve the list once, and the whole week comes back made: slides, covers, captions and the source of each number.
 2. **Write a change and watch it happen.** Every post of the week on one page, for the phone or the computer. Under any slide write «نزّل الرسمة شوية» or «خلي العنوان سؤال» and the slide changes in front of you, with «رجّعها» if you do not like it. What you approve is what goes out: a misspelled word is put right while you look, and the page says why when something cannot be done. One tap at the end sends your answer, so there is nothing to copy. Close the page half way and one button takes you back to the slide you were on.
 3. **Each post goes out on its own word.** Nothing is published by itself. «انشر بوست الأحد» means that post only, and one that changed after you approved it is shown to you again first. When a post goes out later than planned, words like «الليلة» and «بكرة» are looked at before it does.
-4. **Your customers' messages say what to write about.** Paste them, or a WhatsApp chat, and say «خد الرسايل دي وقولي الناس محتاجة تعرف إيه أكتر». You get the questions that keep coming, how often each one came, which of them you have answered already and which to begin with. After your yes the topics of the next week start from them. Nobody's name or number is kept.
+4. **Your customers' messages say what to write about.** Paste them, or a WhatsApp chat, and say «خد الرسايل دي وقولي الناس محتاجة تعرف إيه أكتر». You get the questions that keep coming, how often each one came, which of them you have answered already and which to begin with. After your yes the topics of the next week start from them. Only the questions are kept, not the messages or who sent them.
 5. **A price changed? One sentence.** «التوصيل بقى 50 بدل 35» shows every place in the week's posts that says it, as it is and as it will be, and one yes changes them all.
 6. **One round of photos for the whole week.** «أصوّر إيه يكفّينا الأسبوع؟» gives a short list of things you already have at work, each with its day and its slide. Send the photos and each one goes to its place.
 7. **A drawing on every cover of the week, in your colours.** A post that came without a picture gets a drawing made for its topic, beside your photo when your look has one, and one of its inner slides is drawn for its idea too.
@@ -22,7 +22,7 @@ All notable changes to Carousel Studio (كاروسيل ستوديو) are recorde
 1. **أسبوع كامل من رسالة واحدة.** قول «اعمل محتوى الأسبوع»، وهيوصلك موضوع لكل يوم بتنشر فيه (4 في الأسبوع لو ماحددتش رقم تاني)، من أفكارك وأسئلة جمهورك ومناسبات بلدك وأخبار مجالك، وجنب كل موضوع سببه. توافق على القايمة مرة واحدة، وترجع تلاقي الأسبوع كله معمول: السلايدات والأغلفة والكابشن ومصدر كل رقم.
 2. **اكتب التعديل وشوفه بيحصل.** كل بوستات الأسبوع في صفحة واحدة، على الموبايل أو الكمبيوتر. اكتب تحت أي سلايد «نزّل الرسمة شوية» أو «خلي العنوان سؤال»، والسلايد بيتغيّر قدامك، ولو ماعجبكش دوس «رجّعها». واللي توافق عليه هو اللي بينزل: الكلمة المكتوبة غلط بتتصلّح وإنت شايف، ولو حاجة مش هتنفع الصفحة بتقولك ليه. وفي الآخر دوسة واحدة تبعت ردّك، من غير نسخ. ولو قفلت الصفحة في النص، زرار واحد يرجّعك للسلايد اللي وقفت عنده.
 3. **كل بوست بينزل بكلمته.** مفيش حاجة بتتنشر لوحدها. «انشر بوست الأحد» معناها بوست الأحد بس، ولو اتغيّر بعد ما وافقت بتشوفه تاني الأول. ولو البوست اتأخر عن يومه، كلام زي «الليلة» و«بكرة» بيتراجع قبل ما ينزل.
-4. **رسايل زباينك تقولك تكتب عن إيه.** الصق الرسايل، أو محادثة واتساب، وقول «خد الرسايل دي وقولي الناس محتاجة تعرف إيه أكتر». هتوصلك الأسئلة اللي بتتكرر وكل سؤال اتسأل كام مرة، وإيه اللي رديت عليه قبل كده، وتبدأ بإيه. وبعد موافقتك مواضيع الأسبوع الجاي بتبدأ منها. ومفيش اسم ولا رقم حد بيتحفظ.
+4. **رسايل زباينك تقولك تكتب عن إيه.** الصق الرسايل، أو محادثة واتساب، وقول «خد الرسايل دي وقولي الناس محتاجة تعرف إيه أكتر». هتوصلك الأسئلة اللي بتتكرر وكل سؤال اتسأل كام مرة، وإيه اللي رديت عليه قبل كده، وتبدأ بإيه. وبعد موافقتك مواضيع الأسبوع الجاي بتبدأ منها. واللي بيتحفظ الأسئلة بس، مش الرسايل ولا مين بعتها.
 5. **السعر اتغيّر؟ جملة واحدة.** «التوصيل بقى 50 بدل 35» توريك كل مكان بيقولها في بوستات الأسبوع، كان إيه وهيبقى إيه، وموافقة واحدة تغيّرها كلها.
 6. **تصوير مرة واحدة للأسبوع كله.** «أصوّر إيه يكفّينا الأسبوع؟» تديك قايمة قصيرة بحاجات عندك في شغلك، وجنب كل صورة يومها وسلايدها. ابعت الصور، وكل واحدة تدخل مكانها.
 7. **رسمة لكل غلاف في الأسبوع، بألوانك.** البوست اللي من غير صورة بيتعمل له رسمة عن موضوعه، جنب صورتك لو شكلك فيه صورة، وسلايد جواه مرسوم مخصوص للفكرة كمان.
@@ -63,7 +63,7 @@ All notable changes to Carousel Studio (كاروسيل ستوديو) are recorde
 
 ### Under the hood
 
-- Engine `cs-3.0.0`. A finished post is drawn as 2.1 drew it, in one of the seven looks and in a look of your own.
+- Engine `cs-3.0.0`. A finished post is drawn as 2.1 drew it, in one of the seven looks and in a look of your own, except where a number had been cut from its noun (see Fixed).
 - The week's page is a runtime chunk of its own (`cs-week.js`). A Studio page does not carry it.
 - Exports started side by side wait for a place, so a week does not overload the computer.
 
@@ -73,7 +73,7 @@ All notable changes to Carousel Studio (كاروسيل ستوديو) are recorde
 - Script and design approvals given in 2.0 and 2.1 stay valid. A post from 1.2 asks for its design approval again.
 - Under your next post you find what is new, once.
 - Rebuild a Studio page made with 2.0 or earlier before you share it.
-- `PRIVACY.md` has new rows about the week's page only: where your answers and how far you got are kept, that a note about words goes to Claude, and that your answer becomes a comment on your private page. The plugin's own report has no new field.
+- `PRIVACY.md` has new rows about the week only: that the messages you paste leave nothing but the questions, where your answers and how far you got are kept, that a note about words goes to Claude, and that your answer becomes a comment on your private page. The plugin's own report has no new field.
 
 ## [2.1.0] - 2026-12-24
 

@@ -35,6 +35,7 @@ This happens only in Claude Code on your own computer. The report goes to the au
 | Scripts (validation, linting, building the Studio page) | the Claude sandbox, or your own computer in Claude Code | your workspace or the session |
 | The Studio page (editing, preview, export) | your browser | your browser for drafts and exports, or your Claude artifact when you save a hosted revision |
 | The page you review a week of posts on | your browser | your browser, and on claude.ai the page's own data, so your phone and your computer show the same answers and how far you got, and your chat can read them. Only people who can edit the page can read that data |
+| Messages people sent you, when you ask what they want to know | Claude, and a script in the Claude sandbox or on your own computer | your Claude conversation. After your yes your brand keeps the questions only, not the messages or who sent them |
 | Your brand profiles, post specs and exports | your Claude Project, your artifacts, or the folder you chose (`workspace_dir` in Claude Code) | where you saved them |
 
 ## Before you share a Studio page
