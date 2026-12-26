@@ -845,7 +845,7 @@ class Making(Posts):
         hook = self.spec(0)["hook"]
         self.assertEqual((hook["cover"], hook["family"], [o["cover"] for o in hook["alternates"]]), (self.titles[0], "P11", [o["title"] for o in OTHERS]))
         first = next(w for w in self.calls("script_to_spec", "--script") if Path(w[w.index("--out") + 1]) == self.folders[0])      # they run side by side
-        self.assertEqual(first[-4:], ["--intent", "save", "--brand", str(self.brand)])
+        self.assertEqual(first[-4:], ["--intent", "save", "--brand", str(self.brand.resolve())])
         self.assertEqual({s["status"] for s in self.plan()["slots"] if s.get("specId")}, {"scripted"})
         self.ran.clear()
         self.assertEqual(self.call("build")[0], 0)
