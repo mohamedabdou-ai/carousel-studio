@@ -58,6 +58,9 @@ All notable changes to Carousel Studio (كاروسيل ستوديو) are recorde
 - New words on the cover are followed in the caption only where it says the same words, no longer inside a longer number. With «35 جنيه» changed to «50 جنيه», «135 جنيه» became «150 جنيه».
 - «واحد» after its noun on a cover («لوح واحد») is no longer reported as a number to write in digits.
 - A price on a cover («والتوصيل 35 جنيه») is no longer taken for the number of things in the list.
+- With one brand saved, a post is made for it without asking which brand you mean.
+- A post written again for another purpose, to be sent to a friend and no longer saved, is made and checked for that one. It kept the first.
+- The Arabic editor of a post made from one message gets its files with the request. It used to look for them across the computer.
 - A request in plain words always reads the files of the version you have. With an older version still on the computer, Claude could find that one first.
 - What you installed to export the pictures is found also after Claude steps into another folder. It could be called missing when it was there.
 - An icon you name for a cover after the first build is the one you get. The first guess used to come back.

@@ -31,6 +31,8 @@ from _cs import CSError, paths  # noqa: E402
 paths.ensure_utf8_stdio()
 
 BUDGET = Path(__file__).resolve().parents[1] / "data" / "lane-budget.json"
+SKILLS = Path(__file__).resolve().parents[2]
+DIALECTS = ("eg", "gulf", "levant", "msa-white", "en")
 RECORD = "team-budget.json"
 EXIT_REFUSED = 3
 ROLES = ("cs-creative-director", "cs-strategist", "cs-copywriter", "cs-arabic-editor", "cs-art-director", "cs-motion-designer",
@@ -70,6 +72,15 @@ def block(post: Path, budget: dict, lane: str, record: dict, dialect: str = "eg"
     lines += ["%d. %s" % (i, n["text"]) for i, n in enumerate(reversed(notes), 1)] if notes else ["None" if dialect == "en" else "مفيش"]
     lines.append(used_line(budget, lane, record, dialect))
     return "\n".join(lines)
+
+
+def editor_files(post: Path, locale: dict) -> str:
+    """What the Arabic editor's pass runs and reads. A fresh agent knows no folder of the plugin, and without these it judges by eye."""
+    proof, said = SKILLS / "arabic-proofread", locale.get("dialect")
+    files = [("Post folder", post), ("Proofread scripts", proof / "scripts"), ("Spelling rules", proof / "data" / "rules" / "ortho.json"),
+             ("Copy rules", proof / "data" / "rules" / "copy.json"),
+             ("Dialect file", SKILLS / "carousel-create" / "references" / "dialects" / ((said if said in DIALECTS else "eg") + ".md"))]
+    return "".join("\n%s: %s" % (name, file.as_posix()) for name, file in files)
 
 
 def load_budget() -> dict:
@@ -239,9 +250,9 @@ def main(argv=None) -> int:
     change = sub.add_parser("change-lane", help="record the creator's explicit change to --lane; all previous work counts")
     change.add_argument("--creator-words", required=True, help="the creator's words choosing this destination, quoted exactly")
     b = sub.add_parser("brief", help="print the block every dispatch brief starts with (the creator's words, the budget line)")
-    b.add_argument("--dialect", choices=("eg", "gulf", "levant", "msa-white", "en"))
+    b.add_argument("--dialect", choices=DIALECTS)
     rep = sub.add_parser("report", help="the one line for the creator-facing report")
-    rep.add_argument("--dialect", choices=("eg", "gulf", "levant", "msa-white", "en"))
+    rep.add_argument("--dialect", choices=DIALECTS)
     rep.add_argument("--left", help="what was left out because a ceiling was reached")
     rep.add_argument("--why", help="why shipping what passes was the right call")
     try:
@@ -258,7 +269,7 @@ def main(argv=None) -> int:
         if args.command == "dispatch" and args.role not in ROLES:
             sys.stderr.write("cs-error: E_USAGE: %r is not one of the team's roles: %s\n" % (args.role, ", ".join(ROLES)))
             return 64
-        dialect = getattr(args, "dialect", None)
+        dialect, locale = getattr(args, "dialect", None), {}
         if not dialect and args.command in ("dispatch", "report", "brief"):
             try:
                 locale = paths.read_json(spec).get("locale") or {}
@@ -293,7 +304,7 @@ def main(argv=None) -> int:
                     if not same:
                         record["dispatches"].append({"role": args.role, "round": current_round(record), "resume": bool(args.resume), "at": stamp(),
                                                      "carried": len(post_notes(post)), **({"about": args.about} if args.about else {})})
-                    shown = block(post, budget, args.lane, record, dialect)
+                    shown = block(post, budget, args.lane, record, dialect) + (editor_files(post, locale) if args.role == "cs-arabic-editor" else "")
                 else:
                     if len(record["rounds"]) >= ceilings(budget, args.lane)["rounds"]:
                         return refuse("the %s lane is at its ceiling of %d rounds" % (args.lane, ceilings(budget, args.lane)["rounds"]))

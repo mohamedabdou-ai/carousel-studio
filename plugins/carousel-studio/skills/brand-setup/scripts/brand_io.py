@@ -527,10 +527,11 @@ def cmd_resume(args):
 
 # ----------------------------------------------------------------------------- list / use
 def default_slug(args):
-    f = root_dir(args) / ".default"
-    if f.exists():
-        return paths.read_text(f).strip() or None
-    return None
+    """The brand a request means when it names none: the one set with `use`, else the only one there is."""
+    base = root_dir(args)
+    f, there = base / ".default", [p.parent.name for p in base.glob("brands/*/brand.json")]
+    said = paths.read_text(f).strip() if f.exists() else ""
+    return said if said in there else there[0] if len(there) == 1 else None
 
 
 def cmd_list(args):

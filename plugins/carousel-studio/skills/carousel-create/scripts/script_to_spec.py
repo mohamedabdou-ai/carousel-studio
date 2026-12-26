@@ -1867,8 +1867,8 @@ def main(argv=None) -> int:
     p.add_argument("--brand", help="brand.json (locale, digits, preset; also used by the check)")
     p.add_argument("--style", help="preset id, e.g. notebook or notebook@1.0 (default: the look the brand keeps, then its preset, else creator)")
     p.add_argument("--architecture", choices=ARCHITECTURES, help="the post's shape (default: guessed: steps, myth-fact, listicle or story)")
-    p.add_argument("--intent", default="save", choices=("reach", "save", "send", "sell"))
-    p.add_argument("--awareness", default="problem", choices=("unaware", "problem", "solution", "product"))
+    p.add_argument("--intent", choices=("reach", "save", "send", "sell"), help="what the post is for (default: what it has, else save)")
+    p.add_argument("--awareness", choices=("unaware", "problem", "solution", "product"), help="what its readers know (default: what it has, else problem)")
     p.add_argument("--dialect", help="override the brand's dialect (eg, gulf, levant, msa-white, en)")
     p.add_argument("--id", help="post id (default: the folder name when it looks like post-YYYYMMDD-NNNN)")
     p.add_argument("--no-split2", action="store_true", help="keep a long slide 2 as written")
@@ -1878,6 +1878,8 @@ def main(argv=None) -> int:
     p.add_argument("--discard-edits", action="store_true", help="back up spec.edits.json as spec.edits.json.bak and start a new record")
     p.add_argument("--format", choices=("text", "json"), default="text")
     a = p.parse_args(argv)
+    aim = {k for k in ("intent", "awareness", "architecture") if getattr(a, k)} | ({"contentType"} if a.architecture else set())      # named now, so not the old one
+    a.intent, a.awareness = a.intent or "save", a.awareness or "problem"
     if a.lane and (not a.script or a.team_mode != "fast"):
         p.error("--lane one requires --script and --team-mode fast")
     if not ((a.script and a.out and not a.spec) or (a.spec and a.fill and not a.script)):
@@ -1975,7 +1977,7 @@ def main(argv=None) -> int:
             if a.script and a.team_mode:
                 if previous:
                     for field in ("brief", "angle", "intent", "awareness", "contentType", "architecture", "approvals"):
-                        if field in previous:
+                        if field in previous and field not in aim:
                             spec[field] = copy.deepcopy(previous[field])
                 spec["ext"]["source"] = "team-script"
             if a.attest_numbers:

@@ -974,6 +974,21 @@ class TestLaneBudget(unittest.TestCase):
         code, text = self.run_cli("fast", "report", "--left", "second QA pass", "--why", "the one open note is small")
         self.assertIn("second QA pass", text)
 
+    def test_the_dispatch_gives_the_arabic_editor_the_files_its_pass_runs(self):
+        """In a real session the brief named no folder: the editor searched the whole computer for the lints, then judged by eye."""
+        named = lambda text: [Path(line.split(": ", 1)[1]) for line in text.splitlines() if line.startswith(("Proofread scripts: ", "Spelling rules: ", "Copy rules: ", "Dialect file: "))]
+        for said, file in (({}, "eg.md"), ({"dialect": "gulf", "uiDialect": "eg"}, "gulf.md"), ({"dialect": "en"}, "en.md"), ({"dialect": "../../x"}, "eg.md")):
+            with self.subTest(said):
+                (self.post / "team-budget.json").unlink(missing_ok=True)
+                (self.post / "spec.json").write_text(json.dumps({"locale": said}), encoding="utf-8")
+                code, text = self.run_cli("one", "dispatch", "cs-arabic-editor")
+                scripts, spelling, copy, dialect = named(text)
+                self.assertEqual((code, dialect.name), (0, file))
+                self.assertTrue(all(p.is_absolute() and p.exists() for p in (scripts, spelling, copy, dialect)), text)
+                self.assertTrue((scripts / "ortho_lint.py").exists() and (scripts / "bidi_lint.py").exists())
+                self.assertIn("Post folder: %s" % self.post.resolve().as_posix(), text)
+        self.assertEqual(named(self.run_cli("one", "dispatch", "cs-art-director")[1]), [], "the others are told what they read")
+
     def test_the_dispatch_prints_the_block_with_the_creators_words_and_stores_what_it_carried(self):
         (self.post / "board.md").write_text("# لوحة" + chr(10) + "## كلام المبدع {#creator}" + chr(10) + "- [2026-01-05T10:00:00Z] أول ملاحظة" + chr(10) +
                                             "- [2026-01-05T10:05:00Z] تاني ملاحظة" + chr(10) + "  على سطرين" + chr(10), encoding="utf-8")

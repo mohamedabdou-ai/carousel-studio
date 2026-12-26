@@ -3,6 +3,7 @@
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -373,6 +374,21 @@ class BrandIoTests(unittest.TestCase):
         self.assertEqual(res["default"], "b-brand")
         self.assertEqual([b["slug"] for b in res["brands"]], ["a-brand", "b-brand"])
         self.assertEqual(self.cli("use", "--slug", "missing-one")[0], 66)
+
+    def test_the_only_brand_is_the_one_a_request_means(self):
+        """A creator with one brand asked for a post and was asked which brand, and in which dialect: the list said that there was no default."""
+        meant = lambda: (json.loads(self.cli("list", "--format", "json")[1]), json.loads(self.cli("use", "--format", "json")[1])["default"])
+        self.assertEqual(meant(), ({"default": None, "brands": []}, None))
+        self.new("a-brand")
+        listed, used = meant()
+        self.assertEqual((listed["default"], [b["default"] for b in listed["brands"]], used), ("a-brand", [True], "a-brand"))
+        self.new("b-brand")
+        listed, used = meant()
+        self.assertEqual((listed["default"], [b["default"] for b in listed["brands"]], used), (None, [False, False], None), "of two, nobody said which")
+        self.assertEqual(self.cli("use", "--slug", "b-brand")[0], 0)
+        self.assertEqual((meant()[0]["default"], meant()[1]), ("b-brand", "b-brand"))
+        shutil.rmtree(Path(self.dir) / "brands" / "b-brand")
+        self.assertEqual((meant()[0]["default"], meant()[1]), ("a-brand", "a-brand"), "the one that was set is gone")
 
     def test_import_refuses_overwrite_without_flag(self):
         b = self.new()

@@ -526,6 +526,16 @@ class ScriptToSpecTests(unittest.TestCase):
         file.write_text(json.dumps(again, ensure_ascii=False), encoding="utf-8")
         self.assertEqual(self.step1(dough)[1]["style"]["presetId"], "identity@1.0", "a look of the creator's own stays too")
 
+    def test_a_post_written_again_takes_the_aim_that_is_named_now(self) -> None:
+        """A real session gave its last slide another ask and named the intent to match. The post kept the old one, so the session deleted it and began again."""
+        dough = "ليه عجينتك مش بتخمر؟\n---\nالخميرة ضعيفة\nغذّيها قبل العجن بست ساعات.\n---\nالمية ساقعة\nدفّي المية قبل ما تعجن.\n---\nابعته لصاحبك"
+        aim = lambda *said: tuple(self.step1(dough, "--lane", "one", "--team-mode", "fast", *said)[1][k] for k in ("intent", "awareness", "architecture", "contentType"))
+        self.assertEqual(aim("--architecture", "steps", "--awareness", "solution"), ("save", "solution", "steps", "value"))
+        self.assertEqual(aim(), ("save", "solution", "steps", "value"), "what nobody names stays")
+        self.assertEqual(aim("--intent", "send"), ("send", "solution", "steps", "value"))
+        self.assertEqual(aim(), ("send", "solution", "steps", "value"))
+        self.assertEqual(aim("--intent", "sell", "--architecture", "offer", "--awareness", "product"), ("sell", "product", "offer", "soft-sell"))
+
     def test_the_post_starts_in_the_look_the_brand_keeps(self) -> None:
         brand = json.loads(self.brand.read_text(encoding="utf-8"))
         for choice, extra, want in (("notebook", (), "notebook@1.0"), ("ask", (), "swiss@1.0"), (None, (), "swiss@1.0"), ("notebook", ("--style", "poster"), "poster@1.0")):
