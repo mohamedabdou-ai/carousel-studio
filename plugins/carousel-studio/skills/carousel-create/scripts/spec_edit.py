@@ -974,8 +974,9 @@ def main(argv=None):
             notes = []
             fixes = corrections(args, spec) if args.command == "proof" and args.file else ([], [])
             if args.command == "reset-record":
+                fresh = lane.new_record(spec, lane.own_lines(spec_path))
                 lane.discard_record(spec_path, spec.get("locale"))
-                paths.write_json(lane.record_path(spec_path), lane.new_record(spec))
+                paths.write_json(lane.record_path(spec_path), fresh)
                 notes.append("saved edits backed up as spec.edits.json.bak; the spec is unchanged")
                 rep = lane.check_spec(copy.deepcopy(spec), brand, legacy=True)
             elif args.command == "claim":

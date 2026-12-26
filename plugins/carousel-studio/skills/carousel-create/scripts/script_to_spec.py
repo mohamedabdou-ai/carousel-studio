@@ -80,6 +80,13 @@ EMOJI = re.compile("[\U0001F000-\U0001FAFF☀-➿⬀-⯿⌚⌛⏩-⏺️‍⃣]"
 EMOJI_LEAD = re.compile(r"^\s*(?:\*\*|__)?\s*(?:" + EMOJI.pattern + ")")  # «🎮 الألعاب: …» marks a list item
 ITALIC = re.compile(r"(?<![*\w])\*(?=\S)([^*\n]+?)(?<=\S)\*(?![*\w])")
 QUESTION_END = re.compile(r"[؟?]\s*$")
+ENDED = re.compile(r"[.،,؛;:!?؟…][»”\")\]]*$")  # the marks that say a line ends here; without one, the next line run on after it reads as the same sentence
+FIGURE = re.compile(r"[^\w\s]*[0-9٠-٩][0-9٠-٩.,٫٬]*\s*[%٪×xKMBk+]?")  # a line with only a figure: «3.5M», and «مشاهدة» under it
+CTA_LABEL = re.compile(r"(?:save|send|share|follow|question|keyword-dm|dm)\s*[:.]?")  # the name of an ask over the last slide, as «CTA» is
+RUNS_ON = re.compile(r"[.،,؛;…][»”\")\]]*$")  # and those a title does not end with
+# Where one closing line turns from what to do to the rest of it: «احفظ البوست | وارجعله قبل ما تسقي», "Save this | for your next setup".
+TURN = re.compile(r"(?<=[.،,!؟?…])\s+|\s+(?=(?:عشان|علشان|مشان|قبل|بعد|كل|اللي|يلي|الذي|التي|إذا|اذا|حتى|كي|مع|في|على|من|عند\S*|لو|[وفل]\S{2,}|"
+                  r"before|until|when|while|so|for|and|to|with|if|or|next)(?:\s|$))", re.IGNORECASE)
 CTA_KINDS = (  # first match wins; the order is the order a line is read in
     ("save", r"احفظ|احفظه|احفظها|سيّف|سيف|\bsave\b|bookmark"),
     ("send", r"شارك|ابعت|ابعته|ابعتها|أرسل|ارسل|ابعث|منشن|\bshare\b|\bsend\b|\btag\b"),
@@ -369,10 +376,52 @@ def one_line(s: str) -> str:
     return re.sub(r"\s*\n\s*", " ", s or "").strip()
 
 
+def open_span(text: str) -> bool:
+    """Does the text stop inside a quotation, a bracket or a marked word?"""
+    return any(text.count(a) > text.count(b) for a, b in ("«»", "“”", "()")) or any(text.count(m) % 2 for m in ("==", '"'))
+
+
+def flowing(parts: list[str], own: bool = False) -> str:
+    """The lines of a slide as one text. The team writes sentences that run on. In the creator's own script a line that no mark ends keeps
+    a line to itself: «دخّل صباعك في التربة» and «لو طلع ناشف اسقي» are two things to say. A figure stays with the few words under it."""
+    if not own:
+        return " ".join(one_line(p) for p in parts)
+    text = last = ""
+    for line in (line.strip() for p in parts for line in p.split("\n")):
+        if line:
+            on = ENDED.search(last) or text.count("==") % 2 or (FIGURE.fullmatch(last) and words(line) <= 3 and not re.search(r"[0-9٠-٩]", line))
+            text, last = text + ("" if not text else " " if on else "\n") + line, line
+    return text
+
+
+def with_title(section: dict) -> dict:
+    """A creator's slide with no heading: a short first line over more text is its title, as «سلايد 3 — …» would have named it."""
+    blocks = section.get("ordered") or []
+    if section["head"] or not blocks or blocks[0][0] != "para":
+        return section
+    first, _, rest = blocks[0][1].partition("\n")
+    if not (rest.strip() or blocks[1:]) or words(first) > text_max("titleMaxWords", 6) or RUNS_ON.search(first.strip()) or open_span(first):
+        return section
+    blocks = ([("para", rest)] if rest.strip() else []) + blocks[1:]
+    return {**section, "head": first.strip(), "ordered": blocks, **{k + "s": [t for kind, t in blocks if kind == k] for k in ("para", "bullet")}}
+
+
+def parted(line: str) -> tuple[str, str] | None:
+    """One closing line as a title and the words that follow it, in the creator's order; None when it has no place to turn."""
+    for turn in TURN.finditer(line):
+        left, right = line[:turn.start()].strip(), line[turn.end():].strip()
+        alone = re.search(r"(?:ه|ها|هم|ني|نا)$", left)  # «احفظها» says what; «احفظ» does not
+        if (2 if not alone else 1) <= words(left) <= text_max("titleMaxWords", 6) and not open_span(left):
+            return left, right
+    return None
+
+
 # ---------------------------------------------------------------- building
 
-def build_slides(sections: list[dict], split2: bool, notes: list, split_more: bool = True, english: bool = False, split_cover: bool = True, team: bool = False) -> list[dict]:
-    slides = []
+def build_slides(sections: list[dict], split2: bool, notes: list, split_more: bool = True, english: bool = False, split_cover: bool = True, team: bool = False, own_lines: bool = True) -> list[dict]:
+    slides, own = [], own_lines and not team
+    if own:
+        sections = sections[:1] + [with_title(s) for s in sections[1:]]
     limit = max_slides()
     cover = sections[0]
     head, paras = cover["head"], list(cover["paras"])
@@ -405,9 +454,9 @@ def build_slides(sections: list[dict], split2: bool, notes: list, split_more: bo
 
     middle, last = sections[1:-1], (sections[-1] if len(sections) > 1 else None)
     for sec in middle:
-        slides.append(content_slide(sec))
+        slides.append(content_slide(sec, own))
     if last is not None:
-        closing = closing_slides(last, limit - len(slides), split_more, notes, english, team)
+        closing = closing_slides(last, limit - len(slides), split_more, notes, english, team, own_lines)
         for slide in closing:
             slide["_sources"] = last.get("sources", [])
         slides.extend(closing)
@@ -425,11 +474,11 @@ def build_slides(sections: list[dict], split2: bool, notes: list, split_more: bo
                 lead.append(p)
                 used += words(p)
         if lead:
-            rehook["sub"] = " ".join(one_line(p) for p in lead)
+            rehook["sub"] = flowing(lead, own)
         rest = paras2[len(lead):] if s2.get("title") else paras2[1:]
         new = [rehook]
         if rest:
-            new.append({"type": "story-beat", "body": " ".join(one_line(p) for p in rest), "_paras": [one_line(p) for p in rest]})
+            new.append({"type": "story-beat", "body": flowing(rest, own), "_paras": [flowing([p], own) for p in rest]})
         slides[1:2] = new
         for slide in new:
             slide["_sources"] = s2.get("_sources", [])
@@ -437,7 +486,7 @@ def build_slides(sections: list[dict], split2: bool, notes: list, split_more: bo
                      (title_w + sum(words(p) for p in paras2)))
     elif split2 and len(slides) >= limit and len(slides) > 2 and words(slides[1].get("title", "") + " " + slides[1].get("body", "")) > 12:
         notes.append("slide 2: not split at the %d-slide limit; offer a shorter version" % limit)
-    runs = split_long(slides, body_max(), 1 if split2 else 2) if split_more else []  # --no-split2 keeps slide 2 whole
+    runs = split_long(slides, body_max(), 1 if split2 else 2, own) if split_more else []  # --no-split2 keeps slide 2 whole
     number(slides)
     for first, parts, total, long_one in runs:
         if len(parts) > 1:
@@ -458,9 +507,12 @@ def build_slides(sections: list[dict], split2: bool, notes: list, split_more: bo
     return [dict([("id", s["id"]), ("n", s["n"])] + [(k, v) for k, v in s.items() if k not in ("id", "n")]) for s in slides]
 
 
-def closing_slides(section: dict, available: int, may_split: bool, notes: list, english: bool = False, team: bool = False) -> list[dict]:
-    """Map the ending in its reading order: title, optional body, then the creator's action lines. Never add copy. The team writes a title and the ask
-    under it, so its first line is the title also when that one asks for something."""
+def closing_slides(section: dict, available: int, may_split: bool, notes: list, english: bool = False, team: bool = False, own_lines: bool = True) -> list[dict]:
+    """Map the ending in its reading order: title, optional body, then the creator's action lines. Never add copy. The first of two lines is the title
+    also when it asks for something, and one line alone gives its first words as the title (an older post keeps the way its own script was read)."""
+    own = own_lines and not team
+    if own and section["head"] and CTA_LABEL.fullmatch(section["head"]) and (section["paras"] or section["bullets"]):
+        section = {**section, "head": ""}
     blocks = section.get("ordered") or [("para", p) for p in section["paras"]] + [("bullet", b) for b in section["bullets"]]
     lines = ([section["head"]] if section["head"] else []) + [l for _, block in blocks for l in block.split("\n") if l.strip()]
     asks = [i for i, line in enumerate(lines) if any(re.match(r"^(?:و|ف)?(?:" + rx + r")", line, re.IGNORECASE)
@@ -468,10 +520,14 @@ def closing_slides(section: dict, available: int, may_split: bool, notes: list, 
     missing = "last slide: no explicit call to action found; offer the creator one closing line (save, send, question, keyword-dm or follow). Never invent it. On «زي ما هو», record it with spec_edit.py cta --keep; C4.count stays open unless the shared gate permits an override"
     if not asks:
         notes.append(missing)
-        return [content_slide(section)]
+        return [content_slide(section, own)]
     action = asks[0]
-    if team and not action and len(lines) > 1:
+    asked = lines[action:]
+    if own_lines and not action and len(lines) > 1:
         action = asks[1] if len(asks) > 1 else 1
+        asked = lines[action:] if team else asked
+    elif own_lines and not action and parted(lines[0]):
+        action, lines = 1, list(parted(lines[0]))
     before, after = lines[:action], lines[action:]
     out = []
     # A question after the information can open a separate closing tile, but never beyond the post's budget.
@@ -479,20 +535,21 @@ def closing_slides(section: dict, available: int, may_split: bool, notes: list, 
     if question and available >= 2 and may_split:
         prefix, before = before[:question], before[question:]
         head = prefix.pop(0) if section["head"] else None
-        out.append(content_slide({"head": head, "paras": prefix, "bullets": []}))
+        out.append(content_slide({"head": head, "paras": prefix, "bullets": []}, own))
     elif question and available < 2:
         notes.append("last slide: not split at the %d-slide limit; all closing copy kept together" % max_slides())
     if before:
-        title, body = before[0], " ".join(one_line(l) for l in before[1:])
+        title, body = before[0], flowing(before[1:], own)
     else:
         # Keep the action intact in its CTA slot; the title is a neutral label.
         # The label follows the post's language, not the letters of the ask: an Arabic post with a Latin keyword in its last line is still Arabic.
         title, body = ("Next step" if english else "الخلاصة"), ""
+        notes.append("last slide: the neutral label «%s» stands over the ask; nobody wrote it: say so and offer a title in the creator's words (spec_edit.py cta)" % title)
     text = " ".join(one_line(l) for l in after)
     if len(text) > 160:
         notes.append("last slide: the action is longer than the CTA field; offer one shorter closing line, never truncate it")
-        return [content_slide(section)]
-    kinds = list(dict.fromkeys(k for line in after for k in cta_kinds(line))) or cta_kinds(lines[0])
+        return [content_slide(section, own)]
+    kinds = list(dict.fromkeys(k for line in asked for k in cta_kinds(line))) or cta_kinds(lines[0])
     slide = {"type": "cta", "title": title, "cta": {"kind": kinds[0], "text": text}}
     if body:
         slide["body"] = body
@@ -516,31 +573,30 @@ def number(slides: list[dict]) -> None:
             s["variant"] = "base" if run % 2 else "ghost-number"
 
 
-def cta_max() -> int:
-    """The last slide's comfortable length from the platform data (plugin.text.ctaMaxWords); 12 when the file cannot be read."""
+def text_max(name: str, fallback: int) -> int:
+    """A comfortable length from the platform data (plugin.text); the fallback when the file cannot be read."""
     try:
         data = json.loads((HERE.parent / "data" / "platform-instagram.json").read_text(encoding="utf-8"))
-        return int(data["plugin"]["text"]["ctaMaxWords"])
+        return int(data["plugin"]["text"][name])
     except (OSError, ValueError, KeyError, TypeError):
-        return 12
+        return fallback
+
+
+def cta_max() -> int:
+    return text_max("ctaMaxWords", 12)
 
 
 def body_max() -> int:
-    """The comfortable body length from the platform data (plugin.text.bodyMaxWords); 25 when the file cannot be read."""
-    try:
-        data = json.loads((HERE.parent / "data" / "platform-instagram.json").read_text(encoding="utf-8"))
-        return int(data["plugin"]["text"]["bodyMaxWords"])
-    except (OSError, ValueError, KeyError, TypeError):
-        return 25
+    return text_max("bodyMaxWords", 25)
 
 
-def pieces(s: dict, limit: int) -> list[str]:
-    """The slide's text as the creator's own pieces: its paragraphs, and the sentences of a paragraph that alone is too long."""
+def pieces(s: dict, limit: int, own: bool = False) -> list[str]:
+    """The slide's text as the creator's own pieces: its paragraphs, and the sentences (and lines) of a paragraph that alone is too long."""
     out = []
     for p in s.get("_paras") or [s.get("body", "")]:
-        p = one_line(p)
-        if p:
-            out.extend([x.strip() for x in SENTENCE_END.split(p) if x.strip()] if words(p) > limit else [p])
+        p = flowing([p], own)
+        for unit in (SENTENCE_END.split(p) if words(p) > limit else [p]):
+            out.extend(x.strip() for x in (unit.split("\n") if words(unit) > limit else [unit]) if x.strip())
     return out
 
 
@@ -557,7 +613,7 @@ def halves(units: list[str], limit: int) -> list[list[str]]:
     return halves(units[:best[1]], limit) + halves(units[best[1]:], limit)
 
 
-def split_long(slides: list[dict], limit: int, start: int = 1) -> list[tuple]:
+def split_long(slides: list[dict], limit: int, start: int = 1, own: bool = False) -> list[tuple]:
     """Over-long item and story-beat slides run on into story-beat slides. The words are the creator's, so this only moves them:
     a slide too long for any layout is a design problem, and splitting it is the design answer. Returns, per long slide, the
     slides it became, its word count, and a sentence that is still too long on its own (to offer a shorter version for)."""
@@ -568,15 +624,15 @@ def split_long(slides: list[dict], limit: int, start: int = 1) -> list[tuple]:
         if s["type"] not in ("item", "story-beat") or total <= limit:
             i += 1
             continue
-        chunks = halves(pieces(s, limit), limit)
+        chunks = halves(pieces(s, limit, own), limit)
         if len(chunks) > 1 and len(slides) + len(chunks) - 1 > max_slides():
             out.append((s, [], total, None))
             i += 1
             continue
         if len(chunks) > 1:
-            s["body"] = " ".join(chunks[0])
+            s["body"] = flowing(chunks[0], own)
             s.pop("_paras", None)
-        parts = [s] + [{"type": "story-beat", "body": " ".join(c), "_sources": s.get("_sources", [])} for c in chunks[1:]]
+        parts = [s] + [{"type": "story-beat", "body": flowing(c, own), "_sources": s.get("_sources", [])} for c in chunks[1:]]
         slides[i + 1:i + 1] = parts[1:]
         long_one = next(((p, words(u)) for p, c in zip(parts, chunks) for u in c if words(u) > limit), None)
         out.append((s, parts, total, long_one))
@@ -584,22 +640,22 @@ def split_long(slides: list[dict], limit: int, start: int = 1) -> list[tuple]:
     return out
 
 
-def content_slide(sec: dict) -> dict:
-    head, paras, bullets = sec["head"], [one_line(p) for p in sec["paras"]], sec["bullets"]
+def content_slide(sec: dict, own: bool = False) -> dict:
+    head, paras, bullets = sec["head"], [flowing([p], own) for p in sec["paras"]], sec["bullets"]
     ordered = sec.get("ordered") or [("para", p) for p in paras] + [("bullet", b) for b in bullets]
     # A checklist has no prose slot in the engine. Mixed lists stay in body order, including the words between bullets.
     if bullets and (paras or len(bullets) > 8):
-        body = " ".join(one_line(t) for _, t in ordered)
+        body = flowing([t for _, t in ordered], own)
         s = {"type": "item", "title": head, "body": body, "_paras": [body]} if head else {"type": "story-beat", "body": body}
         return {**s, "_sources": sec.get("sources", [])}
     if len(bullets) >= 2 and head:
         s = {"type": "checklist", "title": head, "bullets": bullets}
         if paras:
-            s["body"] = " ".join(paras)
+            s["body"] = flowing(paras, own)
         return {**s, "_sources": sec.get("sources", [])}
     if head:
-        return {"type": "item", "title": head, "body": " ".join(paras + bullets), "_paras": paras + bullets, "_sources": sec.get("sources", [])}
-    return {"type": "story-beat", "body": " ".join(paras + bullets), "_sources": sec.get("sources", [])}
+        return {"type": "item", "title": head, "body": flowing(paras + bullets, own), "_paras": paras + bullets, "_sources": sec.get("sources", [])}
+    return {"type": "story-beat", "body": flowing(paras + bullets, own), "_sources": sec.get("sources", [])}
 
 
 def guess_architecture(slides: list[dict]) -> str:
@@ -739,7 +795,8 @@ def make_spec(args, raw: str, brand: dict) -> tuple[dict, list]:
     post_dialect = args.dialect or (brand.get("locale") or {}).get("dialect") or "eg"
     # In one, the team wrote the words: a slide 2 that is too long is reported and shortened, so the post keeps the slides that were planned.
     split2 = not (args.no_split2 or args.no_split or getattr(args, "lane", None) == "one")
-    slides = build_slides(sections, split2, notes, not args.no_split, post_dialect == "en", getattr(args, "first_import", True), bool(getattr(args, "team_mode", None)))
+    slides = build_slides(sections, split2, notes, not args.no_split, post_dialect == "en", getattr(args, "first_import", True), bool(getattr(args, "team_mode", None)),
+                          getattr(args, "own_lines", True))
     if removed:
         notes.append("emoji removed from the slides (no emoji on slides; keep them for the caption)")
     warn_below = int(cs_rules.platform("plugin.slides.warnBelow", 4))
@@ -876,8 +933,18 @@ def record_path(spec_path: Path) -> Path:
     return spec_path.with_name(spec_path.stem + ".edits.json")
 
 
-def new_record(spec: dict) -> dict:
-    return {"schemaVersion": 1, "specId": spec["id"], "slideIds": [s["id"] for s in spec["slides"]], "fill": {}, "fillAsSaid": True, "edits": []}
+def new_record(spec: dict, own: bool = False) -> dict:
+    return {"schemaVersion": 1, "specId": spec["id"], "slideIds": [s["id"] for s in spec["slides"]], "fill": {}, "fillAsSaid": True,
+            **({"ownLines": True} if own else {}), "edits": []}
+
+
+def own_lines(spec_path: Path) -> bool:
+    """Was the script of this post read line by line (3.0)? Its record says so. A post from before is read again the way it was."""
+    try:
+        record = read_json(record_path(spec_path))
+    except CSError:  # there is none yet, or it cannot be read
+        return False
+    return isinstance(record, dict) and record.get("ownLines") is True
 
 
 def follow_slides(record: dict, ids: list[str]) -> None:
@@ -1919,6 +1986,7 @@ def main(argv=None) -> int:
                 # because a changed cover would clear the script approval of a post that was fine.
                 # In one, a deliberate headline break belongs to the hero. The creator-script importer still splits two beats.
                 a.first_import = not a.lane and previous is None and not record_path(spec_path).exists()
+                a.own_lines = a.discard_edits or own_lines(spec_path) or previous is None and not record_path(spec_path).exists()
                 if lane == "one":
                     a.lane = lane   # a post written again keeps the lane it was made in
                 look = ((previous or {}).get("style") or {}).get("presetId") or ""
@@ -1961,6 +2029,7 @@ def main(argv=None) -> int:
                     capture_design(previous, spec, record, bool(a.style), managed)
             if a.script:
                 record["coverArt"] = drawn
+                record.update({"ownLines": True} if a.own_lines else {})
             if a.fill:
                 fill = read_json(Path(a.fill))
                 if not isinstance(fill, dict):

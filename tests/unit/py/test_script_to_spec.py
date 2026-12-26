@@ -244,7 +244,7 @@ reports.example
         spec, _ = self.parse("١ — الغلاف\nعنوان واحد\n\nسطر ثان\n\nسطر ثالث\n\nسطر رابع\n٢ — الترتيب\nقبل\n- وسط\nبعد\n- أخير\n٣ — القفلة\nاحفظ القائمة.", no_split=True)
         self.assertIn("سطر ثالث", spec["slides"][0]["sub"])
         self.assertIn("سطر رابع", spec["slides"][0]["sub"])
-        self.assertEqual(spec["slides"][1]["body"], "قبل وسط بعد أخير")
+        self.assertEqual(spec["slides"][1]["body"], "قبل\nوسط\nبعد\nأخير")
         bullets = "\n".join("- عنصر %s" % chr(65 + i) for i in range(9))
         spec, _ = self.parse("1. غلاف\nنص\n2. القائمة\n" + bullets + "\n3. احفظ القائمة.", no_split=True)
         self.assertIn("عنصر I", json.dumps(spec["slides"], ensure_ascii=False))
@@ -294,8 +294,55 @@ reports.example
             self.assertEqual(last(ending, team_mode="fast"), ("cta", "احفظ طريقة الطلب", "save", ask), ending)
         self.assertEqual(last("احفظها لعجنتك الجاية\nارجع لها قبل ما تعجن", team_mode="fast"), ("cta", "احفظها لعجنتك الجاية", "save", "ارجع لها قبل ما تعجن"))
         self.assertEqual(last("احفظ طريقة الطلب\nخطوة خطوة\n" + ask, team_mode="fast"), ("cta", "احفظ طريقة الطلب", "save", ask, "خطوة خطوة"), "and what is between them is the body")
-        self.assertEqual(last("الخاتمة\n" + ask, team_mode="fast"), ("cta", "الخلاصة", "save", ask), "one line is the ask")
-        self.assertEqual(last("احفظ طريقة الطلب\n" + ask), ("cta", "الخلاصة", "save", "احفظ طريقة الطلب " + ask), "a creator's own script goes on as before")
+        self.assertEqual(last("الخاتمة\n" + ask, team_mode="fast"), ("cta", "احفظ البوست", "save", "للمرة الجاية"), "one line stands on the slide in two parts")
+        self.assertEqual(last("احفظ طريقة الطلب\n" + ask), ("cta", "احفظ طريقة الطلب", "save", ask), "a creator's own two lines too")
+
+    def test_a_last_slide_of_one_line_shows_only_that_line(self):
+        """A creator who pasted a finished script got a giant «الخلاصة» over the one line they wrote."""
+        def last(line, **mode):
+            spec, notes = self.parse("ليه زرعتك بتدبل؟\n---\nالمية الكتير\nبتخنق الجذر\n---\n" + line, **mode)
+            slide = spec["slides"][-1]
+            return slide["title"], slide["cta"]["text"], slide["cta"]["kind"], [n for n in notes if "neutral label" in n]
+        for line, title, rest, kind in (
+                ("احفظ البوست وارجعله قبل ما تسقي", "احفظ البوست", "وارجعله قبل ما تسقي", "save"),
+                ("احفظ قايمة الأدوات عشان ترجعلها", "احفظ قايمة الأدوات", "عشان ترجعلها", "save"),
+                ("احفظها لعجنتك الجاية", "احفظها", "لعجنتك الجاية", "save"),
+                ("اكتب «جدول السقي» في التعليقات وهيوصلك الملف", "اكتب «جدول السقي»", "في التعليقات وهيوصلك الملف", "keyword-dm"),
+                ("احفظ البوست وابعته لصاحبك", "احفظ البوست", "وابعته لصاحبك", "save"),
+                ("ابعته لحد زرعته بتدبل كل شتا", "ابعته", "لحد زرعته بتدبل كل شتا", "send"),
+                ("احفظ البوست. هترجعله كل أسبوع", "احفظ البوست.", "هترجعله كل أسبوع", "save"),
+                ("سلايد 4 — send\nابعت البوست لمدير فريقك: فيه شغل مستني؟", "ابعت البوست", "لمدير فريقك: فيه شغل مستني؟", "send"),
+                ("Save this for your next setup.", "Save this", "for your next setup.", "save")):
+            self.assertEqual(last(line), (title, rest, kind, []), line)
+            if "\n" not in line:
+                self.assertEqual(last(line, team_mode="fast")[:2], (title, rest), line)
+        for line in ("احفظ البوست.", "احفظ ورقة الحساب", "اكتب «اللي عندي في البيت»", "Follow for more"):
+            label, text, _, said = last(line)
+            self.assertEqual((label, text, len(said)), ("الخلاصة", line, 1), "%s: a word nobody wrote is said" % line)
+
+    def test_the_lines_of_a_creators_slide_do_not_run_into_one_sentence(self):
+        """«اختبار الصباع دخّل صباعك في التربة»: the title and the line under it stood on the slide as one sentence."""
+        def slide(text, **mode):
+            row = self.parse("ليه زرعتك بتدبل؟\n---\nسقي أقل.\n---\n" + text + "\n---\nاحفظ البوست للمرة الجاية", **mode)[0]["slides"][2]
+            return tuple(v.replace("\u00a0", " ") if isinstance(v, str) else v for v in (row.get(k) for k in ("type", "title", "body", "bullets")))
+        first, second = "اختبار الصباع", "دخّل صباعك في التربة لحد أول عقلة. لو طلع ناشف، اسقي"
+        for text in (first + "\n" + second, first + "\n\n" + second, "سلايد 3\n" + first + "\n" + second):
+            self.assertEqual(slide(text), ("item", first, second, None), text)
+        for first in ("ليه الورق بيصفر؟", "جرّبها النهارده:"):
+            self.assertEqual(slide(first + "\n" + second)[:3], ("item", first, second))
+        self.assertEqual(slide("3 حاجات قبل ما تسقي\n- لمس التربة\n- وزن الأصيص\n- لون الورق"),
+                         ("checklist", "3 حاجات قبل ما تسقي", None, ["لمس التربة", "وزن الأصيص", "لون الورق"]))
+        lines = "دخّل صباعك في التربة\nلو طلع ناشف اسقي\nلو طلع مبلول، استنى.\nوبكرة جرّب تاني"
+        self.assertEqual(slide("اختبار الصباع:\n" + lines)[2], "دخّل صباعك في التربة\nلو طلع ناشف اسقي\nلو طلع مبلول، استنى. وبكرة جرّب تاني", "a line that no mark ends stays on its own")
+        self.assertEqual(slide("أرقام الشتا:\nالورق نفسه بيقول.\n3.5\nلتر مية\n70%\nرطوبة\n2K\n4K")[2], "الورق نفسه بيقول. 3.5 لتر مية\n70% رطوبة\n2K\n4K", "a figure stays with its few words")
+        for body in ("سقي أقل.\nنور أكتر.", "سقي أقل،\nونور أكتر"):
+            self.assertEqual(slide(body), ("story-beat", None, body.replace("\n", " "), None), "sentences that are ended run on")
+        long = "كنت بسقي الزرعة كل يوم الصبح بدري\nوكل يوم كانت بتدبل أكتر"
+        self.assertEqual(slide(long), ("story-beat", None, long, None), "a long first line is no title")
+        self.assertEqual(slide(first + "\n" + second, team_mode="fast"), ("story-beat", None, first + " " + second, None), "the team writes its headings")
+        long = "الزرعة بتموت من حاجات كتير وإنت مش واخد بالك منها. " + "\n".join(["وده كله بيحصل كل يوم:", "مية زيادة عن اللزوم", "شمس قليلة في الأوضة", "تربة قديمة من سنين", "أصيص صغير على الجذر"])
+        rows = [s.get("body") for s in self.parse("ليه زرعتك بتدبل؟\n---\nسقي أقل.\n---\n" + long + "\n---\nاحفظ البوست للمرة الجاية")[0]["slides"][2:-1]]
+        self.assertEqual(rows, ["الزرعة بتموت من حاجات كتير وإنت مش واخد بالك منها.", "وده كله بيحصل كل يوم: " + "\n".join(long.split("\n")[1:])], "a slide that is too long is not cut inside its list")
 
     def test_a_linked_slide_keeps_its_source_on_every_continuation(self):
         spec, _ = self.parse("1. غلاف\nتقرير الورشة\n2. النتيجة\nالزيادة 27%.\n\n" + " ".join(["جملة بها تفاصيل كثيرة عن النتيجة." for _ in range(7)]) +
@@ -906,14 +953,53 @@ class RebuildAndStandingAnswersTests(unittest.TestCase):
     """Item 5 and 4: a rebuild keeps the shape of the post; the brand's saved answers reach the post."""
     SCRIPT = "١ | الغلاف" + chr(10) + "الرف فاضي… بس فين الأدوات؟" + chr(10) + "رتّبنا ثلاث مرات ومعانا المقارنة." + chr(10) + "٢ | البداية" + chr(10) + "رتّب الأدوات في مكان واحد." + chr(10) + "٣ | الخلاصة" + chr(10) + "احفظ المنشور"
 
-    def run_step1(self, root, brand=None):
-        (root / "script.md").write_text(self.SCRIPT, encoding="utf-8")
+    def run_step1(self, root, brand=None, script=None, *more):
+        (root / "script.md").write_text(script or self.SCRIPT, encoding="utf-8")
         brand_file = root / "brand.json"
         brand_file.write_text(json.dumps(brand or {"slug": "demo-brand", "locale": {"digits": "western", "dialect": "eg"}}), encoding="utf-8")
-        res = subprocess.run([sys.executable, str(SCRIPT), "--script", str(root / "script.md"), "--brand", str(brand_file), "--out", str(root), "--no-split"],
+        res = subprocess.run([sys.executable, str(SCRIPT), "--script", str(root / "script.md"), "--brand", str(brand_file), "--out", str(root), "--no-split", *more],
                              capture_output=True, text=True, encoding="utf-8", env=ENV)
         self.assertIn(res.returncode, (0, 1, 2), res.stdout + res.stderr)
         return json.loads((root / "spec.json").read_text(encoding="utf-8"))
+
+    def test_a_post_from_before_keeps_its_slides_when_its_script_is_read_again(self):
+        """3.0 keeps the lines of a creator's script apart. A post made before that may carry changes made on the old slides."""
+        script = "ليه زرعتك بتدبل؟\n---\nاختبار الصباع\nدخّل صباعك في التربة\n---\nاحفظ البوست للمرة الجاية"
+        shape = lambda spec: [(s["type"], s.get("title"), s.get("body"), (s.get("cta") or {}).get("text")) for s in spec["slides"][1:]]
+        now = [("item", "اختبار الصباع", "دخّل صباعك في التربة", None), ("cta", "احفظ البوست", None, "للمرة الجاية")]
+        before = [("story-beat", None, "اختبار الصباع دخّل صباعك في التربة", None), ("cta", "الخلاصة", None, "احفظ البوست للمرة الجاية")]
+
+        def aged(root, slides):
+            """The post as 2.1 left it: its slides in the shape they had, and no word in the record about how the script was read."""
+            spec, record = (json.loads((root / n).read_text(encoding="utf-8")) for n in ("spec.json", "spec.edits.json"))
+            self.assertTrue(record.pop("ownLines"))
+            for slide, (kind, title, body, ask) in zip(spec["slides"][1:], slides):
+                slide.update({"type": kind, "title": title, "body": body})
+                if ask:
+                    slide["cta"]["text"] = ask
+            spec["slides"] = [{k: v for k, v in s.items() if v is not None} for s in spec["slides"]]
+            for name, doc in (("spec.json", spec), ("spec.edits.json", record)):
+                (root / name).write_text(json.dumps(doc, ensure_ascii=False), encoding="utf-8")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for time in ("first", "again", "after its record was started again"):
+                self.assertEqual(shape(self.run_step1(root, None, script)), now, time)
+                if time == "again":
+                    done = subprocess.run([sys.executable, str(SCRIPT.with_name("spec_edit.py")), "--spec", str(root / "spec.json"), "reset-record"], capture_output=True, text=True, encoding="utf-8", env=ENV)
+                    self.assertIn(done.returncode, (0, 1, 2), done.stdout + done.stderr)
+            aged(root, before)
+            self.assertEqual(shape(self.run_step1(root, None, script)), before, "an old post")
+            (root / "spec.edits.json").unlink()
+            self.assertEqual(shape(self.run_step1(root, None, script)), before, "and one from before there was a record")
+            (root / "spec.edits.json.bak").unlink()
+            self.assertEqual(shape(self.run_step1(root, None, script, "--discard-edits")), now, "started over, it is read as a new one")
+            root, script = root / "team", script.replace("البوست للمرة", "البوست\nللمرة")
+            root.mkdir()
+            now[0] = before[0]   # the team's own lines run on, as ever
+            self.assertEqual(shape(self.run_step1(root, None, script, "--team-mode", "fast")), now, "the team's post")
+            aged(root, before)
+            self.assertEqual(shape(self.run_step1(root, None, script, "--team-mode", "fast")), before, "the team's post from before")
 
     def test_a_first_import_splits_the_cover_and_a_rebuild_keeps_the_shape_the_post_has(self):
         with tempfile.TemporaryDirectory() as tmp:

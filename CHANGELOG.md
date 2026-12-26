@@ -58,6 +58,8 @@ All notable changes to Carousel Studio (كاروسيل ستوديو) are recorde
 - New words on the cover are followed in the caption only where it says the same words, no longer inside a longer number. With «35 جنيه» changed to «50 جنيه», «135 جنيه» became «150 جنيه».
 - «واحد» after its noun on a cover («لوح واحد») is no longer reported as a number to write in digits.
 - A price on a cover («والتوصيل 35 جنيه») is no longer taken for the number of things in the list.
+- In a finished script you paste, the lines of a slide no longer run into one sentence. A short first line is the title of its slide, and a list of lines stays a list.
+- A pasted script that ends on one line, like «احفظ البوست وارجعله قبل ما تسقي», shows your line and nothing else. A big «الخلاصة» that you did not write used to stand over it.
 - With one brand saved, a post is made for it without asking which brand you mean.
 - A post written again for another purpose, to be sent to a friend and no longer saved, is made and checked for that one. It kept the first.
 - The Arabic editor of a post made from one message gets its files with the request. It used to look for them across the computer.
